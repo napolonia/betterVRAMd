@@ -79,14 +79,18 @@ These are targeted checks, not a full-suite result.
 Recorded user-run result:
 - `.venv/bin/python -m pytest tests/test_context_session.py`: 20 passed in 0.20s.
 
-This verifies the focused Python session behavior and its two-stage candidate revisions. It does **not** by itself verify native candidate validation, native reformatting/remeasurement, end-to-end Worker transport, oldest-first summary coverage expansion, cached-summary migration/reuse in the canonical-source path, or all fallback behavior. Those remain open.
+This verifies the focused Python session behavior and its two-stage candidate revisions. A code read-through confirms that a native `revise` decision updates the message payload, increments the candidate revision and loops through `routes.post_chat_completions` again, so the native route is invoked again for formatting and validation. It does **not** by itself prove the full live Worker/native integration.
+
+A new custom llama.cpp IPC test, `test_canonical_history_summary_revision_reenters_native_route`, has been added on `napolonia/llama.cpp` branch `bettervramd-vmm` (commit `cb50c5c6`). It exercises canonical-manifest summary substitution, preserves request instruction/current-user ordering, and requires a second native route/validation pass. The user-run native build/test is pending.
 
 **Acceptance remains pending.** Focused tests must prove:
 - exact-range substitution and unchanged canonical records;
 - valid cached-summary reuse and stale-summary invalidation/rebuild;
-- native reformatting and fresh measurement after each revision;
-- oldest-first coverage expansion and regeneration from canonical source;
+- native canonical-manifest candidate revision and fresh route validation;
+- oldest-first summary coverage expansion and regeneration from canonical source;
 - safe request-only oldest-first fallback when summary generation or validation fails.
+
+**Review finding: coverage expansion is not implemented yet.** The current Worker session pins one `summary_source_manifest` for the turn. Once a cached summary is applied, `summary_generation_attempted` is set; if the revised candidate remains over budget, the next validation falls through to request-only pruning rather than extending the canonical summary prefix and regenerating from the original canonical snapshot. Fresh summary-prefix expansion is therefore a required next Step 2 implementation checkpoint, not a verified behavior.
 
 ### 3. Manual Summary
 
