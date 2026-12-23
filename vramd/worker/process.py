@@ -606,11 +606,15 @@ class WorkerProcess:
                 raise WorkerProcessError(
                     "Worker Context session cannot pin canonical history summary source."
                 )
-            register_source(turn_id, canonical_history_source)
-            manifest = canonical_history_source.get("manifest")
-            if not isinstance(manifest, Mapping):
-                raise WorkerProcessError("Canonical history summary source manifest is invalid.")
-            payload["canonical_history_source_manifest"] = copy.deepcopy(dict(manifest))
+            try:
+                register_source(turn_id, canonical_history_source)
+                manifest = canonical_history_source.get("manifest")
+                if not isinstance(manifest, Mapping):
+                    raise WorkerProcessError("Canonical history summary source manifest is invalid.")
+                payload["canonical_history_source_manifest"] = copy.deepcopy(dict(manifest))
+            except BaseException:
+                session_store.discard_turn(turn_id)
+                raise
         try:
             response = dispatch(
                 payload,
