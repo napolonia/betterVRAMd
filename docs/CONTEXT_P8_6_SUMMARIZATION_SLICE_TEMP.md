@@ -1419,3 +1419,18 @@ The existing Manager regression already covered a 4096 retained Worker context a
 - Source and focused test changes are committed on `vmm-sleep-wake`.
 - Tests have **not** been executed in this session. The connected Desktop Commander device was offline, and this Git-only pass did not claim a test pass.
 - Next verification is limited to the two focused suites: `tests/test_manager_parallel_inference.py` and `tests/test_sleep_wake_lifecycle.py`. Do not run the full suite as part of this checkpoint.
+
+
+### 14.7 Focused GPU-policy regression verification (2026-12-23)
+
+The user ran the focused test command locally:
+
+```bash
+.venv/bin/python -m pytest tests/test_manager_parallel_inference.py tests/test_sleep_wake_lifecycle.py
+```
+
+**Result: PASS — 104 passed in 5.46s.**
+
+This verifies the focused Manager inference-preparation/recreation and Lifecycle policy-retention/cleanup coverage added in 14.6, together with the existing tests in those two files. In particular, the retained-Worker test asserts an explicit context size of 4096 against the global default of 2048 and confirms Manager forwards the retained value during preparation.
+
+This is unit/integration test evidence, not a live WebUI sleep/wake observation. No additional runtime test is required to close this code-fix checkpoint. The separate question of preserving model-specific context size after complete Worker teardown/recreation remains open, as recorded in 14.6.
