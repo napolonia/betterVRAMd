@@ -1964,8 +1964,11 @@ def test_canonical_cached_summary_reuses_verified_prefix_without_generation():
 
     assert outcome["decision"] == "revise"
     assert outcome["messages"][0] == messages[0]
-    assert outcome["messages"][1]["content"].endswith(
-        "The oldest exchange established the initial requirements."
+    assert "The oldest exchange established the initial requirements." in (
+        outcome["messages"][1]["content"]
+    )
+    assert "- The original conversation remains canonical." in (
+        outcome["messages"][1]["content"]
     )
     assert outcome["messages"][2:] == messages[3:]
     assert outcome["provenance"][1]["kind"] == "historical_summary"
