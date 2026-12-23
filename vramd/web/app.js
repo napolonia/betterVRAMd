@@ -6386,7 +6386,11 @@
       meter.setAttribute("aria-label", "Summary generation output token usage");
       footer.appendChild(meter);
     }
-    if (Number.isInteger(usage.history_tokens) && Number.isInteger(usage.summary_tokens)) {
+    if (
+      usage.summary_token_scope === "complete_generated_text" &&
+      Number.isInteger(usage.history_tokens) &&
+      Number.isInteger(usage.summary_tokens)
+    ) {
       const historyTokens = usage.history_tokens;
       const summaryTokens = usage.summary_tokens;
       addText(footer, "h3", "History vs summary size", "context-summary-section-title");
