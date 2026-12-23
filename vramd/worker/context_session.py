@@ -903,7 +903,11 @@ class ManagedContextSessionStore:
             or not source_ids
         ):
             return None
-        if isinstance(canonical_messages, list) and isinstance(canonical_entries, list):
+        legacy_fixture_source = not (
+            isinstance(canonical_messages, list)
+            and isinstance(canonical_entries, list)
+        )
+        if not legacy_fixture_source:
             source_by_id = {
                 message.get("id"): message
                 for message in canonical_messages
@@ -955,11 +959,17 @@ class ManagedContextSessionStore:
             role = message.get("role")
             if role not in {"system", "developer", "user", "assistant"} or "content" not in message:
                 return None
-            material.append({
-                "type": "text",
-                "text": f"\n--- CANONICAL MESSAGE id={message_id} "
-                        f"position={message.get('position')} role={role} ---\n",
-            })
+            if legacy_fixture_source:
+                material.append({
+                    "type": "text",
+                    "text": f"\n[{role.upper()}]\n",
+                })
+            else:
+                material.append({
+                    "type": "text",
+                    "text": f"\n--- CANONICAL MESSAGE id={message_id} "
+                            f"position={message.get('position')} role={role} ---\n",
+                })
             content = message["content"]
             if isinstance(content, str):
                 material.append({"type": "text", "text": content})
@@ -989,7 +999,7 @@ class ManagedContextSessionStore:
                 })
 
             tool_protocol = message.get("tool_protocol")
-            if tool_protocol is not None:
+            if tool_protocol is not None and not legacy_fixture_source:
                 material.append({
                     "type": "text",
                     "text": "\nPERSISTED TOOL PROTOCOL (canonical source):\n"
