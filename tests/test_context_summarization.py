@@ -609,7 +609,7 @@ def test_historical_map_reduce_uses_progressive_output_budgets():
     calls = []
 
     def generate(messages, **kwargs):
-        source = messages[1]["content"].split("SOURCE MATERIAL:\\n", 1)[1]
+        source = messages[1]["content"].split("SOURCE MATERIAL:\n", 1)[1]
         budget = kwargs["max_tokens"]
         calls.append((source, budget))
         facts = [
@@ -619,11 +619,11 @@ def test_historical_map_reduce_uses_progressive_output_budgets():
         ]
         if source.count("PARTIAL SUMMARY") >= 4:
             return InferenceResult(
-                text="CONTEXT\\n- truncated merge.",
+                text="CONTEXT\n- truncated merge.",
                 finish_reason="length",
             )
         return InferenceResult(
-            text="CONTEXT\\n- " + ", ".join(facts),
+            text="CONTEXT\n- " + ", ".join(facts),
             finish_reason="stop",
         )
 
