@@ -79,6 +79,9 @@ class LifecycleController:
         )
         self._model_gpu_layers: dict[str, int] = {}
         self._model_gpu_policy: dict[str, str | float | None] = {}
+        # Advanced-load context belongs to the registered model across internal
+        # Worker teardown/recovery, just like its selected GPU policy.
+        self._model_context_size: dict[str, int] = {}
         self._model_multimodal_admission: dict[str, dict] = {}
         # Supplied by the manager after its NVML monitor is constructed.
         self.gpu_identity_provider = None
@@ -404,6 +407,18 @@ class LifecycleController:
         """
         with self._lock:
             return getattr(self, "_model_gpu_policy", {}).get(name)
+
+    def get_model_context_size(self, name: str) -> int | None:
+        """Return the model-owned context size, even when its Worker is gone."""
+        with self._lock:
+            value = getattr(self, "_model_context_size", {}).get(name)
+            if (
+                isinstance(value, bool)
+                or not isinstance(value, int)
+                or value <= 0
+            ):
+                return None
+            return value
 
     def get_retained_worker_snapshot(
         self,
@@ -917,9 +932,11 @@ class LifecycleController:
                 worker = self._worker_for(target, create=False)
                 if target not in cached_names and worker is None:
                     getattr(self, "_model_gpu_policy", {}).pop(target, None)
+                    getattr(self, "_model_context_size", {}).pop(target, None)
                     return None
             self._unload_model(target)
             getattr(self, "_model_gpu_policy", {}).pop(target, None)
+            getattr(self, "_model_context_size", {}).pop(target, None)
             return target
 
     def unregister_model(self, name: str) -> None:
@@ -942,6 +959,7 @@ class LifecycleController:
                 self._unload_model(name)
 
             getattr(self, "_model_gpu_policy", {}).pop(name, None)
+            getattr(self, "_model_context_size", {}).pop(name, None)
             self.registry.unregister(name)
 
     def _inspect_metadata_cached(self, path: str | Path) -> dict:
@@ -1344,7 +1362,14 @@ class LifecycleController:
             }
             if callable(progress_callback):
                 options["progress_callback"] = progress_callback
-            return self.prepare_model_for_inference(**options)
+            backend = self.prepare_model_for_inference(**options)
+            # Capture the effective launch context only after a successful
+            # load/wake. Internal recovery must retain this value, while an
+            # explicit user unload clears it.
+            getattr(self, "_model_context_size", {}).update({
+                name: effective_context_size
+            })
+            return backend
 
     def _cache_model(self, name: str):
         """Create a temporary read-only mapping for inference."""
@@ -1479,6 +1504,9 @@ class LifecycleController:
                 self._active_gpu_policy = gpu
                 self._model_gpu_layers[name] = selected_gpu_layers
                 self._model_gpu_policy[name] = gpu
+                getattr(self, "_model_context_size", {}).update({
+                    name: worker_config.context_size
+                })
                 self._touch_model(name)
                 return backend
 
@@ -2468,6 +2496,7 @@ class LifecycleController:
             self._active_gpu_policy = None
             getattr(self, "_model_gpu_layers", {}).clear()
             getattr(self, "_model_gpu_policy", {}).clear()
+            getattr(self, "_model_context_size", {}).clear()
             getattr(self, "_model_multimodal_admission", {}).clear()
             getattr(self, "_model_last_used", {}).clear()
             self.worker = None
