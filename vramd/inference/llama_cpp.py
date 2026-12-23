@@ -34,6 +34,7 @@ from vramd.inference.base import (
     InferenceBackendError,
     InferenceCancelledError,
     InferenceRequestError,
+    InferenceContextBudgetError,
     InferenceResult,
     InferenceToolCall,
     InferenceTimeoutError,
@@ -675,7 +676,7 @@ class LlamaCppBackend(InferenceBackend):
             model_position_count > max_input_tokens
             or model_position_count + max_tokens > context_capacity
         ):
-            raise InferenceRequestError(
+            raise InferenceContextBudgetError(
                 "The complete Context summary input exceeds its bounded slot budget."
             )
 
