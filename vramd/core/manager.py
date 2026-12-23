@@ -2138,6 +2138,13 @@ class VRAMdManager:
                     native_payload["context_provenance"] = copy.deepcopy(
                         list(context_provenance)
                     )
+                    canonical_history_source = getattr(
+                        request, "canonical_history_source", None
+                    )
+                    if isinstance(canonical_history_source, Mapping):
+                        native_payload["canonical_history_source"] = copy.deepcopy(
+                            dict(canonical_history_source)
+                        )
                 logger.debug(
                     "[CHAT_TRACE request=%s turn=%s stage=manager_to_worker] "
                     "model=%s messages=%s tools=%s generation=%s",
