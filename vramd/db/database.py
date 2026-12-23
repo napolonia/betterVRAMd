@@ -2589,7 +2589,7 @@ class ConversationDatabase:
                     "sha256": attachment["sha256"],
                 })
             dependencies.extend(
-                resolved_library_dependencies[key] for key in sorted(resolved_library_dependencies)
+                library_dependencies[key] for key in sorted(library_dependencies)
             )
             manifest = {
                 **{field: request_manifest[field] for field in version_fields},
@@ -2949,7 +2949,7 @@ class ConversationDatabase:
                     "sha256": attachment["sha256"],
                 })
             dependencies.extend(
-                library_dependencies[key] for key in sorted(library_dependencies)
+                resolved_library_dependencies[key] for key in sorted(resolved_library_dependencies)
             )
             connection.commit()
 
