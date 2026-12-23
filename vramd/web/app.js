@@ -6330,7 +6330,18 @@
       if (Number.isInteger(summary.usage.prompt_tokens)) {
         usageParts.push("prompt " + summary.usage.prompt_tokens.toLocaleString() + " tokens");
       }
-      if (Number.isInteger(summary.usage.completion_tokens)) {
+      if (
+        Number.isInteger(summary.usage.completion_tokens)
+        && Number.isInteger(summary.usage.max_output_tokens)
+      ) {
+        usageParts.push(
+          "summary generation "
+            + summary.usage.completion_tokens.toLocaleString()
+            + " / "
+            + summary.usage.max_output_tokens.toLocaleString()
+            + " allowed output tokens"
+        );
+      } else if (Number.isInteger(summary.usage.completion_tokens)) {
         usageParts.push("output " + summary.usage.completion_tokens.toLocaleString() + " tokens");
       }
       if (Number.isInteger(summary.usage.total_tokens)) {
