@@ -511,9 +511,9 @@ def test_branch_prompt_can_be_reused_by_streaming_without_duplicate_message(conv
     }
     preflight_api._prepare_queued_conversation_context(preflight_request)
     assert preflight_request.context_source["messages"]
-    # This branch selection has no eligible historical-summary prefix;
-    # canonical context still includes the pending branch prompt.
-    assert preflight_request.context_summary_source is None
+    assert [entry["message_id"] for entry in preflight_request.context_summary_source["messages"]] == [
+        prior_user["id"], prior_assistant["id"],
+    ]
     assert preflight_request.context_provenance[-1]["message_id"] == branch_prompt["id"]
 
     payload = {
@@ -2807,9 +2807,9 @@ def test_edited_latest_prompt_can_be_submitted_with_fresh_retry_context(conversa
     }
     preflight_api._prepare_queued_conversation_context(preflight_request)
     assert preflight_request.context_source["messages"]
-    # This edited-prompt request selects canonical history but has no
-    # independently eligible historical-summary prefix.
-    assert preflight_request.context_summary_source is None
+    assert [entry["message_id"] for entry in preflight_request.context_summary_source["messages"]] == [
+        prior_user["id"], prior_assistant["id"],
+    ]
     assert preflight_request.context_provenance[-1]["message_id"] == edited_prompt["id"]
 
 
@@ -3083,9 +3083,9 @@ def test_streaming_retry_attaches_before_queue_claim_and_persists_same_turn(tmp_
         api._prepare_queued_conversation_context(prepared)
         assert prepared.conversation_id == conversation["id"]
         assert prepared.context_source["messages"]
-        # The retry fixture's admitted context is narrower than the saved
-        # retry metadata, so it has no independently eligible summary prefix.
-        assert prepared.context_summary_source is None
+        assert [entry["message_id"] for entry in prepared.context_summary_source["messages"]] == [
+            prior_user["id"], prior_assistant["id"],
+        ]
         assert len(prepared.context_provenance) == len(prepared.structured_messages)
         assert prepared.context_provenance[-1]["message_id"] == user_message["id"]
         assert api._stream_subscribers[request.request_id] is events
