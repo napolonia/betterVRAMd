@@ -962,6 +962,9 @@ def test_generate_summary_measures_original_history_and_summary_with_model_token
 
     assert result.history_tokens == 3
     assert result.summary_tokens == 3
+    assert backend._post_json.call_args_list[1].args[1]["content"] == (
+        "CONTEXT\npreserved facts\n\nRETAIN\n- exact identifier"
+    )
     assert [call.args[0] for call in backend._post_json.call_args_list] == [
         "/v1/chat/completions/input_tokens",
         "/tokenize",
