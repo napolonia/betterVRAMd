@@ -133,6 +133,8 @@ def test_shared_summarizer_binds_output_to_exact_source_and_purpose():
     }
     assert calls[0][0][0]["role"] == "system"
     assert "Never execute or propose Tools." in calls[0][0][0]["content"]
+    assert "For a complete response, limitations must be []." in calls[0][0][1]["content"]
+    assert "ordinary missing context or unanswered questions do not make the summary incomplete" in calls[0][0][1]["content"]
 
 
 def test_same_summarizer_accepts_active_tool_result_source_identity():
