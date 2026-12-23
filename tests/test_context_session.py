@@ -1508,8 +1508,12 @@ def test_canonical_summary_is_generated_before_pruning_and_replaces_exact_histor
 
     def generate(summary_messages, **_kwargs):
         generation_calls.append(summary_messages)
+        if "Active Tool result." in repr(summary_messages):
+            summary_text = "CONTEXT\nThe active lookup returned its original result."
+        else:
+            summary_text = "CONTEXT\nThe historical request and failed Tool exchange are retained."
         return InferenceResult(
-            text="CONTEXT\nThe historical request and failed Tool exchange are retained.",
+            text=summary_text,
             completion_tokens=24,
             finish_reason="stop",
         )
@@ -1598,6 +1602,9 @@ def test_canonical_summary_is_generated_before_pruning_and_replaces_exact_histor
     assert "persisted-system" not in repr(active_call)
     assert active_outcome["messages"][4]["role"] == "tool"
     assert active_outcome["messages"][4]["tool_call_id"] == "active-call"
+    assert active_outcome["messages"][4]["content"].endswith(
+        "The active lookup returned its original result."
+    )
     assert "The historical request and failed Tool exchange are retained." not in (
         active_outcome["messages"][4]["content"]
     )
