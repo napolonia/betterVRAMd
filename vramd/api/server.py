@@ -4629,9 +4629,10 @@ class BetterVRAMdAPI:
         request.context_source["timeline_generation"] = conversation_snapshot[
             "timeline_generation"
         ]
-        request.context_summary_source = database.build_context_summary_source_manifest(
+        request.context_summary_source = database.build_canonical_history_summary_manifest(
             conversation_id,
-            request.context_source,
+            canonical_history_manifest,
+            current_client_message_id=current_client_message_id,
             expected_timeline_generation=conversation_snapshot["timeline_generation"],
             protected_recent_turns=(
                 getattr(self.config, "context_protected_recent_turns", 0)
