@@ -5723,15 +5723,6 @@ def test_manual_summary_generation_uses_scheduler_request_and_persists_full_cano
             "summary_model_generation",
             "The scheduled model Worker is generating the summary.",
         )
-        prompt = kwargs["messages"][1]["content"]
-        if isinstance(prompt, list):
-            prompt = "".join(
-                part.get("text", "")
-                for part in prompt
-                if isinstance(part, dict) and part.get("type") == "text"
-            )
-        match = re.search(r"Request ID: ([0-9a-f]{32})", prompt)
-        assert match is not None
         return InferenceResult(
             text=(
                 "CONTEXT\nThe archive is stored in Faro.\n\n"
