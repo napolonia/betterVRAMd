@@ -47,7 +47,7 @@ class ContextSummaryPersistenceAdapter:
         current_client_message_id: str,
         expected_timeline_generation: int,
         protected_recent_turns: int,
-        user_group_count: int,
+        user_group_count: int | None,
     ) -> dict[str, Any] | None:
         """Build and revalidate the next oldest-first source prefix via the DB."""
         try:
