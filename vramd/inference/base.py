@@ -85,6 +85,8 @@ class InferenceResult:
     generation_tokens_per_second: float | None = None
     tool_calls: tuple[InferenceToolCall, ...] = ()
     reasoning_tokens: int | None = None
+    history_tokens: int | None = None
+    summary_tokens: int | None = None
     context_diagnostics: Mapping[str, Any] | None = None
 
     def __post_init__(self) -> None:
@@ -101,6 +103,8 @@ class InferenceResult:
             "prompt_tokens",
             "completion_tokens",
             "reasoning_tokens",
+            "history_tokens",
+            "summary_tokens",
         ):
             value = getattr(self, field_name)
 
