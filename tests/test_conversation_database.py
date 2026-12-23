@@ -1565,6 +1565,76 @@ def test_canonical_history_summary_source_is_independent_of_inference_selection(
     assert snapshot["all_messages"][2]["tool_protocol"] == protocol
 
 
+def test_canonical_summary_manifest_grows_by_complete_oldest_user_groups(tmp_path: Path):
+    database = ConversationDatabase(tmp_path / "conversations.sqlite3")
+    conversation = database.create_conversation("Progressive canonical coverage")
+    database.append_message(conversation["id"], "system", "Persisted system context")
+    database.append_message(
+        conversation["id"], "user", "First historical request",
+        client_message_id="client-first",
+    )
+    database.append_message(
+        conversation["id"], "assistant",
+        {"status": "failed", "partial_text": "Interrupted first answer"},
+        tool_protocol=[{
+            "role": "assistant", "content": None,
+            "tool_calls": [{
+                "id": "call-first", "type": "function",
+                "function": {"name": "lookup", "arguments": "{}"},
+            }],
+        }],
+    )
+    database.append_message(
+        conversation["id"], "user", "Second historical request",
+        client_message_id="client-second",
+    )
+    database.append_message(conversation["id"], "developer", "Second-group detail")
+    database.append_message(
+        conversation["id"], "user", "Current request",
+        client_message_id="client-current",
+    )
+
+    snapshot = database.get_context_source_snapshot(conversation["id"])
+    canonical = database.build_canonical_history_summary_source(
+        conversation["id"],
+        snapshot,
+        expected_timeline_generation=snapshot["timeline_generation"],
+    )
+    assert canonical is not None
+
+    first_group = database.build_canonical_history_summary_manifest(
+        conversation["id"],
+        canonical,
+        current_client_message_id="client-current",
+        expected_timeline_generation=snapshot["timeline_generation"],
+        user_group_count=1,
+    )
+    second_group = database.build_canonical_history_summary_manifest(
+        conversation["id"],
+        canonical,
+        current_client_message_id="client-current",
+        expected_timeline_generation=snapshot["timeline_generation"],
+        user_group_count=2,
+    )
+    maximum = database.build_canonical_history_summary_manifest(
+        conversation["id"],
+        canonical,
+        current_client_message_id="client-current",
+        expected_timeline_generation=snapshot["timeline_generation"],
+    )
+
+    assert first_group is not None and second_group is not None and maximum is not None
+    assert [entry["role"] for entry in first_group["messages"]] == [
+        "system", "user", "assistant",
+    ]
+    assert first_group["messages"][-1]["turn_outcome"] == "failed"
+    assert [entry["role"] for entry in second_group["messages"]] == [
+        "system", "user", "assistant", "user", "developer",
+    ]
+    assert second_group["messages"] == maximum["messages"][:5]
+    assert second_group["messages"][:len(first_group["messages"])] == first_group["messages"]
+
+
 def test_canonical_history_summary_source_rejects_stale_snapshot(tmp_path: Path):
     database = ConversationDatabase(tmp_path / "conversations.sqlite3")
     conversation = database.create_conversation("Changing history")
