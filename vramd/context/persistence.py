@@ -39,6 +39,34 @@ class ContextSummaryPersistenceAdapter:
             logger.warning("Context summary lookup is unavailable; treating it as a cache miss.")
             return None
 
+    def build_canonical_history_summary_manifest(
+        self,
+        conversation_id: str,
+        canonical_manifest: Mapping[str, Any],
+        *,
+        current_client_message_id: str,
+        expected_timeline_generation: int,
+        protected_recent_turns: int,
+        user_group_count: int,
+    ) -> dict[str, Any] | None:
+        """Build and revalidate the next oldest-first source prefix via the DB."""
+        try:
+            database = self._database_provider()
+            return database.build_canonical_history_summary_manifest(
+                conversation_id,
+                dict(canonical_manifest),
+                current_client_message_id=current_client_message_id,
+                expected_timeline_generation=expected_timeline_generation,
+                protected_recent_turns=protected_recent_turns,
+                user_group_count=user_group_count,
+            )
+        except Exception:
+            logger.warning(
+                "Canonical historical summary coverage could not be extended.",
+                exc_info=True,
+            )
+            return None
+
     def publish(
         self,
         conversation_id: str,
