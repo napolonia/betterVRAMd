@@ -654,7 +654,21 @@ class ContextSummarizer:
             [copy.deepcopy(dict(part)) for part in group]
             for group in source_groups
         ]
-        map_output_tokens = max(1, min(max_output_tokens, max_input_tokens // 4))
+        # Reserve progressively larger output budgets for each reduction
+        # level. Map chunks must be substantially smaller than the final artifact;
+        # otherwise two individually valid maps can exceed the final merge budget.
+        map_output_tokens = max(
+            1,
+            min(
+                max_output_tokens,
+                max(64, max_output_tokens // 4),
+                max_input_tokens // 4,
+            ),
+        )
+        intermediate_output_tokens = max(
+            map_output_tokens,
+            min(max_output_tokens, map_output_tokens * 2),
+        )
 
         def report(stage: str, message: str) -> None:
             if on_progress is not None:
@@ -745,9 +759,9 @@ class ContextSummarizer:
                     raise
                 report(
                     "summary_reduce_retry",
-                    "A compacted partial hit its output/compression limit; retrying once with the full summary output allowance.",
+                    "A compacted partial hit its output/compression limit; retrying once with the current reduction-level output allowance.",
                 )
-                return summarize_material(material, max_output_tokens, "compact")
+                return summarize_material(material, output_tokens, "compact")
 
         def reduce_artifacts(
             artifacts: Sequence[ContextSummaryArtifact],
@@ -764,7 +778,7 @@ class ContextSummarizer:
                     marker=f"[PARTIAL SUMMARY {index} OF {len(artifacts)}]",
                 )
                 material.append({"type": "text", "text": partial_text})
-            output_tokens = max_output_tokens if final else map_output_tokens
+            output_tokens = max_output_tokens if final else intermediate_output_tokens
             try:
                 report(
                     "summary_reduce",
