@@ -920,7 +920,6 @@ class LifecycleController:
                     return None
             self._unload_model(target)
             getattr(self, "_model_gpu_policy", {}).pop(target, None)
-            getattr(self, "_model_gpu_policy", {}).pop(target, None)
             return target
 
     def unregister_model(self, name: str) -> None:
