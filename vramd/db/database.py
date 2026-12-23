@@ -2589,7 +2589,7 @@ class ConversationDatabase:
                     "sha256": attachment["sha256"],
                 })
             dependencies.extend(
-                library_dependencies[key] for key in sorted(library_dependencies)
+                resolved_library_dependencies[key] for key in sorted(resolved_library_dependencies)
             )
             manifest = {
                 **{field: request_manifest[field] for field in version_fields},
@@ -2830,6 +2830,7 @@ class ConversationDatabase:
         snapshot: dict[str, Any],
         *,
         expected_timeline_generation: int,
+        library_dependencies: list[dict[str, Any]] | None = None,
     ) -> dict[str, Any] | None:
         """Build a complete, inference-independent summary source from one DB snapshot.
 
@@ -2854,7 +2855,7 @@ class ConversationDatabase:
         if not isinstance(conversation, dict) or conversation.get("id") != conversation_id:
             return None
 
-        from vramd.context.source_manifest import _message_fingerprint
+        from vramd.context.source_manifest import _message_fingerprint, _validate_dependency
 
         with self._connection() as connection:
             connection.execute("BEGIN")
@@ -2890,18 +2891,42 @@ class ConversationDatabase:
                     return None
 
             image_ids: set[str] = set()
-            library_dependencies: dict[str, dict[str, Any]] = {}
+            resolved_library_dependencies: dict[str, dict[str, Any]] = {}
             try:
+                expected_library_ids: set[str] = set()
                 for message in current_messages:
                     image_ids.update(self._attachment_ids(message["content"]))
-                    for part in self._library_document_parts(message["content"]):
-                        dependency = self._library_document_dependency(part)
+                    expected_library_ids.update(
+                        part["library_file_id"]
+                        for part in self._library_document_parts(message["content"])
+                        if isinstance(part.get("library_file_id"), str)
+                    )
+                if library_dependencies is None:
+                    for message in current_messages:
+                        for part in self._library_document_parts(message["content"]):
+                            dependency = self._library_document_dependency(part)
+                            dependency = _validate_dependency(dependency)
+                            source_id = dependency["source_id"]
+                            previous = resolved_library_dependencies.get(source_id)
+                            if previous is not None and previous != dependency:
+                                connection.commit()
+                                return None
+                            resolved_library_dependencies[source_id] = dependency
+                else:
+                    for item in library_dependencies:
+                        dependency = _validate_dependency(item)
+                        if dependency.get("kind") != "library_document":
+                            connection.commit()
+                            return None
                         source_id = dependency["source_id"]
-                        previous = library_dependencies.get(source_id)
+                        previous = resolved_library_dependencies.get(source_id)
                         if previous is not None and previous != dependency:
                             connection.commit()
                             return None
-                        library_dependencies[source_id] = dependency
+                        resolved_library_dependencies[source_id] = dependency
+                    if set(resolved_library_dependencies) != expected_library_ids:
+                        connection.commit()
+                        return None
             except (TypeError, ValueError, UnicodeEncodeError):
                 connection.commit()
                 return None
