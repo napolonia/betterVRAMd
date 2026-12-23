@@ -1434,3 +1434,37 @@ The user ran the focused test command locally:
 This verifies the focused Manager inference-preparation/recreation and Lifecycle policy-retention/cleanup coverage added in 14.6, together with the existing tests in those two files. In particular, the retained-Worker test asserts an explicit context size of 4096 against the global default of 2048 and confirms Manager forwards the retained value during preparation.
 
 This is unit/integration test evidence, not a live WebUI sleep/wake observation. No additional runtime test is required to close this code-fix checkpoint. The separate question of preserving model-specific context size after complete Worker teardown/recreation remains open, as recorded in 14.6.
+
+### 14.8 Advanced-load context persistence after Worker loss (2026-12-23)
+
+The remaining context-size gap identified in 14.6 is now addressed in source and focused regression coverage.
+
+**Confirmed gap:**
+
+- Manager selected context_size from a healthy retained Worker's config, but fell back to the application-global config when that Worker was gone.
+- LifecycleController retained the advanced GPU policy across internal teardown, but did not retain the model's effective context size.
+- Therefore, a model initially loaded with an advanced context size of 4096 could be recreated with the global context size (for example, 2048) after complete Worker teardown.
+
+**Implementation committed on `vmm-sleep-wake`:**
+
+- LifecycleController now retains each successfully loaded model's effective context size as model-owned runtime state.
+- The value is recorded after successful Worker startup and also after a successful public load/wake operation.
+- Internal Worker teardown preserves the context size for recovery and retention eviction.
+- Manager inference preparation consults the model-owned context-size accessor when no healthy retained Worker config is available, rather than silently reverting to the global default.
+- Explicit user unload, model unregister and full lifecycle shutdown clear the stored context size. Global configuration is not mutated.
+- Existing healthy retained-Worker behavior remains unchanged: the retained Worker's launch configuration continues to be authoritative.
+
+**Focused regression coverage added:**
+
+- Manager recreation test now gives the model a stored context size of 4096, simulates the prior Worker being unavailable, and asserts Manager passes 4096 rather than the global 2048 default.
+- Lifecycle tests verify context-size lookup without a retained Worker, preservation across internal teardown, and clearing on explicit unload.
+- The prior retained-Worker test continues to assert 4096 against the global 2048 default.
+
+**Verification status:**
+
+- Source and tests are committed. Tests have not been run by the assistant.
+- User verification requested:
+  ```bash
+  .venv/bin/python -m pytest tests/test_manager_parallel_inference.py tests/test_sleep_wake_lifecycle.py
+  ```
+- Do not mark this slice verified until the user reports the focused test result. No live model reload, runtime, or configuration test is required for this source-level regression checkpoint.
