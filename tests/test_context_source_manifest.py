@@ -171,3 +171,83 @@ def test_source_manifest_rejects_missing_or_inconsistent_current_source(messages
         build_context_source_snapshot(
             messages, [], current_client_message_id="client-current"
         )
+
+
+
+def test_canonical_history_manifest_keeps_irregular_rows_without_turn_selection():
+    from vramd.context.source_manifest import build_canonical_history_source_manifest
+
+    protocol = [
+        {"role": "assistant", "content": None, "tool_calls": [{"id": "call-1"}]},
+        {"role": "tool", "tool_call_id": "call-1", "content": {"ok": True}},
+    ]
+    messages = [
+        _message("db-system", 1, "system", "Persisted system note"),
+        _message("db-user", 4, "user", "Question without adjacent answer"),
+        _message(
+            "db-assistant-failed", 8, "assistant",
+            {"status": "failed", "partial_text": "Partial response"},
+            tool_protocol=protocol,
+        ),
+        _message("db-developer", 12, "developer", {"note": "later instruction"}),
+        _message("db-user-last", 19, "user", "Latest message"),
+    ]
+
+    manifest = build_canonical_history_source_manifest(
+        messages,
+        [],
+        conversation_id="conversation-1",
+        timeline_generation=7,
+    )
+
+    assert manifest["source_kind"] == "canonical_history_snapshot_v1"
+    assert manifest["conversation_id"] == "conversation-1"
+    assert manifest["timeline_generation"] == 7
+    assert [entry["message_id"] for entry in manifest["messages"]] == [
+        "db-system", "db-user", "db-assistant-failed", "db-developer", "db-user-last"
+    ]
+    assert [entry["position"] for entry in manifest["messages"]] == [1, 4, 8, 12, 19]
+    assert all("selection_kind" not in entry for entry in manifest["messages"])
+    assert manifest["messages"][2]["turn_outcome"] == "failed"
+
+
+def test_canonical_history_manifest_tracks_persisted_tool_protocol_revision():
+    from vramd.context.source_manifest import build_canonical_history_source_manifest
+
+    first = _message(
+        "db-assistant", 3, "assistant", {"status": "interrupted"},
+        tool_protocol=[{"role": "tool", "tool_call_id": "call-1", "content": "first"}],
+    )
+    changed = {
+        **first,
+        "tool_protocol": [
+            {"role": "tool", "tool_call_id": "call-1", "content": "changed"}
+        ],
+    }
+
+    first_manifest = build_canonical_history_source_manifest(
+        [first], [], conversation_id="conversation-1", timeline_generation=1
+    )
+    changed_manifest = build_canonical_history_source_manifest(
+        [changed], [], conversation_id="conversation-1", timeline_generation=1
+    )
+
+    assert first_manifest["messages"][0]["fingerprint"] != changed_manifest["messages"][0]["fingerprint"]
+
+
+def test_canonical_history_manifest_allows_empty_history_and_rejects_duplicate_ids():
+    from vramd.context.source_manifest import build_canonical_history_source_manifest
+
+    empty = build_canonical_history_source_manifest(
+        [], [], conversation_id="conversation-1", timeline_generation=0
+    )
+    assert empty["messages"] == []
+
+    duplicate = [
+        _message("same-id", 1, "user", "first"),
+        _message("same-id", 2, "assistant", "second"),
+    ]
+    with pytest.raises(ContextSourceError, match="duplicate database IDs"):
+        build_canonical_history_source_manifest(
+            duplicate, [], conversation_id="conversation-1", timeline_generation=0
+        )
