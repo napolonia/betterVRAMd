@@ -6833,7 +6833,6 @@ class BetterVRAMdAPI:
                             )
                         role_marker = f"\n[{message['role'].upper()}]\n"
                         source_material.append({"type": "text", "text": role_marker})
-                        history_text_parts.append(role_marker)
                         if isinstance(content, str):
                             source_material.append({"type": "text", "text": content})
                             history_text_parts.append(content)
