@@ -1469,3 +1469,38 @@ The remaining context-size gap identified in 14.6 is now addressed in source and
 - Result: **105 passed in 1.97s** (Python 3.14.4, pytest 9.2.0).
 - This verifies the focused manager recreation and lifecycle state tests, including preservation of 4096 against the global 2048 default, plus the existing retained-Worker and explicit-cleanup coverage.
 - No live model reload, runtime, or configuration test was required for this source-level regression checkpoint.
+
+### 14.9 Historical source and active Tool-result implementation review (2026-12-23)
+
+This review compares the current P8.5/P8.6 implementation with the user's original three-case Tool-continuation design and the correction that historical summarization must receive canonical Chat history without inference-eligibility filtering.
+
+**Three-case Tool continuation trace:**
+
+1. **The context fits before/after a Tool call:** Native Context validation accepts the measured stage without compaction or summary generation. Every Tool continuation is a new measured stage, so the prior stage's budget is not reused as an assumption.
+2. **The Tool result creates context pressure:** Worker Context validation tries a verified cached historical summary, then progressively removes oldest eligible historical turns with a remeasurement after each revision. Once no more eligible historical turns can be removed, it attempts historical summary generation, then active Tool-result summarization. Every changed candidate is remeasured before backend continuation. Scheduler/Worker same-turn continuation remains the execution path.
+3. **The active Tool result itself is too large:** The implementation already captures original completed Tool results before candidate substitution. It can generate a derived summary tied to the exact turn, call ID, Tool name and result fingerprint, replace only the model-facing Tool result content, and preserve the original result/protocol state for later stages. It can regenerate from the original result at a later stage. However, the current implementation attempts each result in one bounded summary request; it has no hierarchical/chunked/staged reduction when the result itself cannot fit the summary input budget. On failure it falls back to historical compaction and may ultimately return `context_budget_exceeded`. This is a known implementation gap, not an absent design.
+
+**Historical-summary source mismatch found:**
+
+- The normal inference API builds `request.context_summary_source` from `request.context_source`, which is based on inference-selected source messages.
+- `ConversationDatabase.build_context_summary_source_manifest()` then further restricts that manifest to an oldest contiguous prefix of adjacent user/assistant pairs. Its coverage validator additionally requires completed assistant outcomes, linked assistant requests, alternating roles, and contiguous positions.
+- The manual Summary endpoint independently calls `select_context_messages_from_snapshot()`, then rejects a source that is not one contiguous set of completed turns.
+- The automatic and manual historical summary renderers include message content but omit the persisted `tool_protocol` from the actual source material. The fingerprint includes `tool_protocol`, so source freshness notices protocol changes even though the summarizer does not receive those protocol details.
+- The Worker session currently reconstructs historical summary material from `original_messages` and their inference provenance. It therefore cannot summarize canonical rows that were not selected into the inference candidate.
+
+These restrictions contradict the user's correction: the summarizer must receive the complete canonical Chat history in original order, including existing Tool-call/result protocol, partial or interrupted outcomes, and messages that normal inference selection omitted. Gaps or missing user/assistant pairs must not disqualify source material. Source tracking remains a freshness/invalidation mechanism, not a content filter.
+
+**Important boundary:** Normal inference selection and P8.5 request-only compaction must not be globally loosened as a side effect. Historical summary source capture must become an independent canonical-history input. The summary remains a derived artifact in the separate summary table; canonical Chat rows and Tool protocol remain unchanged. The current user request and transient active Tool continuation additions remain governed by their existing request/turn handling.
+
+**Implementation work required before claiming historical summarization is reconciled:**
+
+- Provide the Worker summary path with a snapshot of all canonical history rows, independently of inference-selected messages, while keeping the existing pinned timeline generation and source identity.
+- Build and validate a source manifest that tracks every canonical source row and dependency without complete-turn, adjacency, role-pair, or outcome eligibility filters. Freshness validation must detect edits, insertions/deletions in covered history, and attachment/document revision changes without rejecting position gaps.
+- Render all canonical message content and persisted Tool protocol into summary source material, preserving ordering and structured details. Do not silently drop unsupported persisted content.
+- Adapt summary application so a summary representing full canonical history can replace the corresponding model-facing historical context without requiring every source row to have appeared in, or been compacted out of, the inference-selected candidate.
+- Change the manual Summary endpoint to use the same canonical-history source contract rather than the normal inference selector.
+- Add regression coverage for Tool protocol, incomplete/interrupted outcomes, missing pairs, position gaps, and rows omitted from inference selection, while retaining source-freshness and publication-race checks.
+
+**Active Tool-result follow-up:** Study bounded chunking/staged summarization separately. It must preserve the complete original result, exact Tool call/result association and ordering, and permit later re-summarization from the original. Do not introduce silent truncation or arbitrary result-size rejection as a substitute.
+
+**Disposition:** This is a source-level investigation only. No application source or test files were changed, and no tests/builds/runtime operations were run. The three-case trace confirms that cases 1 and 2 have the intended core mechanics, case 3 has a first-pass implementation with a bounded-input gap, and historical summarization has a cross-layer canonical-source gap that must be fixed before P8.6 can be considered complete.
