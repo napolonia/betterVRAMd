@@ -949,6 +949,75 @@ def test_context_pressure_summarizes_only_completed_active_tool_results_from_ori
 
 
 
+
+def test_oversized_active_tool_result_is_reduced_in_stages_from_original_source():
+    turn_id = "turn-oversized-tool"
+    original_result = {"records": [
+        {"id": f"record-{index:03d}", "description": f"Distinct detail {index:03d} " + ("x" * 70)}
+        for index in range(24)
+    ]}
+    messages = [
+        {"role": "user", "content": "Inspect every record."},
+        {"role": "assistant", "content": None, "tool_calls": [{
+            "id": "call-large", "type": "function",
+            "function": {"name": "lookup_records", "arguments": "{}"},
+        }]},
+        {"role": "tool", "tool_call_id": "call-large", "content": original_result},
+    ]
+    provenance = [
+        {
+            "kind": "canonical_history", "message_id": "source-oversized", "position": 0,
+            "selection_kind": "current_user", "source_fingerprint": "b" * 64, "role": "user",
+        },
+        {
+            "kind": "active_turn_addition", "origin": "native_tool_call", "turn_id": turn_id,
+            "message_index": 1, "role": "assistant", "tool_call_ids": ["call-large"],
+        },
+        {
+            "kind": "active_turn_addition", "origin": "native_tool_result", "turn_id": turn_id,
+            "status": "completed", "message_index": 2, "role": "tool",
+            "tool_call_ids": ["call-large"],
+        },
+    ]
+    generated = []
+
+    def generate(summary_messages, **_kwargs):
+        from vramd.inference.base import InferenceContextBudgetError
+
+        prompt = summary_messages[1]["content"]
+        source = prompt.split("SOURCE MATERIAL:\\n", 1)[1]
+        generated.append(source)
+        if len(source) > 900:
+            raise InferenceContextBudgetError(
+                "The complete Context summary input exceeds its bounded slot budget."
+            )
+        return InferenceResult(
+            text="CONTEXT\\nReduced source segment with its exact record identifiers.",
+            completion_tokens=18,
+            finish_reason="stop",
+        )
+
+    store = ManagedContextSessionStore(summary_generator=generate)
+    prepared = prepare_event(turn_id, messages=messages, provenance=provenance)
+    store.handle_event(71, prepared)
+    outcome = store.handle_event(
+        71, validate_event(turn_id, model_position_count=5000)
+    )
+
+    assert outcome["decision"] == "revise"
+    assert len(generated) > 1
+    assert outcome["messages"][2]["tool_call_id"] == "call-large"
+    assert outcome["provenance"][2]["origin"] == "native_tool_result_summary"
+    assert outcome["provenance"][2]["status"] == "completed"
+    assert outcome["provenance"][2]["tool_call_ids"] == ["call-large"]
+    assert store.get_session(turn_id)["active_tool_result_sources"]["call-large"][
+        "message"
+    ]["content"] == original_result
+    assert store.get_session(turn_id)["active_tool_result_sources"]["call-large"][
+        "provenance"
+    ]["status"] == "completed"
+    assert all(f"record-{index:03d}" in "".join(generated) for index in range(24))
+
 def test_multiple_completed_active_tool_results_keep_distinct_sources_and_summaries():
     turn_id = "turn-multiple-tools"
     messages = [
