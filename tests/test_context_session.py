@@ -376,17 +376,11 @@ def test_context_pressure_compacts_history_before_generating_and_publishing_summ
             if part.get("type") == "text"
         )
         request_id = prompt.split("Request ID: ", 1)[1].split("\n", 1)[0]
-        payload = {
-            "request_id": request_id,
-            "complete": True,
-            "summary": "The historical exchanges established the initial constraints.",
-            "key_facts": ["The original assistant confirmed the constraints."],
-            "uncertainties": [],
-            "limitations": [],
-        }
-        import json
         return InferenceResult(
-            text=json.dumps(payload),
+            text=(
+                "CONTEXT\nThe historical exchanges established the initial constraints.\n\n"
+                "RETAIN\n- The original assistant confirmed the constraints."
+            ),
             completion_tokens=32,
             finish_reason="stop",
         )
@@ -867,14 +861,7 @@ def test_context_pressure_summarizes_only_completed_active_tool_results_from_ori
         request_id = prompt.split("Request ID: ", 1)[1].split("\n", 1)[0]
         generated.append(summary_messages)
         return InferenceResult(
-            text=json.dumps({
-                "request_id": request_id,
-                "complete": True,
-                "summary": "One record is ready.",
-                "key_facts": ["record-1 is ready."],
-                "uncertainties": [],
-                "limitations": [],
-            }),
+            text="CONTEXT\nOne record is ready.\n\nRETAIN\n- record-1 is ready.",
             completion_tokens=24,
             finish_reason="stop",
         )
@@ -1050,14 +1037,7 @@ def test_multiple_completed_active_tool_results_keep_distinct_sources_and_summar
             else "Status source reports degraded."
         )
         return InferenceResult(
-            text=json.dumps({
-                "request_id": request_id,
-                "complete": True,
-                "summary": summary_text,
-                "key_facts": [],
-                "uncertainties": [],
-                "limitations": [],
-            }),
+            text="CONTEXT\n" + summary_text,
             completion_tokens=24,
             finish_reason="stop",
         )
