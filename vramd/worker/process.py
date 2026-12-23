@@ -302,8 +302,9 @@ class WorkerProcess:
         context_capacity: int,
         max_input_tokens: int,
         max_tokens: int,
+        request_tag: int | None = None,
     ):
-        """Run bounded summary inference on this already-awake Worker backend."""
+        """Run bounded summary inference as part of its parent Worker request."""
         backend = self._backend
         if backend is None:
             raise BackendUnavailableError(
@@ -314,6 +315,7 @@ class WorkerProcess:
             context_capacity=context_capacity,
             max_input_tokens=max_input_tokens,
             max_tokens=max_tokens,
+            request_tag=request_tag,
         )
 
     def _wait_until_ready(self) -> None:
