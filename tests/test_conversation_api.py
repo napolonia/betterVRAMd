@@ -2067,10 +2067,14 @@ def test_queued_context_refresh_applies_manual_image_override(conversation_api):
             conversation["id"]
         )["timeline_generation"]
     )
-    assert request.context_summary_source == database.build_context_summary_source_manifest(
+    assert request.context_summary_source == database.build_canonical_history_summary_manifest(
         conversation["id"],
-        request.context_source,
+        request.canonical_history_source["manifest"],
+        current_client_message_id=current["client_message_id"],
         expected_timeline_generation=request.context_source["timeline_generation"],
+    )
+    assert request.context_summary_source["source_kind"] == (
+        "canonical_history_snapshot_v1"
     )
     assert [
         item["message_id"] for item in request.context_summary_source["messages"]
