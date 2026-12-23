@@ -8901,6 +8901,14 @@
       // the server. Send only this turn's text here; attachments and all prior
       // messages are resolved from their canonical stored records.
       const requestMessages = [{role: "user", content: message}];
+    // Branches intentionally retain their explicit prefix. Ordinary chats leave
+    // history selection to the server, which loads the complete canonical timeline.
+    const branchContextClientMessageIds = branchTurn
+      ? pending
+        .filter((item) => item.role === "user")
+        .map((item) => item.clientMessageId)
+        .filter((item) => typeof item === "string" && item.length > 0)
+      : null;
 
       let persistedContent = branchTurn
         ? branchTurn.message.savedContent
@@ -8998,6 +9006,9 @@
         client_message_id: clientMessageId,
         conversation_content: persistedContent,
         messages: requestMessages,
+        ...(branchContextClientMessageIds?.length
+          ? {context_client_message_ids: branchContextClientMessageIds}
+          : {}),
         ...(submittedImageContextAttachmentIds.length
           ? {image_context_attachment_ids: submittedImageContextAttachmentIds}
           : {}),
