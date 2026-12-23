@@ -4639,6 +4639,7 @@ class BetterVRAMdAPI:
                 if getattr(self.config, "context_history_retention", "maximum") == "protect_recent"
                 else 0
             ),
+            user_group_count=1,
         )
         canonical_entries = {
             entry["message_id"]: entry
