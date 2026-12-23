@@ -20,7 +20,7 @@ SOURCE_IDENTITY = {
 }
 
 
-def _summary_text(request_id, **overrides):
+def _summary_text(_request_id=None, **overrides):
     context = overrides.get(
         "summary",
         "The source records the confirmed values and their order.",
@@ -48,12 +48,7 @@ def _fake_generator(response_text):
 
     def generate(messages, **kwargs):
         calls.append((messages, kwargs))
-        user = messages[1]["content"]
-        if isinstance(user, str):
-            request_id = user.split("Request ID: ", 1)[1].split("\n", 1)[0]
-        else:
-            request_id = user[0]["text"].split("Request ID: ", 1)[1].split("\n", 1)[0]
-        text = response_text(request_id) if callable(response_text) else response_text
+        text = response_text() if callable(response_text) else response_text
         return InferenceResult(text=text, completion_tokens=32, finish_reason="stop")
 
     return generate, calls
