@@ -6325,32 +6325,7 @@
     byId("context-summary-title").textContent = "Conversation summary";
     byId("context-summary-status").textContent =
       "Saved historical summary · " + String(summary.covered_message_count || 0) + " source messages";
-    if (summary.usage && typeof summary.usage === "object") {
-      const usageParts = [];
-      if (Number.isInteger(summary.usage.prompt_tokens)) {
-        usageParts.push("prompt " + summary.usage.prompt_tokens.toLocaleString() + " tokens");
-      }
-      if (
-        Number.isInteger(summary.usage.completion_tokens)
-        && Number.isInteger(summary.usage.max_output_tokens)
-      ) {
-        usageParts.push(
-          "summary generation "
-            + summary.usage.completion_tokens.toLocaleString()
-            + " / "
-            + summary.usage.max_output_tokens.toLocaleString()
-            + " allowed output tokens"
-        );
-      } else if (Number.isInteger(summary.usage.completion_tokens)) {
-        usageParts.push("output " + summary.usage.completion_tokens.toLocaleString() + " tokens");
-      }
-      if (Number.isInteger(summary.usage.total_tokens)) {
-        usageParts.push("total " + summary.usage.total_tokens.toLocaleString() + " tokens");
-      }
-      if (usageParts.length) {
-        addText(content, "p", "llama.cpp inference usage · " + usageParts.join(" · "), "context-summary-usage");
-      }
-    }
+
     const body = addText(content, "div", summary.summary, "context-summary-body");
     body.setAttribute("role", "document");
     if (Array.isArray(summary.key_facts) && summary.key_facts.length) {
@@ -6366,6 +6341,52 @@
       for (const item of summary.uncertainties) {
         if (typeof item === "string" && item.trim()) addText(uncertainties, "li", item);
       }
+    }
+
+    const usage = summary.usage;
+    if (!usage || typeof usage !== "object") return;
+    const footer = addText(content, "section", "", "context-summary-metrics");
+    addText(footer, "h3", "Summary generation", "context-summary-section-title");
+    if (Number.isInteger(usage.completion_tokens) && Number.isInteger(usage.max_output_tokens)) {
+      const generated = usage.completion_tokens;
+      const allowed = usage.max_output_tokens;
+      addText(
+        footer,
+        "strong",
+        generated.toLocaleString() + " / " + allowed.toLocaleString(),
+        "context-summary-generation-count"
+      );
+      addText(footer, "p", "Generated output tokens / allowed output tokens", "context-summary-metrics-caption");
+      const meter = document.createElement("progress");
+      meter.className = "context-summary-token-meter";
+      meter.max = Math.max(1, allowed);
+      meter.value = Math.min(generated, allowed);
+      meter.setAttribute("aria-label", "Summary generation output token usage");
+      footer.appendChild(meter);
+    }
+    if (Number.isInteger(usage.history_tokens) && Number.isInteger(usage.summary_tokens)) {
+      const historyTokens = usage.history_tokens;
+      const summaryTokens = usage.summary_tokens;
+      addText(footer, "h3", "History compression", "context-summary-section-title");
+      addText(footer, "p", "Original history: " + historyTokens.toLocaleString() + " tokens", "context-summary-metric-line");
+      addText(footer, "p", "Generated summary: " + summaryTokens.toLocaleString() + " tokens", "context-summary-metric-line");
+      if (summaryTokens > 0) {
+        const ratio = historyTokens / summaryTokens;
+        const reduction = historyTokens > 0 ? (1 - summaryTokens / historyTokens) * 100 : 0;
+        addText(
+          footer,
+          "p",
+          "Compression: " + ratio.toFixed(1) + "× smaller · " + reduction.toFixed(1) + "% fewer tokens",
+          "context-summary-compression"
+        );
+      }
+      addText(footer, "p", "Counts use the selected model's tokenizer on history text and summary text; prompt instructions and chat-template overhead are excluded.", "context-summary-metrics-caption");
+    }
+    if (Number.isInteger(usage.prompt_tokens) || Number.isInteger(usage.total_tokens)) {
+      const detail = [];
+      if (Number.isInteger(usage.prompt_tokens)) detail.push("prompt " + usage.prompt_tokens.toLocaleString());
+      if (Number.isInteger(usage.total_tokens)) detail.push("inference total " + usage.total_tokens.toLocaleString());
+      addText(footer, "p", "llama.cpp inference usage · " + detail.join(" · ") + " tokens", "context-summary-metrics-caption");
     }
   }
 
