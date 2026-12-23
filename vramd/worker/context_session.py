@@ -267,6 +267,8 @@ class ManagedContextSessionStore:
                     current["conversation_id"] != conversation_id
                     or current["source_manifest"] != snapshot["source_manifest"]
                     or current["summary_source_manifest"] != snapshot["summary_source_manifest"]
+                    or current.get("canonical_history_source_manifest")
+                        != snapshot.get("canonical_history_source_manifest")
                 ):
                     raise ContextSessionError(
                         "The pinned Context source changed during a logical turn."
@@ -891,10 +893,16 @@ class ManagedContextSessionStore:
             if isinstance(entry, Mapping)
         ]
         canonical_messages = session.get("canonical_history_source_messages")
+        canonical_manifest = session.get("canonical_history_source_manifest")
+        canonical_entries = (
+            canonical_manifest.get("messages")
+            if isinstance(canonical_manifest, Mapping) else None
+        )
         if (
             len(source_ids) != len(summary_messages)
             or not source_ids
             or not isinstance(canonical_messages, list)
+            or not isinstance(canonical_entries, list)
         ):
             return None
         source_by_id = {
@@ -902,8 +910,22 @@ class ManagedContextSessionStore:
             for message in canonical_messages
             if isinstance(message, Mapping) and isinstance(message.get("id"), str)
         }
-        if any(message_id not in source_by_id for message_id in source_ids):
-            return None
+        manifest_by_id = {
+            entry.get("message_id"): entry
+            for entry in canonical_entries
+            if isinstance(entry, Mapping) and isinstance(entry.get("message_id"), str)
+        }
+        for entry, message_id in zip(summary_messages, source_ids):
+            canonical_entry = manifest_by_id.get(message_id)
+            source_message = source_by_id.get(message_id)
+            if (
+                canonical_entry is None
+                or source_message is None
+                or entry.get("position") != canonical_entry.get("position")
+                or entry.get("role") != canonical_entry.get("role")
+                or entry.get("fingerprint") != canonical_entry.get("fingerprint")
+            ):
+                return None
 
         material: list[dict[str, Any]] = []
         for message_id in source_ids:
