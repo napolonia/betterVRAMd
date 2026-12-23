@@ -8,6 +8,7 @@ import pytest
 from vramd.inference.base import (
     BackendUnavailableError,
     InferenceCancelledError,
+    InferenceContextBudgetError,
     InferenceRequestError,
     InferenceResult,
     InferenceTimeoutError,
@@ -140,6 +141,29 @@ def test_backend_passes_scheduler_request_tag_to_ipc_and_cancellation():
     assert backend.cancel_active(99) is True
     client.cancel_request_tag.assert_called_once_with(99)
 
+
+
+def test_summary_raises_typed_error_for_measured_native_context_overflow():
+    backend, client = make_backend(context_size=128)
+    backend._post_json = Mock(return_value={
+        "input_tokens": 110,
+        "model_position_count": 110,
+    })
+
+    with pytest.raises(InferenceContextBudgetError, match="complete Context summary input"):
+        backend.generate_summary(
+            [{"role": "user", "content": "oversized source"}],
+            context_capacity=128,
+            max_input_tokens=96,
+            max_tokens=16,
+        )
+
+    backend._post_json.assert_called_once_with(
+        "/v1/chat/completions/input_tokens",
+        {"messages": [{"role": "user", "content": "oversized source"}]},
+        request_tag=None,
+    )
+    client.request.assert_not_called()
 
 def test_backend_maps_remote_worker_errors_to_request_errors():
     backend, client = make_backend()
