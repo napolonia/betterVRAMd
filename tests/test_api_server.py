@@ -5733,14 +5733,10 @@ def test_manual_summary_generation_uses_scheduler_request_and_persists_full_cano
         match = re.search(r"Request ID: ([0-9a-f]{32})", prompt)
         assert match is not None
         return InferenceResult(
-            text=json.dumps({
-                "request_id": match.group(1),
-                "complete": True,
-                "summary": "The archive is stored in Faro.",
-                "key_facts": ["The archive location is Faro."],
-                "uncertainties": [],
-                "limitations": [],
-            }),
+            text=(
+                "CONTEXT\\nThe archive is stored in Faro.\\n\\n"
+                "RETAIN\\n- The archive location is Faro."
+            ),
             prompt_tokens=147,
             completion_tokens=32,
             history_tokens=12480,
