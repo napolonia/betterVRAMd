@@ -373,7 +373,7 @@ def test_multiple_tool_continuation_stages_rebudget_against_the_same_pinned_sour
     assert snapshot["compacted_turn_count"] == 2
 
 
-def test_incomplete_historical_exchange_is_never_selected_for_compaction():
+def test_incomplete_historical_exchange_remains_eligible_as_one_user_group():
     source = manifest()
     source["messages"][1]["turn_outcome"] = "partial"
     messages, provenance = candidate()
@@ -383,7 +383,44 @@ def test_incomplete_historical_exchange_is_never_selected_for_compaction():
         source_manifest=source,
         history_retention="maximum",
         protected_recent_turns=0,
-    ) == ("user-2", "assistant-2")
+    ) == ("user-1", "assistant-1")
+
+
+def test_unanswered_user_message_is_eligible_without_assistant_partner():
+    source = {
+        "messages": [
+            {
+                "message_id": "unanswered-user", "position": 0, "role": "user",
+                "selection_kind": "eligible_historical_turn_member",
+            },
+            {
+                "message_id": "current-user", "position": 1, "role": "user",
+                "selection_kind": "current_user",
+            },
+        ],
+        "dependencies": [],
+    }
+    messages = [
+        {"role": "user", "content": "An unanswered historical question."},
+        {"role": "user", "content": "The current question."},
+    ]
+    provenance = [
+        {"kind": "canonical_history", "message_id": "unanswered-user", "role": "user", "position": 0},
+        {"kind": "canonical_history", "message_id": "current-user", "role": "user", "position": 1, "selection_kind": "current_user"},
+    ]
+    group = choose_oldest_removable_turn(
+        messages=messages,
+        provenance=provenance,
+        source_manifest=source,
+        history_retention="maximum",
+        protected_recent_turns=0,
+    )
+    assert group == ("unanswered-user",)
+    revised_messages, revised_provenance = revised_candidate_without_turn(
+        messages, provenance, group
+    )
+    assert revised_messages == [messages[1]]
+    assert revised_provenance == [provenance[1]]
 
 
 def test_exact_budget_boundary_accepts_without_revising_the_candidate():

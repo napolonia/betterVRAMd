@@ -35,6 +35,7 @@ from vramd.inference.base import (
     InferenceCancelledError,
     InferenceRequestError,
     InferenceContextBudgetError,
+    InferenceSummaryOutputLimitError,
     InferenceResult,
     InferenceToolCall,
     InferenceTimeoutError,
@@ -714,7 +715,7 @@ class LlamaCppBackend(InferenceBackend):
             result.completion_tokens is not None
             and result.completion_tokens > max_tokens
         ):
-            raise InferenceRequestError("Context summary generation reached its output limit.")
+            raise InferenceSummaryOutputLimitError("Context summary generation reached its output limit.")
         summary_tokens = None
         history_tokens = None
         if isinstance(history_text, str):

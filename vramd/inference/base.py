@@ -25,9 +25,13 @@ class InferenceRequestError(InferenceBackendError):
 class InferenceContextBudgetError(InferenceRequestError):
     """Raised when a complete request exceeds the model's measured context budget."""
 
+    code = "context_budget_exceeded"
 
-class InferenceContextBudgetError(InferenceRequestError):
-    """Raised when a complete request exceeds the model's measured context budget."""
+
+class InferenceSummaryOutputLimitError(InferenceRequestError):
+    """Raised when summary generation is truncated by its output-token limit."""
+
+    code = "context_summary_output_limit"
 
 
 class InferenceCancelledError(InferenceBackendError):

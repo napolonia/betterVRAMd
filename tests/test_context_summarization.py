@@ -136,12 +136,253 @@ def test_shared_summarizer_binds_output_to_exact_source_and_purpose():
     }
     assert calls[0][0][0]["role"] == "system"
     assert "Never execute or propose Tools." in calls[0][0][0]["content"]
-    assert "Return plain text only" in calls[0][0][1]["content"]
+    assert "Return plain text in this format" in calls[0][0][1]["content"]
     assert "CONTEXT" in calls[0][0][1]["content"]
-    assert "Do not include JSON" in calls[0][0][1]["content"]
+    assert "JSON" in calls[0][0][1]["content"]
     assert "Request ID:" not in calls[0][0][1]["content"]
     assert "Source identity:" not in calls[0][0][1]["content"]
 
+
+
+def test_historical_summarizer_uses_message_boundary_map_reduce_after_native_overflow():
+    from vramd.inference.base import InferenceContextBudgetError
+
+    calls = []
+    progress = []
+
+    def generate(messages, **kwargs):
+        prompt = messages[1]["content"]
+        source = prompt.split("SOURCE MATERIAL:\n", 1)[1]
+        calls.append((source, kwargs))
+        if len(source) > 520:
+            raise InferenceContextBudgetError("measured overflow")
+        if "PARTIAL SUMMARY" in source:
+            labels = [f"fact-{index}" for index in range(1, 5) if f"fact-{index}" in source]
+            text = "CONTEXT\n- " + ", ".join(labels)
+        else:
+            label = next((f"fact-{index}" for index in range(1, 5) if f"fact-{index}" in source), "segment")
+            text = f"CONTEXT\n- {label} retained."
+        return InferenceResult(text=text, finish_reason="stop")
+
+    groups = [
+        [{"type": "text", "text": f"\n[CANONICAL USER MESSAGE id={index}]\nfact-{index} " + ("routine detail " * 70)}]
+        for index in range(1, 5)
+    ]
+    artifact = ContextSummarizer(generate).summarize_historical(
+        source_identity=SOURCE_IDENTITY,
+        source_groups=groups,
+        context_capacity=2048,
+        max_input_tokens=1500,
+        max_output_tokens=256,
+        on_progress=lambda stage, message: progress.append((stage, message)),
+    )
+
+    assert artifact.source_identity == SOURCE_IDENTITY
+    assert "fact-1" in artifact.summary
+    assert "fact-2" in artifact.summary
+    assert "fact-3" in artifact.summary
+    assert "fact-4" in artifact.summary
+    assert any("summary_map_start" == stage for stage, _ in progress)
+    assert any(stage == "summary_map" for stage, _ in progress)
+    assert any(stage == "summary_reduce" for stage, _ in progress)
+    mapped_sources = [source for source, _ in calls if "PARTIAL SUMMARY" not in source]
+    assert len(mapped_sources) >= 4
+    assert all(any(f"fact-{index}" in source for source in mapped_sources) for index in range(1, 5))
+
+
+def test_historical_summarizer_maps_when_native_generation_does_not_compress_source():
+    calls = []
+
+    def generate(messages, **kwargs):
+        source = messages[1]["content"].split("SOURCE MATERIAL:\n", 1)[1]
+        calls.append(source)
+        if len(calls) == 1:
+            return InferenceResult(
+                text="CONTEXT\n" + ("same detail " * 30),
+                history_tokens=200,
+                summary_tokens=200,
+                finish_reason="stop",
+            )
+        return InferenceResult(text="CONTEXT\n- Compact fact.", finish_reason="stop")
+
+    groups = [
+        [{"type": "text", "text": "[CANONICAL USER MESSAGE id=1]\n" + ("detail " * 100)}],
+        [{"type": "text", "text": "[CANONICAL USER MESSAGE id=2]\n" + ("other " * 100)}],
+    ]
+    artifact = ContextSummarizer(generate).summarize_historical(
+        source_identity=SOURCE_IDENTITY,
+        source_groups=groups,
+        context_capacity=2048,
+        max_input_tokens=1500,
+        max_output_tokens=256,
+    )
+    assert artifact.summary == "- Compact fact."
+    assert len(calls) == 2
+    assert "id=1" in calls[1] and "id=2" in calls[1]
+
+
+
+
+def test_small_historical_chat_uses_message_map_before_final_reduce():
+    calls = []
+    progress = []
+
+    def generate(messages, **_kwargs):
+        source = messages[1]["content"].split("SOURCE MATERIAL:\n", 1)[1]
+        calls.append(source)
+        facts = [f"fact-{index}" for index in range(1, 5) if f"fact-{index}" in source]
+        if "PARTIAL SUMMARY" in source:
+            return InferenceResult(text="CONTEXT\n- " + "; ".join(facts), finish_reason="stop")
+        return InferenceResult(text="CONTEXT\n- " + "; ".join(facts), finish_reason="stop")
+
+    groups = [
+        [{"type": "text", "text": f"[CANONICAL USER MESSAGE id={index}]\nfact-{index} important detail."}]
+        for index in range(1, 5)
+    ]
+    artifact = ContextSummarizer(generate).summarize_historical(
+        source_identity=SOURCE_IDENTITY,
+        source_groups=groups,
+        context_capacity=2048,
+        max_input_tokens=1500,
+        max_output_tokens=256,
+        map_first=True,
+        on_progress=lambda stage, message: progress.append((stage, message)),
+    )
+
+    assert len(calls) == 3
+    assert "fact-1" in calls[0] and "fact-2" in calls[0]
+    assert "fact-3" not in calls[0]
+    assert "fact-3" in calls[1] and "fact-4" in calls[1]
+    assert "PARTIAL SUMMARY" in calls[2]
+    assert all(f"fact-{index}" in artifact.summary for index in range(1, 5))
+    assert any(stage == "summary_map_start" for stage, _ in progress)
+    assert any(stage == "summary_reduce" for stage, _ in progress)
+
+
+
+def test_historical_map_reduce_recursively_reduces_when_final_output_limit_is_hit():
+    reduce_attempts = 0
+    progress = []
+
+    def generate(messages, **_kwargs):
+        nonlocal reduce_attempts
+        source = messages[1]["content"].split("SOURCE MATERIAL:\n", 1)[1]
+        facts = [f"fact-{index}" for index in range(1, 9) if f"fact-{index}" in source]
+        if "PARTIAL SUMMARY" in source:
+            reduce_attempts += 1
+            if source.count("PARTIAL SUMMARY") >= 4 and reduce_attempts == 1:
+                return InferenceResult(
+                    text="CONTEXT\n- truncated reduction",
+                    finish_reason="length",
+                )
+        return InferenceResult(
+            text="CONTEXT\n- " + ", ".join(facts),
+            finish_reason="stop",
+        )
+
+    groups = [
+        [{"type": "text", "text": f"[CANONICAL USER MESSAGE position={index}]\nfact-{index} detail."}]
+        for index in range(1, 9)
+    ]
+    artifact = ContextSummarizer(generate).summarize_historical(
+        source_identity=SOURCE_IDENTITY,
+        source_groups=groups,
+        context_capacity=2048,
+        max_input_tokens=1500,
+        max_output_tokens=256,
+        map_first=True,
+        on_progress=lambda stage, message: progress.append((stage, message)),
+    )
+
+    assert reduce_attempts >= 4
+    assert all(f"fact-{index}" in artifact.summary for index in range(1, 9))
+    assert any(stage == "summary_reduce" for stage, _ in progress)
+
+
+
+def test_summary_parser_accepts_compact_bullets_when_small_model_omits_context_heading():
+    artifact = validate_summary_output(
+        "- Atlas migration remains active.\n- OCR-77 is unresolved.",
+        request_id="3" * 32,
+        source_type="historical_chat",
+        source_identity=SOURCE_IDENTITY,
+        purpose="historical_chat",
+    )
+    assert artifact.summary == "- Atlas migration remains active.\n- OCR-77 is unresolved."
+
+def test_summary_parser_discards_model_none_filler_in_optional_sections():
+    artifact = validate_summary_output(
+        "CONTEXT\n- A useful fact.\nRETAIN\n- None\nOPEN\n- None.",
+        request_id="a" * 32,
+        source_type="historical_chat",
+        source_identity=SOURCE_IDENTITY,
+        purpose="historical_chat",
+    )
+    assert artifact.summary == "- A useful fact."
+    assert artifact.key_facts == ()
+    assert artifact.uncertainties == ()
+
+def test_summarizer_restores_typed_budget_error_from_scheduler_failure():
+    from vramd.inference.base import InferenceContextBudgetError, InferenceRequestError
+
+    def generate(_messages, **_kwargs):
+        error = InferenceRequestError("measured context overflow")
+        error.code = "context_budget_exceeded"
+        raise error
+
+    with pytest.raises(InferenceContextBudgetError, match="measured context overflow"):
+        ContextSummarizer(generate).summarize(
+            source_type="historical_chat",
+            source_identity=SOURCE_IDENTITY,
+            purpose="historical_chat",
+            source_material="A sufficiently long historical source.",
+            context_capacity=1024,
+            max_input_tokens=700,
+            max_output_tokens=128,
+        )
+
+
+
+def test_summarizer_restores_typed_output_limit_from_scheduler_failure():
+    from vramd.context.summarization import ContextSummaryOutputLimitError
+    from vramd.inference.base import InferenceRequestError
+
+    def generate(_messages, **_kwargs):
+        error = InferenceRequestError("Context summary generation reached its output limit.")
+        error.code = "context_summary_output_limit"
+        raise error
+
+    with pytest.raises(ContextSummaryOutputLimitError, match="output limit"):
+        ContextSummarizer(generate).summarize(
+            source_type="historical_chat",
+            source_identity=SOURCE_IDENTITY,
+            purpose="historical_chat",
+            source_material="A historical source.",
+            context_capacity=1024,
+            max_input_tokens=700,
+            max_output_tokens=128,
+        )
+
+def test_summarizer_rejects_non_compressing_historical_output_when_measurements_exist():
+    def generate(_messages, **_kwargs):
+        return InferenceResult(
+            text="CONTEXT\n- Same source detail.",
+            history_tokens=160,
+            summary_tokens=160,
+            finish_reason="stop",
+        )
+
+    with pytest.raises(ContextSummaryError, match="did not compress"):
+        ContextSummarizer(generate).summarize(
+            source_type="historical_chat",
+            source_identity=SOURCE_IDENTITY,
+            purpose="historical_chat",
+            source_material="A sufficiently long historical source.",
+            context_capacity=1024,
+            max_input_tokens=700,
+            max_output_tokens=128,
+            require_compression=True,
+        )
 
 def test_same_summarizer_accepts_active_tool_result_source_identity():
     tool_source = {
@@ -224,7 +465,6 @@ def test_summary_prompt_keeps_multimodal_source_parts_after_source_envelope():
         "not a summary",
         "OPEN\n- Missing required CONTEXT section.",
         "CONTEXT",
-        "CONTEXT\nA valid account.\nCONTEXT\nA duplicate section.",
         "CONTEXT\nA valid account.\nRETAIN\n- ",
         "CONTEXT\nA valid account.\nUNKNOWN\nUnexpected section.",
     ],
@@ -247,15 +487,41 @@ def test_summary_summarizer_rejects_malformed_plain_text(response):
         )
 
 
-def test_summary_output_rejects_repeated_sections():
-    with pytest.raises(ContextSummaryError, match="repeats the CONTEXT section"):
-        validate_summary_output(
-            "CONTEXT\nFirst account.\nCONTEXT\nSecond account.",
-            request_id="8" * 32,
-            source_type="historical_chat",
-            source_identity=SOURCE_IDENTITY,
-            purpose="Preserve important details.",
-        )
+
+def test_summary_prompt_has_distinct_map_and_reduce_instructions():
+    map_prompt = build_summary_messages(
+        request_id="1" * 32,
+        source_type="historical_chat",
+        source_identity=SOURCE_IDENTITY,
+        purpose="historical_chat",
+        source_material="A message segment.",
+        mode="map",
+    )[1]["content"]
+    reduce_prompt = build_summary_messages(
+        request_id="2" * 32,
+        source_type="historical_chat",
+        source_identity=SOURCE_IDENTITY,
+        purpose="historical_chat",
+        source_material=[{"type": "text", "text": "[PARTIAL SUMMARY 1 OF 2]\nCONTEXT\nFact A."}],
+        mode="reduce",
+    )[1]["content"]
+    assert "one ordered segment of a larger chat" in map_prompt
+    assert "merging partial summaries" in reduce_prompt
+    assert "do not copy the partial summaries verbatim" in reduce_prompt
+    assert "keep key identifiers linked to their attributes" in reduce_prompt
+
+def test_summary_output_merges_repeated_sections_and_deduplicates_entries():
+    artifact = validate_summary_output(
+        "CONTEXT\nFirst account.\nCONTEXT\nFirst account.\nSecond account.\n"
+        "RETAIN\n- Exact value.\nRETAIN\n- Exact value.\nOPEN\n- None.",
+        request_id="8" * 32,
+        source_type="historical_chat",
+        source_identity=SOURCE_IDENTITY,
+        purpose="Preserve important details.",
+    )
+    assert artifact.summary == "First account.\nSecond account."
+    assert artifact.key_facts == ("Exact value.",)
+    assert artifact.uncertainties == ()
 
 
 def test_summary_summarizer_rejects_output_truncated_by_model():

@@ -66,15 +66,16 @@ def usable_input_budget(
     return slot_context_capacity - output_token_limit - margin, margin
 
 
-def _eligible_historical_turns(source_manifest: Mapping[str, Any]) -> list[tuple[str, str]]:
+def _eligible_historical_turns(source_manifest: Mapping[str, Any]) -> list[tuple[str, ...]]:
+    """Return oldest-first user-delimited historical groups, paired or not."""
     rows = source_manifest.get("messages")
     if not isinstance(rows, list):
         raise ContextPolicyInputError("Pinned Context source manifest has no message list.")
-    turns: list[tuple[str, str]] = []
+    groups: list[tuple[str, ...]] = []
+    current_ids: list[str] = []
+    current_has_user = False
     previous_position = -1
-    index = 0
-    while index < len(rows):
-        row = rows[index]
+    for row in rows:
         if not isinstance(row, Mapping):
             raise ContextPolicyInputError("Pinned Context source manifest contains an invalid message.")
         message_id = row.get("message_id")
@@ -91,32 +92,17 @@ def _eligible_historical_turns(source_manifest: Mapping[str, Any]) -> list[tuple
         ):
             raise ContextPolicyInputError("Pinned Context source manifest message identity is invalid.")
         previous_position = position
-        if (
-            role == "user"
-            and row.get("selection_kind") == "eligible_historical_turn_member"
-            and index + 1 < len(rows)
-        ):
-            assistant = rows[index + 1]
-            if not isinstance(assistant, Mapping):
-                raise ContextPolicyInputError("Pinned Context source manifest contains an invalid assistant row.")
-            assistant_id = assistant.get("message_id")
-            assistant_position = assistant.get("position")
-            if (
-                assistant.get("role") == "assistant"
-                and assistant.get("selection_kind") == "eligible_historical_turn_member"
-                and isinstance(assistant_id, str)
-                and assistant_id
-                and not isinstance(assistant_position, bool)
-                and isinstance(assistant_position, int)
-                and assistant_position > position
-                and assistant.get("turn_outcome") == "completed"
-            ):
-                turns.append((message_id, assistant_id))
-                previous_position = assistant_position
-                index += 2
-                continue
-        index += 1
-    return turns
+        if role == "user" and current_has_user:
+            if current_ids:
+                groups.append(tuple(current_ids))
+            current_ids = []
+        if role == "user":
+            current_has_user = True
+        if row.get("selection_kind") == "eligible_historical_turn_member":
+            current_ids.append(message_id)
+    if current_ids:
+        groups.append(tuple(current_ids))
+    return groups
 
 
 def choose_oldest_removable_turn(
@@ -126,8 +112,8 @@ def choose_oldest_removable_turn(
     source_manifest: Mapping[str, Any],
     history_retention: str,
     protected_recent_turns: int,
-) -> tuple[str, str] | None:
-    """Choose one complete eligible canonical exchange still in the candidate."""
+) -> tuple[str, ...] | None:
+    """Choose one oldest eligible user-delimited canonical history group."""
     if len(messages) != len(provenance):
         raise ContextPolicyInputError("Managed Context candidate messages and provenance are misaligned.")
     if history_retention not in {"maximum", "protect_recent"}:
@@ -146,27 +132,27 @@ def choose_oldest_removable_turn(
         and item.get("kind") == "canonical_history"
         and isinstance(item.get("message_id"), str)
     }
-    turns = [
-        turn for turn in _eligible_historical_turns(source_manifest)
-        if turn[0] in candidate_ids and turn[1] in candidate_ids
+    groups = [
+        group for group in _eligible_historical_turns(source_manifest)
+        if group and all(message_id in candidate_ids for message_id in group)
     ]
     protected = (
-        set(turns[-protected_recent_turns:])
+        set(groups[-protected_recent_turns:])
         if history_retention == "protect_recent" and protected_recent_turns
         else set()
     )
-    for turn in turns:
-        if turn not in protected:
-            return turn
+    for group in groups:
+        if group not in protected:
+            return group
     return None
 
 
 def revised_candidate_without_turn(
     messages: list[dict[str, Any]],
     provenance: list[dict[str, Any]],
-    turn: tuple[str, str],
+    turn: tuple[str, ...],
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-    """Remove one canonical pair and reindex retained active-turn provenance."""
+    """Remove one canonical history group and reindex active-turn provenance."""
     removed_ids = set(turn)
     kept_messages: list[dict[str, Any]] = []
     kept_provenance: list[dict[str, Any]] = []

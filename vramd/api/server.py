@@ -6689,6 +6689,18 @@ class BetterVRAMdAPI:
                         "summary_model_unsupported",
                     )
                 context_capacity = getattr(manager.config, "context_size", None)
+                context_capacity_source = "global_default"
+                lifecycle = getattr(manager, "lifecycle", None)
+                context_size_getter = getattr(lifecycle, "get_model_context_size", None)
+                if callable(context_size_getter):
+                    model_context_capacity = context_size_getter(model_name)
+                    if (
+                        isinstance(model_context_capacity, int)
+                        and not isinstance(model_context_capacity, bool)
+                        and model_context_capacity > 0
+                    ):
+                        context_capacity = model_context_capacity
+                        context_capacity_source = "model_worker_configuration"
                 if (
                     isinstance(context_capacity, bool)
                     or not isinstance(context_capacity, int)
@@ -6720,9 +6732,10 @@ class BetterVRAMdAPI:
                         "summary_input_budget_unavailable",
                     )
                 logger.info(
-                    "Manual Context summary budget: context=%s output_reserve=%s "
+                    "Manual Context summary budget: context=%s source=%s output_reserve=%s "
                     "safety_margin=%s (%s%%) usable_input=%s",
                     context_capacity,
+                    context_capacity_source,
                     output_tokens,
                     safety_margin_tokens,
                     safety_margin_percent,
@@ -6851,11 +6864,12 @@ class BetterVRAMdAPI:
                             "attachment_storage_unavailable",
                         )
                     image_state = {"count": 0, "total_bytes": 0}
-                    source_material: list[dict[str, Any]] = []
+                    source_material_groups: list[list[dict[str, Any]]] = []
                     history_text_parts: list[str] = []
                     for message in source_messages:
                         role = message["role"]
                         content = copy.deepcopy(message["content"])
+                        message_material: list[dict[str, Any]] = []
                         if role == "user":
                             content = _conversation_content_for_inference(
                                 content,
@@ -6866,12 +6880,12 @@ class BetterVRAMdAPI:
                                 document_state={"count": 0, "total_bytes": 0},
                                 allow_library_snapshots=True,
                             )
-                        source_material.append({
+                        message_material.append({
                             "type": "text",
-                            "text": f"\n[CANONICAL {role.upper()} MESSAGE id={message['id']} position={message['position']}]\n",
+                            "text": f"\n[CANONICAL {role.upper()} MESSAGE position={message['position']}]\n",
                         })
                         if isinstance(content, str):
-                            source_material.append({"type": "text", "text": content})
+                            message_material.append({"type": "text", "text": content})
                             history_text_parts.append(content)
                         elif isinstance(content, list):
                             for part in content:
@@ -6882,23 +6896,23 @@ class BetterVRAMdAPI:
                                         "context_summary_source_unsupported",
                                     )
                                 if part.get("type") == "text" and isinstance(part.get("text"), str):
-                                    source_material.append(copy.deepcopy(part))
+                                    message_material.append(copy.deepcopy(part))
                                     history_text_parts.append(part["text"])
                                 elif part.get("type") == "image_file":
-                                    source_material.append(copy.deepcopy(part))
+                                    message_material.append(copy.deepcopy(part))
                                 else:
                                     encoded_part = json.dumps(
                                         part, ensure_ascii=False, sort_keys=True,
                                         separators=(",", ":"), allow_nan=False,
                                     )
-                                    source_material.append({"type": "text", "text": encoded_part})
+                                    message_material.append({"type": "text", "text": encoded_part})
                                     history_text_parts.append(encoded_part)
                         else:
                             encoded_content = json.dumps(
                                 content, ensure_ascii=False, sort_keys=True,
                                 separators=(",", ":"), allow_nan=False,
                             )
-                            source_material.append({"type": "text", "text": encoded_content})
+                            message_material.append({"type": "text", "text": encoded_content})
                             history_text_parts.append(encoded_content)
 
                         tool_protocol = message.get("tool_protocol")
@@ -6907,11 +6921,12 @@ class BetterVRAMdAPI:
                                 tool_protocol, ensure_ascii=False, sort_keys=True,
                                 separators=(",", ":"), allow_nan=False,
                             )
-                            source_material.append({
+                            message_material.append({
                                 "type": "text",
                                 "text": "\nPERSISTED TOOL PROTOCOL (canonical source):\n" + encoded_protocol,
                             })
                             history_text_parts.append(encoded_protocol)
+                        source_material_groups.append(message_material)
 
                     identity = historical_chat_source_identity(summary_manifest)
                     progress(
@@ -6924,7 +6939,7 @@ class BetterVRAMdAPI:
                         ),
                     )
 
-                    generation_usage: dict[str, int | str | None] = {}
+                    generation_usage: dict[str, int | float | str | None] = {}
 
                     def generate(messages, **budgets):
                         generation_usage["max_output_tokens"] = budgets["max_tokens"]
@@ -6987,18 +7002,46 @@ class BetterVRAMdAPI:
                         )
                         return result
 
-                    artifact = ContextSummarizer(generate).summarize(
-                        source_type="historical_chat",
+                    artifact = ContextSummarizer(generate).summarize_historical(
                         source_identity=identity,
-                        purpose="historical_chat",
-                        source_material=source_material,
+                        source_groups=source_material_groups,
                         context_capacity=context_capacity,
                         max_input_tokens=input_tokens,
                         max_output_tokens=output_tokens,
+                        on_progress=progress,
+                        require_compression=image_state["count"] == 0,
+                        map_first=True,
                     )
+                    history_token_count = generation_usage.get("history_tokens")
+                    summary_token_count = generation_usage.get("summary_tokens")
+                    if (
+                        image_state["count"] == 0
+                        and isinstance(history_token_count, int)
+                        and not isinstance(history_token_count, bool)
+                        and history_token_count > 0
+                        and isinstance(summary_token_count, int)
+                        and not isinstance(summary_token_count, bool)
+                    ):
+                        compression_percent = round(
+                            (history_token_count - summary_token_count)
+                            / history_token_count * 100,
+                            1,
+                        )
+                        generation_usage["compression_percent"] = compression_percent
+                        logger.info(
+                            "Manual Context summary compression: source_tokens=%s "
+                            "summary_tokens=%s reduction=%s%%",
+                            history_token_count,
+                            summary_token_count,
+                            compression_percent,
+                        )
+                        progress(
+                            "summary_compression",
+                            f"Measured {history_token_count} source tokens and {summary_token_count} summary tokens ({compression_percent}% reduction).",
+                        )
                     progress(
                         "summary_validated",
-                        "The generated summary passed plain-text section and source-identity validation.",
+                        "The generated summary passed plain-text section, source-identity, and compression validation.",
                     )
                     if state["disconnected"]:
                         return

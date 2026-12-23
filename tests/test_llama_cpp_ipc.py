@@ -150,7 +150,7 @@ def test_summary_raises_typed_error_for_measured_native_context_overflow():
         "model_position_count": 110,
     })
 
-    with pytest.raises(InferenceContextBudgetError, match="complete Context summary input"):
+    with pytest.raises(InferenceContextBudgetError, match="complete Context summary input") as caught:
         backend.generate_summary(
             [{"role": "user", "content": "oversized source"}],
             context_capacity=128,

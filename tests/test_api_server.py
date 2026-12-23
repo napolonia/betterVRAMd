@@ -5718,6 +5718,12 @@ def test_manual_summary_generation_uses_scheduler_request_and_persists_full_cano
             },
         ],
     )
+    unanswered = database.append_message(
+        conversation["id"],
+        "user",
+        "A historical user message with no assistant response.",
+        client_message_id="manual-unanswered-user",
+    )
     manager.conversation_database = database
     manager.attachment_store = object()
     manager.library_store = None
@@ -5725,6 +5731,7 @@ def test_manual_summary_generation_uses_scheduler_request_and_persists_full_cano
     manager.get_inference_model = lambda: "alpha"
     manager.config.context_size = 2048
     manager.config.context_safety_margin_percent = 5.0
+    manager.lifecycle = SimpleNamespace(get_model_context_size=lambda name: 4096)
     api._worker_enabled = True
     captured = {}
 
@@ -5733,8 +5740,8 @@ def test_manual_summary_generation_uses_scheduler_request_and_persists_full_cano
         assert kwargs["native_model_turn"] is False
         assert kwargs["options"]["native_model_turn"] is False
         assert kwargs["options"]["summary_generation"] is True
-        assert kwargs["options"]["summary_context_capacity"] == 2048
-        assert kwargs["options"]["summary_max_input_tokens"] == 1433
+        assert kwargs["options"]["summary_context_capacity"] == 4096
+        assert kwargs["options"]["summary_max_input_tokens"] == 3379
         assert kwargs["options"]["max_tokens"] == 512
         request_id = 731
         kwargs["on_request_started"](request_id)
@@ -5777,7 +5784,7 @@ def test_manual_summary_generation_uses_scheduler_request_and_persists_full_cano
         and event.get("type") == "complete"
     )
     assert completed["data"]["summary"] == "The archive is stored in Faro."
-    assert completed["data"]["covered_message_count"] == 3
+    assert completed["data"]["covered_message_count"] == 4
     assert completed["data"]["usage"] == {
         "prompt_tokens": 147,
         "completion_tokens": 32,
@@ -5787,6 +5794,7 @@ def test_manual_summary_generation_uses_scheduler_request_and_persists_full_cano
         "history_tokens": 12480,
         "summary_tokens": 310,
         "summary_token_scope": "complete_generated_text",
+        "compression_percent": 97.5,
     }
     assert captured["options"]["summary_generation"] is True
     assert "The archive is stored in Faro." in captured["options"]["summary_history_text"]
@@ -5794,6 +5802,7 @@ def test_manual_summary_generation_uses_scheduler_request_and_persists_full_cano
     assert "Interrupted after a partial response." in captured["options"]["summary_history_text"]
     assert "manual-history-call" in captured["options"]["summary_history_text"]
     assert "The persisted historical Tool result." in captured["options"]["summary_history_text"]
+    assert "A historical user message with no assistant response." in captured["options"]["summary_history_text"]
     assert captured["native_model_turn"] is False
 
     saved = database.get_context_summary(conversation["id"])
@@ -5802,6 +5811,7 @@ def test_manual_summary_generation_uses_scheduler_request_and_persists_full_cano
     assert saved["artifact"]["usage"]["history_tokens"] == 12480
     assert saved["artifact"]["usage"]["summary_tokens"] == 310
     assert saved["artifact"]["usage"]["summary_token_scope"] == "complete_generated_text"
+    assert saved["artifact"]["usage"]["compression_percent"] == 97.5
     summary_status, summary_payload = request_json(
         base + "/v1/conversations/" + conversation["id"] + "/summary"
     )
@@ -5809,7 +5819,8 @@ def test_manual_summary_generation_uses_scheduler_request_and_persists_full_cano
     assert summary_payload["data"]["usage"]["history_tokens"] == 12480
     assert summary_payload["data"]["usage"]["summary_tokens"] == 310
     assert summary_payload["data"]["usage"]["summary_token_scope"] == "complete_generated_text"
+    assert summary_payload["data"]["usage"]["compression_percent"] == 97.5
     assert [entry["message_id"] for entry in saved["source_manifest"]["messages"]] == [
-        first["id"], second["id"], irregular["id"]
+        first["id"], second["id"], irregular["id"], unanswered["id"]
     ]
-    assert len(database.get_conversation(conversation["id"])["messages"]) == 3
+    assert len(database.get_conversation(conversation["id"])["messages"]) == 4
