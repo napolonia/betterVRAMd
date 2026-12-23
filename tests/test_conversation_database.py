@@ -862,6 +862,43 @@ def test_context_source_snapshot_keeps_raw_rows_and_selected_inference_rows_toge
     assert snapshot["linked_requests_by_message"][first["id"]] == {"701"}
 
 
+
+def test_context_source_keeps_useful_incomplete_assistant_output(tmp_path: Path):
+    database = ConversationDatabase(tmp_path / "incomplete-context.sqlite3")
+    conversation = database.create_conversation("Incomplete response context")
+    first = database.append_message(
+        conversation["id"], "user", "Tell me a story",
+        client_message_id="story-request",
+    )
+    database.link_message_to_request(conversation["id"], first["id"], 701)
+    partial = database.append_assistant_response(
+        conversation["id"],
+        {
+            "status": "incomplete",
+            "error": "Generation ended at the output limit.",
+            "partial_text": "The Lantern of Willowbrook is about Lila finding her lost dreams.",
+        },
+        request_id=701,
+    )
+    current = database.append_message(
+        conversation["id"], "user", "What was that story about?",
+        client_message_id="story-followup",
+    )
+
+    context = database.get_context_messages_for_turn(
+        conversation["id"],
+        ["story-request", "story-followup"],
+        "story-followup",
+    )
+
+    assert [message["id"] for message in context] == [
+        first["id"], partial["id"], current["id"],
+    ]
+    assert context[1]["content"] == (
+        "The Lantern of Willowbrook is about Lila finding her lost dreams."
+    )
+
+
 def test_tool_protocol_is_restored_with_its_completed_assistant_turn(tmp_path: Path):
     database = ConversationDatabase(tmp_path / "tool-protocol.sqlite3")
     conversation = database.create_conversation("Tool protocol history")
