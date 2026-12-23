@@ -2727,10 +2727,16 @@ class ConversationDatabase:
                 except (TypeError, ValueError, json.JSONDecodeError):
                     existing_valid = False
                     existing_coverage = None
-                if existing_valid and (
+                same_source_contract = (
+                    isinstance(existing_manifest, dict)
+                    and existing_manifest.get("source_kind")
+                        == source_manifest.get("source_kind")
+                )
+                if existing_valid and same_source_contract and (
                     existing_coverage > coverage
                     or (
                         existing_coverage == coverage
+                        and existing_manifest == source_manifest
                         and not allow_replace_same_coverage
                     )
                 ):
