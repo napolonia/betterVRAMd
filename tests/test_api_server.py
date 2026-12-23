@@ -3739,6 +3739,7 @@ def test_saved_context_summary_api_returns_only_read_only_summary_fields(
         "key_facts": ["Archive A is in Faro.", "Archive B is in Porto."],
         "uncertainties": ["The review owner is unconfirmed."],
         "covered_message_count": 4,
+        "usage": None,
         "created_at": 100.0,
         "updated_at": 110.0,
     }
