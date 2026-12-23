@@ -104,6 +104,8 @@ def _parse_summary_sections(text: str) -> tuple[str, tuple[str, ...], tuple[str,
             continue
         heading = line.upper()
         if heading in {"CONTEXT", "RETAIN", "OPEN"}:
+            if current is None and heading != "CONTEXT":
+                raise ContextSummaryError("Generated Context summary must begin with CONTEXT.")
             if heading in sections:
                 raise ContextSummaryError(f"Generated Context summary repeats the {heading} section.")
             sections[heading] = []
@@ -114,6 +116,8 @@ def _parse_summary_sections(text: str) -> tuple[str, tuple[str, ...], tuple[str,
         if current == "CONTEXT":
             sections[current].append(line)
         else:
+            if line in {"-", "*"}:
+                raise ContextSummaryError(f"Generated Context summary has an empty {current} entry.")
             if line.startswith(("- ", "* ")):
                 line = line[2:].strip()
             if not line:
