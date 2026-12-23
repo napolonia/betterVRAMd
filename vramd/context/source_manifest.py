@@ -142,6 +142,102 @@ def _validate_dependency(dependency: Any) -> dict[str, Any]:
     return result
 
 
+CANONICAL_HISTORY_SOURCE_SCHEMA_VERSION = 1
+CANONICAL_HISTORY_SOURCE_KIND = "canonical_history_snapshot_v1"
+
+
+def build_canonical_history_source_manifest(
+    source_messages: list[dict[str, Any]],
+    dependencies: list[dict[str, Any]],
+    *,
+    conversation_id: str,
+    timeline_generation: int,
+) -> dict[str, Any]:
+    """Describe every persisted canonical message without inference eligibility rules.
+
+    Positions must be ordered, but gaps, role sequences, incomplete turns and
+    non-completed assistant outcomes are valid source history.
+    """
+    if not isinstance(conversation_id, str) or not conversation_id:
+        raise ContextSourceError("Canonical history source requires a conversation ID.")
+    if (
+        isinstance(timeline_generation, bool)
+        or not isinstance(timeline_generation, int)
+        or timeline_generation < 0
+    ):
+        raise ContextSourceError("Canonical history timeline generation is invalid.")
+    if not isinstance(source_messages, list):
+        raise ContextSourceError("Canonical history source messages must be a list.")
+
+    entries: list[dict[str, Any]] = []
+    seen_message_ids: set[str] = set()
+    previous_position = -1
+    for message in source_messages:
+        if not isinstance(message, dict):
+            raise ContextSourceError("Canonical history source row must be an object.")
+        message_id = message.get("id")
+        position = message.get("position")
+        role = message.get("role")
+        client_message_id = message.get("client_message_id")
+        if not isinstance(message_id, str) or not message_id:
+            raise ContextSourceError("Canonical history row is missing its database ID.")
+        if message_id in seen_message_ids:
+            raise ContextSourceError("Canonical history contains duplicate database IDs.")
+        if (
+            isinstance(position, bool)
+            or not isinstance(position, int)
+            or position < 0
+            or position <= previous_position
+        ):
+            raise ContextSourceError("Canonical history positions must be strictly increasing.")
+        if role not in {"system", "developer", "user", "assistant"}:
+            raise ContextSourceError("Canonical history contains an unsupported persisted role.")
+        if client_message_id is not None and not isinstance(client_message_id, str):
+            raise ContextSourceError("Canonical client message provenance is invalid.")
+
+        entry = {
+            "message_id": message_id,
+            "position": position,
+            "role": role,
+            "fingerprint": _message_fingerprint(message),
+        }
+        if client_message_id is not None:
+            entry["client_message_id"] = client_message_id
+        if role == "assistant":
+            entry["turn_outcome"] = _assistant_turn_outcome(message.get("content"))
+        entries.append(entry)
+        seen_message_ids.add(message_id)
+        previous_position = position
+
+    if not isinstance(dependencies, list):
+        raise ContextSourceError("Canonical history dependencies must be a list.")
+    normalized_dependencies: list[dict[str, Any]] = []
+    seen_dependencies: dict[tuple[str, str], dict[str, Any]] = {}
+    for dependency in dependencies:
+        normalized = _validate_dependency(dependency)
+        key = (normalized["kind"], normalized["source_id"])
+        existing = seen_dependencies.get(key)
+        if existing is not None:
+            if existing != normalized:
+                raise ContextSourceError(
+                    "A canonical history dependency has conflicting content revisions."
+                )
+            continue
+        seen_dependencies[key] = normalized
+        normalized_dependencies.append(normalized)
+
+    return {
+        "schema_version": CANONICAL_HISTORY_SOURCE_SCHEMA_VERSION,
+        "source_kind": CANONICAL_HISTORY_SOURCE_KIND,
+        "message_fingerprint_version": MESSAGE_FINGERPRINT_VERSION,
+        "dependency_revision_version": DEPENDENCY_REVISION_VERSION,
+        "conversation_id": conversation_id,
+        "timeline_generation": timeline_generation,
+        "messages": entries,
+        "dependencies": normalized_dependencies,
+    }
+
+
 def build_context_source_snapshot(
     source_messages: list[dict[str, Any]],
     dependencies: list[dict[str, Any]],
