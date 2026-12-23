@@ -191,7 +191,6 @@ class WorkerProcess:
             capture_llama_file = (
                 self.config.logging_enabled
                 and self.config.file_logging
-                and not (getattr(self.config, "debug", False) and llama_console_output)
             )
             try:
                 if capture_llama_file:
