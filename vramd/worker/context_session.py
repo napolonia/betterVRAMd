@@ -330,17 +330,13 @@ class ManagedContextSessionStore:
                     "usable_input_budget": usable_budget,
                     "safety_margin_tokens": safety_margin,
                 }
-                if measurements["model_position_count"] <= usable_budget:
-                    return {
-                        "decision": "accept",
-                    }
-
                 canonical_source_available = (
                     isinstance(session.get("canonical_history_source_manifest"), Mapping)
                     and isinstance(session.get("canonical_history_source_messages"), list)
                 )
-                # A verified cached summary is a zero-generation optimisation.
-                # If it still leaves pressure, later validations can extend its prefix.
+                # Reuse a verified persisted summary before accepting the full
+                # candidate. A cache hit is a context substitution, not summary
+                # generation; native measures the revised candidate next.
                 if not session["summary_lookup_attempted"]:
                     session["summary_lookup_attempted"] = True
                     summary_candidate = self._cached_historical_summary_candidate(session)
@@ -371,6 +367,13 @@ class ManagedContextSessionStore:
                             "provenance": copy.deepcopy(revised_provenance),
                             "summary_source_manifest": copy.deepcopy(session["summary_source_manifest"]),
                         }
+
+                # Without a reusable summary, keep the complete candidate when
+                # it fits. Historical summary generation is pressure-driven.
+                if measurements["model_position_count"] <= usable_budget:
+                    return {
+                        "decision": "accept",
+                    }
 
                 # A summary that still leaves pressure grows by one complete
                 # user-delimited canonical history group. Each replacement is
@@ -1088,11 +1091,11 @@ class ManagedContextSessionStore:
 
         attempted = False
         try:
-            source_material = self._historical_summary_source_material(
+            source_groups = self._historical_summary_source_groups(
                 session,
                 summary_messages,
             )
-            if source_material is None:
+            if source_groups is None:
                 return None
             identity = historical_chat_source_identity(summary_manifest)
             capacity = measurements["slot_context_capacity"]
@@ -1105,14 +1108,18 @@ class ManagedContextSessionStore:
             if summary_input_tokens < 1:
                 return None
             attempted = True
-            artifact = ContextSummarizer(self._summary_generator).summarize(
-                source_type="historical_chat",
+            artifact = ContextSummarizer(self._summary_generator).summarize_historical(
                 source_identity=identity,
-                purpose="historical_chat",
-                source_material=source_material,
+                source_groups=source_groups,
                 context_capacity=capacity,
                 max_input_tokens=summary_input_tokens,
                 max_output_tokens=summary_output_tokens,
+                require_compression=not any(
+                    part.get("type") == "image_file"
+                    for group in source_groups
+                    for part in group
+                ),
+                map_first=False,
             )
             published = self.publish_persisted_summary(
                 session["conversation_id"],
@@ -1163,11 +1170,11 @@ class ManagedContextSessionStore:
             return None
 
     @staticmethod
-    def _historical_summary_source_material(
+    def _historical_summary_source_groups(
         session: Mapping[str, Any],
         summary_messages: list[Mapping[str, Any]],
-    ) -> list[dict[str, Any]] | None:
-        """Read source content from the independently pinned canonical snapshot."""
+    ) -> list[list[dict[str, Any]]] | None:
+        """Read canonical source as message-boundary groups for map/reduce."""
         source_ids = [
             entry.get("message_id")
             for entry in summary_messages
@@ -1179,10 +1186,7 @@ class ManagedContextSessionStore:
             canonical_manifest.get("messages")
             if isinstance(canonical_manifest, Mapping) else None
         )
-        if (
-            len(source_ids) != len(summary_messages)
-            or not source_ids
-        ):
+        if len(source_ids) != len(summary_messages) or not source_ids:
             return None
         legacy_fixture_source = not (
             isinstance(canonical_messages, list)
@@ -1234,36 +1238,37 @@ class ManagedContextSessionStore:
             if any(message_id not in source_by_id for message_id in source_ids):
                 return None
 
-        material: list[dict[str, Any]] = []
+        groups: list[list[dict[str, Any]]] = []
         for message_id in source_ids:
             message = source_by_id[message_id]
             role = message.get("role")
             if role not in {"system", "developer", "user", "assistant"} or "content" not in message:
                 return None
+            group: list[dict[str, Any]] = []
             if legacy_fixture_source:
-                material.append({
+                group.append({
                     "type": "text",
                     "text": f"\n[{role.upper()}]\n",
                 })
             else:
-                material.append({
+                group.append({
                     "type": "text",
                     "text": f"\n--- CANONICAL MESSAGE id={message_id} "
                             f"position={message.get('position')} role={role} ---\n",
                 })
             content = message["content"]
             if isinstance(content, str):
-                material.append({"type": "text", "text": content})
+                group.append({"type": "text", "text": content})
             elif isinstance(content, list):
                 for part in content:
                     if not isinstance(part, Mapping):
                         return None
                     if part.get("type") == "text" and isinstance(part.get("text"), str):
-                        material.append({"type": "text", "text": part["text"]})
+                        group.append({"type": "text", "text": part["text"]})
                     elif part.get("type") == "image_file":
-                        material.append(copy.deepcopy(dict(part)))
+                        group.append(copy.deepcopy(dict(part)))
                     else:
-                        material.append({
+                        group.append({
                             "type": "text",
                             "text": json.dumps(
                                 dict(part), ensure_ascii=False, sort_keys=True,
@@ -1271,7 +1276,7 @@ class ManagedContextSessionStore:
                             ),
                         })
             else:
-                material.append({
+                group.append({
                     "type": "text",
                     "text": json.dumps(
                         content, ensure_ascii=False, sort_keys=True,
@@ -1281,7 +1286,7 @@ class ManagedContextSessionStore:
 
             tool_protocol = message.get("tool_protocol")
             if tool_protocol is not None and not legacy_fixture_source:
-                material.append({
+                group.append({
                     "type": "text",
                     "text": "\nPERSISTED TOOL PROTOCOL (canonical source):\n"
                             + json.dumps(
@@ -1289,8 +1294,23 @@ class ManagedContextSessionStore:
                                 separators=(",", ":"), allow_nan=False,
                             ),
                 })
+            groups.append(group)
 
-        return material
+        return groups
+
+    @staticmethod
+    def _historical_summary_source_material(
+        session: Mapping[str, Any],
+        summary_messages: list[Mapping[str, Any]],
+    ) -> list[dict[str, Any]] | None:
+        """Return the message-group source as one flat sequence for inspection."""
+        groups = ManagedContextSessionStore._historical_summary_source_groups(
+            session,
+            summary_messages,
+        )
+        if groups is None:
+            return None
+        return [part for group in groups for part in group]
 
     @staticmethod
     def _historical_summary_candidate(
