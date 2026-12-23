@@ -6912,7 +6912,7 @@ class BetterVRAMdAPI:
                         ),
                     )
 
-                    generation_usage: dict[str, int | None] = {}
+                    generation_usage: dict[str, int | str | None] = {}
 
                     def generate(messages, **budgets):
                         generation_usage["max_output_tokens"] = budgets["max_tokens"]
@@ -6968,6 +6968,7 @@ class BetterVRAMdAPI:
                                 generation_usage["prompt_tokens"]
                                 + generation_usage["completion_tokens"]
                             )
+                        generation_usage["summary_token_scope"] = "complete_generated_text"
                         progress(
                             "summary_response_received",
                             "The model Worker returned its summary response; validating the plain-text sections and source identity.",
