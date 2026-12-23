@@ -1150,6 +1150,9 @@ Application commits for this checkpoint include:
 
 ### 12.1 Objective and authority
 
+
+**Authority clarification (2026-12-23):** The user has since explicitly delegated Group H runtime inspection and WebUI/browser operation to the assistant through Desktop Commander, including headless Chrome where useful. This supersedes the user-operated-only restrictions above. The user retains control over model/configuration changes and any source/config/runtime modifications; do not make those without explicit approval. This clarification records the standing test authority. It does not require Commander for documentation work, and the present document update is performed through Git/GitHub only.
+
 Verify the P8.6 behavior through the running betterVRAMd WebUI and live Worker/model path. The purpose is to establish observable runtime evidence for the agreed acceptance criteria, not to perform exploratory product testing or redesign Context Management.
 
 **User-controlled actions**
@@ -1301,3 +1304,48 @@ Implementation has been committed to the vmm-sleep-wake branch. Targeted coverag
 Manual-flow verification is separate from Group H's automatic-flow verification. The manual flow is not evidence that automatic context-pressure summarization, cache reuse, Tool-result summarization, or automatic fallback works. Conversely, automatic-flow tests do not prove that the popup's explicit Generate action, progress stream, or manual persistence path works.
 
 These tests and the live popup flow remain pending execution by the user. Do not mark the manual flow verified until the focused suites pass and a WebUI Generate action demonstrates the correlated Scheduler/Worker lifecycle, visible progress, and persisted source coverage. Do not alter the automatic Group H acceptance criteria when testing this separate flow.
+
+
+## 14. Group H initial live findings and unresolved verification (2026-12-23)
+
+This checkpoint records the first live observations and corrects earlier overstatements. It does not close Group H or change the acceptance criteria.
+
+### 14.1 Automatic context-pressure flow
+
+- **H1 — Readiness:** A request using Voltron `voltron-1.4-mini.Q8_0` completed with native llama.cpp context capacity `--ctx-size 4096`, output reserve 512, temperature 0.2, top-p 0.8, and a measured input of 216 positions. Context Management accepted stage 1/revision 0 without compaction or summary activity. This establishes a working native 4096-token context for that Worker/request. It does **not** establish that every internal Context Management setting or budget calculation used 4096.
+- **H2 — Ordinary history without pressure:** not yet verified with a clean, correlated request and explicit zero-summary-attempt diagnostics.
+- **H3 — Historical compaction:** live testing observed history compaction. No summary generation was demonstrated. The user subsequently checked the Summary UI and found no saved summaries in the tested chats. Record this as **compaction observed only**, not as a complete H3 PASS until the correlated native remeasurement and canonical-history invariants are evidenced together.
+- **H4 — Automatic historical summary generation:** **not demonstrated**. An earlier database artifact was created during an oversized-current-request attempt, but its source coverage/eligibility was not validated; it must not be counted as a successful summary. The absence of visible summaries in the Summary UI is additional evidence that successful persisted/user-visible summary publication has not been established.
+- **H5 — Cache reuse:** not verified. Earlier attempts did not establish a valid cache hit followed by a correlated inference request.
+- **H6 — Invalidation/source freshness:** not tested.
+- **H7/H8 — Active Tool-result summary and transient cleanup:** implementation and focused tests exist as recorded in Groups E-G, but live model behavior remains unverified.
+
+### 14.2 Manual Summary UI generation failure
+
+The manual Summary UI flow in Section 13 is separate from automatic H4-H5 behavior.
+
+- The user opened the Summary UI and found no saved summaries in the chats inspected.
+- An explicit Generate attempt returned: `The conversation does not contain one contiguous set of completed turns; no partial summary was generated.`
+- The application rejected the selected source range and did not publish a partial artifact. This is a source-eligibility failure, not evidence that summary inference itself ran and failed.
+- The user's hypothesis that the selected history included an unfinished Tool-calling turn is plausible but **not confirmed**. A Tool exchange is not inherently ineligible once its logical assistant turn is fully completed and persisted. The exact source rows/statuses and the eligibility selector must be inspected before attributing the rejection to Tool use.
+- The clean baseline for this separate manual flow is a conversation containing an ordinary contiguous sequence of completed user/assistant text turns, with no active Tool continuation. Generate from that source and verify the streamed Scheduler/Worker activity, persisted artifact, and Summary UI display. Only after that baseline works should a completed Tool-containing turn be tested separately.
+
+### 14.3 Advanced-load context propagation question
+
+A separate configuration-propagation question was identified during readiness review:
+
+- The Worker was loaded with the explicit advanced-load context flag of 4096, and the observed native process arguments included `--ctx-size 4096`. The user confirmed the Worker had been reinitialized with the new advanced-load values rather than merely reusing the earlier default Worker.
+- The global Context Management/default configuration still showed 2048. Earlier `context(retained/request)=2048/2048` diagnostics were from older runtime events and do not prove the effective value for the newly initialized Worker.
+- Therefore, the native llama.cpp context is confirmed as 4096 for that Worker, but it remains **unknown** whether the explicit advanced-load value is propagated to every internal model/Worker/Context Management setting that should inherit it, or whether one layer still falls back to the global 2048 default.
+- This is a hypothesis to investigate, not a confirmed defect. Do not change global defaults or model settings as part of diagnosis.
+
+**First read-only source trace:** follow the `>advance load model` parser and explicit option values through model configuration resolution, Worker creation/reload, native command construction, and the Context Management budget/configuration source. Identify each value's origin (explicit advanced-load option, model-specific saved setting, or global default) and any merge/fallback point. Compare the effective values used by native launch and by Context Management. No source/config/runtime changes are authorized by this investigation note.
+
+### 14.4 Corrected next actions
+
+1. Trace the manual summary eligibility error from the exact UI/API endpoint to the contiguous-completed-turn selector. Establish which persisted message/turn state made the selected range non-contiguous. Do not assume Tool use is the cause.
+2. Establish manual-generation baseline using only ordinary completed text turns. Confirm actual queued Scheduler/Worker execution, successful persistence against the pinned source snapshot, and Summary UI visibility. Keep this separate from automatic H4/H5.
+3. In a separate read-only source review, trace advanced-load context propagation as described in 14.3. If an inconsistency is found, report the exact boundary and evidence before proposing a code/config change.
+4. Resume automatic H2-H5 live acceptance only with correlated request diagnostics. Never count history compaction as summary generation, a database row without validated coverage as a successful summary, or a successful model answer as proof of cache/source invariants.
+
+**No tests, builds, runtime changes, source edits, or configuration edits were performed for this checkpoint.** This document update records user-reported observations and previously established runtime facts only.
