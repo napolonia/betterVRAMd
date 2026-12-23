@@ -744,7 +744,7 @@ class ManagedContextSessionStore:
                 attempted_count += 1
                 summarizer = ContextSummarizer(self._summary_generator)
 
-                def summarize_material(material: str, *, stage: str = "initial"):
+                def summarize_material(material: str):
                     try:
                         return summarizer.summarize(
                             source_type="active_tool_result",
@@ -775,16 +775,16 @@ class ManagedContextSessionStore:
                         right = material[split_at:]
                         if not left or not right:
                             raise
-                        left_artifact = summarize_material(left, stage="chunk")
-                        right_artifact = summarize_material(right, stage="chunk")
+                        left_artifact = summarize_material(left)
+                        right_artifact = summarize_material(right)
                         combined = (
                             "Ordered partial summaries of the same original Tool result. "
-                            "Preserve distinctions and all exact identifiers.\\n"
+                            "Preserve distinctions and all exact identifiers.\n"
                             + left_artifact.summary
                             + "\\n"
                             + right_artifact.summary
                         )
-                        return summarize_material(combined, stage="combine")
+                        return summarize_material(combined)
 
                 artifact = summarize_material(source_material)
                 content = (
