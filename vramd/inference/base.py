@@ -26,6 +26,10 @@ class InferenceContextBudgetError(InferenceRequestError):
     """Raised when a complete request exceeds the model's measured context budget."""
 
 
+class InferenceContextBudgetError(InferenceRequestError):
+    """Raised when a complete request exceeds the model's measured context budget."""
+
+
 class InferenceCancelledError(InferenceBackendError):
     """Raised when the worker acknowledges cooperative inference cancellation."""
 
