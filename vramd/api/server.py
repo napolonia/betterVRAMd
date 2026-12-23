@@ -4423,6 +4423,33 @@ class BetterVRAMdAPI:
             conversation_id
         )
         all_conversation_messages = conversation_snapshot["all_messages"]
+        canonical_history_manifest = database.build_canonical_history_summary_source(
+            conversation_id,
+            conversation_snapshot,
+            expected_timeline_generation=conversation_snapshot["timeline_generation"],
+        )
+        if not isinstance(canonical_history_manifest, dict):
+            raise RuntimeError("Canonical conversation history changed while its summary source was being pinned.")
+        canonical_history_messages = copy.deepcopy(all_conversation_messages)
+        for canonical_message in canonical_history_messages:
+            if canonical_message.get("role") != "user":
+                continue
+            canonical_content = canonical_message.get("content")
+            if not isinstance(canonical_content, list) or not canonical_content:
+                continue
+            canonical_message["content"] = _conversation_content_for_inference(
+                canonical_content,
+                conversation_id=conversation_id,
+                attachment_store=attachment_store,
+                image_state={"count": 0, "total_bytes": 0},
+                library_store=getattr(self.manager, "library_store", None),
+                document_state={"count": 0, "total_bytes": 0},
+                allow_library_snapshots=True,
+            )
+        request.canonical_history_source = {
+            "manifest": canonical_history_manifest,
+            "messages": canonical_history_messages,
+        }
         selected_image_ids = resolve_image_context(
             all_conversation_messages,
             current_client_message_id=current_client_message_id,
