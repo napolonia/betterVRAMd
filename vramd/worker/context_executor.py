@@ -219,6 +219,13 @@ class ContextEventExecutor:
                 payload = self._reply_payload(record, outcome)
                 self._submit_reply(record, payload)
             except BaseException as exc:
+                if getattr(exc, "code", None) == "cancelled":
+                    logger.debug(
+                        "Context event for cancelled model-turn request %s ended without a reply.",
+                        record.model_turn_request_id,
+                    )
+                    self._finish_record(record)
+                    continue
                 logger.exception("Context event processing failed.")
                 self._submit_failure(
                     record,
