@@ -7,6 +7,7 @@ across native stages, and owns deterministic budget/compaction decisions.
 from __future__ import annotations
 
 import copy
+import json
 import threading
 from collections.abc import Mapping
 from typing import Any
@@ -883,59 +884,76 @@ class ManagedContextSessionStore:
         session: Mapping[str, Any],
         summary_messages: list[Mapping[str, Any]],
     ) -> list[dict[str, Any]] | None:
+        """Read source content from the independently pinned canonical snapshot."""
         source_ids = [
             entry.get("message_id")
             for entry in summary_messages
             if isinstance(entry, Mapping)
         ]
-        if len(source_ids) != len(summary_messages) or not source_ids:
-            return None
-        original_messages = session.get("original_messages")
-        original_provenance = session.get("original_provenance")
+        canonical_messages = session.get("canonical_history_source_messages")
         if (
-            not isinstance(original_messages, list)
-            or not isinstance(original_provenance, list)
-            or len(original_messages) != len(original_provenance)
+            len(source_ids) != len(summary_messages)
+            or not source_ids
+            or not isinstance(canonical_messages, list)
         ):
             return None
-        source_positions = {
-            message_id: index
-            for index, item in enumerate(original_provenance)
-            if isinstance(item, Mapping)
-            and item.get("kind") == "canonical_history"
-            and isinstance((message_id := item.get("message_id")), str)
+        source_by_id = {
+            message.get("id"): message
+            for message in canonical_messages
+            if isinstance(message, Mapping) and isinstance(message.get("id"), str)
         }
-        if any(message_id not in source_positions for message_id in source_ids):
+        if any(message_id not in source_by_id for message_id in source_ids):
             return None
-        indexes = [source_positions[message_id] for message_id in source_ids]
-        if indexes != list(range(indexes[0], indexes[0] + len(indexes))):
-            return None
-        material = []
-        for index in indexes:
-            message = original_messages[index]
-            if (
-                not isinstance(message, Mapping)
-                or message.get("role") not in {"user", "assistant"}
-                or "content" not in message
-            ):
+
+        material: list[dict[str, Any]] = []
+        for message_id in source_ids:
+            message = source_by_id[message_id]
+            role = message.get("role")
+            if role not in {"system", "developer", "user", "assistant"} or "content" not in message:
                 return None
             material.append({
                 "type": "text",
-                "text": f"\n[{message['role'].upper()}]\n",
+                "text": f"\\n--- CANONICAL MESSAGE id={message_id} "
+                        f"position={message.get('position')} role={role} ---\\n",
             })
             content = message["content"]
             if isinstance(content, str):
                 material.append({"type": "text", "text": content})
             elif isinstance(content, list):
                 for part in content:
-                    if (
-                        not isinstance(part, Mapping)
-                        or part.get("type") not in {"text", "image_file"}
-                    ):
+                    if not isinstance(part, Mapping):
                         return None
-                    material.append(copy.deepcopy(dict(part)))
+                    if part.get("type") == "text" and isinstance(part.get("text"), str):
+                        material.append({"type": "text", "text": part["text"]})
+                    elif part.get("type") == "image_file":
+                        material.append(copy.deepcopy(dict(part)))
+                    else:
+                        material.append({
+                            "type": "text",
+                            "text": json.dumps(
+                                dict(part), ensure_ascii=False, sort_keys=True,
+                                separators=(",", ":"), allow_nan=False,
+                            ),
+                        })
             else:
-                return None
+                material.append({
+                    "type": "text",
+                    "text": json.dumps(
+                        content, ensure_ascii=False, sort_keys=True,
+                        separators=(",", ":"), allow_nan=False,
+                    ),
+                })
+
+            tool_protocol = message.get("tool_protocol")
+            if tool_protocol is not None:
+                material.append({
+                    "type": "text",
+                    "text": "\\nPERSISTED TOOL PROTOCOL (canonical source):\\n"
+                            + json.dumps(
+                                tool_protocol, ensure_ascii=False, sort_keys=True,
+                                separators=(",", ":"), allow_nan=False,
+                            ),
+                })
 
         return material
 
