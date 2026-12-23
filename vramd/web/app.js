@@ -6370,7 +6370,7 @@
       addText(footer, "h3", "History text compression", "context-summary-section-title");
       addText(footer, "p", "Original history text: " + historyTokens.toLocaleString() + " tokens", "context-summary-metric-line");
       addText(footer, "p", "Generated summary text: " + summaryTokens.toLocaleString() + " tokens", "context-summary-metric-line");
-      if (summaryTokens > 0) {
+      if (summaryTokens > 0 && historyTokens > 0) {
         const ratio = historyTokens / summaryTokens;
         const reduction = historyTokens > 0 ? (1 - summaryTokens / historyTokens) * 100 : 0;
         addText(
