@@ -1,6 +1,7 @@
 """Tests for durable SQLite conversation and message storage."""
 
 import hashlib
+import json
 import sqlite3
 import time
 from pathlib import Path
@@ -1734,3 +1735,171 @@ def test_canonical_history_summary_manifest_preserves_unpaired_failed_and_gapped
     assert saved["coverage_message_count"] == 4
     assert saved["coverage_end_position"] == 13
 
+
+
+
+def _canonical_history_summary_manifest_for_test(
+    database: ConversationDatabase,
+    conversation_id: str,
+    current_client_message_id: str,
+) -> dict:
+    snapshot = database.get_context_source_snapshot(conversation_id)
+    canonical = database.build_canonical_history_summary_source(
+        conversation_id,
+        snapshot,
+        expected_timeline_generation=snapshot["timeline_generation"],
+    )
+    assert canonical is not None
+    manifest = database.build_canonical_history_summary_manifest(
+        conversation_id,
+        canonical,
+        current_client_message_id=current_client_message_id,
+        expected_timeline_generation=snapshot["timeline_generation"],
+    )
+    assert manifest is not None
+    return manifest
+
+
+def test_canonical_summary_revalidates_image_dependency_on_publish_and_load(
+    tmp_path: Path,
+):
+    database = ConversationDatabase(tmp_path / "conversations.sqlite3")
+    conversation = database.create_conversation()
+    attachment_id = "a" * 32
+    database.create_attachment(
+        attachment_id=attachment_id,
+        conversation_id=conversation["id"],
+        storage_key="aa/" + attachment_id + ".bin",
+        mime_type="image/png",
+        size_bytes=64,
+        sha256="b" * 64,
+    )
+    database.append_message(
+        conversation["id"],
+        "user",
+        [
+            {"type": "text", "text": "Describe this image"},
+            {
+                "type": "image_attachment",
+                "attachment_id": attachment_id,
+                "mime_type": "image/png",
+                "size_bytes": 64,
+                "sha256": "b" * 64,
+            },
+        ],
+        client_message_id="user-image",
+    )
+    database.append_message(
+        conversation["id"], "assistant", "A description",
+        client_message_id="assistant-user-image",
+    )
+    database.append_message(
+        conversation["id"], "user", "Current request",
+        client_message_id="user-current",
+    )
+    manifest = _canonical_history_summary_manifest_for_test(
+        database, conversation["id"], "user-current"
+    )
+    assert [item["kind"] for item in manifest["dependencies"]] == [
+        "image_attachment"
+    ]
+
+    mismatched = {
+        **manifest,
+        "dependencies": [{
+            **manifest["dependencies"][0],
+            "sha256": "c" * 64,
+        }],
+    }
+    assert not database.publish_context_summary(
+        conversation["id"], {"summary": "Invalid image revision"},
+        mismatched, expected_timeline_generation=0,
+    )
+    assert database.publish_context_summary(
+        conversation["id"], {"summary": "Image described"},
+        manifest, expected_timeline_generation=0,
+    )
+
+    with sqlite3.connect(database.database_file) as connection:
+        connection.execute(
+            "UPDATE attachments SET sha256 = ? WHERE id = ?",
+            ("c" * 64, attachment_id),
+        )
+    assert database.get_context_summary(conversation["id"]) is None
+
+
+def test_canonical_summary_revalidates_library_snapshot_on_publish_and_load(
+    tmp_path: Path,
+):
+    database = ConversationDatabase(tmp_path / "conversations.sqlite3")
+    conversation = database.create_conversation()
+    document_text = "Canonical saved document text."
+    document_data = document_text.encode("utf-8")
+    document_id = "d" * 32
+    document_digest = hashlib.sha256(document_data).hexdigest()
+    database.append_message(
+        conversation["id"],
+        "user",
+        [
+            {"type": "text", "text": "Review this document"},
+            {
+                "type": "library_document",
+                "library_file_id": document_id,
+                "filename": "notes.txt",
+                "mime_type": "text/plain",
+                "size_bytes": len(document_data),
+                "sha256": document_digest,
+                "content_text": document_text,
+            },
+        ],
+        client_message_id="user-document",
+    )
+    database.append_message(
+        conversation["id"], "assistant", "Reviewed",
+        client_message_id="assistant-user-document",
+    )
+    database.append_message(
+        conversation["id"], "user", "Current request",
+        client_message_id="user-current",
+    )
+    manifest = _canonical_history_summary_manifest_for_test(
+        database, conversation["id"], "user-current"
+    )
+    assert [item["kind"] for item in manifest["dependencies"]] == [
+        "library_document"
+    ]
+
+    mismatched = {
+        **manifest,
+        "dependencies": [{
+            **manifest["dependencies"][0],
+            "materialized_text_sha256": "e" * 64,
+        }],
+    }
+    assert not database.publish_context_summary(
+        conversation["id"], {"summary": "Invalid Library revision"},
+        mismatched, expected_timeline_generation=0,
+    )
+    assert database.publish_context_summary(
+        conversation["id"], {"summary": "Document reviewed"},
+        manifest, expected_timeline_generation=0,
+    )
+
+    changed_content = [
+        {"type": "text", "text": "Review this document"},
+        {
+            "type": "library_document",
+            "library_file_id": document_id,
+            "filename": "notes.txt",
+            "mime_type": "text/plain",
+            "size_bytes": len(document_data),
+            "sha256": document_digest,
+            "content_text": "Changed saved document snapshot.",
+        },
+    ]
+    with sqlite3.connect(database.database_file) as connection:
+        connection.execute(
+            "UPDATE messages SET content_json = ? WHERE client_message_id = ?",
+            (json.dumps(changed_content), "user-document"),
+        )
+    assert database.get_context_summary(conversation["id"]) is None
