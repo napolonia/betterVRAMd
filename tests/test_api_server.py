@@ -5765,6 +5765,7 @@ def test_manual_summary_generation_uses_scheduler_request_and_persists_full_cano
         "max_output_tokens": 512,
         "history_tokens": 12480,
         "summary_tokens": 310,
+        "summary_token_scope": "complete_generated_text",
     }
     assert captured["options"]["summary_generation"] is True
     assert "The archive is stored in Faro." in captured["options"]["summary_history_text"]
@@ -5776,12 +5777,14 @@ def test_manual_summary_generation_uses_scheduler_request_and_persists_full_cano
     assert saved["artifact"]["summary"] == "The archive is stored in Faro."
     assert saved["artifact"]["usage"]["history_tokens"] == 12480
     assert saved["artifact"]["usage"]["summary_tokens"] == 310
+    assert saved["artifact"]["usage"]["summary_token_scope"] == "complete_generated_text"
     summary_status, summary_payload = request_json(
         base + "/v1/conversations/" + conversation["id"] + "/summary"
     )
     assert summary_status == 200
     assert summary_payload["data"]["usage"]["history_tokens"] == 12480
     assert summary_payload["data"]["usage"]["summary_tokens"] == 310
+    assert summary_payload["data"]["usage"]["summary_token_scope"] == "complete_generated_text"
     assert [entry["message_id"] for entry in saved["source_manifest"]["messages"]] == [
         first["id"], second["id"]
     ]
