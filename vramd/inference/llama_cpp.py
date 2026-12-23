@@ -528,6 +528,7 @@ class LlamaCppBackend(InferenceBackend):
         context_capacity: int,
         max_input_tokens: int,
         max_tokens: int,
+        history_text: str | None = None,
         temperature: float = 0.1,
         top_p: float = 0.9,
         request_tag: int | None = None,
@@ -713,9 +714,35 @@ class LlamaCppBackend(InferenceBackend):
             and result.completion_tokens > max_tokens
         ):
             raise InferenceRequestError("Context summary generation reached its output limit.")
+        summary_tokens = None
+        try:
+            summary_payload = json.loads(result.text)
+            summary_text = summary_payload.get("summary") if isinstance(summary_payload, dict) else None
+            if isinstance(summary_text, str):
+                summary_tokens = self.count_text_tokens(summary_text, request_tag=request_tag)
+        except (TypeError, ValueError, json.JSONDecodeError):
+            summary_tokens = None
+        history_tokens = (
+            self.count_text_tokens(history_text, request_tag=request_tag)
+            if isinstance(history_text, str) else None
+        )
+        result = InferenceResult(
+            text=result.text,
+            prompt_tokens=result.prompt_tokens,
+            completion_tokens=result.completion_tokens,
+            total_duration_seconds=result.total_duration_seconds,
+            finish_reason=result.finish_reason,
+            reasoning_text=result.reasoning_text,
+            generation_tokens_per_second=result.generation_tokens_per_second,
+            tool_calls=result.tool_calls,
+            reasoning_tokens=result.reasoning_tokens,
+            history_tokens=history_tokens,
+            summary_tokens=summary_tokens,
+            context_diagnostics=result.context_diagnostics,
+        )
         report_progress(
             "summary_model_response",
-            "The model Worker returned a complete summary response.",
+            "The model Worker returned a complete summary response and measured original history and summary text with the loaded model tokenizer.",
         )
         return result
 
