@@ -936,6 +936,39 @@ def test_generate_summary_reports_real_preflight_and_generation_stages(backend):
     assert "3 model positions" in progress[2][1]
 
 
+def test_generate_summary_measures_original_history_and_summary_with_model_tokenizer(backend):
+    backend._post_json.side_effect = [
+        {"input_tokens": 3, "model_position_count": 3},
+        {"tokens": [11, 12]},
+        {"tokens": [21, 22, 23]},
+    ]
+    backend._generate_chat_completion = Mock(return_value=InferenceResult(
+        text='{"summary":"preserved facts"}',
+        completion_tokens=8,
+        finish_reason="stop",
+    ))
+
+    result = backend.generate_summary(
+        [
+            {"role": "system", "content": "Summarize faithfully."},
+            {"role": "user", "content": "Source material"},
+        ],
+        context_capacity=100,
+        max_input_tokens=60,
+        max_tokens=20,
+        history_text="Original user and assistant history",
+        request_tag=81,
+    )
+
+    assert result.history_tokens == 3
+    assert result.summary_tokens == 2
+    assert [call.args[0] for call in backend._post_json.call_args_list] == [
+        "/v1/chat/completions/input_tokens",
+        "/tokenize",
+        "/tokenize",
+    ]
+
+
 def test_generate_summary_rejects_oversized_complete_source_without_trimming(backend):
     backend._post_json.side_effect = None
     backend._post_json.return_value = {
