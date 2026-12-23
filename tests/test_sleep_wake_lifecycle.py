@@ -41,6 +41,41 @@ def controller():
     return instance
 
 
+def test_model_gpu_policy_is_available_without_a_retained_worker(controller):
+    controller._model_gpu_policy = {"example": "off"}
+
+    assert controller.get_model_gpu_policy("example") == "off"
+
+
+def test_internal_worker_unload_preserves_model_gpu_policy_for_recovery(controller):
+    worker = SimpleNamespace(
+        process=object(),
+        is_running=False,
+        is_asleep=True,
+        is_quarantined=False,
+        stop=Mock(side_effect=lambda: setattr(worker, "process", None)),
+    )
+    controller.worker = worker
+    controller._active_model = "example"
+    controller._model_gpu_layers = {"example": 4}
+    controller._model_gpu_policy = {"example": "off"}
+    controller._model_multimodal_admission = {}
+    controller._model_last_used = {}
+    controller._worker_for = lambda _name, create=False: worker
+
+    controller._unload_model("example")
+
+    assert worker.process is None
+    assert controller.get_model_gpu_policy("example") == "off"
+
+
+def test_explicit_unload_clears_model_gpu_policy(controller):
+    controller._model_gpu_policy = {"example": "off"}
+
+    assert controller.unload_model("example") == "example"
+    assert controller.get_model_gpu_policy("example") is None
+
+
 def _budget():
     return ResourceBudget(
         total_vram_mb=4096,
