@@ -16,7 +16,7 @@ from vramd.context.summarization import (
     ContextSummarizer,
     historical_chat_source_identity,
 )
-from vramd.inference.base import InferenceResult
+from vramd.inference.base import InferenceCancelledError, InferenceResult
 
 
 
@@ -457,6 +457,7 @@ def test_context_pressure_compacts_history_before_generating_and_publishing_summ
         "context_capacity": 2048,
         "max_input_tokens": 1984,
         "max_tokens": 64,
+        "request_tag": 41,
     }
     assert len(persistence.published) == 1
     published = persistence.published[0]
@@ -565,6 +566,70 @@ def test_historical_summary_generation_failure_preserves_canonical_source_after_
     assert diagnostics["summary"]["last_failure_code"] == (
         "context_summary_generation_failed"
     )
+
+
+
+def test_cancelled_historical_summary_propagates_instead_of_falling_back_to_compaction():
+    turn_id = "turn-historical-summary-cancelled"
+    source_messages = [
+        {
+            "message_id": "old-user", "position": 0, "role": "user",
+            "selection_kind": "eligible_historical_turn_member",
+        },
+        {
+            "message_id": "old-assistant", "position": 1, "role": "assistant",
+            "selection_kind": "eligible_historical_turn_member", "turn_outcome": "completed",
+        },
+        {
+            "message_id": "current-user", "position": 2, "role": "user",
+            "selection_kind": "current_user",
+        },
+    ]
+    messages = [
+        {"role": "user", "content": "Original historical request."},
+        {"role": "assistant", "content": "Original historical answer."},
+        {"role": "user", "content": "Current request."},
+    ]
+    provenance = [
+        {"kind": "canonical_history", "message_id": item["message_id"]}
+        for item in source_messages
+    ]
+
+    class SummaryPersistence:
+        def load(self, _conversation_id, *, expected_timeline_generation):
+            return None
+
+        def publish(self, *_args, **_kwargs):
+            raise AssertionError("A cancelled summary must not be published.")
+
+    def cancel_generation(*_args, **_kwargs):
+        raise InferenceCancelledError("Inference request was cancelled.")
+
+    store = ManagedContextSessionStore(
+        summary_persistence=SummaryPersistence(),
+        summary_generator=cancel_generation,
+    )
+    store.handle_event(82, prepare_event(
+        turn_id,
+        messages=messages,
+        provenance=provenance,
+        source_manifest={"timeline_generation": 5, "messages": source_messages},
+        summary_source_manifest={
+            "messages": source_messages[:2],
+            "dependencies": [],
+        },
+    ))
+    first = store.handle_event(
+        82,
+        validate_event(turn_id, model_position_count=4096),
+    )
+    assert first["decision"] == "revise"
+
+    with pytest.raises(InferenceCancelledError):
+        store.handle_event(
+            82,
+            validate_event(turn_id, revision=1, model_position_count=4096),
+        )
 
 
 def test_managed_sessions_are_isolated_for_concurrent_logical_turns():
@@ -852,9 +917,9 @@ def test_context_pressure_summarizes_only_completed_active_tool_results_from_ori
     ]
     generated = []
 
-    def generate(summary_messages, **_kwargs):
+    def generate(summary_messages, **kwargs):
         prompt = summary_messages[1]["content"]
-        generated.append(summary_messages)
+        generated.append((summary_messages, kwargs))
         return InferenceResult(
             text="CONTEXT\nOne record is ready.\n\nRETAIN\n- record-1 is ready.",
             completion_tokens=24,
@@ -872,6 +937,7 @@ def test_context_pressure_summarizes_only_completed_active_tool_results_from_ori
 
     assert outcome["decision"] == "revise"
     assert len(generated) == 1
+    assert generated[0][1]["request_tag"] == 71
     assert outcome["messages"][2]["role"] == "tool"
     assert outcome["messages"][2]["tool_call_id"] == "call-1"
     assert "One record is ready." in outcome["messages"][2]["content"]
