@@ -2120,6 +2120,161 @@ class ConversationDatabase:
         return _validate_dependency(dependency)
 
     @staticmethod
+    def _canonical_context_summary_manifest_coverage(
+        connection: sqlite3.Connection,
+        conversation_id: str,
+        manifest: dict[str, Any],
+    ) -> tuple[int, int] | None:
+        """Verify an unrestricted oldest-first canonical-history summary range."""
+        from vramd.context.source_manifest import (
+            CANONICAL_HISTORY_SOURCE_KIND,
+            CANONICAL_HISTORY_SOURCE_SCHEMA_VERSION,
+            MESSAGE_FINGERPRINT_VERSION,
+            DEPENDENCY_REVISION_VERSION,
+            _message_fingerprint,
+            _validate_dependency,
+        )
+
+        if (
+            manifest.get("schema_version") != CANONICAL_HISTORY_SOURCE_SCHEMA_VERSION
+            or manifest.get("source_kind") != CANONICAL_HISTORY_SOURCE_KIND
+            or manifest.get("message_fingerprint_version") != MESSAGE_FINGERPRINT_VERSION
+            or manifest.get("dependency_revision_version") != DEPENDENCY_REVISION_VERSION
+            or manifest.get("conversation_id") != conversation_id
+            or isinstance(manifest.get("timeline_generation"), bool)
+            or not isinstance(manifest.get("timeline_generation"), int)
+            or manifest.get("timeline_generation") < 0
+        ):
+            return None
+        entries = manifest.get("messages")
+        dependencies = manifest.get("dependencies")
+        if not isinstance(entries, list) or not entries or not isinstance(dependencies, list):
+            return None
+
+        conversation = connection.execute(
+            "SELECT context_generation FROM conversations WHERE id = ?",
+            (conversation_id,),
+        ).fetchone()
+        if (
+            conversation is None
+            or conversation["context_generation"] != manifest["timeline_generation"]
+        ):
+            return None
+
+        seen_ids: set[str] = set()
+        previous_position = -1
+        verified: list[dict[str, Any]] = []
+        for entry in entries:
+            if not isinstance(entry, dict):
+                return None
+            message_id = entry.get("message_id")
+            position = entry.get("position")
+            role = entry.get("role")
+            if (
+                not isinstance(message_id, str)
+                or not message_id
+                or message_id in seen_ids
+                or isinstance(position, bool)
+                or not isinstance(position, int)
+                or position < 0
+                or position <= previous_position
+                or role not in {"system", "developer", "user", "assistant"}
+                or not isinstance(entry.get("fingerprint"), str)
+                or len(entry["fingerprint"]) != 64
+            ):
+                return None
+            allowed_fields = {"message_id", "position", "role", "fingerprint"}
+            if "client_message_id" in entry:
+                if not isinstance(entry["client_message_id"], str):
+                    return None
+                allowed_fields.add("client_message_id")
+            if role == "assistant":
+                if "turn_outcome" not in entry:
+                    return None
+                outcome = entry["turn_outcome"]
+                if outcome is not None and not isinstance(outcome, str):
+                    return None
+                allowed_fields.add("turn_outcome")
+            if set(entry) != allowed_fields:
+                return None
+
+            row = connection.execute(
+                """SELECT * FROM messages
+                   WHERE id = ? AND conversation_id = ? AND is_backup = 0""",
+                (message_id, conversation_id),
+            ).fetchone()
+            if row is None or row["position"] != position or row["role"] != role:
+                return None
+            message = ConversationDatabase._message(row)
+            if (
+                _message_fingerprint(message) != entry["fingerprint"]
+                or entry.get("client_message_id") != message.get("client_message_id")
+                or (
+                    role == "assistant"
+                    and entry["turn_outcome"] != _assistant_turn_outcome(message["content"])
+                )
+            ):
+                return None
+            verified.append(message)
+            seen_ids.add(message_id)
+            previous_position = position
+
+        image_dependencies: dict[str, dict[str, Any]] = {}
+        library_dependencies: dict[str, dict[str, Any]] = {}
+        seen_dependencies: set[tuple[str, str]] = set()
+        for dependency in dependencies:
+            try:
+                normalized = _validate_dependency(dependency)
+            except (TypeError, ValueError):
+                return None
+            key = (normalized["kind"], normalized["source_id"])
+            if key in seen_dependencies:
+                return None
+            seen_dependencies.add(key)
+            source_id = normalized["source_id"]
+            if normalized["kind"] == "image_attachment":
+                if source_id in image_dependencies:
+                    return None
+                image_dependencies[source_id] = normalized
+                attachment = connection.execute(
+                    """SELECT mime_type, size_bytes, sha256 FROM attachments
+                       WHERE id = ? AND conversation_id = ?""",
+                    (source_id, conversation_id),
+                ).fetchone()
+                if attachment is None or any(
+                    normalized.get(field) != attachment[field]
+                    for field in ("mime_type", "size_bytes", "sha256")
+                ):
+                    return None
+            else:
+                if source_id in library_dependencies:
+                    return None
+                library_dependencies[source_id] = normalized
+
+        referenced_images: set[str] = set()
+        referenced_libraries: dict[str, dict[str, Any]] = {}
+        try:
+            for message in verified:
+                referenced_images.update(
+                    ConversationDatabase._attachment_ids(message["content"])
+                )
+                for part in ConversationDatabase._library_document_parts(message["content"]):
+                    dependency = ConversationDatabase._library_document_dependency(part)
+                    source_id = dependency["source_id"]
+                    previous = referenced_libraries.get(source_id)
+                    if previous is not None and previous != dependency:
+                        return None
+                    referenced_libraries[source_id] = dependency
+        except (TypeError, ValueError, UnicodeEncodeError):
+            return None
+        if (
+            referenced_images != set(image_dependencies)
+            or referenced_libraries != library_dependencies
+        ):
+            return None
+        return len(entries), previous_position
+
+    @staticmethod
     def _context_summary_manifest_coverage(
         connection: sqlite3.Connection,
         conversation_id: str,
@@ -2128,6 +2283,10 @@ class ConversationDatabase:
         """Verify exact active source coverage; return (message count, end position)."""
         if not isinstance(manifest, dict):
             return None
+        if manifest.get("source_kind") == "canonical_history_snapshot_v1":
+            return ConversationDatabase._canonical_context_summary_manifest_coverage(
+                connection, conversation_id, manifest
+            )
         expected_versions = {
             "schema_version": SOURCE_SCHEMA_VERSION,
             "selection_rules_version": SOURCE_SELECTION_RULES_VERSION,
