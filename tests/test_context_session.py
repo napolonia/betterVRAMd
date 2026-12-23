@@ -11,7 +11,11 @@ from vramd.worker.context_session import (
     ContextSessionError,
     ManagedContextSessionStore,
 )
-from vramd.context.summarization import (\n    ContextSummaryArtifact,\n    ContextSummarizer,\n    historical_chat_source_identity,\n)
+from vramd.context.summarization import (
+    ContextSummaryArtifact,
+    ContextSummarizer,
+    historical_chat_source_identity,
+)
 from vramd.inference.base import InferenceResult
 
 
