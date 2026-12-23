@@ -6651,7 +6651,7 @@ class BetterVRAMdAPI:
                 if (
                     isinstance(context_capacity, bool)
                     or not isinstance(context_capacity, int)
-                    or context_capacity < 128
+                    or context_capacity < 1
                 ):
                     raise ApiRequestError(
                         503, "The selected Worker has no usable Context capacity.",
@@ -6904,7 +6904,12 @@ class BetterVRAMdAPI:
                     identity = historical_chat_source_identity(summary_manifest)
                     progress(
                         "summary_request",
-                        "Building the bounded, Tool-free summary request.",
+                        (
+                            "Building the Tool-free summary request with "
+                            f"context {context_capacity}, output reserve {output_tokens}, "
+                            f"safety margin {safety_margin_tokens} ({safety_margin_percent}%), "
+                            f"and usable input budget {input_tokens} tokens."
+                        ),
                     )
 
                     generation_usage: dict[str, int | None] = {}
