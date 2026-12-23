@@ -230,3 +230,51 @@ def test_summary_prompt_keeps_multimodal_source_parts_after_source_envelope():
     ],
 )
 
+
+
+def test_summary_summarizer_rejects_malformed_plain_text(response):
+    generate, _ = _fake_generator(response)
+    with pytest.raises(ContextSummaryError):
+        ContextSummarizer(generate).summarize(
+            source_type="historical_chat",
+            source_identity=SOURCE_IDENTITY,
+            purpose="Preserve the exchange.",
+            source_material="User: A question.\nAssistant: An answer.",
+            context_capacity=1024,
+            max_input_tokens=700,
+            max_output_tokens=128,
+            request_id="5" * 32,
+        )
+
+
+def test_summary_output_rejects_repeated_sections():
+    with pytest.raises(ContextSummaryError, match="repeats the CONTEXT section"):
+        validate_summary_output(
+            "CONTEXT\nFirst account.\nCONTEXT\nSecond account.",
+            request_id="8" * 32,
+            source_type="historical_chat",
+            source_identity=SOURCE_IDENTITY,
+            purpose="Preserve important details.",
+        )
+
+
+def test_summary_summarizer_rejects_output_truncated_by_model():
+    generate, _ = _fake_generator(_summary_text)
+    def truncated(messages, **kwargs):
+        return InferenceResult(
+            text="CONTEXT\nPartial account.",
+            completion_tokens=128,
+            finish_reason="length",
+        )
+
+    with pytest.raises(ContextSummaryError, match="reached its output limit"):
+        ContextSummarizer(truncated).summarize(
+            source_type="historical_chat",
+            source_identity=SOURCE_IDENTITY,
+            purpose="Preserve the exchange.",
+            source_material="User: A question.\nAssistant: An answer.",
+            context_capacity=1024,
+            max_input_tokens=700,
+            max_output_tokens=128,
+            request_id="9" * 32,
+        )
