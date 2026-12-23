@@ -587,3 +587,165 @@ def test_canonical_history_source_material_does_not_accept_preordered_or_filtere
             {"id": "m2", "position": 2, "role": "user", "content": "second"},
             {"id": "m1", "position": 1, "role": "assistant", "content": "first"},
         ])
+
+
+def test_summary_parser_normalizes_known_heading_aliases_without_losing_sections():
+    artifact = validate_summary_output(
+        "RETURN\n- The migration is active.\n"
+        "KEY FACTS\n- Ticket ID is AA-104.\n"
+        "UNCERTAINTIES\n- The completion date is not confirmed.",
+        request_id="d" * 32,
+        source_type="historical_chat",
+        source_identity=SOURCE_IDENTITY,
+        purpose="Preserve the exchange.",
+    )
+
+    assert artifact.summary == "- The migration is active."
+    assert artifact.key_facts == ("Ticket ID is AA-104.",)
+    assert artifact.uncertainties == ("The completion date is not confirmed.",)
+
+
+def test_historical_reduction_compaction_preserves_context_retain_and_open():
+    calls = []
+    first_reduce_failed = False
+
+    def generate(messages, **kwargs):
+        nonlocal first_reduce_failed
+        source = messages[1]["content"].split("SOURCE MATERIAL:\\n", 1)[1]
+        calls.append((source, kwargs["max_tokens"]))
+
+        if "PARTIAL SUMMARY TO COMPACT" in source:
+            assert "RETAIN\\n- retained-" in source
+            assert "OPEN\\n- unresolved-" in source
+            index = 1 if "retained-1" in source else 2
+            return InferenceResult(
+                text=(
+                    f"CONTEXT\\n- compact-context-{index}.\\n"
+                    f"RETAIN\\n- retained-{index}.\\n"
+                    f"OPEN\\n- unresolved-{index}."
+                ),
+                finish_reason="stop",
+            )
+
+        if source.count("PARTIAL SUMMARY") == 2:
+            if not first_reduce_failed:
+                first_reduce_failed = True
+                return InferenceResult(
+                    text="CONTEXT\\n- incomplete merge.",
+                    finish_reason="length",
+                )
+            assert "RETAIN\\n- retained-1." in source
+            assert "RETAIN\\n- retained-2." in source
+            assert "OPEN\\n- unresolved-1." in source
+            assert "OPEN\\n- unresolved-2." in source
+            return InferenceResult(
+                text=(
+                    "CONTEXT\\n- Both historical segments are represented.\\n"
+                    "RETAIN\\n- retained-1.\\n- retained-2.\\n"
+                    "OPEN\\n- unresolved-1.\\n- unresolved-2."
+                ),
+                finish_reason="stop",
+            )
+
+        index = 1 if "message-1" in source else 2
+        return InferenceResult(
+            text=(
+                f"CONTEXT\\n- mapped-context-{index}.\\n"
+                f"RETAIN\\n- retained-{index}.\\n"
+                f"OPEN\\n- unresolved-{index}."
+            ),
+            finish_reason="stop",
+        )
+
+    groups = [
+        [{"type": "text", "text": f"[CANONICAL USER MESSAGE message-{index}]\\nSource detail {index}."}]
+        for index in range(1, 5)
+    ]
+    artifact = ContextSummarizer(generate).summarize_historical(
+        source_identity=SOURCE_IDENTITY,
+        source_groups=groups,
+        context_capacity=2048,
+        max_input_tokens=1500,
+        max_output_tokens=256,
+        map_first=True,
+    )
+
+    assert artifact.summary == "- Both historical segments are represented."
+    assert artifact.key_facts == ("retained-1.", "retained-2.")
+    assert artifact.uncertainties == ("unresolved-1.", "unresolved-2.")
+    compact_sources = [
+        source for source, _ in calls if "PARTIAL SUMMARY TO COMPACT" in source
+    ]
+    assert len(compact_sources) == 2
+    assert all("RETAIN" in source and "OPEN" in source for source in compact_sources)
+
+
+def test_historical_compaction_retries_once_with_full_output_allowance():
+    calls = []
+    first_reduce_failed = False
+    first_compaction_failed = False
+
+    def generate(messages, **kwargs):
+        nonlocal first_reduce_failed, first_compaction_failed
+        source = messages[1]["content"].split("SOURCE MATERIAL:\\n", 1)[1]
+        calls.append((source, kwargs["max_tokens"]))
+
+        if "PARTIAL SUMMARY TO COMPACT" in source:
+            if not first_compaction_failed:
+                first_compaction_failed = True
+                from vramd.context.summarization import ContextSummaryOutputLimitError
+                raise ContextSummaryOutputLimitError("compaction output limit")
+            index = 1 if "retained-1" in source else 2
+            return InferenceResult(
+                text=(
+                    f"CONTEXT\\n- compact-{index}.\\n"
+                    f"RETAIN\\n- retained-{index}.\\n"
+                    f"OPEN\\n- unresolved-{index}."
+                ),
+                finish_reason="stop",
+            )
+
+        if source.count("PARTIAL SUMMARY") == 2:
+            if not first_reduce_failed:
+                first_reduce_failed = True
+                return InferenceResult(
+                    text="CONTEXT\\n- incomplete.",
+                    finish_reason="length",
+                )
+            return InferenceResult(
+                text=(
+                    "CONTEXT\\n- merged.\\n"
+                    "RETAIN\\n- retained-1.\\n- retained-2.\\n"
+                    "OPEN\\n- unresolved-1.\\n- unresolved-2."
+                ),
+                finish_reason="stop",
+            )
+
+        index = 1 if "message-1" in source else 2
+        return InferenceResult(
+            text=(
+                f"CONTEXT\\n- mapped-{index}.\\n"
+                f"RETAIN\\n- retained-{index}.\\n"
+                f"OPEN\\n- unresolved-{index}."
+            ),
+            finish_reason="stop",
+        )
+
+    groups = [
+        [{"type": "text", "text": f"[CANONICAL USER MESSAGE message-{index}]\\nSource detail {index}."}]
+        for index in range(1, 5)
+    ]
+    artifact = ContextSummarizer(generate).summarize_historical(
+        source_identity=SOURCE_IDENTITY,
+        source_groups=groups,
+        context_capacity=2048,
+        max_input_tokens=1500,
+        max_output_tokens=256,
+        map_first=True,
+    )
+
+    assert artifact.key_facts == ("retained-1.", "retained-2.")
+    compact_budgets = [
+        budget for source, budget in calls if "PARTIAL SUMMARY TO COMPACT" in source
+    ]
+    assert compact_budgets == [128, 256, 128]
