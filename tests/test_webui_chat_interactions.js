@@ -1063,6 +1063,14 @@ test("chat Tool availability controls render as accessible switches without chan
   assert.match(renderer, /input\.checked = checked/);
   assert.match(renderer, /input\.disabled = !canStart/);
   assert.match(renderer, /activeConversationId\s*\?\s*Boolean\(tool\.available\)/);
+  assert.match(renderer, /pending === true/);
+  assert.match(app, /let chatToolRowsLoaded = false/);
+  const defaultsStart = app.indexOf("async function applyPendingNewChatToolOverrides()");
+  const defaultsEnd = app.indexOf("\\n  async function startPluginForChatTool", defaultsStart);
+  const defaults = app.slice(defaultsStart, defaultsEnd);
+  assert.match(defaults, /if \(!chatToolRowsLoaded\) await refreshChatToolSelector\(\)/);
+  assert.match(defaults, /if \(!pendingNewChatToolOverrides\.has\(key\)\) pendingNewChatToolOverrides\.set\(key, false\)/);
+  assert.match(defaults, /active,\s*conversation_id: activeConversationId/);
   assert.match(renderer, /stopped globally, click to start/);
   assert.match(renderer, /toggle\.className = "chat-tool-switch"/);
   assert.match(app, /api\("\/v1\/plugins\/runtime"\)/);
