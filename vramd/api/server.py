@@ -6851,7 +6851,6 @@ class BetterVRAMdAPI:
                             "attachment_storage_unavailable",
                         )
                     image_state = {"count": 0, "total_bytes": 0}
-                    dependencies: list[dict[str, Any]] = []
                     source_material: list[dict[str, Any]] = []
                     history_text_parts: list[str] = []
                     for message in source_messages:
@@ -6866,11 +6865,10 @@ class BetterVRAMdAPI:
                                 library_store=getattr(manager, "library_store", None),
                                 document_state={"count": 0, "total_bytes": 0},
                                 allow_library_snapshots=True,
-                                dependencies=dependencies,
                             )
                         source_material.append({
                             "type": "text",
-                            "text": f"\\n[CANONICAL {role.upper()} MESSAGE id={message['id']} position={message['position']}]\\n",
+                            "text": f"\n[CANONICAL {role.upper()} MESSAGE id={message['id']} position={message['position']}]\\n",
                         })
                         if isinstance(content, str):
                             source_material.append({"type": "text", "text": content})
@@ -6911,7 +6909,7 @@ class BetterVRAMdAPI:
                             )
                             source_material.append({
                                 "type": "text",
-                                "text": "\\nPERSISTED TOOL PROTOCOL (canonical source):\\n" + encoded_protocol,
+                                "text": "\nPERSISTED TOOL PROTOCOL (canonical source):\n" + encoded_protocol,
                             })
                             history_text_parts.append(encoded_protocol)
 
