@@ -2943,6 +2943,7 @@ class ConversationDatabase:
         current_client_message_id: str | None = None,
         expected_timeline_generation: int,
         protected_recent_turns: int = 0,
+        user_group_count: int | None = None,
     ) -> dict[str, Any] | None:
         """Select an oldest-first canonical range without turn-pair filtering.
 
@@ -2962,6 +2963,14 @@ class ConversationDatabase:
             or isinstance(protected_recent_turns, bool)
             or not isinstance(protected_recent_turns, int)
             or protected_recent_turns < 0
+            or (
+                user_group_count is not None
+                and (
+                    isinstance(user_group_count, bool)
+                    or not isinstance(user_group_count, int)
+                    or user_group_count < 1
+                )
+            )
         ):
             return None
         entries = canonical_manifest.get("messages")
@@ -2990,6 +2999,17 @@ class ConversationDatabase:
             if len(recent_user_indexes) <= protected_recent_turns:
                 return None
             historical_end = recent_user_indexes[-protected_recent_turns]
+
+        # A summary prefix grows by complete user-delimited history groups.
+        # Rows before the first user boundary remain part of the oldest group;
+        # unpaired/failed assistant rows and gaps are never filtered.
+        if user_group_count is not None:
+            historical_user_indexes = [
+                index for index, entry in enumerate(entries[:historical_end])
+                if isinstance(entry, dict) and entry.get("role") == "user"
+            ]
+            if len(historical_user_indexes) > user_group_count:
+                historical_end = historical_user_indexes[user_group_count]
 
         covered_entries = entries[:historical_end]
         if not covered_entries:
