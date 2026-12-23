@@ -615,11 +615,11 @@ class ManagedContextSessionStore:
                     + artifact.summary
                 )
                 if artifact.key_facts:
-                    content += "\n\nKey facts:\n" + "\n".join(
+                    content += "\n\nRETAIN:\n" + "\n".join(
                         f"- {fact}" for fact in artifact.key_facts
                     )
                 if artifact.uncertainties:
-                    content += "\n\nUncertainties:\n" + "\n".join(
+                    content += "\n\nOPEN:\n" + "\n".join(
                         f"- {item}" for item in artifact.uncertainties
                     )
                 revised_message = copy.deepcopy(messages[index])
@@ -950,11 +950,11 @@ class ManagedContextSessionStore:
             + artifact.summary
         )
         if artifact.key_facts:
-            summary_content += "\n\nKey facts:\n" + "\n".join(
+            summary_content += "\n\nRETAIN:\n" + "\n".join(
                 f"- {fact}" for fact in artifact.key_facts
             )
         if artifact.uncertainties:
-            summary_content += "\n\nUncertainties:\n" + "\n".join(
+            summary_content += "\n\nOPEN:\n" + "\n".join(
                 f"- {item}" for item in artifact.uncertainties
             )
         summary_message = {"role": "user", "content": summary_content}
