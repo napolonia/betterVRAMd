@@ -95,7 +95,8 @@ def test_worker_context_summary_passes_parent_request_tag_to_backend():
     )
 
 
-def test_worker_subprocess_receives_cancel_and_is_reaped(monkeypatch, tmp_path):
+@pytest.mark.parametrize("file_logging", [False, True])
+def test_worker_subprocess_receives_cancel_and_is_reaped(monkeypatch, tmp_path, file_logging):
     """Cancellation crosses the real FD channel before process teardown."""
     launched = []
     real_popen = worker_process_module.subprocess.Popen
@@ -118,7 +119,8 @@ def test_worker_subprocess_receives_cancel_and_is_reaped(monkeypatch, tmp_path):
         debug=True,
         logging_enabled=True,
         console_logging=True,
-        file_logging=False,
+        file_logging=file_logging,
+        log_directory=tmp_path / "logs",
     )
     worker = WorkerProcess(config)
     backend = worker.start(tmp_path / "fake-model.gguf", gpu_layers=0)
@@ -126,7 +128,16 @@ def test_worker_subprocess_receives_cancel_and_is_reaped(monkeypatch, tmp_path):
     assert process is not None
     assert process.poll() is None
     assert "--verbose" in launched[0][0]
-    assert launched[0][1]["stdout"] is None
+    if file_logging:
+        assert launched[0][1]["stdout"].name == str(
+            tmp_path / "logs" / "llama-server.log"
+        )
+        log_content = (
+            tmp_path / "logs" / "llama-server.log"
+        ).read_text(encoding="utf-8")
+        assert "llama.cpp worker launch" in log_content
+    else:
+        assert launched[0][1]["stdout"] is None
     assert launched[0][1]["stderr"] == subprocess.STDOUT
 
     failures = []
