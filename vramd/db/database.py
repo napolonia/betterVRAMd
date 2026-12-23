@@ -2929,6 +2929,161 @@ class ConversationDatabase:
             timeline_generation=expected_timeline_generation,
         )
 
+    def build_canonical_history_summary_manifest(
+        self,
+        conversation_id: str,
+        canonical_manifest: dict[str, Any],
+        *,
+        current_client_message_id: str | None = None,
+        expected_timeline_generation: int,
+        protected_recent_turns: int = 0,
+    ) -> dict[str, Any] | None:
+        """Select an oldest-first canonical range without turn-pair filtering.
+
+        The protected tail is bounded by recent user-message boundaries. It
+        does not require adjacent assistant messages or completed outcomes.
+        """
+        from vramd.context.source_manifest import CANONICAL_HISTORY_SOURCE_KIND
+
+        if (
+            not isinstance(canonical_manifest, dict)
+            or canonical_manifest.get("source_kind") != CANONICAL_HISTORY_SOURCE_KIND
+            or canonical_manifest.get("conversation_id") != conversation_id
+            or canonical_manifest.get("timeline_generation") != expected_timeline_generation
+            or isinstance(expected_timeline_generation, bool)
+            or not isinstance(expected_timeline_generation, int)
+            or expected_timeline_generation < 0
+            or isinstance(protected_recent_turns, bool)
+            or not isinstance(protected_recent_turns, int)
+            or protected_recent_turns < 0
+        ):
+            return None
+        entries = canonical_manifest.get("messages")
+        if not isinstance(entries, list):
+            return None
+
+        historical_end = len(entries)
+        if current_client_message_id is not None:
+            current_indexes = [
+                index for index, entry in enumerate(entries)
+                if isinstance(entry, dict)
+                and entry.get("role") == "user"
+                and entry.get("client_message_id") == current_client_message_id
+            ]
+            if len(current_indexes) != 1:
+                return None
+            historical_end = current_indexes[0]
+        if historical_end <= 0:
+            return None
+
+        if protected_recent_turns:
+            recent_user_indexes = [
+                index for index, entry in enumerate(entries[:historical_end])
+                if isinstance(entry, dict) and entry.get("role") == "user"
+            ]
+            if len(recent_user_indexes) <= protected_recent_turns:
+                return None
+            historical_end = recent_user_indexes[-protected_recent_turns]
+
+        covered_entries = entries[:historical_end]
+        if not covered_entries:
+            return None
+        covered_ids = {
+            entry.get("message_id")
+            for entry in covered_entries
+            if isinstance(entry, dict)
+        }
+        if len(covered_ids) != len(covered_entries):
+            return None
+
+        with self._connection() as connection:
+            connection.execute("BEGIN")
+            conversation = connection.execute(
+                "SELECT context_generation FROM conversations WHERE id = ?",
+                (conversation_id,),
+            ).fetchone()
+            if (
+                conversation is None
+                or conversation["context_generation"] != expected_timeline_generation
+            ):
+                connection.commit()
+                return None
+            rows = connection.execute(
+                """SELECT * FROM messages
+                   WHERE conversation_id = ? AND is_backup = 0
+                   ORDER BY position ASC""",
+                (conversation_id,),
+            ).fetchall()
+            current_messages = [self._message(row) for row in rows]
+            by_id = {message["id"]: message for message in current_messages}
+            for entry in covered_entries:
+                message = by_id.get(entry.get("message_id"))
+                if (
+                    message is None
+                    or message.get("position") != entry.get("position")
+                    or message.get("role") != entry.get("role")
+                    or _message_fingerprint(message) != entry.get("fingerprint")
+                ):
+                    connection.commit()
+                    return None
+
+            image_ids: set[str] = set()
+            library_dependencies: dict[str, dict[str, Any]] = {}
+            try:
+                for entry in covered_entries:
+                    message = by_id[entry["message_id"]]
+                    image_ids.update(self._attachment_ids(message["content"]))
+                    for part in self._library_document_parts(message["content"]):
+                        dependency = self._library_document_dependency(part)
+                        source_id = dependency["source_id"]
+                        previous = library_dependencies.get(source_id)
+                        if previous is not None and previous != dependency:
+                            connection.commit()
+                            return None
+                        library_dependencies[source_id] = dependency
+            except (TypeError, ValueError, UnicodeEncodeError):
+                connection.commit()
+                return None
+
+            covered_dependencies: list[dict[str, Any]] = []
+            for attachment_id in sorted(image_ids):
+                attachment = connection.execute(
+                    """SELECT mime_type, size_bytes, sha256 FROM attachments
+                       WHERE id = ? AND conversation_id = ?""",
+                    (attachment_id, conversation_id),
+                ).fetchone()
+                if attachment is None:
+                    connection.commit()
+                    return None
+                covered_dependencies.append({
+                    "kind": "image_attachment",
+                    "source_id": attachment_id,
+                    "mime_type": attachment["mime_type"],
+                    "size_bytes": attachment["size_bytes"],
+                    "sha256": attachment["sha256"],
+                })
+            covered_dependencies.extend(
+                library_dependencies[key] for key in sorted(library_dependencies)
+            )
+            connection.commit()
+
+        manifest = {
+            **{
+                key: canonical_manifest[key]
+                for key in (
+                    "schema_version", "source_kind", "message_fingerprint_version",
+                    "dependency_revision_version", "conversation_id", "timeline_generation",
+                )
+            },
+            "messages": [dict(entry) for entry in covered_entries],
+            "dependencies": covered_dependencies,
+        }
+        with self._connection() as connection:
+            coverage = self._context_summary_manifest_coverage(
+                connection, conversation_id, manifest
+            )
+        return manifest if coverage == (len(covered_entries), covered_entries[-1]["position"]) else None
+
     @classmethod
     def select_context_messages_from_snapshot(
         cls,
