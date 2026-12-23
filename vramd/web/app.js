@@ -6380,7 +6380,7 @@
           "context-summary-compression"
         );
       }
-      addText(footer, "p", "Counts use the selected model's tokenizer on history text and summary text; prompt instructions and chat-template overhead are excluded.", "context-summary-metrics-caption");
+      addText(footer, "p", "Counts use the selected model's tokenizer on history text and summary text; image payloads, prompt instructions, and chat-template overhead are excluded.", "context-summary-metrics-caption");
     }
     if (Number.isInteger(usage.prompt_tokens) || Number.isInteger(usage.total_tokens)) {
       const detail = [];
