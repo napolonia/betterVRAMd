@@ -1,6 +1,6 @@
 # P8.6 Summary and Context-Pressure Flow Implementation Plan (TEMP)
 
-**Status:** Implementation plan for review and execution. This document records the agreed 1.1 / 1.2 / 2 / 3 / 4 flow. It does not claim these changes are implemented.
+**Status:** Implementation plan for review and execution. This document records the agreed 1.1 / 1.2 context-pressure decision and the four implementation steps below. It does not claim these changes are implemented.
 
 **Branch:** `vmm-sleep-wake`
 
@@ -10,7 +10,7 @@
 
 ---
 
-## 1. Context decision and first compaction
+## 1. Context decision
 
 ### 1.1 — The prepared history fits
 
@@ -33,102 +33,95 @@ Context pressure is now real. Begin reduction without changing canonical Chat hi
 1. Check for an existing saved summary whose source manifest proves it is valid for the pinned canonical snapshot.
 2. If valid, substitute that summary for exactly the historical source range it covers in the model-facing candidate. Keep uncovered/recent history and current-turn material intact.
 3. Rebuild the complete candidate through the native route and measure it again.
-4. If no valid summary exists, or the candidate still exceeds budget, identify the oldest historical range that should be compacted first. Preserve the recent tail, current request, required instructions and active-turn protocol.
+4. If no valid summary exists, or the candidate still exceeds budget, proceed with the historical source and summary-application work below. Start with the oldest history and preserve the recent tail, current request, required instructions and active-turn protocol.
 
 The summary source must be the canonical history snapshot, not the inference-selected or already-pruned message list. Source manifests establish identity, ordering, freshness and invalidation; they must not decide which persisted history rows the summarizer is allowed to see.
 
 ---
 
-## 2. If it is still too large: extend oldest-first coverage
+## 2. Recommended implementation order
 
-If applying the available summary does not bring the candidate within budget:
+The implementation should follow these four steps in order. This is the intended work sequence for the next checkpoints, not a reordering of the broader P8.6 architecture.
 
-1. Extend the historical range being compacted from the oldest end, moving progressively toward newer history.
-2. Keep the newest history outside the covered range verbatim for as long as the budget allows.
-3. Rebuild the summary from the original canonical source rows for the expanded range. Do not recursively summarize a prior summary when the canonical source is available.
-4. Rebuild and remeasure the complete inference candidate after substitution.
+### 1. Historical source correction
 
-**History pruning is a separate fallback representation, not a database operation.** If summary generation or validation is unavailable or fails, the established request-only fallback may omit the oldest eligible historical material from this inference candidate, one coherent unit at a time, remeasuring after each revision. It must never delete, rewrite or shorten canonical Chat history.
+- Build an independent snapshot from the complete canonical conversation history.
+- Build a complete source manifest for that snapshot, preserving source identity, order, content fingerprints and relevant dependency revisions.
+- Deliver the full source content and persisted Tool protocol to the summarizer.
+- Do not derive summary input from inference-selected messages or pre-filtered user/assistant pairs.
+- Do not reject or omit persisted rows because of role-pair adjacency, missing assistant pairs, gaps, Tool calls/results/continuations, or failed/interrupted outcomes.
+- Preserve everything that exists and its ordering. The summarizer interprets the source and must not invent missing information.
+- Use the manifest for provenance, freshness and invalidation only. It must not act as a content filter.
 
-The summarizer itself receives the canonical persisted history in its original order, including messages and protocol material that normal inference selection may have omitted. Do not reject or filter source rows because of role-pair adjacency, missing assistant pairs, gaps in inference-selected positions, Tool calls/results/continuations, or failed/interrupted outcomes. Preserve what exists and its ordering; the summarizer must not invent missing information.
+**Acceptance:** focused tests prove that the summary source contains the complete ordered canonical snapshot, including Tool protocol and irregular/incomplete historical sequences, even when those rows were absent from the normal inference candidate.
 
----
+### 2. Summary application
 
-## 3. Compaction must reach a usable representation
+- Apply a validated derived summary to the appropriate model-facing historical range.
+- Replace exactly the source range represented by that summary, retaining uncovered/recent history and mandatory current-turn material.
+- Keep canonical Chat messages and original Tool results unchanged.
+- Rebuild the complete candidate through native formatting, multimodal processing and measurement after substitution.
+- If the candidate remains over budget, expand the summarized range from the oldest end toward newer history and rebuild the summary from canonical source, not from a prior summary when the original source is available.
+- If summary generation or validation cannot produce a usable candidate, retain the established request-only oldest-first pruning fallback. Pruning may omit material from this inference candidate only; it must never mutate canonical records.
+- Persist a validated summary and its manifest as derived conversation-scoped state, and reuse it only while its manifest remains valid.
 
-The selected historical source range is reduced under the shared summary contract.
+**Acceptance:** focused tests prove exact-range substitution, unchanged canonical records, fresh native remeasurement, oldest-first expansion, stale-summary invalidation/rebuild, and safe request-only fallback.
 
-- Preserve facts, decisions, corrections, constraints, identifiers, chronology, uncertainty and unresolved work.
-- Include persisted Tool protocol information as source material, not only visible message text.
-- Keep exact source identity and fingerprints for freshness/invalidation.
-- If the selected canonical source range is too large for one bounded summary request, split it into ordered chunks at safe source boundaries and combine the chunk summaries hierarchically. Chunking is a bounded-input technique, not a reason to omit source material.
-- Rebuild from canonical source when extending or refreshing coverage.
-- Validate the resulting summary before it can replace its covered source range.
-- Never silently truncate source text or structured Tool payloads.
+### 3. Manual Summary
 
-After each completed summary/revision, substitute it for exactly the source range it represents, rebuild the full native request, and obtain fresh measurements. Repeat with a progressively larger oldest-first range only while context pressure remains.
+- Route the manual Summary feature through exactly the same canonical source snapshot, complete manifest, full content and Tool-protocol contract established in step 1.
+- Do not retain a separate manual-summary selector or a special completed-pair/contiguous-turn eligibility gate.
+- Keep manual Summary's user-triggered behavior and result handling, but share the same source construction and provenance validation used by automatic historical summarization.
+- A manual request must not silently summarize only the subset selected for ordinary inference.
 
----
+**Acceptance:** focused tests prove manual Summary receives the same complete canonical source contract as automatic summary generation, including irregular history and persisted Tool protocol.
 
-## 4. Fit, persist and infer
+### 4. Oversized Tool results
 
-When the resulting candidate fits the usable budget and passes native validation:
+- Investigate and implement hierarchical/staged summarisation for a completed Tool result that is too large for one bounded summary request.
+- Split the original result into ordered, bounded chunks and combine their summaries in stages as needed.
+- Preserve the original complete Tool result and its execution ownership. Never truncate or overwrite it.
+- Preserve Tool identity, call ID, result association, status, ordering and active protocol structure throughout the pending assistant turn.
+- Allow later stages to re-summarise from the original result when more detail is needed. Do not treat an earlier derived summary as the only surviving source.
+- Rebuild and remeasure the full resumed candidate through the native route after each substitution.
+- Keep this summary transient to the active logical turn; it becomes eligible for historical summary lifecycle only after the turn completes and is persisted.
+- Continue through the same Scheduler and already-selected Worker. Do not introduce a separate model load/wake path.
 
-1. Persist the validated summary and its source manifest as derived conversation-scoped state.
-2. Use the summary in the model-facing context instead of the complete original history range it covers.
-3. Keep all original canonical messages and Tool results unchanged and available.
-4. Submit the prepared inference through the normal Scheduler/Worker path.
-5. On later requests, reuse the saved summary only while its manifest remains valid for the authoritative canonical snapshot. If stale or unverifiable, rebuild from canonical history when context pressure requires it.
-6. If summary work cannot produce a valid fitting candidate, use request-only oldest-first pruning as the fallback. If mandatory instructions, the current request or active-turn state still cannot fit, fail before inference submission.
-
-A successful summary is not a new canonical Chat message and does not replace the conversation record. It is a derived representation of an exact source range.
-
----
-
-## 5. Active Tool-result continuation
-
-The same pressure decision and summary contract apply after every Tool result, with the active-turn lifecycle kept distinct from historical summary coverage.
-
-- Rebuild and re-budget the full resumed candidate after each Tool result.
-- Keep the active Tool call/result protocol, call IDs, Tool identity, status, ordering and association intact.
-- If a completed active Tool result is the remaining source of pressure, summarize its original complete result for the model-facing continuation. Preserve the original result in its owning execution/turn state.
-- If the active result is too large for one bounded summary input, use ordered chunking and hierarchical reduction from the original result. Do not silently truncate it.
-- Rebuild and remeasure through the native route after substitution.
-- Keep the transient summary associated with the same pending logical assistant turn. It does not become historical Chat summary coverage until the turn is completed and persisted.
-- Continue the same logical inference through Scheduler and the already-selected Worker. No separate model load/wake path is introduced.
+**Acceptance:** focused tests prove staged reduction of oversized results, source fidelity and ordering, preservation of original results and protocol identity, later re-summarisation from the original, and successful same-turn continuation.
 
 ---
 
-## 6. Non-negotiable invariants
+## 3. Shared invariants and reduction behavior
 
 - Canonical Chat history is authoritative and immutable under context preparation.
 - Summary source is canonical history, not inference-filtered messages.
 - Source manifests track freshness and provenance; they are not content filters.
 - Summary generation is demand-driven. If the prepared request fits, do no summary work.
 - Compaction means substituting a validated derived summary for an exact source range. Request-only pruning means omitting old material from one inference candidate. Keep these operations distinct.
-- Any pruning is oldest-first and affects only the model-facing candidate.
+- Any request-only pruning is oldest-first and affects only the model-facing candidate.
 - Preserve the recent tail, current request, required instructions and active Tool state.
 - Preserve original Tool results and protocol identity.
 - Rebuild and remeasure the entire native request after every candidate change.
 - Summary generation uses the already-awake selected Worker model and remains inside the normal Scheduler/Worker lifecycle.
+- If mandatory instructions, the current request or active-turn state still cannot fit after safe reduction, fail before inference submission.
 - No arbitrary truncation, destructive history edits, background summary maintenance or separate summarization service.
 
 ---
 
-## 7. Implementation checkpoints and acceptance
+## 4. Execution discipline
 
-Implement in small, reviewable checkpoints, then return to the original P8.6 slice.
+Implement the four steps above as small, reviewable checkpoints, in order. For each step:
 
-1. **Budget gate (1.1 / 1.2):** prove no summary work occurs when the full prepared candidate fits; prove pressure enters the reduction path.
-2. **Canonical historical source:** pass the complete ordered canonical snapshot, including persisted Tool protocol, to summary generation; remove inference-selection and completed-pair coverage as summary-source filters. Keep source tracking for freshness only.
-3. **Oldest-first range expansion and hierarchical compaction (2 / 3):** summarize the oldest required range from canonical source, expand toward newer history only when still over budget, and support bounded chunk/merge when one summary input is too large.
-4. **Validated substitution, persistence and inference (4):** replace exactly covered source material in the model-facing candidate, persist summary plus manifest, reprocess and remeasure natively, then submit through Scheduler/Worker. Verify stale-summary rebuild and request-only pruning fallback.
-5. **Active Tool-result continuation:** apply the same bounded summary contract to oversized completed Tool results while preserving the original result and active protocol through same-turn resume.
+1. Inspect the current implementation path before changing it.
+2. Make the smallest coherent change for that step.
+3. Add focused tests for its acceptance criteria.
+4. Review the diff and preserve unrelated working behavior.
+5. Have the user run the targeted tests and record the results before proceeding.
 
-For each checkpoint: inspect the current path before changing it, make the smallest coherent change, add focused tests, review the diff, and record user-run test results. Do not run broad tests or alter unrelated lifecycle behavior as part of this slice.
+Do not run broad tests or alter unrelated lifecycle behavior as part of this work.
 
 ---
 
-## 8. Relationship to the original P8.6 slice
+## 5. Relationship to the original P8.6 slice
 
-This document is a focused execution aid, not a replacement architecture or a new source of truth. Once these checkpoints are implemented and reconciled, fold any durable clarifications into the main Context Management Architecture and the original P8.6 slice, then retire this TEMP document.
+This document is a focused execution aid, not a replacement architecture or a new source of truth. Once these four steps are implemented and reconciled, fold durable clarifications and verified results into the main Context Management Architecture and the original P8.6 slice, then retire this TEMP document.
