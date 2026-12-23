@@ -1542,10 +1542,17 @@ def test_canonical_summary_is_generated_before_pruning_and_replaces_exact_histor
     outcome = store.handle_event(91, pressure)
 
     assert outcome["decision"] == "revise"
-    assert len(generation_calls) == 1
-    generated_text = "\n".join(
+    # This fixture includes a completed active Tool result, which is summarized
+    # independently before the historical canonical source.
+    assert len(generation_calls) == 2
+    historical_calls = [
+        call for call in generation_calls
+        if "persisted-system" in repr(call)
+    ]
+    assert len(historical_calls) == 1
+    generated_text = "\\n".join(
         part.get("text", "")
-        for message in generation_calls[0]
+        for message in historical_calls[0]
         for part in (
             message.get("content", [])
             if isinstance(message.get("content"), list)
