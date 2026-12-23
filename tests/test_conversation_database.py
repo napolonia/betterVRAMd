@@ -1507,3 +1507,67 @@ def test_manual_summary_generation_can_explicitly_replace_same_coverage(tmp_path
     assert database.get_context_summary(conversation["id"])["artifact"]["summary"] == (
         "Explicitly regenerated summary"
     )
+
+
+
+def test_canonical_history_summary_source_is_independent_of_inference_selection(tmp_path: Path):
+    database = ConversationDatabase(tmp_path / "conversations.sqlite3")
+    conversation = database.create_conversation("Unfiltered history")
+    database.append_message(conversation["id"], "system", "Persisted system context")
+    database.append_message(
+        conversation["id"], "user", "Question without a paired answer",
+        client_message_id="client-unanswered",
+    )
+    protocol = [
+        {"role": "assistant", "content": None, "tool_calls": [{"id": "call-1"}]},
+        {"role": "tool", "tool_call_id": "call-1", "content": {"ok": False}},
+    ]
+    database.append_message(
+        conversation["id"],
+        "assistant",
+        {"status": "failed", "partial_text": "Partial output"},
+        tool_protocol=protocol,
+    )
+    database.append_message(conversation["id"], "developer", {"note": "later persisted row"})
+
+    with sqlite3.connect(database.database_file) as connection:
+        connection.execute(
+            "UPDATE messages SET position = 8 WHERE conversation_id = ? AND role = 'assistant'",
+            (conversation["id"],),
+        )
+        connection.execute(
+            "UPDATE messages SET position = 13 WHERE conversation_id = ? AND role = 'developer'",
+            (conversation["id"],),
+        )
+
+    snapshot = database.get_context_source_snapshot(conversation["id"])
+    manifest = database.build_canonical_history_summary_source(
+        conversation["id"],
+        snapshot,
+        expected_timeline_generation=snapshot["timeline_generation"],
+    )
+
+    assert manifest is not None
+    assert [entry["position"] for entry in manifest["messages"]] == [0, 1, 8, 13]
+    assert [entry["role"] for entry in manifest["messages"]] == [
+        "system", "user", "assistant", "developer"
+    ]
+    assert manifest["messages"][2]["turn_outcome"] == "failed"
+    assert all("selection_kind" not in entry for entry in manifest["messages"])
+    assert snapshot["all_messages"][2]["tool_protocol"] == protocol
+
+
+def test_canonical_history_summary_source_rejects_stale_snapshot(tmp_path: Path):
+    database = ConversationDatabase(tmp_path / "conversations.sqlite3")
+    conversation = database.create_conversation("Changing history")
+    database.append_message(
+        conversation["id"], "user", "Original", client_message_id="client-1"
+    )
+    snapshot = database.get_context_source_snapshot(conversation["id"])
+    database.append_message(conversation["id"], "assistant", "New row")
+
+    assert database.build_canonical_history_summary_source(
+        conversation["id"],
+        snapshot,
+        expected_timeline_generation=snapshot["timeline_generation"],
+    ) is None
