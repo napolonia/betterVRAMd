@@ -1,6 +1,6 @@
 # P8.6 Summary and Context-Pressure Flow Implementation Plan (TEMP)
 
-**Status:** Step 1, Historical source correction, is implemented and its focused Python and native IPC checks have passed. Step 2, Summary application, is in progress. Its first Worker-session subcheckpoint now passes focused Python tests; native revision-loop verification and the remaining Step 2 acceptance criteria are still open. Steps 3–4 remain pending.
+**Status:** Step 1, Historical source correction, is implemented and its focused Python and native IPC checks have passed. Step 2, Summary application, now includes progressive oldest-first canonical coverage, cached-prefix reuse and native manifest-extension validation. The first Worker-session subcheckpoint passed its focused Python tests; the progressive-coverage tests and updated native IPC test are awaiting user-run verification. Steps 3–4 remain pending.
 
 **Branch:** `vmm-sleep-wake`
 
@@ -81,16 +81,21 @@ Recorded user-run result:
 
 This verifies the focused Python session behavior and its two-stage candidate revisions. A code read-through confirms that a native `revise` decision updates the message payload, increments the candidate revision and loops through `routes.post_chat_completions` again, so the native route is invoked again for formatting and validation. It does **not** by itself prove the full live Worker/native integration.
 
-A new custom llama.cpp IPC test, `test_canonical_history_summary_revision_reenters_native_route`, has been added on `napolonia/llama.cpp` branch `bettervramd-vmm` (commit `cb50c5c6`). It exercises canonical-manifest summary substitution, preserves request instruction/current-user ordering, and requires a second native route/validation pass. The user-run native build/test is pending.
+The custom llama.cpp IPC test, `test_canonical_history_summary_revision_reenters_native_route`, now exercises a monotonic summary-manifest extension from an initial canonical prefix to a larger prefix during a revised candidate. The test and native validation changes are on `napolonia/llama.cpp` branch `bettervramd-vmm` (test commit `1c4a6245`, native validation commit `746f4f1e`). The earlier native revision-loop test passed 1/1; this expanded-coverage version still needs its own user-run build/test.
+
+**Progressive coverage implementation (verification pending):**
+- The API starts with the oldest complete user-delimited source group, including any leading system/developer rows and every persisted row through the next user boundary. This is a range boundary only; no rows inside it are filtered by role pairing, outcome or position gaps.
+- If the candidate remains over budget after native remeasurement, the Worker asks the DB adapter for the next larger, freshly revalidated canonical prefix, preserving the configured recent tail.
+- Every larger summary is regenerated from the original pinned canonical rows and persisted under its expanded manifest. The prior derived summary is replaced in the candidate, not stacked or used as source.
+- A verified cached summary may cover more than the initial group. The Worker accepts it only when its manifest is an exact canonical prefix within the current protected-history boundary.
+- Native IPC now accepts only monotonic prefix extensions: existing message entries and dependencies must remain intact, and the revised candidate must validate against the updated manifest before another native route pass.
 
 **Acceptance remains pending.** Focused tests must prove:
 - exact-range substitution and unchanged canonical records;
-- valid cached-summary reuse and stale-summary invalidation/rebuild;
-- native canonical-manifest candidate revision and fresh route validation;
-- oldest-first summary coverage expansion and regeneration from canonical source;
+- reuse of valid partial/full cached summaries and rejection of stale/out-of-bound coverage;
+- progressive oldest-first coverage expansion, dependency validation and regeneration from canonical source;
+- native manifest extension, candidate validation and fresh route measurement;
 - safe request-only oldest-first fallback when summary generation or validation fails.
-
-**Review finding: coverage expansion is not implemented yet.** The current Worker session pins one `summary_source_manifest` for the turn. Once a cached summary is applied, `summary_generation_attempted` is set; if the revised candidate remains over budget, the next validation falls through to request-only pruning rather than extending the canonical summary prefix and regenerating from the original canonical snapshot. Fresh summary-prefix expansion is therefore a required next Step 2 implementation checkpoint, not a verified behavior.
 
 ### 3. Manual Summary
 
