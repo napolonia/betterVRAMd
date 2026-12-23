@@ -11,7 +11,7 @@ from vramd.worker.context_session import (
     ContextSessionError,
     ManagedContextSessionStore,
 )
-from vramd.context.summarization import historical_chat_source_identity
+from vramd.context.summarization import (\n    ContextSummaryArtifact,\n    ContextSummarizer,\n    historical_chat_source_identity,\n)
 from vramd.inference.base import InferenceResult
 
 
@@ -1895,6 +1895,164 @@ def test_canonical_summary_is_generated_before_pruning_and_replaces_exact_histor
 
 
 
+
+def test_worker_generates_historical_summary_only_after_pressure_and_uses_message_groups(monkeypatch):
+    turn_id = "turn-worker-map-reduce"
+    conversation_id = f"conversation-{turn_id}"
+    canonical_rows = [
+        {"id": "system-row", "position": 0, "role": "system",
+         "content": "Persisted conversation instruction."},
+        {"id": "old-user", "position": 1, "role": "user",
+         "client_message_id": "client-old", "content": "Old request."},
+        {"id": "old-assistant", "position": 2, "role": "assistant",
+         "content": "Old answer."},
+        {"id": "current-user", "position": 3, "role": "user",
+         "client_message_id": "client-current", "content": "Current request."},
+    ]
+    canonical_entries = [
+        {
+            "message_id": row["id"],
+            "position": row["position"],
+            "role": row["role"],
+            "fingerprint": str(index + 1) * 64,
+            **({"client_message_id": row["client_message_id"]}
+               if "client_message_id" in row else {}),
+            **({"turn_outcome": "completed"} if row["role"] == "assistant" else {}),
+        }
+        for index, row in enumerate(canonical_rows)
+    ]
+    canonical_manifest = {
+        "schema_version": 1,
+        "source_kind": "canonical_history_snapshot_v1",
+        "message_fingerprint_version": 1,
+        "dependency_revision_version": 1,
+        "conversation_id": conversation_id,
+        "timeline_generation": 42,
+        "messages": canonical_entries,
+        "dependencies": [],
+    }
+    source_manifest = {
+        "timeline_generation": 42,
+        "messages": [
+            {
+                **entry,
+                "selection_kind": (
+                    "current_user" if entry["message_id"] == "current-user"
+                    else "eligible_historical_turn_member"
+                ),
+            }
+            for entry in canonical_entries
+        ],
+        "dependencies": [],
+    }
+    summary_manifest = {
+        **canonical_manifest,
+        "messages": canonical_entries[:-1],
+    }
+
+    class SummaryPersistence:
+        def __init__(self):
+            self.load_calls = []
+            self.published = []
+
+        def load(self, requested_conversation_id, *, expected_timeline_generation):
+            self.load_calls.append((requested_conversation_id, expected_timeline_generation))
+            return None
+
+        def publish(self, requested_conversation_id, artifact, source, *,
+                    expected_timeline_generation):
+            self.published.append((requested_conversation_id, artifact, source))
+            return expected_timeline_generation == 42
+
+        def build_canonical_history_summary_manifest(
+            self, requested_conversation_id, source, *, current_client_message_id,
+            expected_timeline_generation, protected_recent_turns, user_group_count,
+        ):
+            assert requested_conversation_id == conversation_id
+            assert current_client_message_id == "client-current"
+            assert expected_timeline_generation == 42
+            assert protected_recent_turns == 0
+            return {**source, "messages": source["messages"][:-1]}
+
+    captured = {}
+
+    def summarize_historical(self, **kwargs):
+        captured.update(kwargs)
+        return ContextSummaryArtifact(
+            request_id="d" * 32,
+            source_type="historical_chat",
+            source_identity=kwargs["source_identity"],
+            purpose="historical_chat",
+            summary="The older conversation established its requirements.",
+            key_facts=("The canonical conversation remains authoritative.",),
+            uncertainties=(),
+        )
+
+    monkeypatch.setattr(
+        ContextSummarizer,
+        "summarize_historical",
+        summarize_historical,
+    )
+    persistence = SummaryPersistence()
+    store = ManagedContextSessionStore(
+        summary_persistence=persistence,
+        summary_generator=lambda *_args, **_kwargs: None,
+    )
+    store.register_canonical_history_source(
+        turn_id,
+        {"manifest": canonical_manifest, "messages": canonical_rows},
+    )
+    messages = [
+        {"role": row["role"], "content": row["content"]}
+        for row in canonical_rows
+    ]
+    provenance = [
+        {
+            "kind": "canonical_history",
+            "message_id": row["id"],
+            "position": row["position"],
+            "role": row["role"],
+        }
+        for row in canonical_rows
+    ]
+    event = prepare_event(
+        turn_id,
+        messages=messages,
+        provenance=provenance,
+        source_manifest=source_manifest,
+        summary_source_manifest=summary_manifest,
+    )
+    event["conversation_id"] = conversation_id
+    event["canonical_history_source_manifest"] = canonical_manifest
+    store.handle_event(91, event)
+
+    fits = store.handle_event(91, validate_event(turn_id))
+    assert fits == {"decision": "accept"}
+    assert captured == {}
+    assert persistence.load_calls == [(conversation_id, 42)]
+    assert persistence.published == []
+
+    pressure = store.handle_event(
+        91,
+        validate_event(turn_id, model_position_count=4096),
+    )
+    assert pressure["decision"] == "revise"
+    assert pressure["provenance"][0]["kind"] == "historical_summary"
+    assert pressure["provenance"][0]["source_message_ids"] == [
+        "system-row", "old-user", "old-assistant",
+    ]
+    assert pressure["messages"][1:] == messages[3:]
+    assert len(captured["source_groups"]) == 3
+    assert all(len(group) >= 2 for group in captured["source_groups"])
+    assert "system-row" in captured["source_groups"][0][0]["text"]
+    assert "old-user" in captured["source_groups"][1][0]["text"]
+    assert "old-assistant" in captured["source_groups"][2][0]["text"]
+    assert captured["map_first"] is False
+    assert captured["require_compression"] is True
+    assert len(persistence.published) == 1
+    assert persistence.published[0][2] == summary_manifest
+
+
 def test_canonical_cached_summary_reuses_verified_prefix_without_generation():
     turn_id = "turn-canonical-cache-valid"
     conversation_id = f"conversation-{turn_id}"
@@ -2028,7 +2186,7 @@ def test_canonical_cached_summary_reuses_verified_prefix_without_generation():
     store.handle_event(91, event)
 
     outcome = store.handle_event(
-        91, validate_event(turn_id, model_position_count=4096)
+        91, validate_event(turn_id)
     )
 
     assert outcome["decision"] == "revise"
