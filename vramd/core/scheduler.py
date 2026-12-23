@@ -61,6 +61,7 @@ class InferenceRequest:
     summary_generation: bool = False
     summary_context_capacity: int | None = None
     summary_max_input_tokens: int | None = None
+    summary_history_text: str | None = None
     turn_id: str | None = None
     worker_turn_completed: bool = False
     post_completion_action: str | None = None
@@ -123,6 +124,7 @@ class InferenceScheduler:
         summary_generation: bool = False,
         summary_context_capacity: int | None = None,
         summary_max_input_tokens: int | None = None,
+        summary_history_text: str | None = None,
     ) -> InferenceRequest:
         """Register and enqueue an inference request."""
         with self._lock:
@@ -155,10 +157,12 @@ class InferenceScheduler:
                     raise ValueError(
                         "Summary input and output budgets exceed the slot context capacity."
                     )
-            elif summary_context_capacity is not None or summary_max_input_tokens is not None:
+            elif any(value is not None for value in (summary_context_capacity, summary_max_input_tokens, summary_history_text)):
                 raise ValueError(
-                    "Summary context budgets are valid only for summary-generation requests."
+                    "Summary context data is valid only for summary-generation requests."
                 )
+            if summary_generation and summary_history_text is not None and not isinstance(summary_history_text, str):
+                raise TypeError("summary_history_text must be a string or None.")
             if thinking is not None and type(thinking) is not bool:
                 raise TypeError("thinking must be a boolean or None.")
             if thinking is not None and messages is None:
@@ -425,6 +429,7 @@ class InferenceScheduler:
                 summary_generation=summary_generation,
                 summary_context_capacity=summary_context_capacity,
                 summary_max_input_tokens=summary_max_input_tokens,
+                summary_history_text=summary_history_text,
                 turn_id=(f"turn-{secrets.token_urlsafe(18)}" if native_model_turn else None),
             )
 
