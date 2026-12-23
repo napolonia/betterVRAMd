@@ -1226,6 +1226,7 @@ def test_inference_preparation_uses_retained_model_launch_settings():
     assert captured["gpu"] == "off"
     assert captured["gpu"] != manager.config.gpu_offload
     assert captured["context_size"] == 4096
+    assert captured["context_size"] != manager.config.context_size
     assert captured["parallel_requests"] == 1
     assert captured["threads"] == 3
 
