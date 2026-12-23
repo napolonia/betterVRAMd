@@ -6861,6 +6861,8 @@ class BetterVRAMdAPI:
                         "Building the bounded, Tool-free summary request.",
                     )
 
+                    generation_usage: dict[str, int | None] = {}
+
                     def generate(messages, **budgets):
                         progress(
                             "scheduler_queue",
@@ -6896,6 +6898,23 @@ class BetterVRAMdAPI:
                                 "request_id": str(request_id),
                             }),
                         )
+                        for field in ("prompt_tokens", "completion_tokens", "reasoning_tokens"):
+                            value = getattr(result, field, None)
+                            generation_usage[field] = (
+                                value
+                                if isinstance(value, int)
+                                and not isinstance(value, bool)
+                                and value >= 0
+                                else None
+                            )
+                        if (
+                            generation_usage["prompt_tokens"] is not None
+                            and generation_usage["completion_tokens"] is not None
+                        ):
+                            generation_usage["total_tokens"] = (
+                                generation_usage["prompt_tokens"]
+                                + generation_usage["completion_tokens"]
+                            )
                         progress(
                             "summary_response_received",
                             "The model Worker returned its summary response; validating the structured output.",
@@ -6952,6 +6971,7 @@ class BetterVRAMdAPI:
                             "key_facts": list(artifact.key_facts),
                             "uncertainties": list(artifact.uncertainties),
                             "covered_message_count": saved["coverage_message_count"],
+                            "usage": generation_usage,
                             "created_at": saved["created_at"],
                             "updated_at": saved["updated_at"],
                         },
