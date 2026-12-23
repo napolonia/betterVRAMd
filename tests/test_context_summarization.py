@@ -611,18 +611,18 @@ def test_historical_reduction_compaction_preserves_context_retain_and_open():
 
     def generate(messages, **kwargs):
         nonlocal first_reduce_failed
-        source = messages[1]["content"].split("SOURCE MATERIAL:\\n", 1)[1]
+        source = messages[1]["content"].split("SOURCE MATERIAL:\n", 1)[1]
         calls.append((source, kwargs["max_tokens"]))
 
         if "PARTIAL SUMMARY TO COMPACT" in source:
-            assert "RETAIN\\n- retained-" in source
-            assert "OPEN\\n- unresolved-" in source
+            assert "RETAIN\n- retained-" in source
+            assert "OPEN\n- unresolved-" in source
             index = 1 if "retained-1" in source else 2
             return InferenceResult(
                 text=(
-                    f"CONTEXT\\n- compact-context-{index}.\\n"
-                    f"RETAIN\\n- retained-{index}.\\n"
-                    f"OPEN\\n- unresolved-{index}."
+                    f"CONTEXT\n- compact-context-{index}.\n"
+                    f"RETAIN\n- retained-{index}.\n"
+                    f"OPEN\n- unresolved-{index}."
                 ),
                 finish_reason="stop",
             )
@@ -631,18 +631,18 @@ def test_historical_reduction_compaction_preserves_context_retain_and_open():
             if not first_reduce_failed:
                 first_reduce_failed = True
                 return InferenceResult(
-                    text="CONTEXT\\n- incomplete merge.",
+                    text="CONTEXT\n- incomplete merge.",
                     finish_reason="length",
                 )
-            assert "RETAIN\\n- retained-1." in source
-            assert "RETAIN\\n- retained-2." in source
-            assert "OPEN\\n- unresolved-1." in source
-            assert "OPEN\\n- unresolved-2." in source
+            assert "RETAIN\n- retained-1." in source
+            assert "RETAIN\n- retained-2." in source
+            assert "OPEN\n- unresolved-1." in source
+            assert "OPEN\n- unresolved-2." in source
             return InferenceResult(
                 text=(
-                    "CONTEXT\\n- Both historical segments are represented.\\n"
-                    "RETAIN\\n- retained-1.\\n- retained-2.\\n"
-                    "OPEN\\n- unresolved-1.\\n- unresolved-2."
+                    "CONTEXT\n- Both historical segments are represented.\n"
+                    "RETAIN\n- retained-1.\n- retained-2.\n"
+                    "OPEN\n- unresolved-1.\n- unresolved-2."
                 ),
                 finish_reason="stop",
             )
@@ -650,15 +650,15 @@ def test_historical_reduction_compaction_preserves_context_retain_and_open():
         index = 1 if "message-1" in source else 2
         return InferenceResult(
             text=(
-                f"CONTEXT\\n- mapped-context-{index}.\\n"
-                f"RETAIN\\n- retained-{index}.\\n"
-                f"OPEN\\n- unresolved-{index}."
+                f"CONTEXT\n- mapped-context-{index}.\n"
+                f"RETAIN\n- retained-{index}.\n"
+                f"OPEN\n- unresolved-{index}."
             ),
             finish_reason="stop",
         )
 
     groups = [
-        [{"type": "text", "text": f"[CANONICAL USER MESSAGE message-{index}]\\nSource detail {index}."}]
+        [{"type": "text", "text": f"[CANONICAL USER MESSAGE message-{index}]\nSource detail {index}."}]
         for index in range(1, 5)
     ]
     artifact = ContextSummarizer(generate).summarize_historical(
@@ -687,7 +687,7 @@ def test_historical_compaction_retries_once_with_full_output_allowance():
 
     def generate(messages, **kwargs):
         nonlocal first_reduce_failed, first_compaction_failed
-        source = messages[1]["content"].split("SOURCE MATERIAL:\\n", 1)[1]
+        source = messages[1]["content"].split("SOURCE MATERIAL:\n", 1)[1]
         calls.append((source, kwargs["max_tokens"]))
 
         if "PARTIAL SUMMARY TO COMPACT" in source:
@@ -698,9 +698,9 @@ def test_historical_compaction_retries_once_with_full_output_allowance():
             index = 1 if "retained-1" in source else 2
             return InferenceResult(
                 text=(
-                    f"CONTEXT\\n- compact-{index}.\\n"
-                    f"RETAIN\\n- retained-{index}.\\n"
-                    f"OPEN\\n- unresolved-{index}."
+                    f"CONTEXT\n- compact-{index}.\n"
+                    f"RETAIN\n- retained-{index}.\n"
+                    f"OPEN\n- unresolved-{index}."
                 ),
                 finish_reason="stop",
             )
@@ -709,14 +709,14 @@ def test_historical_compaction_retries_once_with_full_output_allowance():
             if not first_reduce_failed:
                 first_reduce_failed = True
                 return InferenceResult(
-                    text="CONTEXT\\n- incomplete.",
+                    text="CONTEXT\n- incomplete.",
                     finish_reason="length",
                 )
             return InferenceResult(
                 text=(
-                    "CONTEXT\\n- merged.\\n"
-                    "RETAIN\\n- retained-1.\\n- retained-2.\\n"
-                    "OPEN\\n- unresolved-1.\\n- unresolved-2."
+                    "CONTEXT\n- merged.\n"
+                    "RETAIN\n- retained-1.\n- retained-2.\n"
+                    "OPEN\n- unresolved-1.\n- unresolved-2."
                 ),
                 finish_reason="stop",
             )
@@ -724,15 +724,15 @@ def test_historical_compaction_retries_once_with_full_output_allowance():
         index = 1 if "message-1" in source else 2
         return InferenceResult(
             text=(
-                f"CONTEXT\\n- mapped-{index}.\\n"
-                f"RETAIN\\n- retained-{index}.\\n"
-                f"OPEN\\n- unresolved-{index}."
+                f"CONTEXT\n- mapped-{index}.\n"
+                f"RETAIN\n- retained-{index}.\n"
+                f"OPEN\n- unresolved-{index}."
             ),
             finish_reason="stop",
         )
 
     groups = [
-        [{"type": "text", "text": f"[CANONICAL USER MESSAGE message-{index}]\\nSource detail {index}."}]
+        [{"type": "text", "text": f"[CANONICAL USER MESSAGE message-{index}]\nSource detail {index}."}]
         for index in range(1, 5)
     ]
     artifact = ContextSummarizer(generate).summarize_historical(
