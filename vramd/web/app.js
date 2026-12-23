@@ -6389,7 +6389,7 @@
     if (Number.isInteger(usage.history_tokens) && Number.isInteger(usage.summary_tokens)) {
       const historyTokens = usage.history_tokens;
       const summaryTokens = usage.summary_tokens;
-      addText(footer, "h3", "History text compression", "context-summary-section-title");
+      addText(footer, "h3", "History vs summary size", "context-summary-section-title");
       addText(footer, "p", "Original history text: " + historyTokens.toLocaleString() + " tokens", "context-summary-metric-line");
       addText(footer, "p", "Complete generated summary (all sections): " + summaryTokens.toLocaleString() + " tokens", "context-summary-metric-line");
       if (summaryTokens > 0 && historyTokens > 0) {
