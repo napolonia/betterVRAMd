@@ -691,7 +691,7 @@ class LlamaCppBackend(InferenceBackend):
             openai_messages,
             thinking=False,
             reasoning_channel=True,
-            reasoning_budget_tokens=None,
+            reasoning_budget_tokens=0,
             max_tokens=max_tokens,
             temperature=temperature,
             top_p=top_p,
