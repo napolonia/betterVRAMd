@@ -13,8 +13,6 @@ import threading
 from collections.abc import Mapping
 from typing import Any
 
-logger = logging.getLogger(__name__)
-
 from vramd.inference.base import InferenceCancelledError, InferenceContextBudgetError
 from vramd.context.summarization import (
     ContextSummaryError,
@@ -31,6 +29,9 @@ from vramd.worker.context_policy import (
     usable_input_budget,
     validate_measurements,
 )
+
+
+logger = logging.getLogger(__name__)
 
 
 class ContextSessionError(RuntimeError):
@@ -1128,6 +1129,11 @@ class ManagedContextSessionStore:
             session["summary_source_manifest"] = copy.deepcopy(dict(loaded_manifest))
             return candidate
         except Exception:
+            logger.debug(
+                "[CONTEXT_TRACE] phase=summary_cache_lookup_error request=%s turn=%s stage=%s",
+                session.get("model_turn_request_id"), session.get("turn_id"),
+                session.get("stage_id"), exc_info=True,
+            )
             return None
 
     def _generate_historical_summary_candidate(
@@ -1209,6 +1215,11 @@ class ManagedContextSessionStore:
                 summary_messages,
             )
             if source_groups is None:
+                logger.debug(
+                    "[CONTEXT_TRACE] phase=summary_generation_skipped request=%s turn=%s stage=%s reason=source_groups_unavailable",
+                    session.get("model_turn_request_id"), session.get("turn_id"),
+                    session.get("stage_id"),
+                )
                 return None
             identity = historical_chat_source_identity(summary_manifest)
             capacity = measurements["slot_context_capacity"]
@@ -1219,6 +1230,11 @@ class ManagedContextSessionStore:
             )
             summary_input_tokens = capacity - summary_output_tokens
             if summary_input_tokens < 1:
+                logger.debug(
+                    "[CONTEXT_TRACE] phase=summary_generation_skipped request=%s turn=%s stage=%s reason=no_input_budget capacity=%s output_budget=%s",
+                    session.get("model_turn_request_id"), session.get("turn_id"),
+                    session.get("stage_id"), capacity, summary_output_tokens,
+                )
                 return None
             attempted = True
             logger.debug(
