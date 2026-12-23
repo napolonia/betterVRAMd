@@ -5777,7 +5777,8 @@ def test_manual_summary_generation_uses_scheduler_request_and_persists_full_cano
         "summary_tokens": 310,
     }
     assert captured["options"]["summary_generation"] is True
-    assert "USER" in captured["options"]["summary_history_text"]
+    assert "The archive is stored in Faro." in captured["options"]["summary_history_text"]
+    assert "The archive location is Faro." in captured["options"]["summary_history_text"]
     assert captured["native_model_turn"] is False
 
     saved = database.get_context_summary(conversation["id"])
