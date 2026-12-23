@@ -1341,6 +1341,10 @@ def test_scheduled_summary_inference_uses_worker_backend_and_scheduler_sleep():
             {"role": "system", "content": "Summarize faithfully."},
             {"role": "user", "content": "Canonical source."},
         ],
+        structured_messages=[
+            {"role": "system", "content": "Summarize faithfully."},
+            {"role": "user", "content": "Canonical source."},
+        ],
         max_tokens=128,
         on_progress=lambda stage, message: progress.append((stage, message)),
         native_model_turn=False,
