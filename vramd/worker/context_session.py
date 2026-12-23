@@ -452,55 +452,31 @@ class ManagedContextSessionStore:
                             "summary_source_manifest": copy.deepcopy(session["summary_source_manifest"]),
                         }
 
-                # Legacy isolated fixtures retain their original compaction
-                # ordering. Production canonical-source turns summarize first.
-                removable_turn = choose_oldest_removable_turn(
-                    messages=session["messages"],
-                    provenance=session["provenance"],
-                    source_manifest=session["source_manifest"],
-                    history_retention=policy["history_retention"],
-                    protected_recent_turns=policy["protected_recent_turns"],
-                )
-                if removable_turn is not None:
-                    revised_messages, revised_provenance = revised_candidate_without_turn(
-                        session["messages"],
-                        session["provenance"],
-                        removable_turn,
+                # Non-persistent/legacy sessions have no independently pinned
+                # canonical source to summarize. Preserve their existing bounded
+                # oldest-first policy. Persistent conversations never silently
+                # discard canonical turns when summary generation fails.
+                if not canonical_source_available:
+                    removable_turn = choose_oldest_removable_turn(
+                        messages=session["messages"],
+                        provenance=session["provenance"],
+                        source_manifest=session["source_manifest"],
+                        history_retention=policy["history_retention"],
+                        protected_recent_turns=policy["protected_recent_turns"],
                     )
-                    if (
-                        len(revised_messages) >= len(session["messages"])
-                        or len(revised_messages) != len(revised_provenance)
-                    ):
-                        raise ContextPolicyInputError(
-                            "Context compaction did not make valid forward progress."
+                    if removable_turn is not None:
+                        revised_messages, revised_provenance = revised_candidate_without_turn(
+                            session["messages"],
+                            session["provenance"],
+                            removable_turn,
                         )
-                    self.replace_candidate(
-                        turn_id,
-                        stage_id=session["stage_id"],
-                        stage_sequence=session["stage_sequence"],
-                        current_revision=session["candidate_revision"],
-                        messages=revised_messages,
-                        provenance=revised_provenance,
-                    )
-                    session["compacted_turn_count"] += 1
-                    session["compacted_message_ids"].extend(removable_turn)
-                    return {
-                        "decision": "revise",
-                        "messages": copy.deepcopy(revised_messages),
-                        "provenance": copy.deepcopy(revised_provenance),
-                    }
-
-                # A cache miss is summarised only after all eligible historical
-                # turns have been compacted. The summary replaces that exact
-                # removed prefix in the model-facing candidate.
-                if not session["summary_generation_attempted"]:
-                    session["summary_generation_attempted"] = True
-                    summary_candidate = self._generate_historical_summary_candidate(
-                        session,
-                        measurements,
-                    )
-                    if summary_candidate is not None:
-                        revised_messages, revised_provenance, summary_request_id = summary_candidate
+                        if (
+                            len(revised_messages) >= len(session["messages"])
+                            or len(revised_messages) != len(revised_provenance)
+                        ):
+                            raise ContextPolicyInputError(
+                                "Context compaction did not make valid forward progress."
+                            )
                         self.replace_candidate(
                             turn_id,
                             stage_id=session["stage_id"],
@@ -509,22 +485,48 @@ class ManagedContextSessionStore:
                             messages=revised_messages,
                             provenance=revised_provenance,
                         )
-                        session["summary_applied"] = True
-                        session["summary_request_id"] = summary_request_id
-                        session["summary_generated"] = True
-                        self._record_summary_diagnostics(
-                            session,
-                            "historical_chat",
-                            accepted=1,
-                            covered_sources=len(
-                                session["summary_source_manifest"].get("messages", [])
-                            ),
-                        )
+                        session["compacted_turn_count"] += 1
+                        session["compacted_message_ids"].extend(removable_turn)
                         return {
                             "decision": "revise",
                             "messages": copy.deepcopy(revised_messages),
                             "provenance": copy.deepcopy(revised_provenance),
                         }
+
+                    # Legacy fixtures may summarize only after their eligible
+                    # request-local history has been compacted.
+                    if not session["summary_generation_attempted"]:
+                        session["summary_generation_attempted"] = True
+                        summary_candidate = self._generate_historical_summary_candidate(
+                            session,
+                            measurements,
+                        )
+                        if summary_candidate is not None:
+                            revised_messages, revised_provenance, summary_request_id = summary_candidate
+                            self.replace_candidate(
+                                turn_id,
+                                stage_id=session["stage_id"],
+                                stage_sequence=session["stage_sequence"],
+                                current_revision=session["candidate_revision"],
+                                messages=revised_messages,
+                                provenance=revised_provenance,
+                            )
+                            session["summary_applied"] = True
+                            session["summary_request_id"] = summary_request_id
+                            session["summary_generated"] = True
+                            self._record_summary_diagnostics(
+                                session,
+                                "historical_chat",
+                                accepted=1,
+                                covered_sources=len(
+                                    session["summary_source_manifest"].get("messages", [])
+                                ),
+                            )
+                            return {
+                                "decision": "revise",
+                                "messages": copy.deepcopy(revised_messages),
+                                "provenance": copy.deepcopy(revised_provenance),
+                            }
 
                 # Active Tool results are the final optional reduction source.
                 active_summary_candidate = self._generate_active_tool_result_candidate(
