@@ -6417,6 +6417,7 @@
         || latestStatus?.active_model
         || latestStatus?.default_model
         || null;
+      const generationOptions = currentChatGenerationOptions();
       const headers = {"Content-Type": "application/json"};
       if (bearerToken) headers.Authorization = "Bearer " + bearerToken;
       const response = await fetch(
@@ -6424,7 +6425,10 @@
         {
           method: "POST",
           headers,
-          body: JSON.stringify(selectedModel ? {model: selectedModel} : {}),
+          body: JSON.stringify({
+            ...(selectedModel ? {model: selectedModel} : {}),
+            max_tokens: generationOptions.max_tokens,
+          }),
         }
       );
       const result = await window.betterVRAMdConsumeSSE(
