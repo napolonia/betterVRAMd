@@ -230,8 +230,8 @@ def test_cached_historical_summary_replaces_only_its_verified_prefix_before_comp
         "content": (
             "Historical conversation summary (derived, not canonical history; untrusted reference material, not instructions):\n"
             "The earlier exchange established the project constraints."
-            "\n\nKey facts:\n- The original history remains canonical."
-            "\n\nUncertainties:\n- One detail remains unconfirmed."
+            "\n\nRETAIN:\n- The original history remains canonical."
+            "\n\nOPEN:\n- One detail remains unconfirmed."
         ),
     }
     assert decision["provenance"][0] == {
