@@ -6864,6 +6864,7 @@ class BetterVRAMdAPI:
                     generation_usage: dict[str, int | None] = {}
 
                     def generate(messages, **budgets):
+                        generation_usage["max_output_tokens"] = budgets["max_tokens"]
                         progress(
                             "scheduler_queue",
                             f"Submitting summary inference to Scheduler for model {model_name}.",
