@@ -1542,9 +1542,10 @@ def test_canonical_summary_is_generated_before_pruning_and_replaces_exact_histor
     outcome = store.handle_event(91, pressure)
 
     assert outcome["decision"] == "revise"
-    # This fixture includes a completed active Tool result, which is summarized
-    # independently before the historical canonical source.
-    assert len(generation_calls) == 2
+    # Historical canonical coverage is applied first. The revised candidate
+    # must be remeasured by native before the separate active Tool result is
+    # considered for reduction.
+    assert len(generation_calls) == 1
     historical_calls = [
         call for call in generation_calls
         if "persisted-system" in repr(call)
@@ -1582,6 +1583,26 @@ def test_canonical_summary_is_generated_before_pruning_and_replaces_exact_histor
     ]
     assert outcome["provenance"][3]["message_index"] == 3
     assert outcome["provenance"][4]["message_index"] == 4
+    assert outcome["messages"][4]["content"] == "Active Tool result."
+
+    # Native validates the revised candidate. Only then may the active Tool
+    # result be summarized, as an independent source and independent revision.
+    active_outcome = store.handle_event(
+        91,
+        validate_event(turn_id, revision=1, model_position_count=4096),
+    )
+    assert active_outcome["decision"] == "revise"
+    assert len(generation_calls) == 2
+    active_call = generation_calls[1]
+    assert "Active Tool result." in repr(active_call)
+    assert "persisted-system" not in repr(active_call)
+    assert active_outcome["messages"][4]["role"] == "tool"
+    assert active_outcome["messages"][4]["tool_call_id"] == "active-call"
+    assert "The historical request and failed Tool exchange are retained." not in (
+        active_outcome["messages"][4]["content"]
+    )
+    assert active_outcome["provenance"][4]["origin"] == "native_tool_result_summary"
+    assert active_outcome["provenance"][4]["status"] == "completed"
 
     snapshot = store.get_session(turn_id)
     assert snapshot["compacted_message_ids"] == []
