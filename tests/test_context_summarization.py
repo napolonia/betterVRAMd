@@ -278,3 +278,46 @@ def test_summary_summarizer_rejects_output_truncated_by_model():
             max_output_tokens=128,
             request_id="9" * 32,
         )
+
+
+
+def test_canonical_history_source_material_preserves_every_row_and_tool_protocol():
+    from vramd.context.summarization import canonical_history_summary_source_material
+
+    protocol = [
+        {"role": "assistant", "tool_calls": [{"id": "call-9", "name": "lookup"}]},
+        {"role": "tool", "tool_call_id": "call-9", "content": {"status": "failed"}},
+    ]
+    source = [
+        {"id": "m1", "position": 2, "role": "user", "content": "First question"},
+        {
+            "id": "m2", "position": 7, "role": "assistant",
+            "content": {"status": "interrupted", "partial_text": "Partial answer"},
+            "tool_protocol": protocol,
+        },
+        {"id": "m3", "position": 11, "role": "developer", "content": {"instruction": "Keep this"}},
+        {"id": "m4", "position": 15, "role": "user", "content": "Unanswered question"},
+    ]
+
+    material = canonical_history_summary_source_material(source)
+
+    assert "id=m1 position=2 role=user" in material
+    assert "id=m2 position=7 role=assistant" in material
+    assert '"status":"interrupted"' in material
+    assert "PERSISTED TOOL PROTOCOL" in material
+    assert '"tool_call_id":"call-9"' in material
+    assert "id=m3 position=11 role=developer" in material
+    assert "id=m4 position=15 role=user" in material
+
+
+def test_canonical_history_source_material_does_not_accept_preordered_or_filtered_rows():
+    from vramd.context.summarization import (
+        ContextSummaryError,
+        canonical_history_summary_source_material,
+    )
+
+    with pytest.raises(ContextSummaryError, match="invalid or unordered"):
+        canonical_history_summary_source_material([
+            {"id": "m2", "position": 2, "role": "user", "content": "second"},
+            {"id": "m1", "position": 1, "role": "assistant", "content": "first"},
+        ])
