@@ -937,11 +937,17 @@ class ManagedContextSessionStore:
         self,
         session: dict[str, Any],
         measurements: Mapping[str, Any],
+        *,
+        summary_manifest: Mapping[str, Any] | None = None,
     ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], str] | None:
-        """Generate and publish a bounded summary for the fully compacted pinned prefix."""
+        """Generate and publish a bounded summary from a canonical source prefix."""
         if self._summary_generator is None or self._summary_persistence is None:
             return None
-        summary_manifest = session.get("summary_source_manifest")
+        summary_manifest = (
+            dict(summary_manifest)
+            if isinstance(summary_manifest, Mapping)
+            else session.get("summary_source_manifest")
+        )
         source_manifest = session.get("source_manifest")
         timeline_generation = (
             source_manifest.get("timeline_generation")
@@ -1038,6 +1044,7 @@ class ManagedContextSessionStore:
                 session,
                 artifact,
                 allow_compacted_prefix=True,
+                summary_manifest=summary_manifest,
             )
             if candidate is None:
                 self._record_summary_diagnostics(
@@ -1202,8 +1209,13 @@ class ManagedContextSessionStore:
         artifact: Any,
         *,
         allow_compacted_prefix: bool = False,
+        summary_manifest: Mapping[str, Any] | None = None,
     ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], str] | None:
-        summary_manifest = session.get("summary_source_manifest")
+        summary_manifest = (
+            summary_manifest
+            if isinstance(summary_manifest, Mapping)
+            else session.get("summary_source_manifest")
+        )
         summary_messages = (
             summary_manifest.get("messages")
             if isinstance(summary_manifest, Mapping) else None
