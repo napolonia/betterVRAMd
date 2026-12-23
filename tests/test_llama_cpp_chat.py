@@ -884,7 +884,7 @@ def test_generate_summary_uses_bounded_tool_free_chat_completion_without_trimmin
     ]
     backend._generate_chat_completion.assert_called_once_with(
         messages,
-        thinking=None,
+        thinking=False,
         reasoning_channel=False,
         reasoning_budget_tokens=None,
         max_tokens=20,
