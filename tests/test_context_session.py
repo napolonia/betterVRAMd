@@ -1239,3 +1239,98 @@ def test_failed_active_tool_result_is_never_sent_to_summary_generator():
     snapshot = store.get_session(turn_id)
     assert snapshot["messages"] == messages
     assert snapshot["provenance"] == provenance
+
+
+def test_canonical_summary_source_material_uses_full_pinned_history_and_tool_protocol():
+    conversation_id = "conversation-turn-1"
+    canonical_rows = [
+        {
+            "id": "assistant-failed",
+            "position": 1,
+            "role": "assistant",
+            "content": {"status": "failed", "error": "interrupted response"},
+            "tool_protocol": [
+                {"role": "assistant", "content": None, "tool_calls": [
+                    {"id": "call-1", "type": "function",
+                     "function": {"name": "lookup", "arguments": "{}"}}
+                ]},
+                {"role": "tool", "tool_call_id": "call-1", "content": "tool output"},
+            ],
+        },
+        {
+            "id": "system-row",
+            "position": 5,
+            "role": "system",
+            "content": "A persisted instruction row.",
+        },
+        {
+            "id": "user-row",
+            "position": 9,
+            "role": "user",
+            "content": [
+                {"type": "text", "text": "Inspect this image."},
+                {"type": "image_file", "image_url": "data:image/png;base64,AAAA"},
+            ],
+        },
+    ]
+    entries = [
+        {
+            "message_id": row["id"],
+            "position": row["position"],
+            "role": row["role"],
+            "fingerprint": str(index + 1) * 64,
+            **({"turn_outcome": "failed"} if row["role"] == "assistant" else {}),
+        }
+        for index, row in enumerate(canonical_rows)
+    ]
+    manifest = {
+        "schema_version": 1,
+        "source_kind": "canonical_history_snapshot_v1",
+        "message_fingerprint_version": 1,
+        "dependency_revision_version": 1,
+        "conversation_id": conversation_id,
+        "timeline_generation": 4,
+        "messages": entries,
+        "dependencies": [],
+    }
+    summary_manifest = {
+        "messages": [
+            {
+                "message_id": row["id"],
+                "position": row["position"],
+                "role": row["role"],
+                "fingerprint": entries[index]["fingerprint"],
+            }
+            for index, row in enumerate(canonical_rows)
+        ],
+        "dependencies": [],
+    }
+
+    store = ManagedContextSessionStore()
+    store.register_canonical_history_source(
+        "turn-1",
+        {"manifest": manifest, "messages": canonical_rows},
+    )
+    event = prepare_event(summary_source_manifest=summary_manifest)
+    event["canonical_history_source_manifest"] = manifest
+    store.handle_event(41, event)
+
+    session = store.get_session("turn-1")
+    material = store._historical_summary_source_material(
+        session,
+        summary_manifest["messages"],
+    )
+
+    assert material is not None
+    rendered_text = "\\n".join(
+        part.get("text", "")
+        for part in material
+        if part.get("type") == "text"
+    )
+    assert "assistant-failed" in rendered_text
+    assert "interrupted response" in rendered_text
+    assert "system-row" in rendered_text
+    assert "user-row" in rendered_text
+    assert "PERSISTED TOOL PROTOCOL" in rendered_text
+    assert '"tool_call_id":"call-1"' in rendered_text
+    assert any(part.get("type") == "image_file" for part in material)
