@@ -1823,3 +1823,167 @@ def test_canonical_summary_is_generated_before_pruning_and_replaces_exact_histor
     assert snapshot["canonical_history_source_messages"] == canonical_rows
     assert len(persistence.published) == 1
     assert persistence.published[0][2] == summary_manifest
+
+
+
+def test_canonical_cache_out_of_bounds_falls_back_to_oldest_first_pruning():
+    turn_id = "turn-canonical-cache-out-of-bounds"
+    conversation_id = f"conversation-{turn_id}"
+    canonical_rows = [
+        {"id": "old-user", "position": 0, "role": "user",
+         "client_message_id": "client-old", "content": "Oldest request."},
+        {"id": "old-assistant", "position": 1, "role": "assistant",
+         "content": "Oldest answer."},
+        {"id": "current-user", "position": 2, "role": "user",
+         "client_message_id": "client-current", "content": "Current request."},
+    ]
+    canonical_entries = [
+        {
+            "message_id": row["id"],
+            "position": row["position"],
+            "role": row["role"],
+            "fingerprint": str(index + 1) * 64,
+            **({"client_message_id": row["client_message_id"]}
+               if "client_message_id" in row else {}),
+            **({"turn_outcome": "completed"} if row["role"] == "assistant" else {}),
+        }
+        for index, row in enumerate(canonical_rows)
+    ]
+    canonical_manifest = {
+        "schema_version": 1,
+        "source_kind": "canonical_history_snapshot_v1",
+        "message_fingerprint_version": 1,
+        "dependency_revision_version": 1,
+        "conversation_id": conversation_id,
+        "timeline_generation": 23,
+        "messages": canonical_entries,
+        "dependencies": [],
+    }
+    requested_prefix = {
+        **canonical_manifest,
+        "messages": canonical_entries[:2],
+    }
+    # This cached artifact reaches into the current request, outside the
+    # maximum historical prefix permitted for this inference stage.
+    out_of_bounds_manifest = {
+        **canonical_manifest,
+        "messages": canonical_entries,
+    }
+    inference_entries = [
+        {
+            "message_id": row["id"],
+            "position": row["position"],
+            "role": row["role"],
+            "selection_kind": (
+                "current_user" if row["id"] == "current-user"
+                else "eligible_historical_turn_member"
+            ),
+            "fingerprint": canonical_entries[index]["fingerprint"],
+            **({"client_message_id": row["client_message_id"]}
+               if "client_message_id" in row else {}),
+            **({"turn_outcome": "completed"} if row["role"] == "assistant" else {}),
+        }
+        for index, row in enumerate(canonical_rows)
+    ]
+    messages = [
+        {"role": "user", "content": "Oldest request."},
+        {"role": "assistant", "content": "Oldest answer."},
+        {"role": "user", "content": "Current request."},
+    ]
+    provenance = [
+        {"kind": "canonical_history", "message_id": row["id"]}
+        for row in canonical_rows
+    ]
+
+    class SummaryPersistence:
+        def __init__(self):
+            self.publish_calls = []
+
+        def load(self, _conversation_id, *, expected_timeline_generation):
+            assert expected_timeline_generation == 23
+            return {
+                "artifact": {
+                    "schema_version": 1,
+                    "request_id": "b" * 32,
+                    "source_type": "historical_chat",
+                    "source_identity": historical_chat_source_identity(
+                        out_of_bounds_manifest
+                    ),
+                    "purpose": "historical_chat",
+                    "summary": "Must not be applied.",
+                    "key_facts": [],
+                    "uncertainties": [],
+                },
+                "source_manifest": out_of_bounds_manifest,
+                "timeline_generation": 23,
+                "coverage_message_count": 3,
+                "coverage_end_position": 2,
+            }
+
+        def publish(self, *args, **kwargs):
+            self.publish_calls.append((args, kwargs))
+            return True
+
+        def build_canonical_history_summary_manifest(
+            self, _conversation_id, source, *, current_client_message_id,
+            expected_timeline_generation, protected_recent_turns, user_group_count,
+        ):
+            assert current_client_message_id == "client-current"
+            assert expected_timeline_generation == 23
+            assert protected_recent_turns == 0
+            assert user_group_count is None
+            return {
+                **source,
+                "messages": source["messages"][:-1],
+            }
+
+    generation_calls = []
+
+    def fail_generation(*_args, **_kwargs):
+        generation_calls.append(True)
+        raise RuntimeError("summary model unavailable")
+
+    persistence = SummaryPersistence()
+    store = ManagedContextSessionStore(
+        summary_persistence=persistence,
+        summary_generator=fail_generation,
+    )
+    store.register_canonical_history_source(
+        turn_id,
+        {"manifest": canonical_manifest, "messages": canonical_rows},
+    )
+    event = prepare_event(
+        turn_id,
+        messages=messages,
+        provenance=provenance,
+        source_manifest={
+            "timeline_generation": 23,
+            "messages": inference_entries,
+            "dependencies": [],
+        },
+        summary_source_manifest=requested_prefix,
+    )
+    event["conversation_id"] = conversation_id
+    event["canonical_history_source_manifest"] = canonical_manifest
+    store.handle_event(91, event)
+
+    outcome = store.handle_event(
+        91, validate_event(turn_id, model_position_count=4096)
+    )
+
+    assert outcome["decision"] == "revise"
+    assert outcome["messages"] == [messages[2]]
+    assert outcome["provenance"] == [provenance[2]]
+    assert generation_calls == [True]
+    assert persistence.publish_calls == []
+    snapshot = store.get_session(turn_id)
+    assert snapshot["original_messages"] == messages
+    assert snapshot["original_provenance"] == provenance
+    assert snapshot["messages"] == [messages[2]]
+    assert snapshot["compacted_message_ids"] == ["old-user", "old-assistant"]
+    assert snapshot["summary_applied"] is False
+    diagnostics = store.get_diagnostics(turn_id, outcome="pending")
+    assert diagnostics["summary"]["accepted"] == 0
+    assert diagnostics["summary"]["last_failure_code"] == (
+        "context_summary_generation_failed"
+    )
