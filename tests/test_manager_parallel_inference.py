@@ -64,6 +64,7 @@ class _ParallelLifecycle:
         self.abort_calls = []
         self.retained_limit_enforcement_calls = 0
         self.model_gpu_policies = {}
+        self.model_context_sizes = {}
         self.worker = SimpleNamespace(
             is_asleep=False,
             is_running=True,
@@ -104,6 +105,9 @@ class _ParallelLifecycle:
 
     def get_model_gpu_policy(self, name):
         return self.model_gpu_policies.get(name)
+
+    def get_model_context_size(self, name):
+        return self.model_context_sizes.get(name)
 
     def sleep_active_model_for_switch(self, _name):
         return None
@@ -1234,6 +1238,7 @@ def test_inference_preparation_uses_retained_model_launch_settings():
 def test_inference_recreation_keeps_model_gpu_policy_after_worker_is_gone():
     manager, lifecycle, _backend = _manager_for_parallel_test()
     lifecycle.model_gpu_policies["alpha"] = "off"
+    lifecycle.model_context_sizes["alpha"] = 4096
     lifecycle.active_model = None
     lifecycle.sleeping = False
     lifecycle.worker.is_running = False
@@ -1256,6 +1261,8 @@ def test_inference_recreation_keeps_model_gpu_policy_after_worker_is_gone():
     assert completed.status == RequestStatus.COMPLETED
     assert captured["gpu"] == "off"
     assert captured["gpu"] != manager.config.gpu_offload
+    assert captured["context_size"] == 4096
+    assert captured["context_size"] != manager.config.context_size
 
 
 def test_scheduler_selected_worker_receives_native_model_turn():
