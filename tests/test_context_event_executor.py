@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import threading
 
+from vramd.inference.base import InferenceCancelledError
 from vramd.worker.context_executor import (
     ContextEventExecutor,
     pass_through_context_event_handler,
@@ -316,6 +317,39 @@ def test_late_context_reply_for_inactive_model_turn_does_not_break_ipc():
         executor.stop_accepting_and_fail_pending()
         executor.join()
 
+    assert failures == []
+
+
+
+def test_cancelled_context_handler_finishes_without_sending_a_failure_reply():
+    handler_started = threading.Event()
+    replies = []
+    failures = []
+
+    def handler(_request_id, _event):
+        handler_started.set()
+        raise InferenceCancelledError("summary inference cancelled")
+
+    executor = ContextEventExecutor(
+        submit_prepared=lambda payload: replies.append(dict(payload)),
+        submit_decision=lambda payload: replies.append(dict(payload)),
+        handler=handler,
+        on_transport_failure=failures.append,
+    )
+    executor.start()
+    try:
+        executor.enqueue(75, validate_event())
+        assert handler_started.wait(2)
+        with executor._condition:
+            assert executor._condition.wait_for(
+                lambda: not executor._pending,
+                timeout=2,
+            )
+    finally:
+        executor.stop_accepting_and_fail_pending()
+        executor.join()
+
+    assert replies == []
     assert failures == []
 
 
