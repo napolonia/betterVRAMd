@@ -3091,6 +3091,13 @@ class ConversationDatabase:
             covered_dependencies.extend(
                 library_dependencies[key] for key in sorted(library_dependencies)
             )
+            canonical_dependencies = canonical_manifest.get("dependencies")
+            if (
+                not isinstance(canonical_dependencies, list)
+                or any(dependency not in canonical_dependencies for dependency in covered_dependencies)
+            ):
+                connection.commit()
+                return None
             connection.commit()
 
         manifest = {
