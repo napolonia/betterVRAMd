@@ -1519,8 +1519,16 @@ def test_canonical_history_summary_source_is_independent_of_inference_selection(
         client_message_id="client-unanswered",
     )
     protocol = [
-        {"role": "assistant", "content": None, "tool_calls": [{"id": "call-1"}]},
-        {"role": "tool", "tool_call_id": "call-1", "content": {"ok": False}},
+        {
+            "role": "assistant",
+            "content": None,
+            "tool_calls": [{
+                "id": "call-1",
+                "type": "function",
+                "function": {"name": "lookup", "arguments": "{}"},
+            }],
+        },
+        {"role": "tool", "tool_call_id": "call-1", "content": "{\\"ok\\":false}"},
     ]
     database.append_message(
         conversation["id"],
