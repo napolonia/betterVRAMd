@@ -5785,6 +5785,12 @@ def test_manual_summary_generation_uses_scheduler_request_and_persists_full_cano
     assert saved["artifact"]["summary"] == "The archive is stored in Faro."
     assert saved["artifact"]["usage"]["history_tokens"] == 12480
     assert saved["artifact"]["usage"]["summary_tokens"] == 310
+    summary_status, summary_payload = request_json(
+        base + "/v1/conversations/" + conversation["id"] + "/summary"
+    )
+    assert summary_status == 200
+    assert summary_payload["data"]["usage"]["history_tokens"] == 12480
+    assert summary_payload["data"]["usage"]["summary_tokens"] == 310
     assert [entry["message_id"] for entry in saved["source_manifest"]["messages"]] == [
         first["id"], second["id"]
     ]
