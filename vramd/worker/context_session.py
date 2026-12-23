@@ -1155,16 +1155,16 @@ class ManagedContextSessionStore:
                 zip(session["messages"], session["provenance"], strict=True)
             ):
                 if not inserted and index == insertion_index:
-                    revised_messages.append(None)
-                    revised_provenance.append(None)
+                    revised_messages.append(summary_message)
+                    revised_provenance.append(summary_provenance)
                     inserted = True
                 if index in remove_indexes:
                     continue
                 revised_messages.append(copy.deepcopy(message))
                 revised_provenance.append(copy.deepcopy(descriptor))
             if not inserted:
-                revised_messages.append(None)
-                revised_provenance.append(None)
+                revised_messages.append(summary_message)
+                revised_provenance.append(summary_provenance)
         else:
             source_positions = {
                 item.get("message_id"): index
@@ -1216,12 +1216,7 @@ class ManagedContextSessionStore:
             "source_message_ids": source_ids,
             "source_end_position": summary_messages[-1]["position"],
         }
-        if canonical_source_available:
-            revised_messages[start] = summary_message
-            revised_provenance[start] = summary_provenance
-            revised_messages = [item for item in revised_messages if item is not None]
-            revised_provenance = [item for item in revised_provenance if item is not None]
-        else:
+        if not canonical_source_available:
             candidate_messages = session["messages"]
             candidate_provenance = session["provenance"]
             revised_messages = (
