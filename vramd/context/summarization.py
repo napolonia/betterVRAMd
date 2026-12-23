@@ -110,6 +110,10 @@ def _parse_summary_sections(text: str) -> tuple[str, tuple[str, ...], tuple[str,
             sections[heading] = []
             current = heading
             continue
+        if re.fullmatch(r"[A-Z][A-Z _-]{1,31}", line):
+            raise ContextSummaryError(
+                f"Generated Context summary contains an unsupported section heading: {line}."
+            )
         if current is None:
             raise ContextSummaryError("Generated Context summary must begin with CONTEXT.")
         if current == "CONTEXT":
