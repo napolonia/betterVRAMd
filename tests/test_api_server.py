@@ -2095,7 +2095,9 @@ def test_static_web_assets_are_served_with_security_headers(api_server):
         assert "setChatRequestComposerReady(request)" in script
         assert "findRunningChatRequest(" in script
         assert "requestsForConversation(" in script
-        assert "context_client_message_ids" not in script
+        assert "const branchContextClientMessageIds = branchTurn" in script
+        assert "{context_client_message_ids: branchContextClientMessageIds}" in script
+        assert 'const requestMessages = [{role: "user", content: message}]' in script
         assert "prepareChatContext" not in script
         assert "priority," in script
         assert "scheduler-backed streamed chat" in script
