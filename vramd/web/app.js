@@ -9336,6 +9336,7 @@
     activeConversationTitle = null;
     pendingNewChatToolOverrides.clear();
     chatToolRows = [];
+    chatToolRowsLoaded = false;
     void refreshChatToolSelector();
     updateChatHeader();
     chatComposerRevision += 1;
