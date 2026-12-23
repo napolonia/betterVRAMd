@@ -149,14 +149,26 @@ def build_summary_messages(
         ):
             raise ContextSummaryError("Multimodal summary source material is invalid.")
         parts = [copy.deepcopy(dict(part)) for part in source_material]
+        has_image = any(part.get("type") == "image_file" for part in parts)
         if not any(
             part.get("type") == "text"
             and isinstance(part.get("text"), str)
             and part["text"].strip()
             for part in parts
-        ) and not any(part.get("type") == "image_file" for part in parts):
+        ) and not has_image:
             raise ContextSummaryError("Multimodal summary source material is empty.")
-        user_content = [{"type": "text", "text": f"{prefix}\n\nSOURCE MATERIAL:"}, *parts]
+        if has_image:
+            user_content = [{"type": "text", "text": f"{prefix}\n\nSOURCE MATERIAL:"}, *parts]
+        else:
+            if any(
+                part.get("type") != "text"
+                or not isinstance(part.get("text"), str)
+                or not part["text"].strip()
+                for part in parts
+            ):
+                raise ContextSummaryError("Text-only summary source material contains an unsupported part.")
+            source_text = "".join(part["text"] for part in parts)
+            user_content = f"{prefix}\n\nSOURCE MATERIAL:\n{source_text}"
 
     return [
         {
