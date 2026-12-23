@@ -5703,6 +5703,7 @@ def test_manual_summary_generation_uses_scheduler_request_and_persists_full_cano
     manager.model_registry = SimpleNamespace(models={"alpha": object()})
     manager.get_inference_model = lambda: "alpha"
     manager.config.context_size = 2048
+    manager.config.context_safety_margin_percent = 5.0
     api._worker_enabled = True
     captured = {}
 
@@ -5712,7 +5713,8 @@ def test_manual_summary_generation_uses_scheduler_request_and_persists_full_cano
         assert kwargs["options"]["native_model_turn"] is False
         assert kwargs["options"]["summary_generation"] is True
         assert kwargs["options"]["summary_context_capacity"] == 2048
-        assert kwargs["options"]["summary_max_input_tokens"] == 1792
+        assert kwargs["options"]["summary_max_input_tokens"] == 1433
+        assert kwargs["options"]["max_tokens"] == 512
         request_id = 731
         kwargs["on_request_started"](request_id)
         kwargs["write_submitted"](request_id)
@@ -5749,7 +5751,7 @@ def test_manual_summary_generation_uses_scheduler_request_and_persists_full_cano
     monkeypatch.setattr(api, "_run_queued_stream", fake_run_queued_stream)
     request = urllib.request.Request(
         base + "/v1/conversations/" + conversation["id"] + "/summary/generate/stream",
-        data=json.dumps({"model": "alpha"}).encode(),
+        data=json.dumps({"model": "alpha", "max_tokens": 512}).encode(),
         headers={"Content-Type": "application/json"},
         method="POST",
     )
@@ -5773,7 +5775,7 @@ def test_manual_summary_generation_uses_scheduler_request_and_persists_full_cano
         "completion_tokens": 32,
         "reasoning_tokens": None,
         "total_tokens": 179,
-        "max_output_tokens": 256,
+        "max_output_tokens": 512,
         "history_tokens": 12480,
         "summary_tokens": 310,
     }
