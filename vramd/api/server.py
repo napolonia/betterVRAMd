@@ -6970,7 +6970,7 @@ class BetterVRAMdAPI:
                             )
                         progress(
                             "summary_response_received",
-                            "The model Worker returned its summary response; validating the structured output.",
+                            "The model Worker returned its summary response; validating the plain-text sections and source identity.",
                         )
                         return result
 
@@ -6985,7 +6985,7 @@ class BetterVRAMdAPI:
                     )
                     progress(
                         "summary_validated",
-                        "The generated summary passed schema and source-identity validation.",
+                        "The generated summary passed plain-text section and source-identity validation.",
                     )
                     if state["disconnected"]:
                         return
