@@ -6868,7 +6868,7 @@ class BetterVRAMdAPI:
                             )
                         source_material.append({
                             "type": "text",
-                            "text": f"\n[CANONICAL {role.upper()} MESSAGE id={message['id']} position={message['position']}]\\n",
+                            "text": f"\n[CANONICAL {role.upper()} MESSAGE id={message['id']} position={message['position']}]\n",
                         })
                         if isinstance(content, str):
                             source_material.append({"type": "text", "text": content})
