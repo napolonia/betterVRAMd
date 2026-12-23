@@ -891,15 +891,15 @@ class ManagedContextSessionStore:
         self,
         session: dict[str, Any],
     ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], str] | None:
-        """Substitute one verified cached historical prefix before P8.5 compaction."""
-        summary_manifest = session.get("summary_source_manifest")
+        """Reuse a verified cached canonical prefix, including older partial coverage."""
+        requested_manifest = session.get("summary_source_manifest")
         source_manifest = session.get("source_manifest")
         timeline_generation = (
             source_manifest.get("timeline_generation")
             if isinstance(source_manifest, Mapping) else None
         )
         if (
-            not isinstance(summary_manifest, Mapping)
+            not isinstance(requested_manifest, Mapping)
             or isinstance(timeline_generation, bool)
             or not isinstance(timeline_generation, int)
             or timeline_generation < 0
@@ -912,26 +912,77 @@ class ManagedContextSessionStore:
             )
             if not isinstance(loaded, Mapping):
                 return None
-            summary_messages = summary_manifest.get("messages")
+            loaded_manifest = loaded.get("source_manifest")
+            loaded_messages = (
+                loaded_manifest.get("messages")
+                if isinstance(loaded_manifest, Mapping) else None
+            )
+            requested_messages = requested_manifest.get("messages")
             if (
-                not isinstance(summary_messages, list)
-                or not summary_messages
+                not isinstance(loaded_manifest, Mapping)
+                or not isinstance(loaded_messages, list)
+                or not loaded_messages
+                or not isinstance(requested_messages, list)
+                or not requested_messages
                 or loaded.get("timeline_generation") != timeline_generation
-                or loaded.get("source_manifest") != dict(summary_manifest)
-                or loaded.get("coverage_message_count") != len(summary_messages)
-                or loaded.get("coverage_end_position") != summary_messages[-1].get("position")
+                or loaded.get("coverage_message_count") != len(loaded_messages)
+                or loaded.get("coverage_end_position") != loaded_messages[-1].get("position")
             ):
                 return None
-            identity = historical_chat_source_identity(summary_manifest)
+
+            canonical_source_available = (
+                isinstance(session.get("canonical_history_source_manifest"), Mapping)
+                and isinstance(session.get("canonical_history_source_messages"), list)
+            )
+            if canonical_source_available:
+                maximum_manifest = self._build_historical_summary_prefix(
+                    session,
+                    user_group_count=None,
+                )
+                maximum_messages = (
+                    maximum_manifest.get("messages")
+                    if isinstance(maximum_manifest, Mapping) else None
+                )
+                maximum_dependencies = (
+                    maximum_manifest.get("dependencies")
+                    if isinstance(maximum_manifest, Mapping) else None
+                )
+                loaded_dependencies = loaded_manifest.get("dependencies")
+                if (
+                    not isinstance(maximum_messages, list)
+                    or not isinstance(maximum_dependencies, list)
+                    or not isinstance(loaded_dependencies, list)
+                    or len(loaded_messages) < len(requested_messages)
+                    or loaded_messages[:len(requested_messages)] != requested_messages
+                    or len(loaded_messages) > len(maximum_messages)
+                    or maximum_messages[:len(loaded_messages)] != loaded_messages
+                    or any(item not in maximum_dependencies for item in loaded_dependencies)
+                    or loaded_manifest.get("source_kind") != "canonical_history_snapshot_v1"
+                    or loaded_manifest.get("conversation_id") != session["conversation_id"]
+                    or loaded_manifest.get("timeline_generation") != timeline_generation
+                ):
+                    return None
+            elif loaded_manifest != dict(requested_manifest):
+                return None
+
+            identity = historical_chat_source_identity(loaded_manifest)
             artifact = validate_summary_artifact(
                 loaded.get("artifact"),
                 source_type="historical_chat",
                 purpose="historical_chat",
                 source_identity=identity,
             )
+            candidate = self._historical_summary_candidate(
+                session,
+                artifact,
+                summary_manifest=loaded_manifest,
+            )
+            if candidate is None:
+                return None
+            session["summary_source_manifest"] = copy.deepcopy(dict(loaded_manifest))
+            return candidate
         except Exception:
             return None
-        return self._historical_summary_candidate(session, artifact)
 
     def _generate_historical_summary_candidate(
         self,
