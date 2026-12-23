@@ -1,6 +1,6 @@
 # P8.6 Summary and Context-Pressure Flow Implementation Plan (TEMP)
 
-**Status:** Step 1, Historical source correction, is implemented and its focused Python and native IPC checks have passed. Step 2, Summary application, now includes progressive oldest-first canonical coverage, cached-prefix reuse and native manifest-extension validation. The first Worker-session subcheckpoint passed its focused Python tests; the progressive-coverage tests and updated native IPC test are awaiting user-run verification. Steps 3–4 remain pending.
+**Status:** Step 1, Historical source correction, is implemented and verified. Step 2, Summary application, including progressive oldest-first canonical coverage, cached-prefix reuse, Worker regeneration/replacement and native manifest-extension validation, has passed its current focused Python and native IPC checks. Cached-summary edge cases and fallback behavior remain for further review; Steps 3–4 remain pending.
 
 **Branch:** `vmm-sleep-wake`
 
@@ -90,12 +90,73 @@ The custom llama.cpp IPC test, `test_canonical_history_summary_revision_reenters
 - A verified cached summary may cover more than the initial group. The Worker accepts it only when its manifest is an exact canonical prefix within the current protected-history boundary.
 - Native IPC now accepts only monotonic prefix extensions: existing message entries and dependencies must remain intact, and the revised candidate must validate against the updated manifest before another native route pass.
 
-**Acceptance remains pending.** Focused tests must prove:
-- exact-range substitution and unchanged canonical records;
-- reuse of valid partial/full cached summaries and rejection of stale/out-of-bound coverage;
-- progressive oldest-first coverage expansion, dependency validation and regeneration from canonical source;
-- native manifest extension, candidate validation and fresh route measurement;
-- safe request-only oldest-first fallback when summary generation or validation fails.
+**Verified focused checkpoint (user-run):**
+- `.venv/bin/python -m pytest tests/test_conversation_database.py -k "canonical_history_summary_manifest or canonical_summary_manifest_grows"`: **2 passed, 62 deselected**.
+- `.venv/bin/python -m pytest tests/test_context_session.py`: **21 passed**.
+- `.venv/bin/python -m pytest tests/test_conversation_api.py -k "queued_context_preparation_pins_summary_prefix_and_protects_recent_tail or queued_context_refresh_applies_manual_image_override"`: **2 passed, 71 deselected**.
+- In `napolonia/llama.cpp` branch `bettervramd-vmm`, `cmake --build build-cuda --target test-server-ipc -j2 && ctest --test-dir build-cuda -R '^test-server-ipc
+
+### 3. Manual Summary
+
+- Route the manual Summary feature through exactly the same canonical source snapshot, complete manifest, full content and Tool-protocol contract established in Step 1.
+- Do not retain a separate manual-summary selector or a special completed-pair/contiguous-turn eligibility gate.
+- Keep manual Summary's user-triggered behavior and result handling, but share the same source construction and provenance validation used by automatic historical summarization.
+- A manual request must not silently summarize only the subset selected for ordinary inference.
+
+**Acceptance:** focused tests prove manual Summary receives the same complete canonical source contract as automatic summary generation, including irregular history and persisted Tool protocol.
+
+### 4. Oversized Tool results
+
+- Investigate and implement hierarchical/staged summarisation for a completed Tool result that is too large for one bounded summary request.
+- Split the original result into ordered, bounded chunks and combine their summaries in stages as needed.
+- Preserve the original complete Tool result and its execution ownership. Never truncate or overwrite it.
+- Preserve Tool identity, call ID, result association, status, ordering and active protocol structure throughout the pending assistant turn.
+- Allow later stages to re-summarise from the original result when more detail is needed. Do not treat an earlier derived summary as the only surviving source.
+- Rebuild and remeasure the full resumed candidate through the native route after each substitution.
+- Keep this summary transient to the active logical turn; it becomes eligible for historical summary lifecycle only after the turn completes and is persisted.
+- Continue through the same Scheduler and already-selected Worker. Do not introduce a separate model load/wake path.
+
+**Acceptance:** focused tests prove staged reduction of oversized results, source fidelity and ordering, preservation of original results and protocol identity, later re-summarisation from the original, and successful same-turn continuation.
+
+---
+
+## 3. Shared invariants and reduction behavior
+
+- Canonical Chat history is authoritative and immutable under context preparation.
+- Summary source is canonical history, not inference-filtered messages.
+- Source manifests track freshness and provenance; they are not content filters.
+- Summary generation is demand-driven. If the prepared request fits, do no summary work.
+- Compaction means substituting a validated derived summary for an exact source range. Request-only pruning means omitting old material from one inference candidate. Keep these operations distinct.
+- Any request-only pruning is oldest-first and affects only the model-facing candidate.
+- Preserve the recent tail, current request, required instructions and active Tool state.
+- Preserve original Tool results and protocol identity.
+- Rebuild and remeasure the entire native request after every candidate change.
+- Summary generation uses the already-awake selected Worker model and remains inside the normal Scheduler/Worker lifecycle.
+- If mandatory instructions, the current request or active-turn state still cannot fit after safe reduction, fail before inference submission.
+- No arbitrary truncation, destructive history edits, background summary maintenance or separate summarization service.
+
+---
+
+## 4. Execution discipline
+
+Implement the four steps above as small, reviewable checkpoints, in order. For each step:
+
+1. Inspect the current implementation path before changing it.
+2. Make the smallest coherent change for that step.
+3. Add focused tests for its acceptance criteria.
+4. Review the diff and preserve unrelated working behavior.
+5. Have the user run the targeted tests and record the results before proceeding.
+
+Do not run broad tests or alter unrelated lifecycle behavior as part of this work.
+
+---
+
+## 5. Relationship to the original P8.6 slice
+
+This document is a focused execution aid, not a replacement architecture or a new source of truth. Once these four steps are implemented and reconciled, fold durable clarifications and verified results into the main Context Management Architecture and the original P8.6 slice, then retire this TEMP document.
+ --output-on-failure`: **1/1 passed**.
+
+This verifies the current progressive-coverage checkpoint. Further Step 2 review remains for cached-summary edge cases, stale/out-of-bound coverage rejection, dependency invalidation and safe request-only oldest-first fallback when summary generation or validation fails.
 
 ### 3. Manual Summary
 
