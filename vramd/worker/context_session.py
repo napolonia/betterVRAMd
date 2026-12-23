@@ -287,6 +287,11 @@ class ManagedContextSessionStore:
             "outcome": "ready",
             "messages": copy.deepcopy(messages),
             "provenance": copy.deepcopy(provenance),
+            **(
+                {"summary_source_manifest": copy.deepcopy(snapshot["summary_source_manifest"])}
+                if isinstance(snapshot.get("summary_source_manifest"), Mapping)
+                else {}
+            ),
         }
 
     def _validate(
@@ -361,6 +366,46 @@ class ManagedContextSessionStore:
                             "provenance": copy.deepcopy(revised_provenance),
                         }
 
+                # A summary that still leaves pressure grows by one complete
+                # user-delimited canonical history group. Each replacement is
+                # regenerated from the original pinned source, never the prior summary.
+                if (
+                    canonical_source_available
+                    and session.get("summary_applied")
+                ):
+                    expanded_manifest = self._next_historical_summary_manifest(session)
+                    if expanded_manifest is not None:
+                        summary_candidate = self._generate_historical_summary_candidate(
+                            session,
+                            measurements,
+                            summary_manifest=expanded_manifest,
+                        )
+                        if summary_candidate is not None:
+                            revised_messages, revised_provenance, summary_request_id = summary_candidate
+                            self.replace_candidate(
+                                turn_id,
+                                stage_id=session["stage_id"],
+                                stage_sequence=session["stage_sequence"],
+                                current_revision=session["candidate_revision"],
+                                messages=revised_messages,
+                                provenance=revised_provenance,
+                            )
+                            session["summary_source_manifest"] = copy.deepcopy(expanded_manifest)
+                            session["summary_request_id"] = summary_request_id
+                            session["summary_generated"] = True
+                            self._record_summary_diagnostics(
+                                session,
+                                "historical_chat",
+                                accepted=1,
+                                covered_sources=len(expanded_manifest.get("messages", [])),
+                            )
+                            return {
+                                "decision": "revise",
+                                "messages": copy.deepcopy(revised_messages),
+                                "provenance": copy.deepcopy(revised_provenance),
+                                "summary_source_manifest": copy.deepcopy(expanded_manifest),
+                            }
+
                 # The production path has an independently pinned canonical
                 # snapshot. Generate from that source before request-only pruning;
                 # the summary can cover canonical rows absent from inference selection.
@@ -399,6 +444,7 @@ class ManagedContextSessionStore:
                             "decision": "revise",
                             "messages": copy.deepcopy(revised_messages),
                             "provenance": copy.deepcopy(revised_provenance),
+                            "summary_source_manifest": copy.deepcopy(session["summary_source_manifest"]),
                         }
 
                 # Legacy isolated fixtures retain their original compaction
@@ -751,6 +797,95 @@ class ManagedContextSessionStore:
             messages[index] = message
             provenance[index] = source
         return messages, provenance, summarized_call_ids
+
+    def _current_client_message_id(self, session: Mapping[str, Any]) -> str | None:
+        source_manifest = session.get("source_manifest")
+        entries = (
+            source_manifest.get("messages")
+            if isinstance(source_manifest, Mapping) else None
+        )
+        if not isinstance(entries, list):
+            return None
+        current_ids = [
+            entry.get("client_message_id")
+            for entry in entries
+            if isinstance(entry, Mapping)
+            and entry.get("selection_kind") == "current_user"
+            and isinstance(entry.get("client_message_id"), str)
+            and entry.get("client_message_id")
+        ]
+        return current_ids[0] if len(current_ids) == 1 else None
+
+    def _build_historical_summary_prefix(
+        self,
+        session: Mapping[str, Any],
+        *,
+        user_group_count: int | None,
+    ) -> dict[str, Any] | None:
+        adapter = self._summary_persistence
+        canonical_manifest = session.get("canonical_history_source_manifest")
+        conversation_id = session.get("conversation_id")
+        source_manifest = session.get("source_manifest")
+        timeline_generation = (
+            source_manifest.get("timeline_generation")
+            if isinstance(source_manifest, Mapping) else None
+        )
+        current_client_message_id = self._current_client_message_id(session)
+        if (
+            adapter is None
+            or not callable(getattr(adapter, "build_canonical_history_summary_manifest", None))
+            or not isinstance(canonical_manifest, Mapping)
+            or not isinstance(conversation_id, str)
+            or not isinstance(timeline_generation, int)
+            or isinstance(timeline_generation, bool)
+            or timeline_generation < 0
+            or current_client_message_id is None
+        ):
+            return None
+        policy = session.get("policy", {})
+        protected_recent_turns = (
+            policy.get("protected_recent_turns", 0)
+            if policy.get("history_retention") == "protect_recent"
+            else 0
+        )
+        return adapter.build_canonical_history_summary_manifest(
+            conversation_id,
+            canonical_manifest,
+            current_client_message_id=current_client_message_id,
+            expected_timeline_generation=timeline_generation,
+            protected_recent_turns=protected_recent_turns,
+            user_group_count=user_group_count,
+        )
+
+    def _next_historical_summary_manifest(
+        self,
+        session: Mapping[str, Any],
+    ) -> dict[str, Any] | None:
+        current = session.get("summary_source_manifest")
+        entries = current.get("messages") if isinstance(current, Mapping) else None
+        if not isinstance(entries, list) or not entries:
+            return None
+        covered_groups = sum(
+            1 for entry in entries
+            if isinstance(entry, Mapping) and entry.get("role") == "user"
+        )
+        # A history containing only system/developer/assistant rows is one
+        # indivisible oldest group for progressive coverage purposes.
+        next_group_count = max(1, covered_groups + 1)
+        expanded = self._build_historical_summary_prefix(
+            session,
+            user_group_count=next_group_count,
+        )
+        expanded_entries = (
+            expanded.get("messages") if isinstance(expanded, Mapping) else None
+        )
+        if (
+            not isinstance(expanded_entries, list)
+            or len(expanded_entries) <= len(entries)
+            or expanded_entries[:len(entries)] != entries
+        ):
+            return None
+        return expanded
 
     def _cached_historical_summary_candidate(
         self,
