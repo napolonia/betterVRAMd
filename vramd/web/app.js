@@ -8842,14 +8842,7 @@
     if (currentContextMessage) currentContextMessage.clientMessageId = clientMessageId;
     chatHistory = pending;
 
-    // Normal chats let the server select the complete canonical history.
-    // Branch submissions retain their explicit branch prefix, but never trim it.
-    const contextClientMessageIds = branchTurn
-      ? pending.filter((item) => item.role === "user").map((item) => item.clientMessageId)
-      : [];
-    const hasCompleteContextMessageIds = Boolean(branchTurn)
-      && contextClientMessageIds.length > 0
-      && contextClientMessageIds.every((item) => typeof item === "string" && item.length > 0);
+    // The server selects the complete active canonical conversation history.
 
     const contextNote = byId("chat-context-note");
     contextNote.hidden = true;
@@ -9014,9 +9007,6 @@
         client_message_id: clientMessageId,
         conversation_content: persistedContent,
         messages: requestMessages,
-        ...(hasCompleteContextMessageIds
-          ? {context_client_message_ids: contextClientMessageIds}
-          : {}),
         ...(submittedImageContextAttachmentIds.length
           ? {image_context_attachment_ids: submittedImageContextAttachmentIds}
           : {}),
