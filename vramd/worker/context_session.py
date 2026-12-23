@@ -334,8 +334,12 @@ class ManagedContextSessionStore:
                         "decision": "accept",
                     }
 
+                canonical_source_available = (
+                    isinstance(session.get("canonical_history_source_manifest"), Mapping)
+                    and isinstance(session.get("canonical_history_source_messages"), list)
+                )
                 # A verified cached summary is a zero-generation optimisation.
-                # If it still leaves pressure, the next validation compacts history.
+                # If it still leaves pressure, later validations can extend its prefix.
                 if not session["summary_lookup_attempted"]:
                     session["summary_lookup_attempted"] = True
                     summary_candidate = self._cached_historical_summary_candidate(session)
@@ -364,6 +368,7 @@ class ManagedContextSessionStore:
                             "decision": "revise",
                             "messages": copy.deepcopy(revised_messages),
                             "provenance": copy.deepcopy(revised_provenance),
+                            "summary_source_manifest": copy.deepcopy(session["summary_source_manifest"]),
                         }
 
                 # A summary that still leaves pressure grows by one complete
@@ -409,10 +414,6 @@ class ManagedContextSessionStore:
                 # The production path has an independently pinned canonical
                 # snapshot. Generate from that source before request-only pruning;
                 # the summary can cover canonical rows absent from inference selection.
-                canonical_source_available = (
-                    isinstance(session.get("canonical_history_source_manifest"), Mapping)
-                    and isinstance(session.get("canonical_history_source_messages"), list)
-                )
                 if canonical_source_available and not session["summary_generation_attempted"]:
                     session["summary_generation_attempted"] = True
                     summary_candidate = self._generate_historical_summary_candidate(
