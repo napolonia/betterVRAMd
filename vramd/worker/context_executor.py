@@ -127,6 +127,13 @@ class ContextEventExecutor:
                     self._overflow.append(record)
                 else:
                     self._queue.append(record)
+                logger.debug(
+                    "[CONTEXT_TRACE] phase=event_enqueued request=%s turn=%s event=%s stage=%s sequence=%s revision=%s queue_depth=%s pending=%s failure=%s",
+                    model_turn_request_id, event_data.get("turn_id"), event_type,
+                    event_data.get("stage_id"), event_data.get("stage_sequence"),
+                    event_data.get("candidate_revision"), len(self._queue),
+                    len(self._pending), record.failure[0] if record.failure else None,
+                )
                 self._condition.notify()
         except BaseException as exc:
             # Never propagate executor failures into the framed reader. If an
@@ -208,6 +215,13 @@ class ContextEventExecutor:
                 continue
 
             try:
+                logger.debug(
+                    "[CONTEXT_TRACE] phase=handler_begin request=%s turn=%s event=%s stage=%s sequence=%s revision=%s",
+                    record.model_turn_request_id, record.event_data.get("turn_id"),
+                    record.event_data.get("type"), record.event_data.get("stage_id"),
+                    record.event_data.get("stage_sequence"),
+                    record.event_data.get("candidate_revision"),
+                )
                 if self._handler is None:
                     raise RuntimeError("Context Management event handler is not configured.")
                 outcome = self._handler(
@@ -216,6 +230,16 @@ class ContextEventExecutor:
                 )
                 if not isinstance(outcome, Mapping):
                     raise TypeError("Context event handler must return a mapping.")
+                outcome_name = outcome.get("decision", outcome.get("outcome"))
+                logger.debug(
+                    "[CONTEXT_TRACE] phase=handler_complete request=%s turn=%s event=%s stage=%s sequence=%s revision=%s outcome=%s messages=%s",
+                    record.model_turn_request_id, record.event_data.get("turn_id"),
+                    record.event_data.get("type"), record.event_data.get("stage_id"),
+                    record.event_data.get("stage_sequence"),
+                    record.event_data.get("candidate_revision"), outcome_name,
+                    len(outcome.get("messages", []))
+                        if isinstance(outcome.get("messages"), list) else None,
+                )
                 payload = self._reply_payload(record, outcome)
                 self._submit_reply(record, payload)
             except BaseException as exc:
@@ -258,10 +282,27 @@ class ContextEventExecutor:
         if not self._claim_reply(record):
             return
         try:
+            outcome = payload.get("decision", payload.get("outcome"))
+            logger.debug(
+                "[CONTEXT_TRACE] phase=reply_send request=%s turn=%s event=%s stage=%s sequence=%s revision=%s outcome=%s messages=%s",
+                record.model_turn_request_id, record.event_data.get("turn_id"),
+                record.event_data.get("type"), record.event_data.get("stage_id"),
+                record.event_data.get("stage_sequence"),
+                record.event_data.get("candidate_revision"), outcome,
+                len(payload.get("messages", []))
+                    if isinstance(payload.get("messages"), list) else None,
+            )
             if record.event_data["type"] == "context_prepare":
                 self._submit_prepared(payload)
             else:
                 self._submit_decision(payload)
+            logger.debug(
+                "[CONTEXT_TRACE] phase=reply_ack request=%s turn=%s event=%s stage=%s sequence=%s revision=%s outcome=%s",
+                record.model_turn_request_id, record.event_data.get("turn_id"),
+                record.event_data.get("type"), record.event_data.get("stage_id"),
+                record.event_data.get("stage_sequence"),
+                record.event_data.get("candidate_revision"), outcome,
+            )
         except BaseException as exc:
             logger.exception("Could not submit correlated Context reply.")
             self._notify_transport_failure(exc)
@@ -285,6 +326,13 @@ class ContextEventExecutor:
         message: str,
     ) -> None:
         try:
+            logger.warning(
+                "[CONTEXT_TRACE] phase=reply_failure request=%s turn=%s event=%s stage=%s sequence=%s revision=%s code=%s message=%s",
+                record.model_turn_request_id, record.event_data.get("turn_id"),
+                record.event_data.get("type"), record.event_data.get("stage_id"),
+                record.event_data.get("stage_sequence"),
+                record.event_data.get("candidate_revision"), code, message,
+            )
             payload = self._reply_payload(
                 record,
                 {
