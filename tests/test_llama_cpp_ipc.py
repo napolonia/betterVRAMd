@@ -165,6 +165,31 @@ def test_summary_raises_typed_error_for_measured_native_context_overflow():
     )
     client.request.assert_not_called()
 
+
+def test_context_reply_preserves_native_inactive_turn_error_code():
+    backend, client = make_backend()
+    diagnostics = {"model_turn_request_id": 41}
+    client.send_context_decision.side_effect = WorkerIPCRemoteError(
+        "The originating model-turn request is not active.",
+        code="unknown_model_turn",
+        details=diagnostics,
+    )
+
+    with pytest.raises(InferenceRequestError, match="originating model-turn request") as caught:
+        backend.submit_context_decision({
+            "model_turn_request_id": 41,
+            "turn_id": "turn-1",
+            "stage_id": "stage-1",
+            "stage_sequence": 1,
+            "candidate_revision": 0,
+            "decision": "accept",
+        })
+
+    assert caught.value.code == "unknown_model_turn"
+    assert caught.value.details == diagnostics
+    client.send_context_decision.assert_called_once()
+
+
 def test_backend_maps_remote_worker_errors_to_request_errors():
     backend, client = make_backend()
     client.request.side_effect = WorkerIPCRemoteError(
