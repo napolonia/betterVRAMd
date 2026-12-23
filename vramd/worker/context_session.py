@@ -46,6 +46,7 @@ class ManagedContextSessionStore:
     ) -> None:
         self._lock = threading.RLock()
         self._sessions: dict[str, dict[str, Any]] = {}
+        self._canonical_history_sources: dict[str, dict[str, Any]] = {}
         self._summary_persistence = summary_persistence
         self._summary_generator = summary_generator
         self._policy = {
@@ -53,6 +54,28 @@ class ManagedContextSessionStore:
             "history_retention": history_retention,
             "protected_recent_turns": protected_recent_turns,
         }
+
+    def register_canonical_history_source(
+        self,
+        turn_id: str,
+        source: Mapping[str, Any],
+    ) -> None:
+        """Pin the complete canonical source beside, not inside, inference messages."""
+        if not isinstance(turn_id, str) or not turn_id or not isinstance(source, Mapping):
+            raise ContextSessionError("Canonical history source registration is invalid.")
+        manifest = source.get("manifest")
+        messages = source.get("messages")
+        if (
+            not isinstance(manifest, Mapping)
+            or not isinstance(messages, list)
+            or any(not isinstance(message, Mapping) for message in messages)
+        ):
+            raise ContextSessionError("Canonical history source requires a manifest and message rows.")
+        with self._lock:
+            self._canonical_history_sources[turn_id] = {
+                "manifest": copy.deepcopy(dict(manifest)),
+                "messages": copy.deepcopy([dict(message) for message in messages]),
+            }
 
     def handle_event(
         self,
@@ -88,6 +111,7 @@ class ManagedContextSessionStore:
         provenance = event.get("provenance")
         source_manifest = event.get("source_manifest")
         summary_source_manifest = event.get("summary_source_manifest")
+        canonical_history_source_manifest = event.get("canonical_history_source_manifest")
         conversation_id = event.get("conversation_id")
         stage_id = event.get("stage_id")
         stage_sequence = event.get("stage_sequence")
@@ -100,6 +124,10 @@ class ManagedContextSessionStore:
             raise ContextSessionError("Managed Context preparation requires a pinned source manifest.")
         if summary_source_manifest is not None and not isinstance(summary_source_manifest, Mapping):
             raise ContextSessionError("Managed Context summary source must be a manifest or null.")
+        if canonical_history_source_manifest is not None and not isinstance(
+            canonical_history_source_manifest, Mapping
+        ):
+            raise ContextSessionError("Canonical history summary source must be a manifest or null.")
         if not isinstance(conversation_id, str) or not conversation_id:
             raise ContextSessionError("Managed Context preparation requires a conversation ID.")
         if not isinstance(stage_id, str) or not stage_id:
@@ -116,6 +144,21 @@ class ManagedContextSessionStore:
 
         with self._lock:
             current = self._sessions.get(turn_id)
+            canonical_history_source = self._canonical_history_sources.get(turn_id)
+
+        if canonical_history_source_manifest is not None:
+            if (
+                canonical_history_source is None
+                or canonical_history_source.get("manifest") != dict(canonical_history_source_manifest)
+                or canonical_history_source_manifest.get("conversation_id") != conversation_id
+            ):
+                raise ContextSessionError(
+                    "Canonical history summary source does not match the Worker-pinned snapshot."
+                )
+        elif canonical_history_source is not None:
+            raise ContextSessionError(
+                "Worker-pinned canonical history source has no matching native manifest."
+            )
 
         active_tool_result_sources = (
             copy.deepcopy(current.get("active_tool_result_sources", {}))
@@ -146,6 +189,14 @@ class ManagedContextSessionStore:
             "summary_source_manifest": (
                 copy.deepcopy(dict(summary_source_manifest))
                 if isinstance(summary_source_manifest, Mapping) else None
+            ),
+            "canonical_history_source_manifest": (
+                copy.deepcopy(dict(canonical_history_source_manifest))
+                if isinstance(canonical_history_source_manifest, Mapping) else None
+            ),
+            "canonical_history_source_messages": (
+                copy.deepcopy(canonical_history_source["messages"])
+                if canonical_history_source is not None else []
             ),
             "messages": copy.deepcopy(messages),
             "provenance": copy.deepcopy(provenance),
@@ -1207,10 +1258,12 @@ class ManagedContextSessionStore:
             return
         with self._lock:
             self._sessions.pop(turn_id, None)
+            self._canonical_history_sources.pop(turn_id, None)
 
     def clear(self) -> None:
         with self._lock:
             self._sessions.clear()
+            self._canonical_history_sources.clear()
 
     @property
     def active_turn_ids(self) -> tuple[str, ...]:
