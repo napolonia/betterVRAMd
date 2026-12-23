@@ -27,6 +27,17 @@ _MAX_FACTS = 64
 _MAX_UNCERTAINTIES = 64
 _MAX_DETAIL_CHARS = 4096
 
+_SUMMARY_SECTION_ALIASES = {
+    "RETURN": "CONTEXT",
+    "SUMMARY": "CONTEXT",
+    "KEY FACTS": "RETAIN",
+    "KEY_FACTS": "RETAIN",
+    "FACTS": "RETAIN",
+    "UNCERTAINTIES": "OPEN",
+    "QUESTIONS": "OPEN",
+    "UNRESOLVED": "OPEN",
+}
+
 
 class ContextSummaryError(ValueError):
     """Raised when a summary request or generated summary violates its contract."""
@@ -113,7 +124,8 @@ def _parse_summary_sections(text: str) -> tuple[str, tuple[str, ...], tuple[str,
         line = raw_line.strip()
         if not line:
             continue
-        heading = line.rstrip(":").upper()
+        heading_text = line.rstrip(":").strip().upper()
+        heading = _SUMMARY_SECTION_ALIASES.get(heading_text, heading_text)
         if heading in {"CONTEXT", "RETAIN", "OPEN"}:
             if current is None and heading != "CONTEXT":
                 raise ContextSummaryError("Generated Context summary must begin with CONTEXT.")
@@ -189,7 +201,7 @@ def build_summary_messages(
     )
     if not isinstance(purpose, str) or not purpose.strip() or len(purpose) > 512:
         raise ContextSummaryError("Summary purpose must contain 1 to 512 characters.")
-    if mode not in {"direct", "map", "reduce"}:
+    if mode not in {"direct", "map", "reduce", "compact"}:
         raise ContextSummaryError("Summary prompt mode is unsupported.")
     mode_instruction = {
         "direct": "Compress this chat history into working memory for a small language model.",
@@ -201,6 +213,12 @@ def build_summary_messages(
             "You are merging partial summaries of different ordered chat segments. "
             "Consolidate them into one working-memory note. Merge overlapping facts, "
             "remove duplicates, and do not copy the partial summaries verbatim."
+        ),
+        "compact": (
+            "This is one already-validated partial summary. Compress its wording "
+            "without dropping, weakening, or merging away any distinct fact, exact "
+            "value, or unresolved issue. Preserve the CONTEXT, RETAIN, and OPEN "
+            "sections and keep each retained fact linked to its attributes."
         ),
     }[mode]
 
@@ -693,27 +711,58 @@ class ContextSummarizer:
                 mode=mode,
             )
 
+        def artifact_source_text(
+            artifact: ContextSummaryArtifact,
+            *,
+            marker: str | None = None,
+        ) -> str:
+            """Serialize every validated section before either merging or compaction."""
+            parts = []
+            if marker:
+                parts.append(marker.rstrip() + "\n")
+            parts.append(f"CONTEXT\n{artifact.summary.strip()}\n")
+            if artifact.key_facts:
+                parts.append("RETAIN\n")
+                parts.extend(f"- {item}\n" for item in artifact.key_facts)
+            if artifact.uncertainties:
+                parts.append("OPEN\n")
+                parts.extend(f"- {item}\n" for item in artifact.uncertainties)
+            return "".join(parts)
+
+        def compact_artifact(
+            artifact: ContextSummaryArtifact,
+            *,
+            output_tokens: int,
+        ) -> ContextSummaryArtifact:
+            material = [{
+                "type": "text",
+                "text": artifact_source_text(artifact, marker="[PARTIAL SUMMARY TO COMPACT]"),
+            }]
+            try:
+                return summarize_material(material, output_tokens, "compact")
+            except (ContextSummaryCompressionError, ContextSummaryOutputLimitError):
+                if output_tokens >= max_output_tokens:
+                    raise
+                report(
+                    "summary_reduce_retry",
+                    "A compacted partial hit its output/compression limit; retrying once with the full summary output allowance.",
+                )
+                return summarize_material(material, max_output_tokens, "compact")
+
         def reduce_artifacts(
             artifacts: Sequence[ContextSummaryArtifact],
             *,
             final: bool,
+            allow_compaction: bool = True,
         ) -> ContextSummaryArtifact:
             if len(artifacts) == 1:
                 return artifacts[0]
             material: list[dict[str, Any]] = []
             for index, artifact in enumerate(artifacts, start=1):
-                partial_text = (
-                    f"\n[PARTIAL SUMMARY {index} OF {len(artifacts)}]\n"
-                    f"CONTEXT\n{artifact.summary}\n"
+                partial_text = artifact_source_text(
+                    artifact,
+                    marker=f"[PARTIAL SUMMARY {index} OF {len(artifacts)}]",
                 )
-                if artifact.key_facts:
-                    partial_text += "RETAIN\n" + "".join(
-                        f"- {item}\n" for item in artifact.key_facts
-                    )
-                if artifact.uncertainties:
-                    partial_text += "OPEN\n" + "".join(
-                        f"- {item}\n" for item in artifact.uncertainties
-                    )
                 material.append({"type": "text", "text": partial_text})
             output_tokens = max_output_tokens if final else map_output_tokens
             try:
@@ -731,24 +780,22 @@ class ContextSummarizer:
                     midpoint = len(artifacts) // 2
                     left = reduce_artifacts(artifacts[:midpoint], final=False)
                     right = reduce_artifacts(artifacts[midpoint:], final=False)
-                    return reduce_artifacts((left, right), final=final)
-                if len(artifacts) == 2 and output_tokens > 1:
+                    return reduce_artifacts(
+                        (left, right), final=final, allow_compaction=allow_compaction
+                    )
+                if len(artifacts) == 2 and output_tokens > 1 and allow_compaction:
                     smaller_output = max(1, output_tokens // 2)
-                    if smaller_output >= output_tokens:
-                        raise
                     report(
                         "summary_reduce_compact",
-                        f"Tightening two partial summaries to {smaller_output} output tokens each before merging.",
+                        f"Compacting both complete partial summaries to {smaller_output} output tokens before one bounded retry of the merge.",
                     )
                     compacted = [
-                        summarize_material(
-                            [{"type": "text", "text": "[PARTIAL SUMMARY]\n" + artifact.summary}],
-                            smaller_output,
-                            "reduce",
-                        )
+                        compact_artifact(artifact, output_tokens=smaller_output)
                         for artifact in artifacts
                     ]
-                    return reduce_artifacts(compacted, final=final)
+                    return reduce_artifacts(
+                        compacted, final=final, allow_compaction=False
+                    )
                 raise
 
         def summarize_groups(
