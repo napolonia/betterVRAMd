@@ -20,6 +20,7 @@
   let activeConversationId = null;
   let activeConversationTitle = null;
   let chatToolRows = [];
+  let chatToolRowsLoaded = false;
   let chatToolRefreshSequence = 0;
   const pendingNewChatToolOverrides = new Map();
   let activeConversationHasBackup = false;
@@ -1984,6 +1985,7 @@
       ]);
       if (sequence !== chatToolRefreshSequence || conversationId !== activeConversationId) return;
       chatToolRows = Array.isArray(result.data) ? result.data : [];
+      chatToolRowsLoaded = true;
       toolboxRuntime = runtime.data || toolboxRuntime;
       renderChatToolSelector();
       void refreshChatApprovalReview();
@@ -2024,7 +2026,19 @@
   }
 
   async function applyPendingNewChatToolOverrides() {
-    if (!activeConversationId || !pendingNewChatToolOverrides.size) return;
+    if (!activeConversationId) return;
+    if (!chatToolRowsLoaded) await refreshChatToolSelector();
+    if (!chatToolRowsLoaded) {
+      throw new Error("Chat Tool availability could not be loaded, so this chat was not submitted.");
+    }
+    // New chats opt out of every Tool by default. Only an explicit switch-on
+    // creates a true override; false overrides prevent global defaults from
+    // leaking into the conversation when its first message is submitted.
+    for (const tool of chatToolRows) {
+      const key = tool.plugin_id + "/" + tool.component_id;
+      if (!pendingNewChatToolOverrides.has(key)) pendingNewChatToolOverrides.set(key, false);
+    }
+    if (!pendingNewChatToolOverrides.size) return;
     for (const [key, active] of [...pendingNewChatToolOverrides]) {
       const separator = key.indexOf("/");
       const pluginId = key.slice(0, separator);
