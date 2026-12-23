@@ -6801,84 +6801,49 @@ class BetterVRAMdAPI:
                 try:
                     progress("history_snapshot", "Reading the canonical conversation history.")
                     snapshot = database.get_context_source_snapshot(conversation_id)
-                    all_messages = snapshot["all_messages"]
-                    sentinel_id = uuid.uuid4().hex
-                    last_position = max(
-                        (int(item["position"]) for item in all_messages),
-                        default=-1,
-                    )
-                    sentinel = {
-                        "id": sentinel_id,
-                        "position": last_position + 1,
-                        "role": "user",
-                        "client_message_id": sentinel_id,
-                        "content": "Manual summary source boundary.",
-                    }
-                    user_client_ids = [
-                        item["client_message_id"]
-                        for item in all_messages
-                        if item.get("role") == "user"
-                        and isinstance(item.get("client_message_id"), str)
-                        and item["client_message_id"]
-                    ]
-                    selection_snapshot = {
-                        **snapshot,
-                        "all_messages": [*all_messages, sentinel],
-                    }
-                    selected = database.select_context_messages_from_snapshot(
-                        selection_snapshot,
-                        [*user_client_ids, sentinel_id],
-                        sentinel_id,
-                    )
-                    source_messages = [
-                        item for item in selected["source_messages"]
-                        if item.get("id") != sentinel_id
-                    ]
+                    source_messages = snapshot["all_messages"]
                     if not source_messages:
                         raise ApiRequestError(
                             409,
-                            "This conversation has no completed user/assistant turns to summarize.",
+                            "This conversation has no canonical history to summarize.",
                             "context_summary_source_empty",
                         )
 
-                    progress(
-                        "history_prepared",
-                        f"Selected {len(source_messages)} canonical messages from completed turns.",
-                    )
-                    request_manifest = build_context_source_snapshot(
-                        [*source_messages, sentinel],
-                        [],
-                        current_client_message_id=sentinel_id,
-                    )
-                    summary_manifest = database.build_context_summary_source_manifest(
+                    canonical_manifest = database.build_canonical_history_summary_source(
                         conversation_id,
-                        request_manifest,
+                        snapshot,
+                        expected_timeline_generation=snapshot["timeline_generation"],
+                    )
+                    if not isinstance(canonical_manifest, dict):
+                        raise ApiRequestError(
+                            409,
+                            "The conversation changed while its canonical summary source was being prepared.",
+                            "context_summary_source_stale",
+                        )
+                    summary_manifest = database.build_canonical_history_summary_manifest(
+                        conversation_id,
+                        canonical_manifest,
                         expected_timeline_generation=snapshot["timeline_generation"],
                         protected_recent_turns=0,
                     )
                     if (
                         not isinstance(summary_manifest, dict)
                         or len(summary_manifest.get("messages", [])) != len(source_messages)
-                        or any(
-                            entry.get("role") == "assistant"
-                            and entry.get("turn_outcome") != "completed"
-                            for entry in summary_manifest.get("messages", [])
-                            if isinstance(entry, dict)
-                        )
                     ):
                         raise ApiRequestError(
                             409,
-                            "The conversation does not contain one contiguous set of completed turns; no partial summary was generated.",
+                            "The complete canonical conversation history could not be selected for summarization.",
                             "context_summary_source_incomplete",
                         )
 
                     progress(
+                        "history_prepared",
+                        f"Selected all {len(source_messages)} canonical conversation messages.",
+                    )
+                    progress(
                         "source_material",
                         "Preparing original message content and verifying stored attachments.",
                     )
-                    covered_ids = {
-                        entry["message_id"] for entry in summary_manifest["messages"]
-                    }
                     attachment_store = getattr(manager, "attachment_store", None)
                     if attachment_store is None:
                         raise ApiRequestError(
@@ -6890,22 +6855,9 @@ class BetterVRAMdAPI:
                     source_material: list[dict[str, Any]] = []
                     history_text_parts: list[str] = []
                     for message in source_messages:
-                        if message["id"] not in covered_ids:
-                            continue
-                        content = message["content"]
-                        if message["role"] == "assistant" and isinstance(content, dict):
-                            if (
-                                content.get("status") not in {None, "completed"}
-                                or not isinstance(content.get("text"), str)
-                                or not content["text"].strip()
-                            ):
-                                raise ApiRequestError(
-                                    409,
-                                    "A canonical assistant turn is not complete enough to summarize.",
-                                    "context_summary_source_incomplete",
-                                )
-                            content = content["text"]
-                        if message["role"] == "user":
+                        role = message["role"]
+                        content = copy.deepcopy(message["content"])
+                        if role == "user":
                             content = _conversation_content_for_inference(
                                 content,
                                 conversation_id=conversation_id,
@@ -6916,31 +6868,52 @@ class BetterVRAMdAPI:
                                 allow_library_snapshots=True,
                                 dependencies=dependencies,
                             )
-                        role_marker = f"\n[{message['role'].upper()}]\n"
-                        source_material.append({"type": "text", "text": role_marker})
+                        source_material.append({
+                            "type": "text",
+                            "text": f"\\n[CANONICAL {role.upper()} MESSAGE id={message['id']} position={message['position']}]\\n",
+                        })
                         if isinstance(content, str):
                             source_material.append({"type": "text", "text": content})
                             history_text_parts.append(content)
                         elif isinstance(content, list):
                             for part in content:
-                                if (
-                                    not isinstance(part, dict)
-                                    or part.get("type") not in {"text", "image_file"}
-                                ):
+                                if not isinstance(part, dict):
                                     raise ApiRequestError(
                                         400,
                                         "A canonical message contains content that the summary model cannot process.",
                                         "context_summary_source_unsupported",
                                     )
-                                source_material.append(copy.deepcopy(part))
                                 if part.get("type") == "text" and isinstance(part.get("text"), str):
+                                    source_material.append(copy.deepcopy(part))
                                     history_text_parts.append(part["text"])
+                                elif part.get("type") == "image_file":
+                                    source_material.append(copy.deepcopy(part))
+                                else:
+                                    encoded_part = json.dumps(
+                                        part, ensure_ascii=False, sort_keys=True,
+                                        separators=(",", ":"), allow_nan=False,
+                                    )
+                                    source_material.append({"type": "text", "text": encoded_part})
+                                    history_text_parts.append(encoded_part)
                         else:
-                            raise ApiRequestError(
-                                400,
-                                "A canonical message contains content that the summary model cannot process.",
-                                "context_summary_source_unsupported",
+                            encoded_content = json.dumps(
+                                content, ensure_ascii=False, sort_keys=True,
+                                separators=(",", ":"), allow_nan=False,
                             )
+                            source_material.append({"type": "text", "text": encoded_content})
+                            history_text_parts.append(encoded_content)
+
+                        tool_protocol = message.get("tool_protocol")
+                        if tool_protocol is not None:
+                            encoded_protocol = json.dumps(
+                                tool_protocol, ensure_ascii=False, sort_keys=True,
+                                separators=(",", ":"), allow_nan=False,
+                            )
+                            source_material.append({
+                                "type": "text",
+                                "text": "\\nPERSISTED TOOL PROTOCOL (canonical source):\\n" + encoded_protocol,
+                            })
+                            history_text_parts.append(encoded_protocol)
 
                     identity = historical_chat_source_identity(summary_manifest)
                     progress(
