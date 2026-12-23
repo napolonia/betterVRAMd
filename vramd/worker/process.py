@@ -1,6 +1,7 @@
 
 """Manage the owned llama.cpp worker subprocess lifecycle."""
 
+import copy
 import logging
 import os
 import signal
