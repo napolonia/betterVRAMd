@@ -6803,6 +6803,7 @@ class BetterVRAMdAPI:
                     image_state = {"count": 0, "total_bytes": 0}
                     dependencies: list[dict[str, Any]] = []
                     source_material: list[dict[str, Any]] = []
+                    history_text_parts: list[str] = []
                     for message in source_messages:
                         if message["id"] not in covered_ids:
                             continue
@@ -6830,12 +6831,12 @@ class BetterVRAMdAPI:
                                 allow_library_snapshots=True,
                                 dependencies=dependencies,
                             )
-                        source_material.append({
-                            "type": "text",
-                            "text": f"\n[{message['role'].upper()}]\n",
-                        })
+                        role_marker = f"\n[{message['role'].upper()}]\n"
+                        source_material.append({"type": "text", "text": role_marker})
+                        history_text_parts.append(role_marker)
                         if isinstance(content, str):
                             source_material.append({"type": "text", "text": content})
+                            history_text_parts.append(content)
                         elif isinstance(content, list):
                             for part in content:
                                 if (
@@ -6848,6 +6849,8 @@ class BetterVRAMdAPI:
                                         "context_summary_source_unsupported",
                                     )
                                 source_material.append(copy.deepcopy(part))
+                                if part.get("type") == "text" and isinstance(part.get("text"), str):
+                                    history_text_parts.append(part["text"])
                         else:
                             raise ApiRequestError(
                                 400,
@@ -6882,6 +6885,7 @@ class BetterVRAMdAPI:
                                 "summary_generation": True,
                                 "summary_context_capacity": budgets["context_capacity"],
                                 "summary_max_input_tokens": budgets["max_input_tokens"],
+                                "summary_history_text": "".join(history_text_parts),
                             },
                             priority=0,
                             on_request_started=request_submitted,
@@ -6899,7 +6903,7 @@ class BetterVRAMdAPI:
                                 "request_id": str(request_id),
                             }),
                         )
-                        for field in ("prompt_tokens", "completion_tokens", "reasoning_tokens"):
+                        for field in ("prompt_tokens", "completion_tokens", "reasoning_tokens", "history_tokens", "summary_tokens"):
                             value = getattr(result, field, None)
                             generation_usage[field] = (
                                 value
@@ -6937,9 +6941,11 @@ class BetterVRAMdAPI:
                     )
                     if state["disconnected"]:
                         return
+                    artifact_payload = artifact.to_dict()
+                    artifact_payload["usage"] = copy.deepcopy(generation_usage)
                     published = database.publish_context_summary(
                         conversation_id,
-                        artifact.to_dict(),
+                        artifact_payload,
                         summary_manifest,
                         expected_timeline_generation=snapshot["timeline_generation"],
                         allow_replace_same_coverage=True,
@@ -7448,6 +7454,7 @@ class BetterVRAMdAPI:
                             if isinstance(item, str)
                         ] if isinstance(artifact.get("uncertainties"), list) else [],
                         "covered_message_count": saved_summary.get("coverage_message_count", 0),
+                        "usage": artifact.get("usage") if isinstance(artifact.get("usage"), dict) else None,
                         "created_at": saved_summary.get("created_at"),
                         "updated_at": saved_summary.get("updated_at"),
                     }}
