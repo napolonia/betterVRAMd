@@ -6325,6 +6325,21 @@
     byId("context-summary-title").textContent = "Conversation summary";
     byId("context-summary-status").textContent =
       "Saved historical summary · " + String(summary.covered_message_count || 0) + " source messages";
+    if (summary.usage && typeof summary.usage === "object") {
+      const usageParts = [];
+      if (Number.isInteger(summary.usage.prompt_tokens)) {
+        usageParts.push("prompt " + summary.usage.prompt_tokens.toLocaleString() + " tokens");
+      }
+      if (Number.isInteger(summary.usage.completion_tokens)) {
+        usageParts.push("output " + summary.usage.completion_tokens.toLocaleString() + " tokens");
+      }
+      if (Number.isInteger(summary.usage.total_tokens)) {
+        usageParts.push("total " + summary.usage.total_tokens.toLocaleString() + " tokens");
+      }
+      if (usageParts.length) {
+        addText(content, "p", "llama.cpp inference usage · " + usageParts.join(" · "), "context-summary-usage");
+      }
+    }
     const body = addText(content, "div", summary.summary, "context-summary-body");
     body.setAttribute("role", "document");
     if (Array.isArray(summary.key_facts) && summary.key_facts.length) {
