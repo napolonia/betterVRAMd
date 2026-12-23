@@ -1389,3 +1389,33 @@ The application source trace followed the WebUI payload through API, Manager, Li
 - No tests were run as part of this Git-only review.
 
 **Disposition:** the 4096 context-size concern is not supported by the current healthy-worker load/sleep/wake source path. The advanced GPU-policy concern is confirmed. Before changing code, agree the intended persistence contract for a per-Worker GPU policy when the Worker is sleeping, needs replacement after failure, or is reloaded. The smallest next implementation step, once authorized, is a focused regression that loads with an explicit GPU policy differing from the global default, sleeps the Worker, and verifies the subsequent Manager inference preparation preserves the per-model policy. Then fix the narrowest policy hand-off and add the corresponding lifecycle/Manager tests. Do not change global defaults to mask the issue.
+
+
+### 14.6 Advanced-load GPU policy fix and focused coverage (2026-12-23)
+
+This section supersedes the proposed disposition at the end of 14.5. The user authorized implementation of the confirmed GPU-policy hand-off defect.
+
+**Implementation:**
+
+- LifecycleController now exposes the model-owned selected GPU policy through `get_model_gpu_policy(name)`. The policy is model runtime state, not a property inferred from the current Worker process.
+- Manager inference preparation now asks LifecycleController for that policy and prefers it over `worker.config.gpu_offload` or the global default. This also applies when the old Worker is no longer healthy/available and must be recreated.
+- Internal Worker teardown preserves the model's selected GPU policy so automatic replacement, retention eviction and failure recovery can reuse it.
+- Explicit user unload, model unregister and full lifecycle shutdown still clear the runtime policy. This avoids turning a transient load choice into a permanent model setting.
+- The global configuration is not mutated. The Worker context-size, parallel-slot and thread hand-off paths were not changed.
+
+**Focused regression coverage added/updated:**
+
+- `tests/test_manager_parallel_inference.py::test_inference_preparation_uses_retained_model_launch_settings` now deliberately gives the retained Worker the global GPU policy while LifecycleController retains a different advanced-load policy (`off`). It verifies that Manager passes the model-owned policy, while preserving the retained context size (4096), parallel slots and threads.
+- The same test explicitly asserts that the retained 4096 context differs from the application-global context default.
+- `test_inference_recreation_keeps_model_gpu_policy_after_worker_is_gone` verifies that the model-owned GPU policy is still passed when the previous Worker is no longer available.
+- `tests/test_sleep_wake_lifecycle.py` now covers policy lookup without a retained Worker, preservation across internal teardown, and clearing on explicit unload.
+
+**Context-size clarification:**
+
+The existing Manager regression already covered a 4096 retained Worker context against the global default during sleeping-Worker preparation. The assertion that these values differ is now explicit. This is focused mocked/unit coverage of the healthy retained-Worker path, not a new live WebUI/runtime test. It does not prove that a model-specific context size survives complete Worker teardown and subsequent recreation; after the Worker is gone, Manager still obtains context size from the global config. That is a separate recovery-persistence question and was deliberately not folded into this GPU-only fix.
+
+**Verification status:**
+
+- Source and focused test changes are committed on `vmm-sleep-wake`.
+- Tests have **not** been executed in this session. The connected Desktop Commander device was offline, and this Git-only pass did not claim a test pass.
+- Next verification is limited to the two focused suites: `tests/test_manager_parallel_inference.py` and `tests/test_sleep_wake_lifecycle.py`. Do not run the full suite as part of this checkpoint.
