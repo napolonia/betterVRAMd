@@ -12,7 +12,7 @@ import threading
 from collections.abc import Mapping
 from typing import Any
 
-from vramd.inference.base import InferenceContextBudgetError
+from vramd.inference.base import InferenceCancelledError, InferenceContextBudgetError
 from vramd.context.summarization import (
     ContextSummaryError,
     ContextSummarizer,
@@ -631,6 +631,24 @@ class ManagedContextSessionStore:
             }
         return results
 
+    def _summary_generator_for_session(self, session: Mapping[str, Any]):
+        """Bind summary IPC operations to the owning native model-turn request."""
+        generator = self._summary_generator
+        request_tag = session.get("model_turn_request_id")
+        if (
+            not callable(generator)
+            or isinstance(request_tag, bool)
+            or not isinstance(request_tag, int)
+            or request_tag <= 0
+        ):
+            return generator
+
+        def generate(messages, **kwargs):
+            kwargs["request_tag"] = request_tag
+            return generator(messages, **kwargs)
+
+        return generate
+
     def _generate_active_tool_result_candidate(
         self,
         session: dict[str, Any],
@@ -747,7 +765,7 @@ class ManagedContextSessionStore:
                     result_content=original_message["content"],
                 )
                 attempted_count += 1
-                summarizer = ContextSummarizer(self._summary_generator)
+                summarizer = ContextSummarizer(self._summary_generator_for_session(session))
 
                 def summarize_material(material: str):
                     try:
@@ -817,6 +835,8 @@ class ManagedContextSessionStore:
                 })
                 replacements[index] = (revised_message, revised_source)
                 summarized_call_ids.append(call_id)
+        except InferenceCancelledError:
+            raise
         except Exception as exc:
             # Optional active-result summarization fails open to historical
             # summarization and the existing P8.5 compaction path.
@@ -1110,7 +1130,9 @@ class ManagedContextSessionStore:
             if summary_input_tokens < 1:
                 return None
             attempted = True
-            artifact = ContextSummarizer(self._summary_generator).summarize_historical(
+            artifact = ContextSummarizer(
+                self._summary_generator_for_session(session)
+            ).summarize_historical(
                 source_identity=identity,
                 source_groups=source_groups,
                 context_capacity=capacity,
@@ -1159,6 +1181,8 @@ class ManagedContextSessionStore:
                 attempted=1,
             )
             return candidate
+        except InferenceCancelledError:
+            raise
         except Exception as exc:
             # Summary generation/publication is optional; use P8.5 on any failure.
             if attempted:
