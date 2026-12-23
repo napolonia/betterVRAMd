@@ -5770,6 +5770,7 @@ def test_manual_summary_generation_uses_scheduler_request_and_persists_full_cano
         "completion_tokens": 32,
         "reasoning_tokens": None,
         "total_tokens": 179,
+        "max_output_tokens": 256,
     }
     assert captured["options"]["summary_generation"] is True
     assert captured["native_model_turn"] is False
