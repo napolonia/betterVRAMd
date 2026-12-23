@@ -443,10 +443,10 @@ def test_context_pressure_compacts_history_before_generating_and_publishing_summ
     source_text = generation_calls[0][0][1]["content"]
     assert isinstance(source_text, str)
     assert source_text.endswith(
-        "\\n[USER]\\nOriginal oldest user message."
-        "\\n[ASSISTANT]\\nOriginal oldest assistant response."
-        "\\n[USER]\\nOriginal recent user message."
-        "\\n[ASSISTANT]\\nOriginal recent assistant response."
+        "\n[USER]\nOriginal oldest user message."
+        "\n[ASSISTANT]\nOriginal oldest assistant response."
+        "\n[USER]\nOriginal recent user message."
+        "\n[ASSISTANT]\nOriginal recent assistant response."
     )
     assert generation_calls[0][1] == {
         "context_capacity": 2048,
