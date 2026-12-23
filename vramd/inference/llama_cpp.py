@@ -717,13 +717,9 @@ class LlamaCppBackend(InferenceBackend):
         summary_tokens = None
         history_tokens = None
         if isinstance(history_text, str):
-            try:
-                summary_payload = json.loads(result.text)
-                summary_text = summary_payload.get("summary") if isinstance(summary_payload, dict) else None
-                if isinstance(summary_text, str):
-                    summary_tokens = self.count_text_tokens(summary_text, request_tag=request_tag)
-            except (TypeError, ValueError, json.JSONDecodeError):
-                summary_tokens = None
+            # Count the complete generated plain-text artifact, including every
+            # populated section, rather than only its CONTEXT narrative.
+            summary_tokens = self.count_text_tokens(result.text, request_tag=request_tag)
             history_tokens = self.count_text_tokens(history_text, request_tag=request_tag)
         result = InferenceResult(
             text=result.text,
@@ -741,7 +737,7 @@ class LlamaCppBackend(InferenceBackend):
         )
         report_progress(
             "summary_model_response",
-            "The model Worker returned a complete summary response and measured original history and summary text with the loaded model tokenizer.",
+            "The model Worker returned a complete summary response and measured original history and the complete generated summary with the loaded model tokenizer.",
         )
         return result
 
