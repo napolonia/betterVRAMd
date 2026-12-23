@@ -1817,6 +1817,20 @@ class VRAMdManager:
                         else None
                     )
                     runtime_config = retained_config or self.config
+                    context_size = runtime_config.context_size
+                    context_size_getter = getattr(
+                        self.lifecycle, "get_model_context_size", None
+                    )
+                    if callable(context_size_getter):
+                        retained_context_size = context_size_getter(
+                            request.model_name
+                        )
+                        if (
+                            isinstance(retained_context_size, int)
+                            and not isinstance(retained_context_size, bool)
+                            and retained_context_size > 0
+                        ):
+                            context_size = retained_context_size
                     gpu_policy = None
                     gpu_policy_getter = getattr(
                         self.lifecycle, "get_model_gpu_policy", None
@@ -1836,7 +1850,7 @@ class VRAMdManager:
                             if gpu_policy is not None
                             else runtime_config.gpu_offload
                         ),
-                        "context_size": runtime_config.context_size,
+                        "context_size": context_size,
                         "parallel_requests": runtime_config.worker_max_parallel_requests,
                         "threads": runtime_config.threads,
                         "force": request.force,
