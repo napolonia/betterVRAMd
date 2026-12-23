@@ -1349,3 +1349,43 @@ A separate configuration-propagation question was identified during readiness re
 4. Resume automatic H2-H5 live acceptance only with correlated request diagnostics. Never count history compaction as summary generation, a database row without validated coverage as a successful summary, or a successful model answer as proof of cache/source invariants.
 
 **No tests, builds, runtime changes, source edits, or configuration edits were performed for this checkpoint.** This document update records user-reported observations and previously established runtime facts only.
+
+
+### 14.5 Advanced-load propagation source trace (2026-12-23, read-only)
+
+The application source trace followed the WebUI payload through API, Manager, LifecycleController, WorkerProcess, backend command construction and managed Context validation. No source or test files were changed.
+
+**Current branch/source evidence:**
+
+- WebUI readModelAdvancedOptions() emits gpu, context_size and parallel_requests. The model-load action posts these values to /v1/models/load.
+- API /v1/models/load validates context_size and parallel_requests and forwards them, along with gpu, to VRAMDManager.load_model().
+- VRAMDManager.load_model() validates the per-load overrides without mutating global config, then forwards the explicit options to LifecycleController.load_model().
+- LifecycleController.load_model() resolves the effective values and unloads a retained Worker if its context size, parallel-slot count, thread count or GPU placement policy does not match the requested load. It then passes the resolved options to prepare_model_for_inference().
+- LifecycleController._load_model() creates a per-worker VRAMDConfig overlay for explicit context_size, parallel_requests and threads. It assigns this config to the Worker before WorkerProcess.start().
+- LlamaCppBackend.build_command() constructs --ctx-size and --parallel from that Worker config. Thus the explicit context size and parallel-slot count are present in the new launch configuration. The backend's request-generation validation also uses its Worker config.
+- The inference Manager path correctly prefers a healthy retained Worker's config for context size, parallel slots and threads when preparing a sleeping model. The managed Context session's input budget is calculated from native slot_context_capacity measurements, output limit and its safety-margin policy; it does not substitute the application-global context_size for the native capacity. A stale global config display alone is therefore not proof that the 4096 native context was ignored.
+
+**Confirmed propagation defect: GPU offload policy after sleep/switch**
+
+- The selected advanced-load gpu policy is used for placement selection and stored separately in LifecycleController's per-model _model_gpu_policy state.
+- However, _load_model() does not apply that explicit GPU policy to the per-worker VRAMDConfig.gpu_offload; the worker config retains the application-global gpu_offload value.
+- When a later inference must prepare/wake that retained Worker, VRAMDManager._execute_inference() reads runtime_config.gpu_offload from the Worker config and passes it explicitly to prepare_model_for_inference(). It does not use the separately retained per-model GPU policy.
+- Therefore, when the global policy is not the permissive auto policy, a sleeping Worker loaded with a different explicit advanced GPU policy can be treated as having a different requested placement and be replaced/reloaded using the global policy. The auto case is partially masked by LifecycleController's intentional rule that an automatic request may reuse an already admitted retained placement.
+- This is a real source-level mismatch in the advanced GPU-policy hand-off. It is not evidence that the explicit context_size=4096 was lost.
+
+**Other advanced-load options reviewed:**
+
+- context_size: explicit value is overlaid on Worker config and is reused for later sleep/wake preparation while the Worker is healthy.
+- parallel_requests: explicit value is overlaid on Worker config, drives native --parallel, and is reused for later preparation.
+- gpu: used for initial placement and retained separately, but not reflected in Worker config; later Manager preparation reads the global config value instead.
+- threads: Lifecycle/Worker config supports a per-load override, but the current WebUI advanced-load form and API endpoint do not expose it as one of the submitted advanced options.
+- Managed Context policy values (context_safety_margin_percent, retention and protected recent turns) are captured when the WorkerProcess constructs its ManagedContextSessionStore. They are global Context Management settings, not fields in the current Advanced Load form. The Context input budget itself is based on native slot measurements.
+
+**Existing coverage gap:**
+
+- tests/test_api_server.py::test_model_load_endpoint_forwards_advanced_runtime_options verifies that the API forwards explicit options.
+- The Manager load delegation tests primarily cover the default/no-override path.
+- The source review did not find a focused regression proving that a Worker loaded with a non-global GPU policy retains that policy through sleep and a later Manager-driven wake/replacement decision.
+- No tests were run as part of this Git-only review.
+
+**Disposition:** the 4096 context-size concern is not supported by the current healthy-worker load/sleep/wake source path. The advanced GPU-policy concern is confirmed. Before changing code, agree the intended persistence contract for a per-Worker GPU policy when the Worker is sleeping, needs replacement after failure, or is reloaded. The smallest next implementation step, once authorized, is a focused regression that loads with an explicit GPU policy differing from the global default, sleeps the Worker, and verifies the subsequent Manager inference preparation preserves the per-model policy. Then fix the narrowest policy hand-off and add the corresponding lifecycle/Manager tests. Do not change global defaults to mask the issue.
