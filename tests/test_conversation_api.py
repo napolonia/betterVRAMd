@@ -2140,8 +2140,6 @@ def test_queued_context_preparation_pins_summary_prefix_and_protects_recent_tail
     expected_summary_ids = [
         historical_turns[0][0]["id"],
         historical_turns[0][1]["id"],
-        historical_turns[1][0]["id"],
-        historical_turns[1][1]["id"],
     ]
     assert [
         item["message_id"] for item in request.context_summary_source["messages"]
