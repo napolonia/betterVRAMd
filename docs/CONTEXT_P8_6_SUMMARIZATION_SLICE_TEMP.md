@@ -1257,9 +1257,9 @@ A live check is **PASS** only when the expected state transition is supported by
 - Keep the live-test sequence small and checkpointed. Update this document with concise results after each accepted checkpoint.
 
 
-## 13. Manual summary generation from the inspection popup
+## 13. Additional manual summary-generation flow
 
-The read-only Summary popup now has an explicit **Generate summary** action. This is a user-controlled inference path for directly exercising the summary capability; it does not change automatic Context Management ordering or make summaries mandatory.
+This is a second, independent user-controlled flow added alongside the existing automatic Context Management summarization flow. It does not replace, disable, trigger, or otherwise change automatic summarization, its context-pressure conditions, reduction ordering, cache behavior, or fallback rules. The automatic flow remains part of ordinary inference preparation as defined in Sections 4-6 and the main architecture. The manual flow exists so the user can inspect the saved summary and explicitly generate one on demand, with visible progress and a result. Its requests are separate scheduled inference work, not a native Chat logical turn.
 
 ### 13.1 Source and persistence contract
 
@@ -1298,4 +1298,6 @@ The popup's activity log is streamed from actual API/Scheduler/Worker progress e
 
 Implementation has been committed to the vmm-sleep-wake branch. Targeted coverage has been added for Scheduler summary-request admission, Manager dispatch through the Worker backend and post-request Sleep, backend progress milestones, manual API generation/persistence against full canonical history, and explicit same-coverage regeneration.
 
-These tests and the live popup flow remain pending execution by the user. Do not mark this feature verified until the focused suites pass and a WebUI Generate action demonstrates the correlated Scheduler/Worker lifecycle and persisted source coverage.
+Manual-flow verification is separate from Group H's automatic-flow verification. The manual flow is not evidence that automatic context-pressure summarization, cache reuse, Tool-result summarization, or automatic fallback works. Conversely, automatic-flow tests do not prove that the popup's explicit Generate action, progress stream, or manual persistence path works.
+
+These tests and the live popup flow remain pending execution by the user. Do not mark the manual flow verified until the focused suites pass and a WebUI Generate action demonstrates the correlated Scheduler/Worker lifecycle, visible progress, and persisted source coverage. Do not alter the automatic Group H acceptance criteria when testing this separate flow.
