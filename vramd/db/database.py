@@ -26,6 +26,7 @@ from vramd.context.source_manifest import (
     _canonical_json_bytes,
     _message_fingerprint,
     _validate_dependency,
+    build_canonical_history_source_manifest as build_canonical_history_manifest,
 )
 
 
@@ -2657,6 +2658,117 @@ class ConversationDatabase:
             "all_messages": [self._message(row) for row in message_rows],
             "linked_requests_by_message": linked_requests_by_message,
         }
+
+    def build_canonical_history_summary_source(
+        self,
+        conversation_id: str,
+        snapshot: dict[str, Any],
+        *,
+        expected_timeline_generation: int,
+    ) -> dict[str, Any] | None:
+        """Build a complete, inference-independent summary source from one DB snapshot.
+
+        Every active persisted row is included in position order. No turn pairing,
+        completion outcome, request-link, or inference-selection rule is applied.
+        The timeline and row fingerprints are rechecked before the manifest is
+        returned so callers cannot accidentally summarize a stale snapshot.
+        """
+        if not isinstance(snapshot, dict):
+            return None
+        source_messages = snapshot.get("all_messages")
+        if not isinstance(source_messages, list):
+            return None
+        if (
+            isinstance(expected_timeline_generation, bool)
+            or not isinstance(expected_timeline_generation, int)
+            or expected_timeline_generation < 0
+            or snapshot.get("timeline_generation") != expected_timeline_generation
+        ):
+            return None
+        conversation = snapshot.get("conversation")
+        if not isinstance(conversation, dict) or conversation.get("id") != conversation_id:
+            return None
+
+        from vramd.context.source_manifest import _message_fingerprint
+
+        with self._connection() as connection:
+            connection.execute("BEGIN")
+            conversation_row = connection.execute(
+                "SELECT context_generation FROM conversations WHERE id = ?",
+                (conversation_id,),
+            ).fetchone()
+            if (
+                conversation_row is None
+                or conversation_row["context_generation"] != expected_timeline_generation
+            ):
+                connection.commit()
+                return None
+            rows = connection.execute(
+                """SELECT * FROM messages
+                   WHERE conversation_id = ? AND is_backup = 0
+                   ORDER BY position ASC""",
+                (conversation_id,),
+            ).fetchall()
+            current_messages = [self._message(row) for row in rows]
+            if len(current_messages) != len(source_messages):
+                connection.commit()
+                return None
+            for expected, current in zip(source_messages, current_messages):
+                if (
+                    not isinstance(expected, dict)
+                    or expected.get("id") != current.get("id")
+                    or expected.get("position") != current.get("position")
+                    or expected.get("role") != current.get("role")
+                    or _message_fingerprint(expected) != _message_fingerprint(current)
+                ):
+                    connection.commit()
+                    return None
+
+            image_ids: set[str] = set()
+            library_dependencies: dict[str, dict[str, Any]] = {}
+            try:
+                for message in current_messages:
+                    image_ids.update(self._attachment_ids(message["content"]))
+                    for part in self._library_document_parts(message["content"]):
+                        dependency = self._library_document_dependency(part)
+                        source_id = dependency["source_id"]
+                        previous = library_dependencies.get(source_id)
+                        if previous is not None and previous != dependency:
+                            connection.commit()
+                            return None
+                        library_dependencies[source_id] = dependency
+            except (TypeError, ValueError, UnicodeEncodeError):
+                connection.commit()
+                return None
+
+            dependencies: list[dict[str, Any]] = []
+            for attachment_id in sorted(image_ids):
+                attachment = connection.execute(
+                    """SELECT mime_type, size_bytes, sha256 FROM attachments
+                       WHERE id = ? AND conversation_id = ?""",
+                    (attachment_id, conversation_id),
+                ).fetchone()
+                if attachment is None:
+                    connection.commit()
+                    return None
+                dependencies.append({
+                    "kind": "image_attachment",
+                    "source_id": attachment_id,
+                    "mime_type": attachment["mime_type"],
+                    "size_bytes": attachment["size_bytes"],
+                    "sha256": attachment["sha256"],
+                })
+            dependencies.extend(
+                library_dependencies[key] for key in sorted(library_dependencies)
+            )
+            connection.commit()
+
+        return build_canonical_history_manifest(
+            current_messages,
+            dependencies,
+            conversation_id=conversation_id,
+            timeline_generation=expected_timeline_generation,
+        )
 
     @classmethod
     def select_context_messages_from_snapshot(
