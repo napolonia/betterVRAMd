@@ -63,6 +63,7 @@ class _ParallelLifecycle:
         self.sleep_wrapper_calls = 0
         self.abort_calls = []
         self.retained_limit_enforcement_calls = 0
+        self.model_gpu_policies = {}
         self.worker = SimpleNamespace(
             is_asleep=False,
             is_running=True,
@@ -100,6 +101,9 @@ class _ParallelLifecycle:
         if name != self.active_model:
             return "registered"
         return "sleeping" if self.sleeping else "running"
+
+    def get_model_gpu_policy(self, name):
+        return self.model_gpu_policies.get(name)
 
     def sleep_active_model_for_switch(self, _name):
         return None
@@ -1192,7 +1196,9 @@ def test_native_logical_turn_sleeps_only_after_scheduler_completion_decision():
 def test_inference_preparation_uses_retained_model_launch_settings():
     manager, lifecycle, _backend = _manager_for_parallel_test()
     model_config = VRAMdConfig(
-        gpu_offload="off",
+        # The Worker config carries the global setting. Advanced-load policy
+        # is tracked separately by LifecycleController.
+        gpu_offload=manager.config.gpu_offload,
         context_size=4096,
         worker_max_parallel_requests=1,
         threads=3,
@@ -1200,6 +1206,7 @@ def test_inference_preparation_uses_retained_model_launch_settings():
     lifecycle.active_model = "alpha"
     lifecycle.sleeping = True
     lifecycle.worker.config = model_config
+    lifecycle.model_gpu_policies["alpha"] = "off"
     captured = {}
     original_prepare = lifecycle.prepare_model_for_inference
 
@@ -1217,9 +1224,37 @@ def test_inference_preparation_uses_retained_model_launch_settings():
 
     assert completed.request_id == request.request_id
     assert captured["gpu"] == "off"
+    assert captured["gpu"] != manager.config.gpu_offload
     assert captured["context_size"] == 4096
     assert captured["parallel_requests"] == 1
     assert captured["threads"] == 3
+
+
+def test_inference_recreation_keeps_model_gpu_policy_after_worker_is_gone():
+    manager, lifecycle, _backend = _manager_for_parallel_test()
+    lifecycle.model_gpu_policies["alpha"] = "off"
+    lifecycle.active_model = None
+    lifecycle.sleeping = False
+    lifecycle.worker.is_running = False
+    captured = {}
+    original_prepare = lifecycle.prepare_model_for_inference
+
+    def capture_prepare(**options):
+        captured.update(options)
+        return original_prepare(**options)
+
+    lifecycle.prepare_model_for_inference = capture_prepare
+    request = manager.submit_request(
+        model_name="alpha",
+        messages=[{"role": "user", "content": "Recreate with model-owned settings."}],
+    )
+
+    completed = manager.dispatch_next()
+
+    assert completed.request_id == request.request_id
+    assert completed.status == RequestStatus.COMPLETED
+    assert captured["gpu"] == "off"
+    assert captured["gpu"] != manager.config.gpu_offload
 
 
 def test_scheduler_selected_worker_receives_native_model_turn():
