@@ -69,6 +69,31 @@ cancel.close()
 """
 
 
+
+def test_worker_context_summary_passes_parent_request_tag_to_backend():
+    worker = WorkerProcess(VRAMdConfig())
+    backend = SimpleNamespace(generate_summary=Mock(return_value="summary"))
+    worker._backend = backend
+    messages = [{"role": "user", "content": "source"}]
+
+    result = worker._generate_context_summary(
+        messages,
+        context_capacity=4096,
+        max_input_tokens=3500,
+        max_tokens=512,
+        request_tag=901,
+    )
+
+    assert result == "summary"
+    backend.generate_summary.assert_called_once_with(
+        messages,
+        context_capacity=4096,
+        max_input_tokens=3500,
+        max_tokens=512,
+        request_tag=901,
+    )
+
+
 def test_worker_subprocess_receives_cancel_and_is_reaped(monkeypatch, tmp_path):
     """Cancellation crosses the real FD channel before process teardown."""
     launched = []
