@@ -1817,10 +1817,25 @@ class VRAMdManager:
                         else None
                     )
                     runtime_config = retained_config or self.config
+                    gpu_policy = None
+                    gpu_policy_getter = getattr(
+                        self.lifecycle, "get_model_gpu_policy", None
+                    )
+                    if callable(gpu_policy_getter):
+                        retained_gpu_policy = gpu_policy_getter(request.model_name)
+                        if (
+                            isinstance(retained_gpu_policy, (str, int, float))
+                            and not isinstance(retained_gpu_policy, bool)
+                        ):
+                            gpu_policy = retained_gpu_policy
                     prepare_options = {
                         "name": request.model_name,
                         "budget": budget,
-                        "gpu": runtime_config.gpu_offload,
+                        "gpu": (
+                            gpu_policy
+                            if gpu_policy is not None
+                            else runtime_config.gpu_offload
+                        ),
                         "context_size": runtime_config.context_size,
                         "parallel_requests": runtime_config.worker_max_parallel_requests,
                         "threads": runtime_config.threads,
