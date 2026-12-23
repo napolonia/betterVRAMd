@@ -856,7 +856,7 @@ def test_generate_summary_uses_bounded_tool_free_chat_completion_without_trimmin
         "model_position_count": 3,
     }
     backend._generate_chat_completion = Mock(return_value=InferenceResult(
-        text='{"summary":"preserved facts"}',
+        text="CONTEXT\\npreserved facts\\n\\nRETAIN\\n- exact identifier",
         prompt_tokens=3,
         completion_tokens=8,
         finish_reason="stop",
@@ -961,7 +961,7 @@ def test_generate_summary_measures_original_history_and_summary_with_model_token
     )
 
     assert result.history_tokens == 3
-    assert result.summary_tokens == 2
+    assert result.summary_tokens == 3
     assert [call.args[0] for call in backend._post_json.call_args_list] == [
         "/v1/chat/completions/input_tokens",
         "/tokenize",
