@@ -1334,6 +1334,20 @@ class ManagedContextSessionStore:
             for index, descriptor in enumerate(session["provenance"]):
                 if not isinstance(descriptor, Mapping):
                     return None
+                if descriptor.get("kind") == "historical_summary":
+                    previous_ids = descriptor.get("source_message_ids")
+                    if (
+                        not isinstance(previous_ids, list)
+                        or not previous_ids
+                        or any(message_id not in covered_ids for message_id in previous_ids)
+                    ):
+                        return None
+                    # Replacing a larger canonical prefix must replace, not
+                    # stack on top of, the previously applied derived summary.
+                    remove_indexes.add(index)
+                    if insertion_index is None:
+                        insertion_index = index
+                    continue
                 if descriptor.get("kind") != "canonical_history":
                     continue
                 message_id = descriptor.get("message_id")
