@@ -300,9 +300,12 @@ class LlamaCppBackend(InferenceBackend):
             )
             return submit(payload)
         except WorkerIPCRemoteError as exc:
-            raise InferenceRequestError(
+            wrapped = InferenceRequestError(
                 f"llama.cpp Worker rejected the {command} reply: {exc}"
-            ) from exc
+            )
+            wrapped.code = exc.code
+            wrapped.details = exc.details
+            raise wrapped from exc
         except WorkerIPCError as exc:
             raise BackendUnavailableError(
                 f"Could not deliver the {command} reply to the llama.cpp Worker: {exc}"
