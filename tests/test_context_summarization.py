@@ -605,6 +605,59 @@ def test_summary_parser_normalizes_known_heading_aliases_without_losing_sections
     assert artifact.uncertainties == ("The completion date is not confirmed.",)
 
 
+def test_historical_map_reduce_uses_progressive_output_budgets():
+    calls = []
+
+    def generate(messages, **kwargs):
+        source = messages[1]["content"].split("SOURCE MATERIAL:\\n", 1)[1]
+        budget = kwargs["max_tokens"]
+        calls.append((source, budget))
+        facts = [
+            f"fact-{index}"
+            for index in range(1, 9)
+            if f"fact-{index}" in source
+        ]
+        if source.count("PARTIAL SUMMARY") >= 4:
+            return InferenceResult(
+                text="CONTEXT\\n- truncated merge.",
+                finish_reason="length",
+            )
+        return InferenceResult(
+            text="CONTEXT\\n- " + ", ".join(facts),
+            finish_reason="stop",
+        )
+
+    groups = [
+        [{"type": "text", "text": f"[CANONICAL MESSAGE {index}] fact-{index} detail."}]
+        for index in range(1, 9)
+    ]
+    artifact = ContextSummarizer(generate).summarize_historical(
+        source_identity=SOURCE_IDENTITY,
+        source_groups=groups,
+        context_capacity=2048,
+        max_input_tokens=1500,
+        max_output_tokens=256,
+        map_first=True,
+    )
+
+    map_budgets = [
+        budget for source, budget in calls
+        if "PARTIAL SUMMARY" not in source
+    ]
+    intermediate_budgets = [
+        budget for source, budget in calls
+        if "PARTIAL SUMMARY" in source and source.count("PARTIAL SUMMARY") == 2
+        and budget == 128
+    ]
+    assert map_budgets == [64, 64, 64, 64]
+    assert intermediate_budgets == [128, 128]
+    assert any(
+        "PARTIAL SUMMARY" in source and budget == 256
+        for source, budget in calls
+    )
+    assert all(f"fact-{index}" in artifact.summary for index in range(1, 9))
+
+
 def test_historical_reduction_compaction_preserves_context_retain_and_open():
     calls = []
     first_reduce_failed = False
