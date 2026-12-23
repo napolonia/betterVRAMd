@@ -2216,7 +2216,7 @@ def test_canonical_cached_summary_reuses_verified_prefix_without_generation():
 
 
 @pytest.mark.parametrize("cache_failure", ["out_of_bounds", "load_error"])
-def test_canonical_cache_out_of_bounds_falls_back_to_oldest_first_pruning(cache_failure):
+def test_canonical_cache_out_of_bounds_preserves_history_when_summary_fails(cache_failure):
     turn_id = "turn-canonical-cache-out-of-bounds"
     conversation_id = f"conversation-{turn_id}"
     canonical_rows = [
@@ -2363,16 +2363,16 @@ def test_canonical_cache_out_of_bounds_falls_back_to_oldest_first_pruning(cache_
         91, validate_event(turn_id, model_position_count=4096)
     )
 
-    assert outcome["decision"] == "revise"
-    assert outcome["messages"] == [messages[2]]
-    assert outcome["provenance"] == [provenance[2]]
+    assert outcome["decision"] == "fail"
+    assert outcome["error"]["code"] == "context_budget_exceeded"
     assert generation_calls == [True]
     assert persistence.publish_calls == []
     snapshot = store.get_session(turn_id)
     assert snapshot["original_messages"] == messages
     assert snapshot["original_provenance"] == provenance
-    assert snapshot["messages"] == [messages[2]]
-    assert snapshot["compacted_message_ids"] == ["old-user", "old-assistant"]
+    assert snapshot["messages"] == messages
+    assert snapshot["provenance"] == provenance
+    assert snapshot["compacted_message_ids"] == []
     assert snapshot["summary_applied"] is False
     diagnostics = store.get_diagnostics(turn_id, outcome="not_completed")
     assert diagnostics["summary"]["accepted"] == 0
