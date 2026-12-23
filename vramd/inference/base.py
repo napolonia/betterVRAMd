@@ -37,6 +37,8 @@ class InferenceSummaryOutputLimitError(InferenceRequestError):
 class InferenceCancelledError(InferenceBackendError):
     """Raised when the worker acknowledges cooperative inference cancellation."""
 
+    code = "cancelled"
+
 
 class InferenceTimeoutError(InferenceBackendError):
     """Raised when an inference request exceeds its timeout."""
