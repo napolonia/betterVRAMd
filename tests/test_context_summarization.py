@@ -139,6 +139,8 @@ def test_shared_summarizer_binds_output_to_exact_source_and_purpose():
     assert "Return plain text only" in calls[0][0][1]["content"]
     assert "CONTEXT" in calls[0][0][1]["content"]
     assert "Do not include JSON" in calls[0][0][1]["content"]
+    assert "Request ID:" not in calls[0][0][1]["content"]
+    assert "Source identity:" not in calls[0][0][1]["content"]
 
 
 def test_same_summarizer_accepts_active_tool_result_source_identity():
