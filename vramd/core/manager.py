@@ -1968,6 +1968,7 @@ class VRAMdManager:
                     context_capacity=request.summary_context_capacity,
                     max_input_tokens=request.summary_max_input_tokens,
                     max_tokens=request.max_tokens,
+                    history_text=request.summary_history_text,
                     temperature=request.temperature,
                     top_p=request.top_p,
                     request_tag=(
