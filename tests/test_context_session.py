@@ -440,17 +440,15 @@ def test_context_pressure_compacts_history_before_generating_and_publishing_summ
     assert summary_decision["messages"][1:] == continuation_messages[4:]
     assert summary_decision["provenance"][2]["message_index"] == 2
     assert summary_decision["provenance"][3]["message_index"] == 3
-    source_parts = generation_calls[0][0][1]["content"]
-    assert source_parts[1:] == [
-        {"type": "text", "text": "\n[USER]\n"},
-        {"type": "text", "text": "Original oldest user message."},
-        {"type": "text", "text": "\n[ASSISTANT]\n"},
-        {"type": "text", "text": "Original oldest assistant response."},
-        {"type": "text", "text": "\n[USER]\n"},
-        {"type": "text", "text": "Original recent user message."},
-        {"type": "text", "text": "\n[ASSISTANT]\n"},
-        {"type": "text", "text": "Original recent assistant response."},
-    ]
+    source_text = generation_calls[0][0][1]["content"]
+    assert isinstance(source_text, str)
+    assert source_text.endswith(
+        "SOURCE MATERIAL:\n"
+        "[USER]\nOriginal oldest user message."
+        "[ASSISTANT]\nOriginal oldest assistant response."
+        "[USER]\nOriginal recent user message."
+        "[ASSISTANT]\nOriginal recent assistant response."
+    )
     assert generation_calls[0][1] == {
         "context_capacity": 2048,
         "max_input_tokens": 1984,
