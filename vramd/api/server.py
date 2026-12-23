@@ -721,6 +721,25 @@ def _validate_chat_messages(
     return normalized
 
 
+def _conversation_context_client_message_ids(
+    messages: list[Mapping[str, Any]],
+    current_client_message_id: str,
+) -> list[str]:
+    """Select every persisted user turn through the current turn in timeline order."""
+    selected: list[str] = []
+    for message in messages:
+        if message.get("role") != "user":
+            continue
+        client_message_id = message.get("client_message_id")
+        if isinstance(client_message_id, str) and client_message_id:
+            selected.append(client_message_id)
+            if client_message_id == current_client_message_id:
+                return selected
+    if current_client_message_id not in selected:
+        selected.append(current_client_message_id)
+    return selected
+
+
 def _decode_attachment_data_url(value: Any) -> ImageInput:
     """Decode one bounded, MIME-checked base64 image upload."""
     allowed = {
@@ -5747,6 +5766,23 @@ class BetterVRAMdAPI:
                             400,
                             "An explicitly selected image does not belong to this conversation.",
                         )
+                if (
+                    context_client_message_ids is None
+                    and is_chat
+                    and retry_request is None
+                    and isinstance(payload.get("conversation_id"), str)
+                    and isinstance(payload.get("client_message_id"), str)
+                ):
+                    # The WebUI no longer chooses/trims ordinary chat history.
+                    # Resolve the full timeline here, before persisting retry
+                    # metadata and before handing context ownership to the Worker.
+                    saved_conversation = owner.manager.conversation_database.get_conversation(
+                        payload["conversation_id"]
+                    )
+                    context_client_message_ids = _conversation_context_client_message_ids(
+                        saved_conversation["messages"],
+                        payload["client_message_id"],
+                    )
                 conversation_turn = (
                     owner._prepare_persistent_conversation_turn(
                         payload,
