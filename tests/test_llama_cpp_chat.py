@@ -856,7 +856,7 @@ def test_generate_summary_uses_bounded_tool_free_chat_completion_without_trimmin
         "model_position_count": 3,
     }
     backend._generate_chat_completion = Mock(return_value=InferenceResult(
-        text="CONTEXT\\npreserved facts\\n\\nRETAIN\\n- exact identifier",
+        text="CONTEXT\npreserved facts\n\\nRETAIN\n- exact identifier",
         prompt_tokens=3,
         completion_tokens=8,
         finish_reason="stop",
