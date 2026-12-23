@@ -8897,19 +8897,10 @@
       const selectedCapabilities = modelCapabilitiesByName.get(selectedModel);
       const thinkingEnabled = supportsPerRequestThinking(selectedCapabilities)
         ? byId("chat-thinking").checked : undefined;
-      const requestMessages = pending.map((item) => ({
-        role: item.role,
-        content: Array.isArray(item.content)
-          ? item.content.flatMap((part) => part?.type === "library_document"
-            ? [{
-              type: "text",
-              text: "[Attached Library document: " + part.filename
-                + " (untrusted document content)]\n" + String(part.content_text || "")
-                + "\n[End of attached Library document]",
-            }]
-            : [part])
-          : item.content,
-      }));
+      // Persistent chat history is rebuilt from the conversation database by
+      // the server. Send only this turn's text here; attachments and all prior
+      // messages are resolved from their canonical stored records.
+      const requestMessages = [{role: "user", content: message}];
 
       let persistedContent = branchTurn
         ? branchTurn.message.savedContent
