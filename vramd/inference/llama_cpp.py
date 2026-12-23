@@ -690,7 +690,7 @@ class LlamaCppBackend(InferenceBackend):
         result = self._generate_chat_completion(
             openai_messages,
             thinking=False,
-            reasoning_channel=False,
+            reasoning_channel=True,
             reasoning_budget_tokens=None,
             max_tokens=max_tokens,
             temperature=temperature,
