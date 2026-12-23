@@ -715,17 +715,16 @@ class LlamaCppBackend(InferenceBackend):
         ):
             raise InferenceRequestError("Context summary generation reached its output limit.")
         summary_tokens = None
-        try:
-            summary_payload = json.loads(result.text)
-            summary_text = summary_payload.get("summary") if isinstance(summary_payload, dict) else None
-            if isinstance(summary_text, str):
-                summary_tokens = self.count_text_tokens(summary_text, request_tag=request_tag)
-        except (TypeError, ValueError, json.JSONDecodeError):
-            summary_tokens = None
-        history_tokens = (
-            self.count_text_tokens(history_text, request_tag=request_tag)
-            if isinstance(history_text, str) else None
-        )
+        history_tokens = None
+        if isinstance(history_text, str):
+            try:
+                summary_payload = json.loads(result.text)
+                summary_text = summary_payload.get("summary") if isinstance(summary_payload, dict) else None
+                if isinstance(summary_text, str):
+                    summary_tokens = self.count_text_tokens(summary_text, request_tag=request_tag)
+            except (TypeError, ValueError, json.JSONDecodeError):
+                summary_tokens = None
+            history_tokens = self.count_text_tokens(history_text, request_tag=request_tag)
         result = InferenceResult(
             text=result.text,
             prompt_tokens=result.prompt_tokens,
