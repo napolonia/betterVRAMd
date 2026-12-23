@@ -4423,20 +4423,15 @@ class BetterVRAMdAPI:
             conversation_id
         )
         all_conversation_messages = conversation_snapshot["all_messages"]
-        canonical_history_manifest = database.build_canonical_history_summary_source(
-            conversation_id,
-            conversation_snapshot,
-            expected_timeline_generation=conversation_snapshot["timeline_generation"],
-        )
-        if not isinstance(canonical_history_manifest, dict):
-            raise RuntimeError("Canonical conversation history changed while its summary source was being pinned.")
         canonical_history_messages = copy.deepcopy(all_conversation_messages)
+        canonical_library_dependencies: dict[str, dict[str, Any]] = {}
         for canonical_message in canonical_history_messages:
             if canonical_message.get("role") != "user":
                 continue
             canonical_content = canonical_message.get("content")
             if not isinstance(canonical_content, list) or not canonical_content:
                 continue
+            resolved_dependencies: list[dict[str, Any]] = []
             canonical_message["content"] = _conversation_content_for_inference(
                 canonical_content,
                 conversation_id=conversation_id,
@@ -4445,7 +4440,24 @@ class BetterVRAMdAPI:
                 library_store=getattr(self.manager, "library_store", None),
                 document_state={"count": 0, "total_bytes": 0},
                 allow_library_snapshots=True,
+                dependencies=resolved_dependencies,
             )
+            for dependency in resolved_dependencies:
+                if dependency.get("kind") != "library_document":
+                    continue
+                source_id = dependency["source_id"]
+                previous = canonical_library_dependencies.get(source_id)
+                if previous is not None and previous != dependency:
+                    raise RuntimeError("A Library source changed while canonical history was being prepared.")
+                canonical_library_dependencies[source_id] = dependency
+        canonical_history_manifest = database.build_canonical_history_summary_source(
+            conversation_id,
+            conversation_snapshot,
+            expected_timeline_generation=conversation_snapshot["timeline_generation"],
+            library_dependencies=list(canonical_library_dependencies.values()),
+        )
+        if not isinstance(canonical_history_manifest, dict):
+            raise RuntimeError("Canonical conversation history changed while its summary source was being pinned.")
         request.canonical_history_source = {
             "manifest": canonical_history_manifest,
             "messages": canonical_history_messages,
