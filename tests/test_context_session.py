@@ -1826,7 +1826,8 @@ def test_canonical_summary_is_generated_before_pruning_and_replaces_exact_histor
 
 
 
-def test_canonical_cache_out_of_bounds_falls_back_to_oldest_first_pruning():
+@pytest.mark.parametrize("cache_failure", ["out_of_bounds", "load_error"])
+def test_canonical_cache_out_of_bounds_falls_back_to_oldest_first_pruning(cache_failure):
     turn_id = "turn-canonical-cache-out-of-bounds"
     conversation_id = f"conversation-{turn_id}"
     canonical_rows = [
@@ -1901,6 +1902,8 @@ def test_canonical_cache_out_of_bounds_falls_back_to_oldest_first_pruning():
 
         def load(self, _conversation_id, *, expected_timeline_generation):
             assert expected_timeline_generation == 23
+            if cache_failure == "load_error":
+                raise RuntimeError("cached summary storage unavailable")
             return {
                 "artifact": {
                     "schema_version": 1,
