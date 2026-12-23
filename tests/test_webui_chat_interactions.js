@@ -1072,7 +1072,7 @@ test("chat Tool availability controls render as accessible switches without chan
   assert.match(defaults, /if \(!pendingNewChatToolOverrides\.has\(key\)\) pendingNewChatToolOverrides\.set\(key, false\)/);
   assert.match(defaults, /active,\s*conversation_id: activeConversationId/);
   const resetStart = app.indexOf("function resetCurrentChat()");
-  const resetEnd = app.indexOf("\\n  byId(\"new-chat\").addEventListener", resetStart);
+  const resetEnd = app.indexOf("\n  byId(\"new-chat\").addEventListener", resetStart);
   assert.match(app.slice(resetStart, resetEnd), /pendingNewChatToolOverrides\.clear\(\);[\s\S]*?chatToolRowsLoaded = false/);
   assert.match(renderer, /stopped globally, click to start/);
   assert.match(renderer, /toggle\.className = "chat-tool-switch"/);
