@@ -1982,7 +1982,7 @@ def test_canonical_cache_out_of_bounds_falls_back_to_oldest_first_pruning():
     assert snapshot["messages"] == [messages[2]]
     assert snapshot["compacted_message_ids"] == ["old-user", "old-assistant"]
     assert snapshot["summary_applied"] is False
-    diagnostics = store.get_diagnostics(turn_id, outcome="pending")
+    diagnostics = store.get_diagnostics(turn_id, outcome="not_completed")
     assert diagnostics["summary"]["accepted"] == 0
     assert diagnostics["summary"]["last_failure_code"] == (
         "context_summary_generation_failed"
