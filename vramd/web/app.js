@@ -6348,6 +6348,7 @@
     byId("context-summary-status").textContent =
       "Saved historical summary · " + String(summary.covered_message_count || 0) + " source messages";
 
+    addText(content, "h3", "Context", "context-summary-section-title");
     const body = addText(content, "div", summary.summary, "context-summary-body");
     body.setAttribute("role", "document");
     if (Array.isArray(summary.key_facts) && summary.key_facts.length) {
