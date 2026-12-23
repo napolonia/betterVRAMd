@@ -283,6 +283,42 @@ def test_cancelled_native_context_operation_does_not_trigger_transport_failure()
     assert failures == []
 
 
+
+def test_late_context_reply_for_inactive_model_turn_does_not_break_ipc():
+    class NativeInactiveTurn(RuntimeError):
+        code = "unknown_model_turn"
+
+    submit_attempted = threading.Event()
+    failures = []
+
+    def submit(_payload):
+        submit_attempted.set()
+        raise NativeInactiveTurn(
+            "The originating model-turn request is not active."
+        )
+
+    executor = ContextEventExecutor(
+        submit_prepared=submit,
+        submit_decision=submit,
+        handler=pass_through_context_event_handler,
+        on_transport_failure=failures.append,
+    )
+    executor.start()
+    try:
+        executor.enqueue(74, {
+            **validate_event(),
+            "server_token_count": 12,
+            "model_position_count": 12,
+            "slot_context_capacity": 2048,
+        })
+        assert submit_attempted.wait(2)
+    finally:
+        executor.stop_accepting_and_fail_pending()
+        executor.join()
+
+    assert failures == []
+
+
 def test_executor_notifies_transport_failure_when_correlated_reply_cannot_be_submitted():
     failed = threading.Event()
     failures = []
