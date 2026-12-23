@@ -42,6 +42,10 @@ from vramd.context.summarization import (
     ContextSummarizer,
     historical_chat_source_identity,
 )
+from vramd.worker.context_policy import (
+    ContextPolicyInputError,
+    usable_input_budget,
+)
 from vramd.db import (
     AttachmentNotFoundError,
     AttachmentStoreError,
@@ -6596,9 +6600,21 @@ class BetterVRAMdAPI:
                 self, conversation_id: str, payload: dict[str, Any]
             ) -> None:
                 """Generate and publish a full-history summary through Scheduler."""
-                if set(payload) - {"model"}:
+                if set(payload) - {"model", "max_tokens"}:
                     raise ApiRequestError(
-                        400, "Manual summary generation accepts only an optional model name."
+                        400,
+                        "Manual summary generation accepts only an optional model name and maximum response token setting.",
+                    )
+                output_tokens = payload.get("max_tokens")
+                if (
+                    isinstance(output_tokens, bool)
+                    or not isinstance(output_tokens, int)
+                    or output_tokens < 1
+                ):
+                    raise ApiRequestError(
+                        400,
+                        "Manual summary generation requires the current Maximum response tokens setting.",
+                        "summary_output_budget_invalid",
                     )
                 if not owner._worker_enabled:
                     raise ApiRequestError(
@@ -6641,8 +6657,36 @@ class BetterVRAMdAPI:
                         503, "The selected Worker has no usable Context capacity.",
                         "summary_context_capacity_unavailable",
                     )
-                output_tokens = min(512, max(64, context_capacity // 8))
-                input_tokens = context_capacity - output_tokens
+                safety_margin_percent = getattr(
+                    manager.config, "context_safety_margin_percent", None
+                )
+                try:
+                    input_tokens, safety_margin_tokens = usable_input_budget(
+                        slot_context_capacity=context_capacity,
+                        output_token_limit=output_tokens,
+                        safety_margin_percent=safety_margin_percent,
+                    )
+                except ContextPolicyInputError as exc:
+                    raise ApiRequestError(
+                        503,
+                        "The configured Context safety margin is unavailable or invalid.",
+                        "summary_context_safety_margin_unavailable",
+                    ) from exc
+                if input_tokens < 1:
+                    raise ApiRequestError(
+                        400,
+                        "Maximum response tokens and the configured Context safety margin leave no usable input budget for the summary prompt.",
+                        "summary_input_budget_unavailable",
+                    )
+                logger.info(
+                    "Manual Context summary budget: context=%s output_reserve=%s "
+                    "safety_margin=%s (%s%%) usable_input=%s",
+                    context_capacity,
+                    output_tokens,
+                    safety_margin_tokens,
+                    safety_margin_percent,
+                    input_tokens,
+                )
 
                 self.send_response(200)
                 self.send_header("Content-Type", "text/event-stream; charset=utf-8")
