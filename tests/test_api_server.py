@@ -23,6 +23,7 @@ from vramd.api.server import (
     BetterVRAMdAPI,
     _continuation_generation_options,
     _fresh_retry_conversation_context,
+    _conversation_context_client_message_ids,
 )
 from vramd.api import server as api_server_module
 from vramd.core.config import load_config
@@ -3443,6 +3444,33 @@ def test_streaming_chat_submits_to_scheduler_and_relays_worker_events():
     assert generation_after_response > 0
     assert manager.run_calls == []
     assert not Path(manager.image_path).exists()
+
+
+
+def test_default_stream_context_selects_full_history_through_current_turn():
+    messages = [
+        {"role": "user", "client_message_id": "first"},
+        {"role": "assistant", "content": "First answer"},
+        {"role": "user", "client_message_id": "second"},
+        {"role": "assistant", "content": "Second answer"},
+        {"role": "user", "client_message_id": "current"},
+        {"role": "user", "client_message_id": "later"},
+    ]
+
+    assert _conversation_context_client_message_ids(messages, "current") == [
+        "first", "second", "current",
+    ]
+
+
+def test_default_stream_context_appends_current_turn_before_it_is_persisted():
+    messages = [
+        {"role": "user", "client_message_id": "first"},
+        {"role": "assistant", "content": "First answer"},
+    ]
+
+    assert _conversation_context_client_message_ids(messages, "current") == [
+        "first", "current",
+    ]
 
 
 def test_queued_conversation_context_is_refreshed_from_database_before_execution(
