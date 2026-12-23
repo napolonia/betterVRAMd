@@ -1579,3 +1579,88 @@ def test_canonical_history_summary_source_rejects_stale_snapshot(tmp_path: Path)
         snapshot,
         expected_timeline_generation=snapshot["timeline_generation"],
     ) is None
+
+
+def test_canonical_history_summary_manifest_preserves_unpaired_failed_and_gapped_rows(tmp_path: Path):
+    database = ConversationDatabase(tmp_path / "conversations.sqlite3")
+    conversation = database.create_conversation("Unfiltered summary range")
+    database.append_message(conversation["id"], "system", "Persisted system context")
+    database.append_message(
+        conversation["id"], "user", "Question without a paired answer",
+        client_message_id="client-unanswered",
+    )
+    protocol = [
+        {
+            "role": "assistant",
+            "content": None,
+            "tool_calls": [{
+                "id": "call-1",
+                "type": "function",
+                "function": {"name": "lookup", "arguments": "{}"},
+            }],
+        },
+        {"role": "tool", "tool_call_id": "call-1", "content": "tool result payload"},
+    ]
+    database.append_message(
+        conversation["id"],
+        "assistant",
+        {"status": "failed", "partial_text": "Partial output"},
+        tool_protocol=protocol,
+    )
+    database.append_message(conversation["id"], "developer", {"note": "later persisted row"})
+    database.append_message(
+        conversation["id"], "user", "Current request",
+        client_message_id="client-current",
+    )
+
+    with sqlite3.connect(database.database_file) as connection:
+        connection.execute(
+            "UPDATE messages SET position = 8 WHERE conversation_id = ? AND role = 'assistant'",
+            (conversation["id"],),
+        )
+        connection.execute(
+            "UPDATE messages SET position = 13 WHERE conversation_id = ? AND role = 'developer'",
+            (conversation["id"],),
+        )
+        connection.execute(
+            "UPDATE messages SET position = 14 WHERE conversation_id = ? AND client_message_id = 'client-current'",
+            (conversation["id"],),
+        )
+
+    snapshot = database.get_context_source_snapshot(conversation["id"])
+    canonical = database.build_canonical_history_summary_source(
+        conversation["id"],
+        snapshot,
+        expected_timeline_generation=snapshot["timeline_generation"],
+    )
+    assert canonical is not None
+
+    summary_manifest = database.build_canonical_history_summary_manifest(
+        conversation["id"],
+        canonical,
+        current_client_message_id="client-current",
+        expected_timeline_generation=snapshot["timeline_generation"],
+    )
+
+    assert summary_manifest is not None
+    assert [entry["position"] for entry in summary_manifest["messages"]] == [0, 1, 8, 13]
+    assert [entry["role"] for entry in summary_manifest["messages"]] == [
+        "system", "user", "assistant", "developer"
+    ]
+    assert summary_manifest["messages"][2]["turn_outcome"] == "failed"
+    assert all("selection_kind" not in entry for entry in summary_manifest["messages"])
+    assert database.publish_context_summary(
+        conversation["id"],
+        {"summary": "All canonical source rows were retained."},
+        summary_manifest,
+        expected_timeline_generation=snapshot["timeline_generation"],
+    )
+    saved = database.get_context_summary(
+        conversation["id"],
+        expected_timeline_generation=snapshot["timeline_generation"],
+    )
+    assert saved is not None
+    assert saved["source_manifest"] == summary_manifest
+    assert saved["coverage_message_count"] == 4
+    assert saved["coverage_end_position"] == 13
+
