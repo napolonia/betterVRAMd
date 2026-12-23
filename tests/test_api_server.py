@@ -5738,6 +5738,7 @@ def test_manual_summary_generation_uses_scheduler_request_and_persists_full_cano
                 "uncertainties": [],
                 "limitations": [],
             }),
+            prompt_tokens=147,
             completion_tokens=32,
             finish_reason="stop",
         )
@@ -5764,6 +5765,12 @@ def test_manual_summary_generation_uses_scheduler_request_and_persists_full_cano
     )
     assert completed["data"]["summary"] == "The archive is stored in Faro."
     assert completed["data"]["covered_message_count"] == 2
+    assert completed["data"]["usage"] == {
+        "prompt_tokens": 147,
+        "completion_tokens": 32,
+        "reasoning_tokens": None,
+        "total_tokens": 179,
+    }
     assert captured["options"]["summary_generation"] is True
     assert captured["native_model_turn"] is False
 
