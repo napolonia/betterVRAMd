@@ -1334,3 +1334,251 @@ def test_canonical_summary_source_material_uses_full_pinned_history_and_tool_pro
     assert "PERSISTED TOOL PROTOCOL" in rendered_text
     assert '"tool_call_id":"call-1"' in rendered_text
     assert any(part.get("type") == "image_file" for part in material)
+
+
+
+def test_canonical_summary_is_generated_before_pruning_and_replaces_exact_history_prefix():
+    turn_id = "turn-canonical-summary-application"
+    conversation_id = f"conversation-{turn_id}"
+    canonical_rows = [
+        {
+            "id": "persisted-system",
+            "position": 0,
+            "role": "system",
+            "content": "Persisted system history that inference selection omits.",
+        },
+        {
+            "id": "historical-user",
+            "position": 3,
+            "role": "user",
+            "content": "The original historical request.",
+        },
+        {
+            "id": "failed-assistant",
+            "position": 7,
+            "role": "assistant",
+            "content": {"status": "failed", "error": "interrupted after a partial response"},
+            "tool_protocol": [
+                {
+                    "role": "assistant",
+                    "content": None,
+                    "tool_calls": [{
+                        "id": "historical-call",
+                        "type": "function",
+                        "function": {"name": "lookup", "arguments": "{}"},
+                    }],
+                },
+                {
+                    "role": "tool",
+                    "tool_call_id": "historical-call",
+                    "content": "The original Tool result.",
+                },
+            ],
+        },
+        {
+            "id": "current-user",
+            "position": 12,
+            "role": "user",
+            "client_message_id": "client-current",
+            "content": "The current request.",
+        },
+    ]
+    canonical_entries = [
+        {
+            "message_id": row["id"],
+            "position": row["position"],
+            "role": row["role"],
+            "fingerprint": str(index + 1) * 64,
+            **({"client_message_id": row["client_message_id"]}
+               if "client_message_id" in row else {}),
+            **({"turn_outcome": "failed"} if row["role"] == "assistant" else {}),
+        }
+        for index, row in enumerate(canonical_rows)
+    ]
+    canonical_manifest = {
+        "schema_version": 1,
+        "source_kind": "canonical_history_snapshot_v1",
+        "message_fingerprint_version": 1,
+        "dependency_revision_version": 1,
+        "conversation_id": conversation_id,
+        "timeline_generation": 11,
+        "messages": canonical_entries,
+        "dependencies": [],
+    }
+    summary_manifest = {
+        **canonical_manifest,
+        "messages": canonical_entries[:3],
+    }
+    inference_entries = [
+        {
+            "message_id": "historical-user",
+            "position": 3,
+            "role": "user",
+            "selection_kind": "eligible_historical_turn_member",
+            "fingerprint": "2" * 64,
+        },
+        {
+            "message_id": "current-user",
+            "position": 12,
+            "role": "user",
+            "selection_kind": "current_user",
+            "fingerprint": "4" * 64,
+            "client_message_id": "client-current",
+        },
+    ]
+    messages = [
+        {"role": "system", "content": "Request-level instruction."},
+        {"role": "user", "content": "The original historical request."},
+        {"role": "user", "content": "The current request."},
+        {
+            "role": "assistant",
+            "content": None,
+            "tool_calls": [{
+                "id": "active-call",
+                "type": "function",
+                "function": {"name": "active_lookup", "arguments": "{}"},
+            }],
+        },
+        {"role": "tool", "tool_call_id": "active-call", "content": "Active Tool result."},
+    ]
+    provenance = [
+        {
+            "kind": "request_instruction",
+            "role": "system",
+            "instruction_index": 0,
+        },
+        {
+            "kind": "canonical_history",
+            "message_id": "historical-user",
+            "position": 3,
+            "selection_kind": "eligible_historical_turn_member",
+            "source_fingerprint": "2" * 64,
+            "role": "user",
+        },
+        {
+            "kind": "canonical_history",
+            "message_id": "current-user",
+            "position": 12,
+            "selection_kind": "current_user",
+            "source_fingerprint": "4" * 64,
+            "client_message_id": "client-current",
+            "role": "user",
+        },
+        {
+            "kind": "active_turn_addition",
+            "origin": "native_tool_call",
+            "turn_id": turn_id,
+            "message_index": 3,
+            "role": "assistant",
+            "tool_call_ids": ["active-call"],
+        },
+        {
+            "kind": "active_turn_addition",
+            "origin": "native_tool_result",
+            "turn_id": turn_id,
+            "status": "completed",
+            "message_index": 4,
+            "role": "tool",
+            "tool_call_ids": ["active-call"],
+        },
+    ]
+
+    class SummaryPersistence:
+        def __init__(self):
+            self.published = []
+
+        def load(self, _conversation_id, *, expected_timeline_generation):
+            assert expected_timeline_generation == 11
+            return None
+
+        def publish(
+            self,
+            conversation_id,
+            artifact,
+            source_manifest,
+            *,
+            expected_timeline_generation,
+        ):
+            self.published.append((conversation_id, artifact, source_manifest))
+            assert expected_timeline_generation == 11
+            return True
+
+    generation_calls = []
+
+    def generate(summary_messages, **_kwargs):
+        generation_calls.append(summary_messages)
+        return InferenceResult(
+            text="CONTEXT\nThe historical request and failed Tool exchange are retained.",
+            completion_tokens=24,
+            finish_reason="stop",
+        )
+
+    persistence = SummaryPersistence()
+    store = ManagedContextSessionStore(
+        summary_persistence=persistence,
+        summary_generator=generate,
+    )
+    store.register_canonical_history_source(
+        turn_id,
+        {"manifest": canonical_manifest, "messages": canonical_rows},
+    )
+    event = prepare_event(
+        turn_id,
+        messages=messages,
+        provenance=provenance,
+        source_manifest={
+            "timeline_generation": 11,
+            "messages": inference_entries,
+            "dependencies": [],
+        },
+        summary_source_manifest=summary_manifest,
+    )
+    event["conversation_id"] = conversation_id
+    event["canonical_history_source_manifest"] = canonical_manifest
+    store.handle_event(91, event)
+
+    pressure = validate_event(turn_id, model_position_count=4096)
+    outcome = store.handle_event(91, pressure)
+
+    assert outcome["decision"] == "revise"
+    assert len(generation_calls) == 1
+    generated_text = "\n".join(
+        part.get("text", "")
+        for message in generation_calls[0]
+        for part in (
+            message.get("content", [])
+            if isinstance(message.get("content"), list)
+            else [{"text": message.get("content", "")}]
+        )
+        if isinstance(part, Mapping)
+    )
+    assert "persisted-system" in generated_text
+    assert "failed-assistant" in generated_text
+    assert "interrupted after a partial response" in generated_text
+    assert "PERSISTED TOOL PROTOCOL" in generated_text
+    assert '"tool_call_id":"historical-call"' in generated_text
+
+    assert [message["role"] for message in outcome["messages"]] == [
+        "system", "user", "user", "assistant", "tool",
+    ]
+    assert outcome["messages"][0] == messages[0]
+    assert outcome["messages"][1]["content"].startswith(
+        "Historical conversation summary (derived, not canonical history;"
+    )
+    assert outcome["messages"][2] == messages[2]
+    assert outcome["messages"][3] == messages[3]
+    assert outcome["messages"][4] == messages[4]
+    assert outcome["provenance"][1]["kind"] == "historical_summary"
+    assert outcome["provenance"][1]["source_message_ids"] == [
+        "persisted-system", "historical-user", "failed-assistant",
+    ]
+    assert outcome["provenance"][3]["message_index"] == 3
+    assert outcome["provenance"][4]["message_index"] == 4
+
+    snapshot = store.get_session(turn_id)
+    assert snapshot["compacted_message_ids"] == []
+    assert snapshot["original_messages"] == messages
+    assert snapshot["original_provenance"] == provenance
+    assert snapshot["canonical_history_source_messages"] == canonical_rows
+    assert len(persistence.published) == 1
+    assert persistence.published[0][2] == summary_manifest
