@@ -114,6 +114,7 @@ class InferenceScheduler:
         stop: Sequence[str] | None = None,
         timeout: float | None = None,
         messages: Sequence[Mapping[str, Any]] | None = None,
+        structured_messages: Sequence[Mapping[str, Any]] | None = None,
         thinking: bool | None = None,
         reasoning_budget_tokens: int | None = None,
         force: bool = False,
@@ -173,8 +174,29 @@ class InferenceScheduler:
                     raise ValueError("reasoning_budget_tokens is supported only for chat messages.")
 
             normalized_messages = None
-            structured_messages = None
+            normalized_structured_messages = None
+            if structured_messages is not None:
+                if messages is None:
+                    raise ValueError("structured_messages requires chat messages.")
+                if (
+                    isinstance(structured_messages, (str, bytes))
+                    or not isinstance(structured_messages, Sequence)
+                    or not structured_messages
+                ):
+                    raise ValueError("structured_messages must be a non-empty sequence.")
+                copied_structured = []
+                for item in structured_messages:
+                    if not isinstance(item, Mapping):
+                        raise TypeError("Each structured message must be a mapping.")
+                    role = item.get("role")
+                    if role not in {"system", "developer", "user", "assistant", "tool"}:
+                        raise ValueError(f"Unsupported structured chat role: {role!r}")
+                    copied_structured.append(copy.deepcopy(dict(item)))
+                normalized_structured_messages = tuple(copied_structured)
+
             if prompt is not None:
+                if structured_messages is not None:
+                    raise ValueError("structured_messages cannot be supplied with a prompt.")
                 if not isinstance(prompt, str) or not prompt.strip():
                     raise ValueError("Prompt cannot be empty.")
             else:
@@ -267,10 +289,12 @@ class InferenceScheduler:
                 if not any(role == "user" for role, _ in normalized):
                     raise ValueError("Chat messages must include a user message.")
                 normalized_messages = tuple(normalized)
-                if has_tool_protocol or native_model_turn:
-                    # Native Worker turns consume the full structured message
-                    # snapshot, even when the conversation has no Tool protocol.
-                    structured_messages = tuple(structured)
+                if normalized_structured_messages is None and (
+                    has_tool_protocol or native_model_turn or summary_generation
+                ):
+                    # Native Worker turns, Tool-protocol requests, and bounded
+                    # summary requests retain a structured message snapshot.
+                    normalized_structured_messages = tuple(structured)
 
             if not isinstance(priority, int) or isinstance(priority, bool):
                 raise TypeError("Priority must be an integer.")
@@ -386,7 +410,7 @@ class InferenceScheduler:
                 model_name=model_name,
                 prompt=prompt,
                 messages=normalized_messages,
-                structured_messages=structured_messages,
+                structured_messages=normalized_structured_messages,
                 priority=priority if self.priority_enabled else 0,
                 max_tokens=max_tokens,
                 temperature=temperature,
