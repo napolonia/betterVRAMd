@@ -589,6 +589,27 @@ class WorkerProcess:
             raise WorkerProcessError("The Worker Context event executor is not running.")
         turn_id = payload.get("turn_id") if isinstance(payload, dict) else None
         session_store = getattr(self, "_context_session_store", None)
+        canonical_history_source = (
+            payload.pop("canonical_history_source", None)
+            if isinstance(payload, dict) else None
+        )
+        if canonical_history_source is not None:
+            if session_store is None or not isinstance(turn_id, str):
+                raise WorkerProcessError(
+                    "Canonical history summary source requires a managed Context Worker session."
+                )
+            register_source = getattr(
+                session_store, "register_canonical_history_source", None
+            )
+            if not callable(register_source):
+                raise WorkerProcessError(
+                    "Worker Context session cannot pin canonical history summary source."
+                )
+            register_source(turn_id, canonical_history_source)
+            manifest = canonical_history_source.get("manifest")
+            if not isinstance(manifest, Mapping):
+                raise WorkerProcessError("Canonical history summary source manifest is invalid.")
+            payload["canonical_history_source_manifest"] = copy.deepcopy(dict(manifest))
         try:
             response = dispatch(
                 payload,
