@@ -5734,8 +5734,8 @@ def test_manual_summary_generation_uses_scheduler_request_and_persists_full_cano
         assert match is not None
         return InferenceResult(
             text=(
-                "CONTEXT\\nThe archive is stored in Faro.\\n\\n"
-                "RETAIN\\n- The archive location is Faro."
+                "CONTEXT\nThe archive is stored in Faro.\n\\n"
+                "RETAIN\n- The archive location is Faro."
             ),
             prompt_tokens=147,
             completion_tokens=32,
