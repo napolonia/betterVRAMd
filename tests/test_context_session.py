@@ -370,12 +370,6 @@ def test_context_pressure_compacts_history_before_generating_and_publishing_summ
 
     def generate(summary_messages, **kwargs):
         generation_calls.append((summary_messages, kwargs))
-        prompt_parts = summary_messages[1]["content"]
-        prompt = next(
-            part["text"] for part in prompt_parts
-            if part.get("type") == "text"
-        )
-        request_id = prompt.split("Request ID: ", 1)[1].split("\n", 1)[0]
         return InferenceResult(
             text=(
                 "CONTEXT\nThe historical exchanges established the initial constraints.\n\n"
