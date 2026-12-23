@@ -16,7 +16,7 @@ const {
   chatDraftMatchesSubmission,
 } = require("../vramd/web/chat-context.js");
 
-test("a failed turn with no answer is marked incomplete and excluded from follow-up context", () => {
+test("a failed turn with no answer is marked incomplete for server-side history selection", () => {
   const failed = appendFailedTurn(
     [{role: "user", content: "Unanswered prompt"}],
     {answer: "", thinking: "Partial reasoning", interruption: "failed"}
@@ -34,7 +34,7 @@ test("a failed turn with no answer is marked incomplete and excluded from follow
   ]);
 });
 
-test("a failed turn with useful partial output remains available as context", () => {
+test("a failed turn with useful partial output remains available in the transcript", () => {
   const failed = appendFailedTurn(
     [{role: "user", content: "Partially answered prompt"}],
     {answer: "Useful partial answer", thinking: "Reasoning", interruption: "cancelled"}
