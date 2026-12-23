@@ -747,6 +747,7 @@ class ContextSummarizer:
             artifact: ContextSummaryArtifact,
             *,
             output_tokens: int,
+            retry_output_tokens: int,
         ) -> ContextSummaryArtifact:
             material = [{
                 "type": "text",
@@ -755,13 +756,13 @@ class ContextSummarizer:
             try:
                 return summarize_material(material, output_tokens, "compact")
             except (ContextSummaryCompressionError, ContextSummaryOutputLimitError):
-                if output_tokens >= max_output_tokens:
+                if output_tokens >= retry_output_tokens:
                     raise
                 report(
                     "summary_reduce_retry",
                     "A compacted partial hit its output/compression limit; retrying once with the current reduction-level output allowance.",
                 )
-                return summarize_material(material, output_tokens, "compact")
+                return summarize_material(material, retry_output_tokens, "compact")
 
         def reduce_artifacts(
             artifacts: Sequence[ContextSummaryArtifact],
@@ -804,7 +805,11 @@ class ContextSummarizer:
                         f"Compacting both complete partial summaries to {smaller_output} output tokens before one bounded retry of the merge.",
                     )
                     compacted = [
-                        compact_artifact(artifact, output_tokens=smaller_output)
+                        compact_artifact(
+                            artifact,
+                            output_tokens=smaller_output,
+                            retry_output_tokens=output_tokens,
+                        )
                         for artifact in artifacts
                     ]
                     return reduce_artifacts(
