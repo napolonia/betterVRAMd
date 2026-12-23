@@ -909,7 +909,7 @@ def test_generate_summary_reports_real_preflight_and_generation_stages(backend):
         "model_position_count": 3,
     }
     backend._generate_chat_completion = Mock(return_value=InferenceResult(
-        text='{"summary":"preserved facts"}',
+        text="CONTEXT\\npreserved facts\\n\\nRETAIN\\n- exact identifier",
         completion_tokens=8,
         finish_reason="stop",
     ))
