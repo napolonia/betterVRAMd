@@ -985,14 +985,14 @@ def test_oversized_active_tool_result_is_reduced_in_stages_from_original_source(
         from vramd.inference.base import InferenceContextBudgetError
 
         prompt = summary_messages[1]["content"]
-        source = prompt.split("SOURCE MATERIAL:\\n", 1)[1]
+        source = prompt.split("SOURCE MATERIAL:\n", 1)[1]
         generated.append(source)
         if len(source) > 900:
             raise InferenceContextBudgetError(
                 "The complete Context summary input exceeds its bounded slot budget."
             )
         return InferenceResult(
-            text="CONTEXT\\nReduced source segment with its exact record identifiers.",
+            text="CONTEXT\nReduced source segment with its exact record identifiers.",
             completion_tokens=18,
             finish_reason="stop",
         )
@@ -1392,7 +1392,7 @@ def test_canonical_summary_source_material_uses_full_pinned_history_and_tool_pro
     )
 
     assert material is not None
-    rendered_text = "\\n".join(
+    rendered_text = "\n".join(
         part.get("text", "")
         for part in material
         if part.get("type") == "text"
@@ -1829,7 +1829,7 @@ def test_canonical_summary_is_generated_before_pruning_and_replaces_exact_histor
         if "persisted-system" in repr(call)
     ]
     assert len(historical_calls) == 1
-    generated_text = "\\n".join(
+    generated_text = "\n".join(
         part.get("text", "")
         for message in historical_calls[0]
         for part in (
