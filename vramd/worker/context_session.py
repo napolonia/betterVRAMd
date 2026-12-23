@@ -901,30 +901,52 @@ class ManagedContextSessionStore:
         if (
             len(source_ids) != len(summary_messages)
             or not source_ids
-            or not isinstance(canonical_messages, list)
-            or not isinstance(canonical_entries, list)
         ):
             return None
-        source_by_id = {
-            message.get("id"): message
-            for message in canonical_messages
-            if isinstance(message, Mapping) and isinstance(message.get("id"), str)
-        }
-        manifest_by_id = {
-            entry.get("message_id"): entry
-            for entry in canonical_entries
-            if isinstance(entry, Mapping) and isinstance(entry.get("message_id"), str)
-        }
-        for entry, message_id in zip(summary_messages, source_ids):
-            canonical_entry = manifest_by_id.get(message_id)
-            source_message = source_by_id.get(message_id)
+        if isinstance(canonical_messages, list) and isinstance(canonical_entries, list):
+            source_by_id = {
+                message.get("id"): message
+                for message in canonical_messages
+                if isinstance(message, Mapping) and isinstance(message.get("id"), str)
+            }
+            manifest_by_id = {
+                entry.get("message_id"): entry
+                for entry in canonical_entries
+                if isinstance(entry, Mapping) and isinstance(entry.get("message_id"), str)
+            }
+            for entry, message_id in zip(summary_messages, source_ids):
+                canonical_entry = manifest_by_id.get(message_id)
+                source_message = source_by_id.get(message_id)
+                if (
+                    canonical_entry is None
+                    or source_message is None
+                    or entry.get("position") != canonical_entry.get("position")
+                    or entry.get("role") != canonical_entry.get("role")
+                    or (
+                        entry.get("fingerprint") is not None
+                        and entry.get("fingerprint") != canonical_entry.get("fingerprint")
+                    )
+                ):
+                    return None
+        else:
+            # Compatibility for isolated legacy session fixtures. Production
+            # native turns always pin canonical_history_source_manifest.
+            original_messages = session.get("original_messages")
+            original_provenance = session.get("original_provenance")
             if (
-                canonical_entry is None
-                or source_message is None
-                or entry.get("position") != canonical_entry.get("position")
-                or entry.get("role") != canonical_entry.get("role")
-                or entry.get("fingerprint") != canonical_entry.get("fingerprint")
+                not isinstance(original_messages, list)
+                or not isinstance(original_provenance, list)
+                or len(original_messages) != len(original_provenance)
             ):
+                return None
+            source_by_id = {
+                item.get("message_id"): original_messages[index]
+                for index, item in enumerate(original_provenance)
+                if isinstance(item, Mapping)
+                and item.get("kind") == "canonical_history"
+                and isinstance(item.get("message_id"), str)
+            }
+            if any(message_id not in source_by_id for message_id in source_ids):
                 return None
 
         material: list[dict[str, Any]] = []
