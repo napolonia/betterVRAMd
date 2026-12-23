@@ -396,6 +396,15 @@ class LifecycleController:
             )
         return dict(record)
 
+    def get_model_gpu_policy(self, name: str) -> str | float | None:
+        """Return the last selected GPU policy for a registered model.
+
+        The policy belongs to the model, not to the current Worker process.
+        Keep it available while a Worker is being replaced or recovered.
+        """
+        with self._lock:
+            return getattr(self, "_model_gpu_policy", {}).get(name)
+
     def get_retained_worker_snapshot(
         self,
         name: str,
@@ -907,8 +916,11 @@ class LifecycleController:
                 }
                 worker = self._worker_for(target, create=False)
                 if target not in cached_names and worker is None:
+                    getattr(self, "_model_gpu_policy", {}).pop(target, None)
                     return None
             self._unload_model(target)
+            getattr(self, "_model_gpu_policy", {}).pop(target, None)
+            getattr(self, "_model_gpu_policy", {}).pop(target, None)
             return target
 
     def unregister_model(self, name: str) -> None:
@@ -930,6 +942,7 @@ class LifecycleController:
             ):
                 self._unload_model(name)
 
+            getattr(self, "_model_gpu_policy", {}).pop(name, None)
             self.registry.unregister(name)
 
     def _inspect_metadata_cached(self, path: str | Path) -> dict:
@@ -2271,7 +2284,9 @@ class LifecycleController:
                 self._active_gpu_policy = None
                 self.worker = None
             getattr(self, "_model_gpu_layers", {}).pop(name, None)
-            getattr(self, "_model_gpu_policy", {}).pop(name, None)
+            # Keep the model's selected policy across internal teardown. A
+            # later inference may need to recreate this Worker after eviction
+            # or failure, and must not silently fall back to the global policy.
             getattr(self, "_model_multimodal_admission", {}).pop(name, None)
             getattr(self, "_model_last_used", {}).pop(name, None)
 
