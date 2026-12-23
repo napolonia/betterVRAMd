@@ -1460,11 +1460,12 @@ The remaining context-size gap identified in 14.6 is now addressed in source and
 - Lifecycle tests verify context-size lookup without a retained Worker, preservation across internal teardown, and clearing on explicit unload.
 - The prior retained-Worker test continues to assert 4096 against the global 2048 default.
 
-**Verification status:**
+**Verification status: PASS (user-run, 2026-12-23).**
 
-- Source and tests are committed. Tests have not been run by the assistant.
-- User verification requested:
+- User ran:
   ```bash
   .venv/bin/python -m pytest tests/test_manager_parallel_inference.py tests/test_sleep_wake_lifecycle.py
   ```
-- Do not mark this slice verified until the user reports the focused test result. No live model reload, runtime, or configuration test is required for this source-level regression checkpoint.
+- Result: **105 passed in 1.97s** (Python 3.14.4, pytest 9.2.0).
+- This verifies the focused manager recreation and lifecycle state tests, including preservation of 4096 against the global 2048 default, plus the existing retained-Worker and explicit-cleanup coverage.
+- No live model reload, runtime, or configuration test was required for this source-level regression checkpoint.
