@@ -913,8 +913,8 @@ class ManagedContextSessionStore:
                 return None
             material.append({
                 "type": "text",
-                "text": f"\\n--- CANONICAL MESSAGE id={message_id} "
-                        f"position={message.get('position')} role={role} ---\\n",
+                "text": f"\n--- CANONICAL MESSAGE id={message_id} "
+                        f"position={message.get('position')} role={role} ---\n",
             })
             content = message["content"]
             if isinstance(content, str):
@@ -948,7 +948,7 @@ class ManagedContextSessionStore:
             if tool_protocol is not None:
                 material.append({
                     "type": "text",
-                    "text": "\\nPERSISTED TOOL PROTOCOL (canonical source):\\n"
+                    "text": "\nPERSISTED TOOL PROTOCOL (canonical source):\n"
                             + json.dumps(
                                 tool_protocol, ensure_ascii=False, sort_keys=True,
                                 separators=(",", ":"), allow_nan=False,
