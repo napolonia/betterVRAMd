@@ -874,7 +874,7 @@ def test_generate_summary_uses_bounded_tool_free_chat_completion_without_trimmin
         request_tag=81,
     )
 
-    assert result.text == '{"summary":"preserved facts"}'
+    assert result.text == "CONTEXT\\npreserved facts"
     assert backend._post_json.call_args_list == [
         call(
             "/v1/chat/completions/input_tokens",
@@ -943,7 +943,7 @@ def test_generate_summary_measures_original_history_and_summary_with_model_token
         {"tokens": [21, 22, 23]},
     ]
     backend._generate_chat_completion = Mock(return_value=InferenceResult(
-        text='{"summary":"preserved facts"}',
+        text="CONTEXT\\npreserved facts",
         completion_tokens=8,
         finish_reason="stop",
     ))
@@ -1005,7 +1005,7 @@ def test_generate_summary_tokenizes_multimodal_prompt_before_chat_completion(bac
         "model_position_count": 14,
     }
     backend._generate_chat_completion = Mock(return_value=InferenceResult(
-        text='{"summary":"image facts"}',
+        text="CONTEXT\\nimage facts",
         completion_tokens=7,
         finish_reason="stop",
     ))
@@ -1023,7 +1023,7 @@ def test_generate_summary_tokenizes_multimodal_prompt_before_chat_completion(bac
         max_tokens=20,
     )
 
-    assert result.text == '{"summary":"image facts"}'
+    assert result.text == "CONTEXT\\nimage facts"
     token_payload = backend._post_json.call_args.args[1]
     assert token_payload["messages"][0]["content"][0] == {
         "type": "text",
