@@ -177,7 +177,7 @@ def spawn_bubblewrap_plugin(
     *,
     environment: dict[str, str] | None = None,
     cwd: str | None = None,
-    authenticate_timeout: float = 5.0,
+    authenticate_timeout: float = 15.0,
     cleanup_timeout: float = 2.0,
     popen_factory: Callable[..., Any] = subprocess.Popen,
     resource_scope: CgroupV2ResourceScope | None = None,
