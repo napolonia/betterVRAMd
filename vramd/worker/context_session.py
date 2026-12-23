@@ -8,9 +8,12 @@ from __future__ import annotations
 
 import copy
 import json
+import logging
 import threading
 from collections.abc import Mapping
 from typing import Any
+
+logger = logging.getLogger(__name__)
 
 from vramd.inference.base import InferenceCancelledError, InferenceContextBudgetError
 from vramd.context.summarization import (
@@ -91,6 +94,11 @@ class ManagedContextSessionStore:
             raise ContextSessionError("Managed Context event is missing its logical turn ID.")
 
         event_type = event.get("type")
+        logger.debug(
+            "[CONTEXT_TRACE] phase=event_received request=%s turn=%s event=%s stage=%s sequence=%s revision=%s",
+            model_turn_request_id, turn_id, event_type, event.get("stage_id"),
+            event.get("stage_sequence"), event.get("candidate_revision"),
+        )
         if (
             isinstance(model_turn_request_id, bool)
             or not isinstance(model_turn_request_id, int)
@@ -148,6 +156,16 @@ class ManagedContextSessionStore:
             current = self._sessions.get(turn_id)
             canonical_history_source = self._canonical_history_sources.get(turn_id)
 
+        logger.debug(
+            "[CONTEXT_TRACE] phase=prepare_candidate request=%s turn=%s stage=%s sequence=%s revision=%s messages=%s canonical_messages=%s summary_coverage=%s prior_stages=%s",
+            model_turn_request_id, turn_id, stage_id, stage_sequence, candidate_revision,
+            len(messages),
+            len(canonical_history_source.get("messages", []))
+                if isinstance(canonical_history_source, Mapping) else 0,
+            len(summary_source_manifest.get("messages", []))
+                if isinstance(summary_source_manifest, Mapping) else 0,
+            current.get("stage_count", 0) if isinstance(current, Mapping) else 0,
+        )
         if canonical_history_source_manifest is not None:
             if (
                 canonical_history_source is None
@@ -284,6 +302,12 @@ class ManagedContextSessionStore:
                 )
             self._sessions[turn_id] = snapshot
 
+        logger.debug(
+            "[CONTEXT_TRACE] phase=prepare_complete request=%s turn=%s stage=%s sequence=%s messages=%s summary_lookup_attempted=%s summary_generation_attempted=%s summary_applied=%s",
+            model_turn_request_id, turn_id, stage_id, stage_sequence, len(messages),
+            snapshot["summary_lookup_attempted"], snapshot["summary_generation_attempted"],
+            snapshot["summary_applied"],
+        )
         return {
             "outcome": "ready",
             "messages": copy.deepcopy(messages),
@@ -330,6 +354,18 @@ class ManagedContextSessionStore:
                     "usable_input_budget": usable_budget,
                     "safety_margin_tokens": safety_margin,
                 }
+                logger.debug(
+                    "[CONTEXT_TRACE] phase=validate_start request=%s turn=%s stage=%s sequence=%s revision=%s positions=%s server_tokens=%s capacity=%s output_limit=%s usable_budget=%s safety_margin=%s messages=%s summary_coverage=%s lookup_attempted=%s generation_attempted=%s summary_applied=%s",
+                    model_turn_request_id, turn_id, session["stage_id"],
+                    session["stage_sequence"], session["candidate_revision"],
+                    measurements["model_position_count"], measurements["server_token_count"],
+                    measurements["slot_context_capacity"], measurements["output_token_limit"],
+                    usable_budget, safety_margin, len(session["messages"]),
+                    len(session.get("summary_source_manifest", {}).get("messages", []))
+                        if isinstance(session.get("summary_source_manifest"), Mapping) else 0,
+                    session["summary_lookup_attempted"], session["summary_generation_attempted"],
+                    session["summary_applied"],
+                )
                 canonical_source_available = (
                     isinstance(session.get("canonical_history_source_manifest"), Mapping)
                     and isinstance(session.get("canonical_history_source_messages"), list)
@@ -339,7 +375,19 @@ class ManagedContextSessionStore:
                 # generation; native measures the revised candidate next.
                 if not session["summary_lookup_attempted"]:
                     session["summary_lookup_attempted"] = True
+                    logger.debug(
+                        "[CONTEXT_TRACE] phase=summary_cache_lookup request=%s turn=%s stage=%s coverage_before=%s",
+                        model_turn_request_id, turn_id, session["stage_id"],
+                        len(session.get("summary_source_manifest", {}).get("messages", []))
+                            if isinstance(session.get("summary_source_manifest"), Mapping) else 0,
+                    )
                     summary_candidate = self._cached_historical_summary_candidate(session)
+                    logger.debug(
+                        "[CONTEXT_TRACE] phase=summary_cache_%s request=%s turn=%s stage=%s candidate_messages=%s",
+                        "hit" if summary_candidate is not None else "miss",
+                        model_turn_request_id, turn_id, session["stage_id"],
+                        len(summary_candidate[0]) if summary_candidate is not None else 0,
+                    )
                     if summary_candidate is not None:
                         revised_messages, revised_provenance, summary_request_id = summary_candidate
                         self.replace_candidate(
@@ -371,6 +419,13 @@ class ManagedContextSessionStore:
                 # Without a reusable summary, keep the complete candidate when
                 # it fits. Historical summary generation is pressure-driven.
                 if measurements["model_position_count"] <= usable_budget:
+                    logger.debug(
+                        "[CONTEXT_TRACE] phase=decision request=%s turn=%s stage=%s sequence=%s revision=%s decision=accept positions=%s usable_budget=%s summary_applied=%s summary_generated=%s",
+                        model_turn_request_id, turn_id, session["stage_id"],
+                        session["stage_sequence"], session["candidate_revision"],
+                        measurements["model_position_count"], usable_budget,
+                        session["summary_applied"], session["summary_generated"],
+                    )
                     return {
                         "decision": "accept",
                     }
@@ -383,6 +438,16 @@ class ManagedContextSessionStore:
                     and session.get("summary_applied")
                 ):
                     expanded_manifest = self._next_historical_summary_manifest(session)
+                    logger.debug(
+                        "[CONTEXT_TRACE] phase=summary_expand request=%s turn=%s stage=%s sequence=%s revision=%s previous_coverage=%s expanded_coverage=%s positions=%s usable_budget=%s",
+                        model_turn_request_id, turn_id, session["stage_id"],
+                        session["stage_sequence"], session["candidate_revision"],
+                        len(session.get("summary_source_manifest", {}).get("messages", []))
+                            if isinstance(session.get("summary_source_manifest"), Mapping) else 0,
+                        len(expanded_manifest.get("messages", []))
+                            if isinstance(expanded_manifest, Mapping) else 0,
+                        measurements["model_position_count"], usable_budget,
+                    )
                     if expanded_manifest is not None:
                         summary_candidate = self._generate_historical_summary_candidate(
                             session,
@@ -420,6 +485,13 @@ class ManagedContextSessionStore:
                 # the summary can cover canonical rows absent from inference selection.
                 if canonical_source_available and not session["summary_generation_attempted"]:
                     session["summary_generation_attempted"] = True
+                    logger.debug(
+                        "[CONTEXT_TRACE] phase=summary_generate_initial request=%s turn=%s stage=%s sequence=%s revision=%s positions=%s usable_budget=%s canonical_messages=%s",
+                        model_turn_request_id, turn_id, session["stage_id"],
+                        session["stage_sequence"], session["candidate_revision"],
+                        measurements["model_position_count"], usable_budget,
+                        len(session.get("canonical_history_source_messages", [])),
+                    )
                     summary_candidate = self._generate_historical_summary_candidate(
                         session,
                         measurements,
@@ -558,8 +630,19 @@ class ManagedContextSessionStore:
                         "provenance": copy.deepcopy(revised_provenance),
                     }
 
+                logger.warning(
+                    "[CONTEXT_TRACE] phase=decision request=%s turn=%s stage=%s sequence=%s revision=%s decision=budget_exceeded positions=%s usable_budget=%s summary_applied=%s summary_generated=%s",
+                    model_turn_request_id, turn_id, session["stage_id"],
+                    session["stage_sequence"], session["candidate_revision"],
+                    measurements["model_position_count"], usable_budget,
+                    session["summary_applied"], session["summary_generated"],
+                )
                 return self._budget_exceeded(session, measurements, usable_budget, safety_margin)
             except ContextPolicyInputError as exc:
+                logger.exception(
+                    "[CONTEXT_TRACE] phase=validation_policy_error request=%s turn=%s stage=%s",
+                    model_turn_request_id, turn_id, session.get("stage_id"),
+                )
                 return {
                     "decision": "fail",
                     "error": {
@@ -1112,6 +1195,14 @@ class ManagedContextSessionStore:
                 return None
 
         attempted = False
+        logger.debug(
+            "[CONTEXT_TRACE] phase=summary_generation_begin request=%s turn=%s stage=%s sequence=%s revision=%s source_messages=%s positions=%s capacity=%s output_limit=%s",
+            session.get("model_turn_request_id"), session.get("turn_id"),
+            session.get("stage_id"), session.get("stage_sequence"),
+            session.get("candidate_revision"), len(summary_messages),
+            measurements.get("model_position_count"), measurements.get("slot_context_capacity"),
+            measurements.get("output_token_limit"),
+        )
         try:
             source_groups = self._historical_summary_source_groups(
                 session,
@@ -1130,6 +1221,12 @@ class ManagedContextSessionStore:
             if summary_input_tokens < 1:
                 return None
             attempted = True
+            logger.debug(
+                "[CONTEXT_TRACE] phase=summary_inference_begin request=%s turn=%s stage=%s source_groups=%s input_budget=%s output_budget=%s map_first=false",
+                session.get("model_turn_request_id"), session.get("turn_id"),
+                session.get("stage_id"), len(source_groups), summary_input_tokens,
+                summary_output_tokens,
+            )
             artifact = ContextSummarizer(
                 self._summary_generator_for_session(session)
             ).summarize_historical(
@@ -1144,6 +1241,11 @@ class ManagedContextSessionStore:
                     for part in group
                 ),
                 map_first=False,
+            )
+            logger.debug(
+                "[CONTEXT_TRACE] phase=summary_inference_complete request=%s turn=%s stage=%s summary_tokens=%s history_tokens=%s",
+                session.get("model_turn_request_id"), session.get("turn_id"),
+                session.get("stage_id"), artifact.summary_tokens, artifact.history_tokens,
             )
             published = self.publish_persisted_summary(
                 session["conversation_id"],
@@ -1180,10 +1282,25 @@ class ManagedContextSessionStore:
                 "historical_chat",
                 attempted=1,
             )
+            logger.debug(
+                "[CONTEXT_TRACE] phase=summary_candidate_accepted request=%s turn=%s stage=%s candidate_messages=%s",
+                session.get("model_turn_request_id"), session.get("turn_id"),
+                session.get("stage_id"), len(candidate[0]),
+            )
             return candidate
         except InferenceCancelledError:
+            logger.debug(
+                "[CONTEXT_TRACE] phase=summary_cancelled request=%s turn=%s stage=%s",
+                session.get("model_turn_request_id"), session.get("turn_id"),
+                session.get("stage_id"),
+            )
             raise
         except Exception as exc:
+            logger.exception(
+                "[CONTEXT_TRACE] phase=summary_generation_failed request=%s turn=%s stage=%s attempted=%s",
+                session.get("model_turn_request_id"), session.get("turn_id"),
+                session.get("stage_id"), attempted,
+            )
             # Summary generation/publication is optional; use P8.5 on any failure.
             if attempted:
                 self._record_summary_diagnostics(
@@ -1594,6 +1711,13 @@ class ManagedContextSessionStore:
             ):
                 raise ContextSessionError("Context candidate revision is stale or mismatched.")
             next_revision = current_revision + 1
+            logger.debug(
+                "[CONTEXT_TRACE] phase=candidate_revision request=%s turn=%s stage=%s sequence=%s revision_from=%s revision_to=%s messages_before=%s messages_after=%s summary_coverage=%s",
+                session.get("model_turn_request_id"), turn_id, stage_id, stage_sequence,
+                current_revision, next_revision, len(session["messages"]), len(messages),
+                len(session.get("summary_source_manifest", {}).get("messages", []))
+                    if isinstance(session.get("summary_source_manifest"), Mapping) else 0,
+            )
             session["messages"] = copy.deepcopy(messages)
             session["provenance"] = copy.deepcopy(provenance)
             session["candidate_revision"] = next_revision
