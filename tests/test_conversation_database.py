@@ -1528,7 +1528,7 @@ def test_canonical_history_summary_source_is_independent_of_inference_selection(
                 "function": {"name": "lookup", "arguments": "{}"},
             }],
         },
-        {"role": "tool", "tool_call_id": "call-1", "content": "{\\"ok\\":false}"},
+        {"role": "tool", "tool_call_id": "call-1", "content": "tool result payload"},
     ]
     database.append_message(
         conversation["id"],
