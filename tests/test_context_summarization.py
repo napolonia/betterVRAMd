@@ -161,6 +161,26 @@ def test_same_summarizer_accepts_active_tool_result_source_identity():
     assert artifact.to_dict()["source_identity"] == tool_source
 
 
+def test_summary_prompt_uses_plain_text_content_when_source_has_no_images():
+    messages = build_summary_messages(
+        request_id="4" * 32,
+        source_type="historical_chat",
+        source_identity=SOURCE_IDENTITY,
+        purpose="Preserve the exchange.",
+        source_material=[
+            {"type": "text", "text": "[USER]\n"},
+            {"type": "text", "text": "The user asked a question."},
+            {"type": "text", "text": "\n[ASSISTANT]\nThe assistant answered."},
+        ],
+    )
+
+    content = messages[1]["content"]
+    assert isinstance(content, str)
+    assert "SOURCE MATERIAL:" in content
+    assert "[USER]\nThe user asked a question." in content
+    assert "[ASSISTANT]\nThe assistant answered." in content
+
+
 def test_summary_prompt_keeps_multimodal_source_parts_after_source_envelope():
     image_part = {
         "type": "image_file",
