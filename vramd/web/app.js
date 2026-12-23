@@ -6351,14 +6351,14 @@
     const body = addText(content, "div", summary.summary, "context-summary-body");
     body.setAttribute("role", "document");
     if (Array.isArray(summary.key_facts) && summary.key_facts.length) {
-      addText(content, "h3", "Key facts", "context-summary-section-title");
+      addText(content, "h3", "Retain", "context-summary-section-title");
       const facts = addText(content, "ul", "", "context-summary-list");
       for (const fact of summary.key_facts) {
         if (typeof fact === "string" && fact.trim()) addText(facts, "li", fact);
       }
     }
     if (Array.isArray(summary.uncertainties) && summary.uncertainties.length) {
-      addText(content, "h3", "Uncertainties", "context-summary-section-title");
+      addText(content, "h3", "Open", "context-summary-section-title");
       const uncertainties = addText(content, "ul", "", "context-summary-list");
       for (const item of summary.uncertainties) {
         if (typeof item === "string" && item.trim()) addText(uncertainties, "li", item);
@@ -6391,18 +6391,31 @@
       const summaryTokens = usage.summary_tokens;
       addText(footer, "h3", "History text compression", "context-summary-section-title");
       addText(footer, "p", "Original history text: " + historyTokens.toLocaleString() + " tokens", "context-summary-metric-line");
-      addText(footer, "p", "Generated summary text: " + summaryTokens.toLocaleString() + " tokens", "context-summary-metric-line");
+      addText(footer, "p", "Complete generated summary (all sections): " + summaryTokens.toLocaleString() + " tokens", "context-summary-metric-line");
       if (summaryTokens > 0 && historyTokens > 0) {
-        const ratio = historyTokens / summaryTokens;
-        const reduction = historyTokens > 0 ? (1 - summaryTokens / historyTokens) * 100 : 0;
-        addText(
-          footer,
-          "p",
-          "Compression: " + ratio.toFixed(1) + "× smaller · " + reduction.toFixed(1) + "% fewer tokens",
-          "context-summary-compression"
-        );
+        if (summaryTokens < historyTokens) {
+          const ratio = historyTokens / summaryTokens;
+          const reduction = (1 - summaryTokens / historyTokens) * 100;
+          addText(
+            footer,
+            "p",
+            "Compression: " + ratio.toFixed(1) + "× smaller · " + reduction.toFixed(1) + "% fewer tokens",
+            "context-summary-compression"
+          );
+        } else if (summaryTokens > historyTokens) {
+          const ratio = summaryTokens / historyTokens;
+          const expansion = (summaryTokens / historyTokens - 1) * 100;
+          addText(
+            footer,
+            "p",
+            "Expansion: " + ratio.toFixed(1) + "× larger · " + expansion.toFixed(1) + "% more tokens",
+            "context-summary-compression"
+          );
+        } else {
+          addText(footer, "p", "Same token count as the original history.", "context-summary-compression");
+        }
       }
-      addText(footer, "p", "Counts use the selected model's tokenizer on the original history text and generated summary text; image payloads, role markers, prompt instructions, and chat-template overhead are excluded.", "context-summary-metrics-caption");
+      addText(footer, "p", "Counts use the selected model's tokenizer on the original history text and the complete generated summary, including every populated section. Image payloads, role markers, prompt instructions, and chat-template overhead are excluded.", "context-summary-metrics-caption");
     }
     if (Number.isInteger(usage.prompt_tokens) || Number.isInteger(usage.total_tokens)) {
       const detail = [];
