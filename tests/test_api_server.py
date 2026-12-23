@@ -2170,8 +2170,6 @@ def test_static_web_assets_are_served_with_security_headers(api_server):
         assert 'id="chat-status"' in html
         assert 'recoverButton.hidden = !(status.worker_cleanup_required && !status.active_model)' in script
         assert 'id="chat-context-note"' in html
-        assert "betterVRAMdChatContext.prepareChatContext(pending" in script
-        assert "if (context.oversizedLatest)" in script
         assert 'let modelActionInProgress = false' in script
         assert 'messages: requestMessages' in script
         assert 'chatContextSize = Math.max(512, number(latestConfig.context_size) || 2048)' in script
@@ -2206,9 +2204,9 @@ def test_chat_context_helper_asset_is_served(api_server):
     with urllib.request.urlopen(base + "/assets/chat-context.js", timeout=3) as response:
         source = response.read().decode("utf-8")
         assert response.status == 200
-        assert "function prepareChatContext" in source
-        assert "selectedGroups.flat()" in source
-        assert "oversizedLatest: selectedGroups.length === 1" in source
+        assert "function appendFailedTurn" in source
+        assert "function insertAssistantAfterUser" in source
+        assert "prepareChatContext" not in source
 
 
 def test_message_actions_helper_asset_is_served(api_server):
