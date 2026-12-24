@@ -120,19 +120,21 @@ def choose_oldest_removable_message(
         and item.get("kind") == "canonical_history"
         and isinstance(item.get("message_id"), str)
     }
+    all_eligible = _eligible_historical_messages(source_manifest)
     eligible = [
-        row for row in _eligible_historical_messages(source_manifest)
+        row for row in all_eligible
         if row["message_id"] in candidate_ids
     ]
 
-    # Retain the existing protect-recent preference, but never expand a trim
-    # into a whole turn: the selected removal is always one message ID.
+    # Determine protected recent turns from the original pinned manifest, not
+    # the shrinking candidate, so removing one user message cannot regroup its
+    # assistant successor into the next turn. Removal itself remains one ID.
     protected_ids: set[str] = set()
     if history_retention == "protect_recent" and protected_recent_turns:
         groups: list[list[str]] = []
         current: list[str] = []
         current_has_user = False
-        for row in eligible:
+        for row in all_eligible:
             if row.get("role") == "user" and current_has_user:
                 if current:
                     groups.append(current)
