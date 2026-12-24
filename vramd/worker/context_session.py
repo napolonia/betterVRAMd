@@ -1226,8 +1226,9 @@ class ManagedContextSessionStore:
                 )
                 return None
 
-            # Trim only the detached summary source. Canonical history and the
-            # Worker-pinned snapshot are never modified by this retry policy.
+            # Trim at most one oldest message from the detached summary source.
+            # Canonical history and the Worker-pinned snapshot stay untouched.
+            trim_retry_used = False
             while True:
                 working_messages = working_manifest.get("messages")
                 if not isinstance(working_messages, list) or not working_messages:
@@ -1272,9 +1273,14 @@ class ManagedContextSessionStore:
                     )
                     break
                 except InferenceContextBudgetError:
-                    if len(working_messages) <= 1:
+                    if (
+                        trim_retry_used
+                        or not canonical_source_available
+                        or len(working_messages) <= 1
+                    ):
                         raise
                     removed = working_messages.pop(0)
+                    trim_retry_used = True
                     removed_id = (
                         removed.get("message_id")
                         if isinstance(removed, Mapping) else None
