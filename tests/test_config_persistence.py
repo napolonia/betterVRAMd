@@ -254,3 +254,34 @@ def test_context_management_mode_is_loaded_persisted_and_exposed_as_advanced_set
         save_user_config_overrides({"context_history_retention": "summarize"}, override)
     with pytest.raises(ValueError):
         save_user_config_overrides({"context_protected_recent_turns": -1}, override)
+
+def test_message_summary_master_switch_loads_persists_and_is_described(
+    monkeypatch, tmp_path
+):
+    base = tmp_path / "default.toml"
+    base.write_text(
+        '[context]\\nmanagement_mode = "managed"\\nmessage_summaries_enabled = true\\n',
+        encoding="utf-8",
+    )
+    override = tmp_path / "user" / "config-overrides.json"
+    monkeypatch.setattr(config_module, "DEFAULT_CONFIG", base)
+    monkeypatch.setattr(config_module, "USER_CONFIG_OVERRIDE_FILE", override)
+
+    loaded = load_config(base)
+    assert loaded.context_message_summaries_enabled is True
+
+    save_user_config_overrides(
+        {"context_message_summaries_enabled": False},
+        override,
+    )
+    assert load_config(base).context_message_summaries_enabled is False
+
+    setting = {
+        item["name"]: item
+        for item in config_module.get_config_field_inventory()
+    }["context_message_summaries_enabled"]
+    assert setting["group"] == "Context Management"
+    assert setting["default"] is False
+    assert setting["editable"] is False
+    assert setting["disposition"] == "restart_required"
+    assert "Disabling restores the full-history context path." in setting["description"]
