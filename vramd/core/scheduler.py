@@ -68,7 +68,6 @@ class InferenceRequest:
     conversation_id: str | None = None
     context_source: dict[str, Any] | None = None
     context_provenance: tuple[dict[str, Any], ...] | None = None
-    _assistant_message_summary: str | None = field(default=None, repr=False, compare=False)
 
 
 class InferenceScheduler:
