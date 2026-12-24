@@ -2424,48 +2424,60 @@ footer { max-width: 1160px; margin: 0 auto; }
 }
 
 
-/* Shared, non-blocking popup for operation progress and final results. */
-.operation-feedback-popup {
+
+
+/* The existing confirmation popup also hosts non-blocking operation status. */
+.confirmation-modal.is-status {
+  display: block;
+  padding: 0;
+  background: transparent;
+  pointer-events: none;
+}
+.confirmation-modal.is-status .confirmation-modal-dialog {
   position: fixed;
-  z-index: 110;
   top: 84px;
   right: max(18px, calc((100vw - 1240px) / 2));
   width: min(390px, calc(100vw - 36px));
-  pointer-events: none;
+  height: auto;
+  min-height: 0;
+  max-height: min(80dvh, 420px);
+  overflow: visible;
+  pointer-events: auto;
 }
-.operation-feedback-popup[hidden] { display: none !important; }
-.operation-feedback-card {
+.confirmation-modal.is-status .confirmation-modal-content {
   display: grid;
   gap: 9px;
   padding: 14px 15px;
-  border: 1px solid #405064;
-  border-radius: 13px;
-  background: #151e29;
-  box-shadow: 0 16px 42px rgba(0, 0, 0, .42);
-  pointer-events: auto;
 }
-.operation-feedback-heading { display: grid; gap: 3px; }
-.operation-feedback-heading .eyebrow { margin: 0; }
-.operation-feedback-heading strong { font-size: 13px; }
-.operation-feedback-card > p {
-  margin: 0;
-  color: #c3cedb;
+.confirmation-modal.is-status .confirmation-modal-content .eyebrow { margin: 0; }
+.confirmation-modal.is-status .confirmation-modal-content h2 { font-size: 13px; }
+.confirmation-modal.is-status .confirmation-modal-content > p:not(.eyebrow) {
   font-size: 11px;
   line-height: 1.5;
-  overflow-wrap: anywhere;
 }
-.operation-feedback-progress-row { display: flex; align-items: center; gap: 9px; }
-.operation-feedback-progress-row progress {
+.confirmation-modal.is-status .confirmation-progress-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.confirmation-modal.is-status .confirmation-progress-row progress {
   width: 100%;
   height: 6px;
   accent-color: var(--accent);
 }
-.operation-feedback-progress-row span { color: var(--muted); font-size: 10px; }
-.operation-feedback-card > button { justify-self: end; }
-.operation-feedback-popup[data-state="success"] .operation-feedback-card { border-color: #3c674b; }
-.operation-feedback-popup[data-state="error"] .operation-feedback-card { border-color: #75424a; }
-.operation-feedback-popup[data-state="error"] .operation-feedback-heading strong { color: #ffaaaa; }
-.operation-feedback-popup[data-state="success"] .operation-feedback-heading strong { color: #b6e59b; }
+.confirmation-modal.is-status .confirmation-progress-row span {
+  color: var(--muted);
+  font-size: 10px;
+}
+.confirmation-modal.is-status .confirmation-modal-actions { padding-top: 0; }
+.confirmation-modal.is-status .confirmation-modal-dialog[data-state="success"] { border-color: #3c674b; }
+.confirmation-modal.is-status .confirmation-modal-dialog[data-state="error"] { border-color: #75424a; }
+.confirmation-modal.is-status .confirmation-modal-dialog[data-state="error"] h2 { color: #ffaaaa; }
+.confirmation-modal.is-status .confirmation-modal-dialog[data-state="success"] h2 { color: #b6e59b; }
 @media (max-width: 620px) {
-  .operation-feedback-popup { top: 12px; right: 12px; width: calc(100vw - 24px); }
+  .confirmation-modal.is-status .confirmation-modal-dialog {
+    top: 12px;
+    right: 12px;
+    width: calc(100vw - 24px);
+  }
 }
