@@ -58,6 +58,7 @@ class FakeManager:
         self.executed = threading.Event()
         self.default_model = "demo"
         self.startup_initialization_updates = []
+        self.startup_initialization_options_updates = []
         self.status = {
             "state": "running",
             "active_model": None,
@@ -71,11 +72,13 @@ class FakeManager:
     def get_status(self):
         return self.status
 
-    def set_model_startup_initialization(self, name, enabled):
+    def set_model_startup_initialization(self, name, enabled, options=None):
         self.startup_initialization_updates.append((name, enabled))
+        self.startup_initialization_options_updates.append(options)
         return {
             "name": name,
             "startup_initialize": enabled,
+            "startup_initialization_options": dict(options or {}),
             "startup_initialization_status": {
                 "status": "scheduled" if enabled else "disabled"
             },
@@ -4190,6 +4193,43 @@ def test_model_startup_initialization_preference_endpoint(api_server):
     assert status == 200
     assert payload["data"]["startup_initialize"] is True
     assert manager.startup_initialization_updates == [("demo", True)]
+
+
+def test_model_startup_initialization_endpoint_accepts_per_model_advanced_options(api_server):
+    manager, _, base = api_server
+
+    status, payload = request_json(
+        base + "/v1/models/demo/startup-initialization",
+        method="POST",
+        payload={
+            "enabled": True,
+            "gpu": 0.65,
+            "context_size": 4096,
+            "parallel_requests": 2,
+        },
+    )
+
+    assert status == 200
+    assert payload["data"]["startup_initialization_options"] == {
+        "gpu": 0.65, "context_size": 4096, "parallel_requests": 2,
+    }
+    assert manager.startup_initialization_updates == [("demo", True)]
+    assert manager.startup_initialization_options_updates == [{
+        "gpu": 0.65, "context_size": 4096, "parallel_requests": 2,
+    }]
+
+
+def test_model_startup_initialization_endpoint_rejects_invalid_advanced_options(api_server):
+    _, _, base = api_server
+
+    status, payload = request_json(
+        base + "/v1/models/demo/startup-initialization",
+        method="POST",
+        payload={"enabled": True, "context_size": 256},
+    )
+
+    assert status == 400
+    assert "context_size" in payload["error"]["message"]
 
 
 def test_model_startup_initialization_endpoint_requires_boolean(api_server):
