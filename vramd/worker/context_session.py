@@ -646,6 +646,18 @@ class ManagedContextSessionStore:
                             "summary_source_manifest": copy.deepcopy(session["summary_source_manifest"]),
                         }
 
+                # A persistent canonical snapshot is authoritative. If its optional
+                # summary cannot be loaded/generated, do not silently prune those
+                # canonical rows from the inference candidate.
+                if (
+                    canonical_source_available
+                    and session["summary_generation_attempted"]
+                    and not session["summary_applied"]
+                ):
+                    return self._budget_exceeded(
+                        session, measurements, usable_budget, safety_margin
+                    )
+
                 # The active trim strategy is deliberately message-granular.
                 # Apply it to canonical and legacy sessions alike, then let native
                 # remeasure the revised candidate before deciding whether to trim again.
