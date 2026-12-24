@@ -314,8 +314,8 @@ class ManagedContextSessionStore:
             "revision_count": (
                 current.get("revision_count", 0) if current is not None else 0
             ),
-            "compacted_turn_count": (
-                current.get("compacted_turn_count", 0) if current is not None else 0
+            "compacted_message_count": (
+                current.get("compacted_message_count", 0) if current is not None else 0
             ),
             "compacted_message_ids": (
                 copy.deepcopy(current.get("compacted_message_ids", []))
@@ -516,7 +516,7 @@ class ManagedContextSessionStore:
                         messages=revised_messages,
                         provenance=revised_provenance,
                     )
-                    session["compacted_turn_count"] += 1
+                    session["compacted_message_count"] += 1
                     session["compacted_message_ids"].append(removable_message_id)
                     logger.warning(
                         "[CONTEXT_TRACE] phase=history_trim_oldest_message request=%s turn=%s stage=%s sequence=%s revision=%s removed_message=%s remaining_history_messages=%s",
@@ -1890,7 +1890,7 @@ class ManagedContextSessionStore:
                     "output_token_limit": measurements["output_token_limit"],
                     "safety_margin_tokens": safety_margin,
                     "protected_recent_turns": protected,
-                    "compacted_turn_count": session["compacted_turn_count"],
+                    "compacted_message_count": session["compacted_message_count"],
                 },
             },
         }
@@ -2029,7 +2029,7 @@ class ManagedContextSessionStore:
                 "revision_count": session.get("revision_count", 0),
                 "candidate_revision": session.get("candidate_revision", 0),
                 "summary": summary_diagnostics,
-                "compacted_turn_count": session.get("compacted_turn_count", 0),
+                "compacted_message_count": session.get("compacted_message_count", 0),
                 "compacted_message_count": compacted_message_count,
                 "last_stage": None,
             }
