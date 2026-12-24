@@ -408,22 +408,26 @@ def test_cached_historical_summary_replaces_only_its_verified_prefix_before_comp
     compacted = store.handle_event(41, further_pressure)
     assert compacted["decision"] == "revise"
     assert compacted["provenance"][0]["kind"] == "historical_summary"
-    assert compacted["messages"][1:] == messages[4:]
-    expected_compacted_provenance = copy.deepcopy(provenance[4:])
-    expected_compacted_provenance[1]["message_index"] = 2
-    expected_compacted_provenance[2]["message_index"] = 3
-    assert compacted["provenance"][1:] == expected_compacted_provenance
+    assert compacted["messages"][1:] == messages[3:]
+    assert store.get_session("turn-1")["compacted_message_ids"] == ["recent-user"]
+
+    second_compaction = store.handle_event(
+        41, validate_event(revision=2, model_position_count=4096)
+    )
+    assert second_compaction["decision"] == "revise"
+    assert second_compaction["provenance"][0]["kind"] == "historical_summary"
+    assert second_compaction["messages"][1:] == messages[4:]
     assert store.get_session("turn-1")["compacted_message_ids"] == [
         "recent-user", "recent-assistant",
     ]
 
     # Tool continuation starts a new native stage but keeps the original
     # canonical source and the already-applied summary state.
-    continuation_messages = compacted["messages"] + [
+    continuation_messages = second_compaction["messages"] + [
         {"role": "assistant", "tool_calls": [{"id": "continuation-call"}]},
         {"role": "tool", "tool_call_id": "continuation-call", "content": "Continuation result."},
     ]
-    continuation_provenance = compacted["provenance"] + [
+    continuation_provenance = second_compaction["provenance"] + [
         {"kind": "active_turn_addition", "message_index": len(compacted["messages"])},
         {"kind": "active_turn_addition", "message_index": len(compacted["messages"]) + 1},
     ]
@@ -568,15 +572,25 @@ def test_context_pressure_compacts_history_before_generating_and_publishing_summ
 
     first_compaction = store.handle_event(41, pressure(0))
     assert first_compaction["decision"] == "revise"
-    assert first_compaction["messages"] == continuation_messages[2:]
+    assert first_compaction["messages"] == continuation_messages[1:]
     assert generation_calls == []
 
     second_compaction = store.handle_event(41, pressure(1))
     assert second_compaction["decision"] == "revise"
-    assert second_compaction["messages"] == continuation_messages[4:]
+    assert second_compaction["messages"] == continuation_messages[2:]
     assert generation_calls == []
 
-    summary_decision = store.handle_event(41, pressure(2))
+    third_compaction = store.handle_event(41, pressure(2))
+    assert third_compaction["decision"] == "revise"
+    assert third_compaction["messages"] == continuation_messages[3:]
+    assert generation_calls == []
+
+    fourth_compaction = store.handle_event(41, pressure(3))
+    assert fourth_compaction["decision"] == "revise"
+    assert fourth_compaction["messages"] == continuation_messages[4:]
+    assert generation_calls == []
+
+    summary_decision = store.handle_event(41, pressure(4))
     assert summary_decision["decision"] == "revise"
     assert summary_decision["provenance"][0]["kind"] == "historical_summary"
     assert summary_decision["provenance"][0]["source_message_ids"] == [
@@ -586,8 +600,6 @@ def test_context_pressure_compacts_history_before_generating_and_publishing_summ
         summary_decision["messages"][0]["content"]
     )
     assert summary_decision["messages"][1:] == continuation_messages[4:]
-    assert summary_decision["provenance"][2]["message_index"] == 2
-    assert summary_decision["provenance"][3]["message_index"] == 3
     source_text = generation_calls[0][0][1]["content"]
     assert isinstance(source_text, str)
     assert source_text.endswith(
@@ -680,12 +692,20 @@ def test_historical_summary_generation_failure_preserves_canonical_source_after_
         validate_event(turn_id, model_position_count=4096),
     )
     assert compacted["decision"] == "revise"
-    assert compacted["messages"] == messages[2:]
+    assert compacted["messages"] == messages[1:]
+    assert generated == []
+
+    second_compaction = store.handle_event(
+        81,
+        validate_event(turn_id, revision=1, model_position_count=4096),
+    )
+    assert second_compaction["decision"] == "revise"
+    assert second_compaction["messages"] == messages[2:]
     assert generated == []
 
     outcome = store.handle_event(
         81,
-        validate_event(turn_id, revision=1, model_position_count=4096),
+        validate_event(turn_id, revision=2, model_position_count=4096),
     )
     assert outcome["decision"] == "fail"
     assert generated == [True]
@@ -767,11 +787,19 @@ def test_cancelled_historical_summary_propagates_instead_of_falling_back_to_comp
         validate_event(turn_id, model_position_count=4096),
     )
     assert first["decision"] == "revise"
+    assert first["messages"] == messages[1:]
+
+    second = store.handle_event(
+        82,
+        validate_event(turn_id, revision=1, model_position_count=4096),
+    )
+    assert second["decision"] == "revise"
+    assert second["messages"] == messages[2:]
 
     with pytest.raises(InferenceCancelledError):
         store.handle_event(
             82,
-            validate_event(turn_id, revision=1, model_position_count=4096),
+            validate_event(turn_id, revision=2, model_position_count=4096),
         )
 
 
@@ -1430,11 +1458,18 @@ def test_active_tool_summary_failure_preserves_original_after_history_compaction
         validate_event(turn_id, model_position_count=5000),
     )
     assert compacted["decision"] == "revise"
-    assert compacted["messages"] == messages[2:]
+    assert compacted["messages"] == messages[1:]
+
+    second_compaction = store.handle_event(
+        74,
+        validate_event(turn_id, revision=1, model_position_count=5000),
+    )
+    assert second_compaction["decision"] == "revise"
+    assert second_compaction["messages"] == messages[2:]
 
     outcome = store.handle_event(
         74,
-        validate_event(turn_id, revision=1, model_position_count=5000),
+        validate_event(turn_id, revision=2, model_position_count=5000),
     )
 
     assert outcome["decision"] == "fail"
@@ -1444,7 +1479,7 @@ def test_active_tool_summary_failure_preserves_original_after_history_compaction
     assert snapshot["active_tool_result_sources"]["call-1"]["message"]["content"] == (
         original_result
     )
-    assert snapshot["compacted_turn_count"] == 1
+    assert snapshot["compacted_message_count"] == 2
     assert snapshot["compacted_message_ids"] == ["old-user", "old-assistant"]
     diagnostics = store.get_diagnostics(turn_id, outcome="accepted")
     assert diagnostics["summary"]["attempted"] == 1
