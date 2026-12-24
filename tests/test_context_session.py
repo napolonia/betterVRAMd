@@ -84,6 +84,66 @@ def validate_event(
 
 
 
+def test_tool_continuation_provenance_is_derived_by_context_manager():
+    store = ManagedContextSessionStore()
+    turn_id = "turn-tool-context"
+    first_event = prepare_event(turn_id)
+    prepared = store.handle_event(91, first_event)
+    store.handle_event(91, validate_event(turn_id))
+
+    call_message = {
+        "role": "assistant",
+        "content": None,
+        "tool_calls": [{
+            "id": "call-context-1",
+            "type": "function",
+            "function": {"name": "lookup", "arguments": "{}"},
+        }],
+    }
+    result_message = {
+        "role": "tool",
+        "tool_call_id": "call-context-1",
+        "content": "Tool result payload",
+    }
+    continuation = prepare_event(
+        turn_id,
+        stage_id="stage-2",
+        stage_sequence=2,
+        messages=prepared["messages"] + [call_message, result_message],
+        provenance=prepared["provenance"],
+        source_manifest=first_event["source_manifest"],
+    )
+    continuation["active_tool_results"] = [{
+        "tool_call_id": "call-context-1",
+        "status": "completed",
+    }]
+
+    outcome = store.handle_event(91, continuation)
+
+    assert len(outcome["messages"]) == 3
+    assert outcome["provenance"][-2:] == [
+        {
+            "kind": "active_turn_addition",
+            "origin": "native_tool_call",
+            "turn_id": turn_id,
+            "message_index": 1,
+            "role": "assistant",
+            "tool_call_ids": ["call-context-1"],
+        },
+        {
+            "kind": "active_turn_addition",
+            "origin": "native_tool_result",
+            "turn_id": turn_id,
+            "status": "completed",
+            "message_index": 2,
+            "role": "tool",
+            "tool_call_ids": ["call-context-1"],
+        },
+    ]
+    snapshot = store.get_session(turn_id)
+    assert snapshot["active_tool_result_sources"]["call-context-1"]["tool_name"] == "lookup"
+
+
 def test_message_summary_strategy_uses_summaries_for_history_and_full_current_user_message():
     class MessageSummaryPersistence:
         def load_message_summary(self, message_id, source_fingerprint):
