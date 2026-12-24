@@ -439,6 +439,12 @@ def test_message_summary_strategy_keeps_original_when_stored_summary_is_missing(
 
     assert prepared["messages"] == messages
     assert prepared["provenance"] == provenance
+    snapshot = store.get_session("turn-summary-missing")
+    assert snapshot["per_message_summary_lookup_attempted"] is True
+    assert snapshot["per_message_summary_checked_ids"] == ["old-user"]
+    assert snapshot["per_message_summary_hit_ids"] == []
+    assert snapshot["per_message_summary_missing_ids"] == ["old-user"]
+    assert snapshot["per_message_summary_substituted_ids"] == []
     result = store.handle_event(
         93,
         validate_event("turn-summary-missing", model_position_count=1000),
