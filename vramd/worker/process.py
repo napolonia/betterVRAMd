@@ -27,6 +27,7 @@ from vramd.worker.context_executor import (
     pass_through_context_event_handler,
 )
 from vramd.worker.context_session import ManagedContextSessionStore
+from vramd.worker.context_policy import usable_input_budget
 
 logger = logging.getLogger(__name__)
 _CONTEXT_EVENT_HANDLER_UNSET = object()
@@ -369,13 +370,28 @@ class WorkerProcess:
         role: str,
         source_fingerprint: str,
         content,
+        max_tokens: int,
         request_tag: int | None,
     ) -> str:
         capacity = int(getattr(self.config, "context_size", 2048))
-        # Generate one bounded summary request for this one canonical message.
-        # If it cannot be summarized, the caller retains the original message.
-        output_tokens = min(1024, max(64, capacity // 4))
-        input_tokens = capacity - output_tokens
+        if (
+            isinstance(max_tokens, bool)
+            or not isinstance(max_tokens, int)
+            or max_tokens < 1
+            or max_tokens >= capacity
+        ):
+            raise ValueError("Per-message summary generation requires the active chat max_tokens setting.")
+        # Match the active chat's output reserve and the managed inference
+        # safety-margin policy. The summary gets one attempt; oversized input
+        # remains canonical and is handled by ordinary inference trimming.
+        input_tokens, _safety_margin = usable_input_budget(
+            slot_context_capacity=capacity,
+            output_token_limit=max_tokens,
+            safety_margin_percent=self.config.context_safety_margin_percent,
+        )
+        if input_tokens < 1:
+            raise ValueError("The active chat settings leave no input budget for a message summary.")
+        output_tokens = max_tokens
 
         def generate(messages, **kwargs):
             kwargs["request_tag"] = request_tag
@@ -432,6 +448,7 @@ class WorkerProcess:
         canonical_history_source,
         *,
         selected_source_manifest=None,
+        max_tokens: int,
         request_tag: int | None,
     ) -> None:
         """Summarize only the incoming current user message before inference."""
@@ -494,6 +511,7 @@ class WorkerProcess:
                     role=row["role"],
                     source_fingerprint=fingerprint,
                     content=row.get("content"),
+                    max_tokens=max_tokens,
                     request_tag=request_tag,
                 )
             except InferenceCancelledError:
@@ -796,6 +814,9 @@ class WorkerProcess:
             payload.pop("canonical_history_source", None)
             if isinstance(payload, dict) else None
         )
+        # max_tokens is part of this chat request's effective generation
+        # settings, not a global Worker default.
+        summary_max_tokens = payload.get("max_tokens") if isinstance(payload, Mapping) else None
         if self._message_summary_strategy_enabled and canonical_history_source is not None:
             if session_store is None or not isinstance(turn_id, str):
                 raise WorkerProcessError(
@@ -816,6 +837,7 @@ class WorkerProcess:
                 self._prepare_message_summaries(
                     canonical_history_source,
                     selected_source_manifest=payload.get("context_source"),
+                    max_tokens=summary_max_tokens,
                     request_tag=request_tag,
                 )
             except BaseException:
@@ -886,6 +908,7 @@ class WorkerProcess:
                             role="assistant",
                             source_fingerprint="0" * 64,
                             content=final_content,
+                            max_tokens=summary_max_tokens,
                             request_tag=request_tag,
                         )
                     except Exception:
