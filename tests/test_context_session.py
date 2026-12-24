@@ -537,7 +537,6 @@ def test_context_pressure_trims_history_without_generating_summaries():
     persistence = SummaryPersistence()
     store = ManagedContextSessionStore(
         summary_persistence=persistence,
-        summarization_enabled=True,  # Explicit opt-in for deferred summary-path tests.
         summary_generator=generate,
     )
     event = prepare_event(
@@ -1222,7 +1221,10 @@ def test_oversized_active_tool_result_is_reduced_in_stages_from_original_source(
             finish_reason="stop",
         )
 
-    store = ManagedContextSessionStore(summary_generator=generate)
+    store = ManagedContextSessionStore(
+        summarization_enabled=True,  # Explicit opt-in for active Tool-result summary tests.
+        summary_generator=generate,
+    )
     prepared = prepare_event(turn_id, messages=messages, provenance=provenance)
     store.handle_event(71, prepared)
     outcome = store.handle_event(
@@ -1326,7 +1328,10 @@ def test_multiple_completed_active_tool_results_keep_distinct_sources_and_summar
             finish_reason="stop",
         )
 
-    store = ManagedContextSessionStore(summary_generator=generate)
+    store = ManagedContextSessionStore(
+        summarization_enabled=True,  # Explicit opt-in for active Tool-result summary tests.
+        summary_generator=generate,
+    )
     store.handle_event(
         73,
         prepare_event(turn_id, messages=messages, provenance=provenance),
