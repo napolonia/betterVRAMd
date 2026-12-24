@@ -82,6 +82,7 @@ class WorkerProcess:
                     summary_persistence=summary_persistence,
                     summary_generator=self._generate_context_summary,
                     message_summaries_enabled=self._message_summary_strategy_enabled,
+                    summarization_enabled=False,
                 )
                 context_event_handler = self._context_session_store.handle_event
             else:
