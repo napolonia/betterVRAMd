@@ -29,7 +29,7 @@ class FakeElement {
   }
 
   setAttribute(name, value) { this.attributes[name] = String(value); }
-  removeAttribute(name) { delete this.attributes[name]; }
+  removeAttribute(name) { delete this.attributes[name]; if (name === "data-state") delete this.dataset.state; }
 
   select() {
     this.selected = true;
