@@ -101,7 +101,7 @@ The worker does not need a TCP listener for managed operation. This private chan
 
 The command channel is single-flight: one command is outstanding at a time. Text completion can stream correlated chunks. Cancellation does not close the inference channel; it uses the independent control channel. A protocol/transport timeout makes worker state uncertain and triggers quarantine/full cleanup.
 
-See [worker-ipc.md](worker-ipc.md) for the protocol contract.
+See [worker-ipc.md](Context/IPC.md) for the protocol contract.
 
 ## 6. Multimodal model lifecycle
 
