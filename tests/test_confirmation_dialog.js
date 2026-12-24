@@ -339,6 +339,18 @@ test("operation feedback is suspended while a confirmation is open and restored 
   assert.equal(elements.get("confirmation-message").textContent, "Model ready.");
 });
 
+test("concurrent operation progress remains associated with its originating operation", () => {
+  const {api, elements} = createHarness();
+  const first = api.startOperation("Model load", "Preparing model…");
+  const second = api.startOperation("Plugin update", "Reading package…");
+  api.updateOperation(first, "Loading model weights…", 42);
+  assert.equal(elements.get("confirmation-title").textContent, "Model load");
+  api.completeOperation(second, "Plugin updated.");
+  assert.equal(elements.get("confirmation-title").textContent, "Model load");
+  api.completeOperation(first, "Model ready.");
+  assert.equal(elements.get("confirmation-message").textContent, "Model ready.");
+});
+
 test("transient notices use the same popup and dismiss without resurrecting older results", () => {
   const {api, elements} = createHarness();
   const first = api.startOperation("First operation", "Working…");
