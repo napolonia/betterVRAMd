@@ -463,6 +463,7 @@ def test_disabled_message_summary_strategy_skips_user_and_assistant_summary_work
                 "selection_kind": "current_user",
             }],
         },
+        max_tokens=512,
         request_tag=83,
     )
 
