@@ -551,10 +551,11 @@ def get_config_field_inventory() -> list[dict]:
             )
         if name == "context_message_summaries_enabled":
             description = (
-                "When enabled, persist one summary per user and assistant message and use "
-                "summaries only for historical chat context. The current user message remains "
-                "complete. Context overflow removes one oldest historical summary per stage. "
-                "Disabling restores the full-history context path. Changes require a Worker restart."
+                "When enabled, persist per-message summaries and use available summaries "
+                "only for historical chat context. Missing summaries retain their canonical "
+                "messages, and the current user message remains complete. Context overflow uses "
+                "the normal oldest-first history trimming policy. Disabling restores the "
+                "full-history context path. Changes require a Worker restart."
             )
         if name == "api_api_key_file":
             description = (
