@@ -433,7 +433,16 @@ def test_message_summary_strategy_keeps_original_when_stored_summary_is_missing(
 
 def test_managed_session_retains_detached_candidate_and_pinned_request_context():
     store = ManagedContextSessionStore()
-    event = prepare_event()
+    event = prepare_event(
+        messages=[
+            {"role": "system", "content": "Follow the request instructions."},
+            {"role": "user", "content": "request for turn-1"},
+        ],
+        provenance=[
+            {"kind": "request_instruction", "instruction_index": 0, "role": "system"},
+            {"kind": "canonical_history", "message_id": "source-turn-1", "position": 0},
+        ],
+    )
     outcome = store.handle_event(41, event)
 
     assert outcome == {
