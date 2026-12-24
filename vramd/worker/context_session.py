@@ -485,6 +485,57 @@ class ManagedContextSessionStore:
                     )
                     return failure
 
+                # The active trim strategy is deliberately message-granular.
+                # Apply it to canonical and legacy sessions alike, then let native
+                # remeasure the revised candidate before deciding whether to trim again.
+                removable_message_id = choose_oldest_removable_message(
+                    messages=session["messages"],
+                    provenance=session["provenance"],
+                    source_manifest=session["source_manifest"],
+                    history_retention=policy["history_retention"],
+                    protected_recent_turns=policy["protected_recent_turns"],
+                )
+                if removable_message_id is not None:
+                    revised_messages, revised_provenance = revised_candidate_without_message(
+                        session["messages"],
+                        session["provenance"],
+                        removable_message_id,
+                    )
+                    if (
+                        len(revised_messages) >= len(session["messages"])
+                        or len(revised_messages) != len(revised_provenance)
+                    ):
+                        raise ContextPolicyInputError(
+                            "Context trimming did not make valid forward progress."
+                        )
+                    self.replace_candidate(
+                        turn_id,
+                        stage_id=session["stage_id"],
+                        stage_sequence=session["stage_sequence"],
+                        current_revision=session["candidate_revision"],
+                        messages=revised_messages,
+                        provenance=revised_provenance,
+                    )
+                    session["compacted_turn_count"] += 1
+                    session["compacted_message_ids"].append(removable_message_id)
+                    logger.warning(
+                        "[CONTEXT_TRACE] phase=history_trim_oldest_message request=%s turn=%s stage=%s sequence=%s revision=%s removed_message=%s remaining_history_messages=%s",
+                        model_turn_request_id, turn_id, session["stage_id"],
+                        session["stage_sequence"], session["candidate_revision"],
+                        removable_message_id,
+                        sum(
+                            1 for source in revised_provenance
+                            if isinstance(source, Mapping)
+                            and source.get("kind") == "canonical_history"
+                            and source.get("selection_kind") != "current_user"
+                        ),
+                    )
+                    return {
+                        "decision": "revise",
+                        "messages": copy.deepcopy(revised_messages),
+                        "provenance": copy.deepcopy(revised_provenance),
+                    }
+
                 canonical_source_available = (
                     isinstance(session.get("canonical_history_source_manifest"), Mapping)
                     and isinstance(session.get("canonical_history_source_messages"), list)
@@ -653,42 +704,6 @@ class ManagedContextSessionStore:
                 # oldest-first policy. Persistent conversations never silently
                 # discard canonical turns when summary generation fails.
                 if not canonical_source_available:
-                    removable_message_id = choose_oldest_removable_message(
-                        messages=session["messages"],
-                        provenance=session["provenance"],
-                        source_manifest=session["source_manifest"],
-                        history_retention=policy["history_retention"],
-                        protected_recent_turns=policy["protected_recent_turns"],
-                    )
-                    if removable_message_id is not None:
-                        revised_messages, revised_provenance = revised_candidate_without_message(
-                            session["messages"],
-                            session["provenance"],
-                            removable_message_id,
-                        )
-                        if (
-                            len(revised_messages) >= len(session["messages"])
-                            or len(revised_messages) != len(revised_provenance)
-                        ):
-                            raise ContextPolicyInputError(
-                                "Context compaction did not make valid forward progress."
-                            )
-                        self.replace_candidate(
-                            turn_id,
-                            stage_id=session["stage_id"],
-                            stage_sequence=session["stage_sequence"],
-                            current_revision=session["candidate_revision"],
-                            messages=revised_messages,
-                            provenance=revised_provenance,
-                        )
-                        session["compacted_turn_count"] += 1
-                        session["compacted_message_ids"].append(removable_message_id)
-                        return {
-                            "decision": "revise",
-                            "messages": copy.deepcopy(revised_messages),
-                            "provenance": copy.deepcopy(revised_provenance),
-                        }
-
                     # Legacy fixtures may summarize only after their eligible
                     # request-local history has been compacted.
                     if not session["summary_generation_attempted"]:
