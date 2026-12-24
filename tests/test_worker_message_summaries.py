@@ -82,11 +82,14 @@ def test_worker_prepares_only_the_current_user_message_summary(monkeypatch):
     worker._prepare_message_summaries(
         canonical_source,
         selected_source_manifest=selected_source,
+        max_tokens=300,
         request_tag=73,
     )
 
     assert [item[0] for item in database.published] == ["current-user"]
     assert len(generation_calls) == 1
+    assert generation_calls[0][1]["max_tokens"] == 300
+    assert generation_calls[0][1]["max_input_tokens"] == 1645
     assert database.get_message_summary("user-1", "a" * 64) is None
     assert database.get_message_summary("assistant-1", "b" * 64) is None
     assert database.get_message_summary("current-user", "d" * 64) == (
@@ -98,6 +101,7 @@ def test_worker_prepares_only_the_current_user_message_summary(monkeypatch):
     worker._prepare_message_summaries(
         canonical_source,
         selected_source_manifest=selected_source,
+        max_tokens=300,
         request_tag=74,
     )
     assert len(generation_calls) == 1
@@ -112,7 +116,7 @@ def test_worker_does_not_split_or_retry_large_message_summary_after_output_limit
         context_safety_margin_percent=5.0,
         context_history_retention="maximum",
         context_protected_recent_turns=0,
-        context_size=2048,
+        context_size=4096,
     )
     worker = WorkerProcess(config, context_database_provider=lambda: database)
     generation_calls = []
@@ -151,11 +155,13 @@ def test_worker_does_not_split_or_retry_large_message_summary_after_output_limit
     worker._prepare_message_summaries(
         canonical_source,
         selected_source_manifest=selected_source,
+        max_tokens=512,
         request_tag=75,
     )
 
     assert len(generation_calls) == 1
     assert generation_calls[0][2]["max_tokens"] == 512
+    assert generation_calls[0][2]["max_input_tokens"] == 3379
     assert "Register 001:" in generation_calls[0][1]
     assert "Register 052:" in generation_calls[0][1]
     assert database.published == []
@@ -196,6 +202,7 @@ def test_worker_continues_when_optional_message_summary_cannot_be_generated(monk
     worker._prepare_message_summaries(
         canonical_source,
         selected_source_manifest=selected_source,
+        max_tokens=512,
         request_tag=76,
     )
 
@@ -230,3 +237,45 @@ def test_worker_initializes_message_summary_strategy_from_master_switch():
     )
     with pytest.raises(ValueError, match="conversation database provider"):
         WorkerProcess(enabled_config)
+
+def test_worker_assistant_summary_uses_active_chat_max_tokens(monkeypatch):
+    database = MessageSummaryDatabase()
+    config = SimpleNamespace(
+        context_message_summaries_enabled=True,
+        context_management_mode="managed",
+        context_safety_margin_percent=5.0,
+        context_history_retention="maximum",
+        context_protected_recent_turns=0,
+        context_size=4096,
+    )
+    worker = WorkerProcess(config, context_database_provider=lambda: database)
+    captured = {}
+
+    class Backend:
+        def run_model_turn(self, payload, **_kwargs):
+            return {
+                "status": "completed",
+                "finish_reason": "stop",
+                "message": {"content": "The final assistant response."},
+            }
+
+    worker._backend = Backend()
+    worker.is_ready_for_inference = lambda: True
+    worker._context_event_executor = SimpleNamespace(
+        is_running=True,
+        enqueue=lambda *_args: None,
+    )
+
+    def summarize(**kwargs):
+        captured.update(kwargs)
+        return "Assistant response summary."
+
+    monkeypatch.setattr(worker, "_summarize_conversation_message", summarize)
+    result = worker.run_model_turn(
+        {"turn_id": "turn-77", "max_tokens": 777},
+        on_event=lambda _event: None,
+        request_tag=77,
+    )
+
+    assert captured["max_tokens"] == 777
+    assert result["assistant_message_summary"] == "Assistant response summary."
