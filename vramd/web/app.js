@@ -2098,7 +2098,7 @@
       await refreshChatToolSelector();
       return;
     }
-    notice("Starting " + pluginName + "…");
+    const operationId = beginOperationFeedback("Start Tool", "Starting " + pluginName + "…");
     try {
       await api("/v1/plugins/" + encodeURIComponent(pluginId) + "/start", {
         method: "POST",
@@ -2118,9 +2118,12 @@
         pendingNewChatToolOverrides.set(pluginId + "/" + componentId, true);
       }
       await refreshChatToolSelector();
-      notice(pluginName + " started globally and this Tool is enabled in the current chat.");
+      completeOperationFeedback(
+        operationId,
+        pluginName + " started globally and this Tool is enabled in the current chat."
+      );
     } catch (error) {
-      notice("Could not start " + pluginName + ": " + formatError(error));
+      failOperationFeedback(operationId, error);
       await refreshChatToolSelector();
     }
   }
