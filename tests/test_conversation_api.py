@@ -930,7 +930,7 @@ def test_queue_worker_completion_persists_assistant_message(conversation_api):
             total_duration_seconds=2.0,
             generation_tokens_per_second=3.5,
         ),
-        assistant_message_summary="A concise summary of the greeting response.",
+        _assistant_message_summary="A concise summary of the greeting response.",
         started_at=10.0,
         finished_at=12.0,
         error=None,
