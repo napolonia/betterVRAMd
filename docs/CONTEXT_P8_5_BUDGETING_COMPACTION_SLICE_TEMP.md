@@ -1,6 +1,6 @@
 # P8.5 — Context Budgeting and Request-Only Compaction (TEMP)
 
-**Status:** FOUNDATION CHECKPOINT VERIFIED (2026-12-22). Groups A-H document the implementation and verification of the initial managed budgeting/request-only compaction foundation. These results establish that the native measurement, validation and historical-compaction path is working in the intended direction; they do not mean the broader Context Management behavior is complete. Further design and implementation slices remain necessary, especially for active-turn growth and Tool-result handling.
+**Status:** P8.5 Strategy 0 implementation complete and user-verified. This slice records native per-stage budget validation and request-only oldest-first history trimming. P8.6 adds per-message summaries and temporary aggregation; the combined P8 acceptance is recorded in the P8.6 slice and Context Management architecture.
 
 **Branch:** `vmm-sleep-wake`
 
@@ -24,9 +24,9 @@ P8.5 implements deterministic request-only oldest-first compaction. It does **no
 
 1. Canonical active Chat history remains the source of truth. No compaction operation edits or deletes database messages.
 2. The pinned `context_source` remains unchanged for the full native logical turn.
-3. Only complete eligible historical user/assistant turns may be removed from the inference candidate.
+3. Each trim revision removes exactly one oldest eligible historical canonical message (or its summary representation) from the inference candidate. The selected message's persisted Tool-protocol components are removed with their owning message.
 4. Request instructions, the current user request, and active-turn additions remain unchanged.
-5. Persisted assistant Tool protocol entries are removed only together with their owning complete historical assistant turn.
+5. Persisted assistant Tool protocol entries are removed only together with their owning historical assistant message.
 6. Active assistant Tool-call/result messages remain intact, ordered, and paired. Never truncate arbitrary Tool output or structured payloads.
 7. Every revised candidate is reprocessed by the full native route and revalidated using fresh native measurements.
 8. No candidate is submitted unless it satisfies both the app usable-input budget and native hard prompt limit.
@@ -54,7 +54,7 @@ The following were verified against current application/native source:
 
 ### Request construction and provenance
 - API execution-time refresh reconstructs the selected context from the authoritative ConversationDatabase snapshot.
-- The selected canonical history consists of eligible complete user/assistant turn pairs plus the current user message. Persisted assistant Tool protocol is expanded into structured inference messages and carries provenance back to its owning assistant database message.
+- The selected canonical history consists of eligible historical messages plus the current user message. The ordinary trim policy removes one eligible historical message per revision; it does not require removing an entire user/assistant exchange at once. Persisted assistant Tool protocol is expanded into structured inference messages and carries provenance back to its owning assistant database message.
 - Request system/developer instructions have separate `request_instruction` provenance.
 - Native Tool-call/result messages accumulated during the current logical turn have `active_turn_addition` provenance and absolute candidate-array message indices.
 - The source manifest contains ordered canonical message IDs, positions, roles, fingerprints, selection kinds, assistant outcomes and external content dependencies. The current user is explicitly marked `current_user`.
@@ -93,12 +93,12 @@ If capacity, output limit, or model-position measurement is missing/invalid, fai
 
 When a candidate exceeds the usable budget:
 
-1. Identify the oldest complete eligible canonical user/assistant turn still represented in the current candidate.
-2. Remove all candidate messages belonging to that turn, including persisted Tool protocol components owned by its assistant message.
-3. Preserve request instructions, current user message, all active-turn additions, and every newer canonical turn.
+1. Identify the oldest eligible canonical historical message still represented in the current candidate.
+2. Remove that one message and any persisted Tool-protocol components owned by that assistant message.
+3. Preserve request instructions, current user message, active-turn additions, and every other candidate message.
 4. Return `revise` with aligned messages and provenance.
 5. Let native rerun the full route and report fresh measurements.
-6. Repeat until the candidate fits or no eligible historical turn remains.
+6. Repeat one message at a time until the candidate fits or no eligible historical message remains.
 7. If mandatory/current/active-turn content still exceeds the usable budget, return a typed preflight failure.
 
 The source manifest and dependencies remain pinned and unchanged. The candidate provenance must remain a valid ordered subsequence accepted by the native validator. No arbitrary Tool-result reduction is part of P8.5.
@@ -121,7 +121,7 @@ The following settings are persisted in the `[context]` section and exposed in A
 |---|---:|---|---|
 | `context_management_mode` | `pass_through` in shipped template; model default `fail_closed` | `fail_closed`, `pass_through`, `managed` | Managed becomes the shipped default only after P8.5 is complete and verified. |
 | `context_safety_margin_percent` | `5.0` | finite number, 0-100 inclusive | Percentage of effective per-slot context capacity, rounded up to whole model positions. |
-| `context_history_retention` | `maximum` | `maximum` or `protect_recent` | Maximum removes oldest eligible history as needed. Protect-recent makes the configured latest completed canonical exchanges ineligible for removal. |
+| `context_history_retention` | `maximum` | `maximum` or `protect_recent` | Maximum removes oldest eligible history as needed. Protect-recent makes messages belonging to the configured latest completed canonical exchanges ineligible for removal. |
 | `context_protected_recent_turns` | `0` | integer, 0-1000 | Number of latest completed canonical exchanges protected when retention mode is `protect_recent`. Ignored by `maximum`. |
 
 Settings are persisted through the existing user config override mechanism. They require a Worker/application restart to take effect; they do not mutate a running stage's pinned policy. The template remains `pass_through` until managed mode passes the complete P8.5 runtime verification.
@@ -173,7 +173,7 @@ For `context_budget_exceeded`, include numeric diagnostics when available: `mode
 
 ### Group F — Focused regression coverage
 - [x] Initial request fits unchanged and causes no revision.
-- [x] Oldest complete turn is removed first; newer turns remain verbatim.
+- [x] Oldest eligible historical message is removed first; other messages remain unless selected by a later revision.
 - [x] Persisted Tool protocol is removed only with its owning assistant turn.
 - [x] Current user, instructions and active-turn Tool exchange remain byte/structure-identical.
 - [x] Exact budget boundary accepts; one position over triggers revision.
@@ -759,3 +759,14 @@ Group C user-run focused verification (2026-12-22): `.venv/bin/python -m pytest 
 **Review baseline:** application branch `vmm-sleep-wake` at `1265c814315ca46c7bb5dedc17ad270cba43dfae`. The focused test results above are user-run; no tests, builds, model loads or hardware operations were performed by the assistant. The latest full Python/JavaScript baseline predates P8.5 and is not represented as a post-P8.5 full-suite result.
 
 **Template default:** after verification, `config/default.toml` now selects `managed` with the approved 5% margin and maximum-history retention. The Pydantic fallback remains `fail_closed`; explicit `pass_through` remains available. A focused regression asserts the shipped template defaults and should be included in the user's next config-persistence test run.
+
+
+## 9. Final Strategy 0 reconciliation (2026-12-24)
+
+The implemented trim operation is message-granular, not whole-turn-granular. `choose_oldest_removable_message()` selects one oldest eligible canonical message (or its summary representation) per validation revision. When the selected message owns persisted assistant Tool-protocol components, those components are removed with it. Native formatting and measurement run again after each candidate revision.
+
+For `protect_recent`, the protected newest completed exchanges are identified from the original pinned source manifest; removal still proceeds one message at a time outside those protected groups. The repository template uses `history_retention = "maximum"` and `protected_recent_turns = 0`.
+
+Strategy 3 adds an earlier ephemeral reduction step when its aggregate is present: Context removes the oldest aggregate entry and remeasures. This does not change Strategy 0's canonical-history fallback or mutate database records. See the reconciled P8.6 slice for the combined Strategy 1 + 3 + 0 flow.
+
+The P8.5 foundation was subsequently exercised as part of the full user-run Python suite on 2026-12-24: **2,790 passed in 275.92s**. P8.6 focused Context/Worker/configuration tests passed **77 tests**, and the user confirmed live compaction and summarization behavior.
