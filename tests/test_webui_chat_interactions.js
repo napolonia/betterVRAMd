@@ -1129,9 +1129,10 @@ test("Summary controls inspect persisted per-message summaries without generatin
   assert.doesNotMatch(html, /id="context-summary-generate"/);
   assert.match(app, /\/message-summaries/);
   assert.match(app, /renderContextMessageSummaries\(result\.data\)/);
-  assert.match(app, /status-saved/);
-  assert.match(app, /status-missing/);
-  assert.match(app, /status-stale/);
+  assert.match(app, /"context-message-summary-status status-" \+ String\(message\.status \|\| "missing"\)/);
+  assert.match(app, /message\.status === "saved"/);
+  assert.match(app, /message\.status === "stale"/);
+  assert.match(app, /message\.status \|\| "missing"/);
   assert.match(app, /does not track whether a saved summary was selected for a particular inference/);
   assert.match(apiServer, /\/message-summaries/);
   assert.match(css, /\.context-message-summary-card/);
