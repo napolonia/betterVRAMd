@@ -1349,8 +1349,10 @@ class ManagedContextSessionStore:
                 )
                 return None
 
-            # Trim at most one oldest message from the detached summary source.
-            # Canonical history and the Worker-pinned snapshot stay untouched.
+            # Trim at most one complete oldest user/assistant turn from the
+            # detached summary source. Native provenance only accepts complete
+            # historical turns. Canonical history and the Worker-pinned snapshot
+            # stay untouched.
             trim_retry_used = False
             while True:
                 working_messages = working_manifest.get("messages")
@@ -1399,19 +1401,27 @@ class ManagedContextSessionStore:
                     if (
                         trim_retry_used
                         or not canonical_source_available
-                        or len(working_messages) <= 1
+                        or len(working_messages) < 4
+                        or not isinstance(working_messages[0], Mapping)
+                        or not isinstance(working_messages[1], Mapping)
+                        or working_messages[0].get("role") != "user"
+                        or working_messages[1].get("role") != "assistant"
+                        or working_messages[1].get("position")
+                            != working_messages[0].get("position", -2) + 1
                     ):
                         raise
-                    removed = working_messages.pop(0)
+                    removed = working_messages[:2]
+                    del working_messages[:2]
                     trim_retry_used = True
-                    removed_id = (
-                        removed.get("message_id")
-                        if isinstance(removed, Mapping) else None
-                    )
+                    removed_ids = [
+                        entry.get("message_id")
+                        for entry in removed
+                        if isinstance(entry, Mapping)
+                    ]
                     logger.warning(
-                        "[CONTEXT_TRACE] phase=summary_retry_trim_oldest request=%s turn=%s stage=%s removed_message=%s remaining_messages=%s",
+                        "[CONTEXT_TRACE] phase=summary_retry_trim_oldest_turn request=%s turn=%s stage=%s removed_messages=%s remaining_messages=%s",
                         session.get("model_turn_request_id"), session.get("turn_id"),
-                        session.get("stage_id"), removed_id, len(working_messages),
+                        session.get("stage_id"), removed_ids, len(working_messages),
                     )
             logger.debug(
                 "[CONTEXT_TRACE] phase=summary_inference_complete request=%s turn=%s stage=%s",
@@ -1450,7 +1460,7 @@ class ManagedContextSessionStore:
                 return None
             # This is the manifest used for the successful generation attempt.
             # In particular, it may differ from the requested manifest when the
-            # one-oldest-message budget retry removed its first source entry.
+            # one-oldest-turn budget retry removed its first user/assistant pair.
             session["summary_source_manifest"] = copy.deepcopy(working_manifest)
             self._record_summary_diagnostics(
                 session,
