@@ -91,7 +91,7 @@ def test_list_message_summaries_reports_saved_missing_and_stale_entries(tmp_path
     database = ConversationDatabase(tmp_path / "conversations.sqlite3")
     conversation = database.create_conversation("Inspect message summaries")
     saved = database.append_message(conversation["id"], "user", "Saved source")
-    missing = database.append_assistant_response(conversation["id"], "No summary yet")
+    missing = database.append_assistant_response(conversation["id"], "No summary yet", request_id="request-missing")
     stale = database.append_message(conversation["id"], "user", "Will be edited")
 
     assert database.publish_message_summary(
