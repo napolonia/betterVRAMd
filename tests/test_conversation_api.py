@@ -969,8 +969,8 @@ def test_message_summaries_endpoint_lists_per_message_persistence(conversation_a
     user = manager.conversation_database.append_message(
         conversation_id, "user", "Original prompt"
     )
-    assistant = manager.conversation_database.append_assistant_response(
-        conversation_id, "Final answer", request_id="request-assistant"
+    assistant = manager.conversation_database.append_message(
+        conversation_id, "assistant", "Final answer"
     )
     assert manager.conversation_database.publish_message_summary(
         user["id"], "Summary of the prompt.",
