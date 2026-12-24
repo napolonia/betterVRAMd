@@ -602,145 +602,26 @@ Summary lookup independently recomputes the current canonical message fingerprin
 
 The fingerprint is an integrity/version check for one canonical message. The implementation does not use the earlier proposed conversation-level contiguous-turn coverage manifest for per-message summaries.
 
-## 20. Native Context Management IPC contract (implemented)
+## 20. Native Context Management IPC integration
 
-This contract extends the existing framed main IPC channel. It does not add a socket, change Worker ownership, move the native Tool loop, or make Context Management responsible for model lifecycle. The selected Worker is already awake before the first Context Management event. Summary inference uses that same Worker model through an independent ordinary inference request.
+Managed persistent `model_turn` requests use the existing private framed IPC channel for a Worker-owned Context stage exchange. This does not add another socket, move the native Tool loop, or change Manager/Scheduler/Worker lifecycle ownership.
 
-### 20.1 Correlation identities
+For each inference stage:
 
-Every exchange is correlated by all of the following:
+1. Native emits `context_prepare` before invoking the chat route.
+2. The Worker-owned Context executor prepares the candidate, including valid historical summary lookup and optional Strategy 3 aggregation.
+3. Native formats and processes the candidate, including multimodal inputs, then emits `context_validate` with authoritative prompt-position and capacity measurements immediately before task submission.
+4. Context returns `accept`, `revise`, or `fail`. A revision replaces the structured candidate and native reruns the complete route; a failure prevents task submission.
 
-- `model_turn_request_id`: the original IPC request ID for the still-pending `model_turn`; this remains the cancellation identity.
-- `turn_id`: the existing logical assistant-turn identity.
-- `stage_id`: a distinct ephemeral ID for one inference stage, created by the native dispatcher. A stage is the initial inference or one Tool-result continuation.
-- `stage_sequence`: monotonically increasing stage order within the logical turn.
-- `candidate_revision`: monotonically increasing candidate revision within the stage, beginning at zero and increasing whenever Context Management returns revised structured messages.
+Each Tool-result continuation begins a new stage with a new stage ID and incremented stage sequence, retaining the pinned canonical source snapshot and adding the ordered active-turn Tool protocol. Candidate revisions remain correlated to the exact stage and revision. Context work is handled outside the IPC reader callback; cancellation and shutdown release pending stage state.
 
-The existing outer IPC request ID remains independent for every reply command. Replies must echo and match the originating model-turn request ID, turn ID, stage ID, stage sequence, and candidate revision. No conversation or message IDs are invented; existing conversation/message identities remain in the canonical source manifest and message provenance.
+The selected Worker is already awake before Context work begins. Strategy 1 summary generation uses that same Worker model through a separate Tool-free inference request, not a nested managed `model_turn`. Strategy 3 aggregation is deterministic application code and makes no model call.
 
-### 20.2 Events and reply commands
+The native route owns template/media processing, actual model-position measurement, and hard context enforcement. The Worker-owned Context Manager applies the usable-budget policy and chooses accept/revise/fail. Every changed candidate is fully reprocessed by native code before it can be accepted.
 
-The native dispatcher emits two internal event types over the existing `turn_event` frame:
+[IPC.md](IPC.md) is the canonical wire-level contract, including exact event/reply fields, correlation identities, measurements, cancellation, shutdown, and failure handling. The source-code navigation is in [IMPLEMENTATION.md](IMPLEMENTATION.md).
 
-1. `context_prepare`: emitted before every initial or Tool-resumed inference stage is submitted to the chat route. It carries the stage correlation, conversation identity, the current structured candidate messages with explicit provenance, and the request-scoped context/session reference established for this logical turn.
-2. `context_validate`: emitted after the native route has applied the template and processed text/MTMD input, but before task submission. It carries the same stage/candidate correlation plus authoritative native prompt and capacity measurements.
-
-Python handles these events on the existing IPC reader only long enough to validate and enqueue them. A separate Context Management consumer/executor performs the work and sends one of two ordinary IPC reply commands:
-
-- `context_prepared`: response to `context_prepare`. It returns either a prepared structured message candidate (with provenance retained) or a terminal preparation failure.
-- `context_decision`: response to `context_validate`. It returns exactly one decision: `accept`, `revise`, or `fail`. A `revise` includes the replacement structured messages and advances candidate revision. An `accept` authorizes submission of the already processed candidate. A `fail` terminates the stage before inference submission.
-
-Both reply commands use their own outer IPC request IDs and carry the full correlation tuple. The native side validates the reply against a pending Context Management operation keyed by turn and stage. Context Management pending state is separate from the Tool-call/result map.
-
-The Python IPC client preserves the existing public `on_turn_event(data)` callback contract and dispatches `context_prepare` and `context_validate` through a separate internal Context callback. The outer frame ID supplies the original model-turn request ID. Context events are validated and enqueued by the IPC reader, then handled by the Worker-owned Context Management executor; they never enter Manager's public turn-event relay or the API SSE/Tool-call consumer. The callback does not perform blocking Context work or wait for an IPC reply.
-
-The reply payloads use the common fields `model_turn_request_id`, `turn_id`, `stage_id`, `stage_sequence`, and `candidate_revision`. `context_prepared` adds `outcome: "ready" | "fail"`; ready carries `messages` and `provenance`, fail carries a typed `error: {code, message}`. `context_decision` adds `decision: "accept" | "revise" | "fail"`; revise carries replacement `messages` and `provenance`, fail carries the same typed error. For revise, the echoed revision identifies the rejected candidate; native code advances exactly one revision. Each command's outer IPC request ID correlates only its own acknowledgement and is not the model-turn cancellation identity.
-
-The Context events and reply commands are implemented. The current wire-level contract and event payload details are maintained in `IPC.md`.
-
-### 20.3 Stage state machine
-
-A stage follows this sequence:
-
-1. Native dispatcher creates the stage ID and emits `context_prepare`.
-2. Context Management looks up valid historical per-message summaries, optionally aggregates them deterministically (Strategy 3), and applies Strategy 0 oldest-first candidate reduction when required. Strategy 1's current-user summary generation is a bounded one-message operation; no historical-range or active-Tool summarization is enabled in the production Worker.
-3. Native dispatcher receives `context_prepared` and invokes the native chat route with the returned structured messages.
-4. The route renders the template and processes text or multimodal content, then emits `context_validate` before `rd.post_tasks()`.
-5. Context Management evaluates actual native measurements against the usable context budget and generation headroom.
-6. On `accept`, native code submits the already processed task. On `revise`, native code rebuilds the chat request from the returned structured messages, reapplies the template, reprocesses media/tokenization and emits another validation event with the next candidate revision. On `fail`, native code terminates the stage without submitting inference.
-7. Once an accepted inference completes, the native dispatcher continues its existing response/Tool-call logic. A Tool-result continuation creates a new stage ID and repeats the same preparation/validation lifecycle against the pinned canonical snapshot plus ordered active-turn additions.
-
-A revision never mutates the already processed task in place. The complete route parse/render/media/tokenization path runs again. Candidate revision must strictly advance and must not accept a stale or duplicate reply.
-
-### 20.4 Event and payload responsibilities
-
-The prepare event must carry enough information for Context Management to distinguish:
-- canonical active-chat history and the pinned source snapshot;
-- request system/developer instructions;
-- active-turn additions, including complete ordered Tool-call/result exchanges;
-- request configuration such as Tools, formatting and generation options.
-
-The persistent managed `model_turn` payload carries the existing `conversation_id`, execution-time-refreshed `context_source`, and aligned `context_provenance`. The native dispatcher validates and pins the canonical source snapshot for the logical turn. The Worker Context session is keyed by the existing `turn_id` and uses the existing conversation/message identities; it does not invent parallel IDs.
-
-The source handoff belongs at the existing API `_prepare_queued_conversation_context()` execution-time refresh. That function reloads the active conversation, selects eligible DB rows, resolves image/document content, restores persisted assistant Tool protocol and appends the transient Tool-protocol tail. The selected DB rows retain both canonical database `id` and client `client_message_id`; the latter is currently used for selection but is not a substitute for the canonical DB ID in the coverage manifest.
-
-The API execution-time refresh attaches the canonical source snapshot and provenance beside the model-visible structured messages. Scheduler preserves these request fields, Manager forwards them separately in the native `model_turn` payload, and native pins them for the logical turn. Canonical message IDs are retained in provenance; source identity is not reconstructed from the final role/content-only prompt.
-
-Later Tool-resumed stages carry the same source identity and updated active-turn additions. The final assistant outcome is not part of that snapshot; it becomes canonical only after the logical turn completes and is considered during a later user-triggered inference.
-
-The validation event must report, at minimum:
-- candidate revision and stage correlation;
-- processed server token-list count;
-- effective slot context capacity;
-- parsed output-token limit/reserve;
-- modality and whether the MTMD path was used;
-- media/model-position accounting separately where the native path can provide it.
-
-Server token-list count and multimodal model-position accounting must remain distinct metrics. Context Management applies the application usable-budget/headroom policy; native code remains authoritative for actual processing and hard runtime enforcement.
-
-The prepared/decision replies must preserve structured message order and per-message provenance. A revised candidate may change canonical-history representation through compaction, but must retain the current user message, request instructions and active-turn additions intact. The active Tool-call/result exchange is never truncated or partially rewritten as ordinary history.
-
-### 20.5 Per-message summary generation
-
-Per-message summary generation is performed by the already-awake selected Worker model through the Worker backend's bounded summary-generation path. It does not use Tools and does not load or wake another model.
-
-The summary request has its own input budget, uses the active chat's `max_tokens` as its output reserve, and applies the configured Context safety margin. The complete rendered summary request must fit. One source message is summarized per attempt; no chunk splitting, retry, or map/reduce is used. A failed or over-budget attempt does not publish a partial summary and leaves the canonical source message unchanged.
-
-The incoming current user message is the only pre-inference summary-generation target. The final assistant response may be summarized after a completed native turn and then persisted against the newly appended canonical assistant message.
-
-### 20.6 Pending operations, duplicate replies and ordering
-
-Native code maintains Context Management pending state independently from pending Tool results. Each pending operation records the originating model-turn request ID, turn ID, stage ID, stage sequence, candidate revision and expected reply type.
-
-Only one preparation/validation exchange for a given stage and candidate revision may be outstanding at a time. Replies are accepted only when all correlation fields and the expected state match. Unknown, duplicate, stale, out-of-order or wrong-type replies are rejected and cannot mutate another stage. A reply for an ended stage is rejected.
-
-The Python consumer/executor owns accepted events after enqueueing. It must produce exactly one terminal reply for each accepted event, including a structured `fail` reply when preparation raises or cannot produce a candidate. The IPC reader callback must never block waiting for Context Management work or for the reply command's acknowledgement.
-
-### 20.7 Cancellation, shutdown and failure cleanup
-
-A pending native wait must wake on:
-- its valid correlated reply;
-- cancellation of the originating model-turn request;
-- Worker/server shutdown;
-- peer disconnect or IPC channel failure;
-- explicit teardown of the logical turn.
-
-Cancellation uses the original model-turn request ID, not the independent reply command ID. Shutdown and cancellation must notify all pending Context Management waiters and clear their state, following the existing Tool-result wait lifecycle.
-
-No arbitrary timeout is introduced in this contract. The normal consumer path must guarantee a terminal reply. A consumer supervisor must detect a failed executor and fail its outstanding accepted events; if the Python process or IPC peer exits, socket/channel failure wakes the native side. A consumer that silently stops making progress while the process and channel remain healthy is an unresolved operational failure mode and must not be hidden by an invented timeout.
-
-On terminal preparation failure, native code does not submit the candidate task. It returns a request-level error, clears pending stage state and releases route/request awake references. Scheduler then applies its normal queue-aware sleep policy; Context Management does not directly sleep or wake the model.
-
-### 20.8 Protocol invariants and implementation boundary
-
-- Existing `model_turn` and Tool-call/result flow remain intact.
-- Existing main framed IPC channel is reused; cancellation channel remains dedicated to cancellation.
-- Python IPC reader callbacks remain transport-only.
-- Context Management work and summary inference run on a separate consumer/executor.
-- Every inference stage, including Tool-result resumes, passes through preparation and native validation.
-- Native code owns actual prompt processing and hard limits; the app owns compaction and usable-budget policy.
-- Revised structured messages require complete route reprocessing.
-- The selected Worker remains awake throughout the active request; terminal failure releases its awake/in-flight references for Scheduler lifecycle handling.
-- Canonical history is pinned for the logical turn and is never mutated by compaction.
-
-The logical IPC contract is implemented. Its current wire-level events, payload fields, correlation, candidate revision behavior, and error handling are documented in `IPC.md`. The superseded P8 investigation and implementation-slice documents have been retired.
-
-
-## 21. Implemented boundary decisions
-
-The selected implementation uses a request-scoped Context control object shared by the native logical-turn dispatcher and its private chat-route invocation.
-
-- The native route performs prompt formatting, text/multimodal processing, and authoritative model-position measurement before task submission.
-- The Worker-owned Context executor returns `accept`, `revise`, or `fail` for the exact correlated stage and candidate revision.
-- A revised structured candidate is sent through the complete native route again. The rejected processed task is never submitted.
-- Context work runs outside the IPC reader callback. The existing public turn-event callback remains unchanged; private Context events are handled by the dedicated Worker Context path.
-- Summary generation uses the already-awake selected Worker model through an ordinary Tool-free inference request, not a nested managed `model_turn`.
-- Canonical source identity and provenance are passed separately from the model-visible role/content messages and pinned for the logical turn.
-- ConversationDatabase owns canonical messages and per-message summary persistence. The Worker receives only the derived-summary persistence operations it needs.
-
-The current wire contract is in [IPC.md](IPC.md). The source map is in [IMPLEMENTATION.md](IMPLEMENTATION.md).
- 
-## Current implementation decision: history representation strategies
+## 21. Current implementation decision: history representation strategies
 
 This section records the implemented per-message summary path and supersedes earlier proposed summarization/compaction flows wherever they conflict.
 
