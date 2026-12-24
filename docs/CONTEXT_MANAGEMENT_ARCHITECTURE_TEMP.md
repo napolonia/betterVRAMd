@@ -496,12 +496,7 @@ Context Management cannot know the exact final prompt cost from structured messa
 
 If the candidate exceeds the agreed usable budget, the contract needs a feedback path for Context Management to provide a revised structured representation. The native route must then reapply the template and rebuild token/MTMD processing before validating again. It must not reuse tokenized prompt state or media-buffer associations from a structurally changed candidate.
 
-The exact feedback protocol remains open, including:
-- whether the native gate returns only metrics/status or also categorized accounting details;
-- how Context Management chooses the next safe compaction step from those metrics;
-- whether a revised candidate is requested one step at a time or supplied as an ordered set of alternatives;
-- how many rebuild attempts are permitted and how that bound is enforced;
-- how an unfit mandatory context is reported without submitting a task.
+The implemented protocol uses an explicit application decision for each processed candidate. The native gate reports processed-prompt metrics and correlation; Context returns accept, revise, or fail. A revision changes the structured candidate one step at a time and causes the native route to repeat full formatting, media processing, tokenization, and measurement. The typed preflight failure is returned without submitting an inference task.
 
 The responsibilities must remain distinct: llama.cpp reports authoritative processing/capacity facts and enforces its hard prompt limit; betterVRAMd Context Management applies the usable-budget/headroom policy and chooses whether to accept, revise, or fail the candidate. The native route must not queue a candidate that violates its hard limit, and the app must not claim that a candidate is policy-safe without using the native measurements. Neither side may silently weaken the other's responsibility.
 
@@ -648,7 +643,7 @@ The Context events and reply commands are implemented. The current wire-level co
 A stage follows this sequence:
 
 1. Native dispatcher creates the stage ID and emits `context_prepare`.
-2. Context Management validates/reuses derived summary state and applies progressive oldest-first compaction only if the current request requires it. Any summary inference uses the already-awake selected Worker model.
+2. Context Management looks up valid historical per-message summaries, optionally aggregates them deterministically (Strategy 3), and applies Strategy 0 oldest-first candidate reduction when required. Strategy 1's current-user summary generation is a bounded one-message operation; no historical-range or active-Tool summarization is enabled in the production Worker.
 3. Native dispatcher receives `context_prepared` and invokes the native chat route with the returned structured messages.
 4. The route renders the template and processes text or multimodal content, then emits `context_validate` before `rd.post_tasks()`.
 5. Context Management evaluates actual native measurements against the usable context budget and generation headroom.
@@ -665,11 +660,11 @@ The prepare event must carry enough information for Context Management to distin
 - active-turn additions, including complete ordered Tool-call/result exchanges;
 - request configuration such as Tools, formatting and generation options.
 
-The current native model-turn payload does not yet carry conversation identity or canonical message IDs. The protocol implementation must extend that initial payload to include the existing `conversation_id` and the execution-time-refreshed canonical source snapshot/coverage manifest (including its ordered existing message IDs and fingerprints). This is required input, not optional diagnostic metadata. The native dispatcher retains this pinned source identity for the lifetime of the logical turn and includes/references it in every `context_prepare` event. The Python Worker Context Management session is keyed by the existing `turn_id` and references the existing conversation ID; it must not invent a parallel conversation/message identity.
+The persistent managed `model_turn` payload carries the existing `conversation_id`, execution-time-refreshed `context_source`, and aligned `context_provenance`. The native dispatcher validates and pins the canonical source snapshot for the logical turn. The Worker Context session is keyed by the existing `turn_id` and uses the existing conversation/message identities; it does not invent parallel IDs.
 
 The source handoff belongs at the existing API `_prepare_queued_conversation_context()` execution-time refresh. That function reloads the active conversation, selects eligible DB rows, resolves image/document content, restores persisted assistant Tool protocol and appends the transient Tool-protocol tail. The selected DB rows retain both canonical database `id` and client `client_message_id`; the latter is currently used for selection but is not a substitute for the canonical DB ID in the coverage manifest.
 
-The API should preserve a separate request-scoped source snapshot beside `request.structured_messages`, then Manager forwards `conversation_id` and `source_manifest` separately in the native `model_turn` payload. Do not try to reconstruct source identity from the final structured prompt: the current refresh strips row identity when it creates the role/content message array. The canonical fingerprint must be based on stored source content and persisted Tool protocol, with attachment/document dependency revisions represented separately from their resolved inference payloads. Exact canonical serialization/hash and dependency fingerprint helpers remain for P8.3.3.
+The API execution-time refresh attaches the canonical source snapshot and provenance beside the model-visible structured messages. Scheduler preserves these request fields, Manager forwards them separately in the native `model_turn` payload, and native pins them for the logical turn. Canonical message IDs are retained in provenance; source identity is not reconstructed from the final role/content-only prompt.
 
 Later Tool-resumed stages carry the same source identity and updated active-turn additions. The final assistant outcome is not part of that snapshot; it becomes canonical only after the logical turn completes and is considered during a later user-triggered inference.
 
@@ -728,7 +723,7 @@ On terminal preparation failure, native code does not submit the candidate task.
 - The selected Worker remains awake throughout the active request; terminal failure releases its awake/in-flight references for Scheduler lifecycle handling.
 - Canonical history is pinned for the logical turn and is never mutated by compaction.
 
-This is the proposed logical IPC contract for P8.3. The logical Python/C++ protocol types, correlation tuple, candidate revision rules and native stage state transitions are defined in `docs/CONTEXT_P8_3_1_IPC_PROTOCOL_TYPES_SLICE_TEMP.md`. Exact source mapping, JSON field names, route callback integration and error propagation remain for P8.3.2; those implementation details must preserve the semantics defined here.
+The logical IPC contract is implemented. Its current wire-level events, payload fields, correlation, candidate revision behavior, and error handling are documented in `docs/worker-ipc.md`. The P8.3/P8.4 slice documents are historical implementation records, not pending protocol work.
 
 
 ## 21. P8.3.3 implementation-boundary decisions
