@@ -640,14 +640,10 @@
     const selected = VALID_VIEWS.has(viewName) ? viewName : "chat";
     const selectedAnchor = selected === "models"
       ? (anchor === "model-manage" ? "model-manage" : "model-registry")
-      : selected === "monitoring"
-        ? (["monitoring-resources", "monitoring-scheduler", "monitoring-workers", "monitoring-requests"].includes(anchor)
-          ? anchor : "monitoring-resources")
-        : selected === "tools"
-          ? (["toolbox-manage", "toolbox-settings"].includes(anchor) ? anchor : "toolbox-manage")
-          : anchor;
+      : anchor;
     const pageChanged = activeViewName !== null && (
-      activeViewName !== selected || selectedAnchor !== activeViewAnchor
+      activeViewName !== selected
+      || (anchor !== null && anchor !== activeViewAnchor)
     );
     if (pageChanged) operationFeedback.hideStatus();
     activeViewName = selected;
