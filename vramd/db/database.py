@@ -45,7 +45,7 @@ class ConversationOperationConflictError(ConversationDatabaseError):
 class ConversationDatabase:
     """Persist conversations independently of volatile scheduler history."""
 
-    SCHEMA_VERSION = 14
+    SCHEMA_VERSION = 15
     MESSAGE_ROLES = frozenset({"system", "developer", "user", "assistant"})
 
     def __init__(self, database_file: Path | str):
@@ -350,6 +350,28 @@ class ConversationDatabase:
                             created_at REAL NOT NULL,
                             updated_at REAL NOT NULL
                         )
+                        """
+                    )
+                if version < 15:
+                    connection.execute(
+                        """
+                        CREATE TABLE IF NOT EXISTS conversation_message_summaries (
+                            message_id TEXT PRIMARY KEY
+                                REFERENCES messages(id) ON DELETE CASCADE,
+                            conversation_id TEXT NOT NULL
+                                REFERENCES conversations(id) ON DELETE CASCADE,
+                            source_fingerprint TEXT NOT NULL
+                                CHECK(length(source_fingerprint) = 64),
+                            summary TEXT NOT NULL,
+                            created_at REAL NOT NULL,
+                            updated_at REAL NOT NULL
+                        )
+                        """
+                    )
+                    connection.execute(
+                        """
+                        CREATE INDEX IF NOT EXISTS conversation_message_summaries_conversation
+                        ON conversation_message_summaries(conversation_id, message_id)
                         """
                     )
                 connection.execute(f"PRAGMA user_version = {self.SCHEMA_VERSION}")
@@ -2601,6 +2623,92 @@ class ConversationDatabase:
             )
             connection.commit()
         return manifest if coverage == (len(covered_entries), covered_entries[-1]["position"]) else None
+
+    def get_message_summary(
+        self,
+        message_id: str,
+        expected_source_fingerprint: str,
+    ) -> str | None:
+        """Return a per-message summary only while its canonical source is unchanged."""
+        if (
+            not isinstance(message_id, str) or not message_id
+            or not isinstance(expected_source_fingerprint, str)
+            or not re.fullmatch(r"[0-9a-f]{64}", expected_source_fingerprint)
+        ):
+            raise ValueError("Message summary source identity is invalid.")
+        with self._connection() as connection:
+            row = connection.execute(
+                """
+                SELECT m.*, s.source_fingerprint, s.summary
+                FROM messages AS m
+                LEFT JOIN conversation_message_summaries AS s
+                    ON s.message_id = m.id
+                WHERE m.id = ? AND m.is_backup = 0
+                """,
+                (message_id,),
+            ).fetchone()
+        if row is None or row["role"] not in {"user", "assistant"}:
+            return None
+        current_fingerprint = _message_fingerprint(self._message(row))
+        if (
+            row["source_fingerprint"] != expected_source_fingerprint
+            or current_fingerprint != expected_source_fingerprint
+            or not isinstance(row["summary"], str)
+            or not row["summary"].strip()
+        ):
+            return None
+        return row["summary"]
+
+    def publish_message_summary(
+        self,
+        message_id: str,
+        summary: str,
+        *,
+        expected_source_fingerprint: str | None = None,
+    ) -> bool:
+        """Publish a derived message summary without modifying its canonical row."""
+        if not isinstance(message_id, str) or not message_id:
+            raise ValueError("Message summary message ID is invalid.")
+        if not isinstance(summary, str) or not summary.strip() or len(summary) > 65536:
+            raise ValueError("Message summary must contain 1 to 65536 characters.")
+        if expected_source_fingerprint is not None and (
+            not isinstance(expected_source_fingerprint, str)
+            or not re.fullmatch(r"[0-9a-f]{64}", expected_source_fingerprint)
+        ):
+            raise ValueError("Message summary source fingerprint is invalid.")
+        now = time.time()
+        with self._connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            row = connection.execute(
+                "SELECT * FROM messages WHERE id = ? AND is_backup = 0",
+                (message_id,),
+            ).fetchone()
+            if row is None or row["role"] not in {"user", "assistant"}:
+                connection.rollback()
+                return False
+            fingerprint = _message_fingerprint(self._message(row))
+            if (
+                expected_source_fingerprint is not None
+                and fingerprint != expected_source_fingerprint
+            ):
+                connection.rollback()
+                return False
+            connection.execute(
+                """
+                INSERT INTO conversation_message_summaries(
+                    message_id, conversation_id, source_fingerprint,
+                    summary, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?)
+                ON CONFLICT(message_id) DO UPDATE SET
+                    conversation_id = excluded.conversation_id,
+                    source_fingerprint = excluded.source_fingerprint,
+                    summary = excluded.summary,
+                    updated_at = excluded.updated_at
+                """,
+                (message_id, row["conversation_id"], fingerprint, summary.strip(), now, now),
+            )
+            connection.commit()
+        return True
 
     def get_context_summary(
         self,
