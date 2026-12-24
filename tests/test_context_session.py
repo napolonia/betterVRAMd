@@ -159,6 +159,7 @@ def test_tool_continuation_provenance_is_derived_by_context_manager():
 
 
 def test_message_summary_strategy_uses_summaries_for_history_and_full_current_user_message(caplog):
+    caplog.set_level("DEBUG")
     class MessageSummaryPersistence:
         def load_message_summary(self, message_id, source_fingerprint):
             return {
@@ -234,6 +235,7 @@ def test_message_summary_strategy_uses_summaries_for_history_and_full_current_us
 
 
 def test_message_summary_strategy_accepts_candidate_that_already_fits(caplog):
+    caplog.set_level("DEBUG")
     class MessageSummaryPersistence:
         def load_message_summary(self, message_id, source_fingerprint):
             return f"Summary for {message_id}."
@@ -302,6 +304,7 @@ def test_message_summary_strategy_accepts_candidate_that_already_fits(caplog):
 
 
 def test_message_summary_strategy_trims_oldest_summary_using_normal_history_policy(caplog):
+    caplog.set_level("DEBUG")
     class MessageSummaryPersistence:
         def load_message_summary(self, message_id, source_fingerprint):
             return f"Summary for {message_id}."
