@@ -210,6 +210,27 @@ class ManagedContextSessionStore:
             self._collect_active_tool_result_sources(messages, provenance, turn_id)
         )
 
+        per_message_checked_ids = (
+            copy.deepcopy(current.get("per_message_summary_checked_ids", []))
+            if current is not None else []
+        )
+        per_message_hit_ids = (
+            copy.deepcopy(current.get("per_message_summary_hit_ids", []))
+            if current is not None else []
+        )
+        per_message_missing_ids = (
+            copy.deepcopy(current.get("per_message_summary_missing_ids", []))
+            if current is not None else []
+        )
+        per_message_substituted_ids = (
+            copy.deepcopy(current.get("per_message_summary_substituted_ids", []))
+            if current is not None else []
+        )
+        per_message_lookup_attempted = (
+            current.get("per_message_summary_lookup_attempted", False)
+            if current is not None else False
+        )
+
         if self._message_summaries_enabled:
             if self._summary_persistence is None:
                 raise ContextSessionError(
@@ -233,13 +254,20 @@ class ManagedContextSessionStore:
                     raise ContextSessionError(
                         "Historical message summary provenance is incomplete."
                     )
+                per_message_lookup_attempted = True
+                if message_id not in per_message_checked_ids:
+                    per_message_checked_ids.append(message_id)
                 summary = self._summary_persistence.load_message_summary(
                     message_id, source_fingerprint
                 )
                 # A per-message summary is an optional representation. If it is
                 # absent, retain the canonical message and its original provenance.
                 if not isinstance(summary, str) or not summary.strip():
+                    if message_id not in per_message_missing_ids:
+                        per_message_missing_ids.append(message_id)
                     continue
+                if message_id not in per_message_hit_ids:
+                    per_message_hit_ids.append(message_id)
                 messages[index] = copy.deepcopy(dict(message))
                 messages[index]["content"] = summary
                 provenance[index] = {
@@ -247,6 +275,18 @@ class ManagedContextSessionStore:
                     "kind": "message_summary",
                     "original_kind": "canonical_history",
                 }
+                if message_id not in per_message_substituted_ids:
+                    per_message_substituted_ids.append(message_id)
+
+        if per_message_lookup_attempted:
+            logger.debug(
+                "[CONTEXT_TRACE] phase=per_message_summary_lookup request=%s turn=%s stage=%s sequence=%s checked_ids=%s hit_ids=%s missing_ids=%s substituted_ids=%s",
+                model_turn_request_id, turn_id, stage_id, stage_sequence,
+                ",".join(per_message_checked_ids),
+                ",".join(per_message_hit_ids),
+                ",".join(per_message_missing_ids),
+                ",".join(per_message_substituted_ids),
+            )
 
         snapshot = {
             "model_turn_request_id": model_turn_request_id,
@@ -286,6 +326,11 @@ class ManagedContextSessionStore:
             "original_provenance": copy.deepcopy(
                 current["original_provenance"] if current is not None else original_candidate_provenance
             ),
+            "per_message_summary_lookup_attempted": per_message_lookup_attempted,
+            "per_message_summary_checked_ids": per_message_checked_ids,
+            "per_message_summary_hit_ids": per_message_hit_ids,
+            "per_message_summary_missing_ids": per_message_missing_ids,
+            "per_message_summary_substituted_ids": per_message_substituted_ids,
             "message_summary_trim_attempted_stage_sequences": (
                 copy.deepcopy(current.get("message_summary_trim_attempted_stage_sequences", []))
                 if current is not None else []
@@ -376,10 +421,14 @@ class ManagedContextSessionStore:
             self._sessions[turn_id] = snapshot
 
         logger.debug(
-            "[CONTEXT_TRACE] phase=prepare_complete request=%s turn=%s stage=%s sequence=%s messages=%s summary_lookup_attempted=%s summary_generation_attempted=%s summary_applied=%s",
+            "[CONTEXT_TRACE] phase=prepare_complete request=%s turn=%s stage=%s sequence=%s messages=%s summary_lookup_attempted=%s summary_generation_attempted=%s summary_applied=%s per_message_lookup_attempted=%s per_message_checked_ids=%s per_message_hit_ids=%s per_message_missing_ids=%s per_message_substituted_ids=%s",
             model_turn_request_id, turn_id, stage_id, stage_sequence, len(messages),
             snapshot["summary_lookup_attempted"], snapshot["summary_generation_attempted"],
-            snapshot["summary_applied"],
+            snapshot["summary_applied"], snapshot["per_message_summary_lookup_attempted"],
+            ",".join(snapshot["per_message_summary_checked_ids"]),
+            ",".join(snapshot["per_message_summary_hit_ids"]),
+            ",".join(snapshot["per_message_summary_missing_ids"]),
+            ",".join(snapshot["per_message_summary_substituted_ids"]),
         )
         return {
             "outcome": "ready",
