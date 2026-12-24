@@ -102,6 +102,7 @@ class InferenceResult:
     context_diagnostics: Mapping[str, Any] | None = None
     history_tokens: int | None = None
     summary_tokens: int | None = None
+    message_summary: str | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.text, str):
@@ -112,6 +113,8 @@ class InferenceResult:
             self.context_diagnostics, Mapping
         ):
             raise TypeError("context_diagnostics must be a mapping or None.")
+        if self.message_summary is not None and not isinstance(self.message_summary, str):
+            raise TypeError("message_summary must be a string or None.")
 
         for field_name in (
             "prompt_tokens",
