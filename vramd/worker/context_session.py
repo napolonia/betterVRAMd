@@ -1324,10 +1324,12 @@ class ManagedContextSessionStore:
                 "historical_chat",
                 attempted=1,
             )
+            session["summary_source_manifest"] = copy.deepcopy(working_manifest)
             logger.debug(
-                "[CONTEXT_TRACE] phase=summary_candidate_accepted request=%s turn=%s stage=%s candidate_messages=%s",
+                "[CONTEXT_TRACE] phase=summary_candidate_accepted request=%s turn=%s stage=%s candidate_messages=%s source_messages=%s",
                 session.get("model_turn_request_id"), session.get("turn_id"),
                 session.get("stage_id"), len(candidate[0]),
+                len(working_manifest.get("messages", [])),
             )
             return candidate
         except InferenceCancelledError:
@@ -1558,18 +1560,25 @@ class ManagedContextSessionStore:
         if canonical_source_available:
             # The normal source is a canonical prefix. A budget retry may
             # instead summarise a contiguous suffix after omitting oldest rows.
-            canonical_ids = [
-                entry.get("message_id")
-                for entry in canonical_entries
+            canonical_index_by_id = {
+                entry.get("message_id"): index
+                for index, entry in enumerate(canonical_entries)
                 if isinstance(entry, Mapping)
-            ]
-            try:
-                canonical_indexes = [canonical_ids.index(message_id) for message_id in source_ids]
-            except ValueError:
+                and isinstance(entry.get("message_id"), str)
+            }
+            if any(message_id not in canonical_index_by_id for message_id in source_ids):
                 return None
-            if canonical_indexes != sorted(canonical_indexes) or any(
-                right != left + 1
-                for left, right in zip(canonical_indexes, canonical_indexes[1:])
+            canonical_indexes = [canonical_index_by_id[message_id] for message_id in source_ids]
+            if (
+                canonical_indexes != sorted(canonical_indexes)
+                or any(
+                    right != left + 1
+                    for left, right in zip(canonical_indexes, canonical_indexes[1:])
+                )
+                or any(
+                    canonical_entries[index] != entry
+                    for index, entry in zip(canonical_indexes, summary_messages, strict=True)
+                )
             ):
                 return None
             covered_ids = set(source_ids)
