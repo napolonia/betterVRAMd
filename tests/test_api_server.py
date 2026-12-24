@@ -35,6 +35,7 @@ from vramd.inference.base import (
 )
 from vramd.core.scheduler import InferenceRequest, RequestStatus
 from vramd.db import ConversationDatabase
+from vramd.context.source_manifest import _message_fingerprint
 from vramd.plugins import PluginConfigStore, PluginRegistry
 from vramd.plugins.tool_availability import ToolAvailabilityStore
 from vramd.plugins.runtime_service import PluginRuntimeServiceError
@@ -1647,6 +1648,40 @@ def test_regeneration_context_drops_previous_attempt_tool_protocol_state():
     second_retry = _fresh_retry_conversation_context(first_retry)
     assert second_retry == first_retry
     assert second_retry is not first_retry
+
+
+def test_completed_assistant_message_summary_is_persisted_with_canonical_message(api_server, tmp_path):
+    manager, api, _base = api_server
+    database = ConversationDatabase(tmp_path / "assistant-message-summary.sqlite3")
+    manager.conversation_database = database
+    conversation = database.create_conversation("Assistant summary")
+    user_message = database.append_message(
+        conversation["id"], "user", "Original prompt",
+        client_message_id="assistant-summary-user",
+    )
+    database.link_message_to_request(
+        conversation["id"], user_message["id"], 421
+    )
+
+    api._persist_conversation_request(
+        InferenceRequest(
+            request_id=421,
+            model_name="test-model",
+            status=RequestStatus.COMPLETED,
+            result=InferenceResult(
+                text="The actual final assistant answer.",
+                message_summary="A compact summary of the final answer.",
+            ),
+        )
+    )
+
+    messages = database.get_conversation(conversation["id"])["messages"]
+    assert [message["role"] for message in messages] == ["user", "assistant"]
+    assistant_message = messages[-1]
+    fingerprint = _message_fingerprint(assistant_message)
+    assert database.get_message_summary(
+        assistant_message["id"], fingerprint
+    ) == "A compact summary of the final answer."
 
 
 def test_tool_call_request_is_not_persisted_as_an_incomplete_assistant_answer(api_server, tmp_path):
