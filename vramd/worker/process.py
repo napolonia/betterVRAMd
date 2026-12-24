@@ -501,7 +501,7 @@ class WorkerProcess:
                 # Do not backfill historical messages on later requests; the
                 # canonical message remains available for ordinary inference.
                 logger.warning(
-                    "Could not create per-message summary for %s; it can be backfilled later.",
+                    "Could not create per-message summary for current user message %s.",
                     message_id,
                     exc_info=True,
                 )
@@ -865,7 +865,12 @@ class WorkerProcess:
                         logger.debug("Could not attach Context diagnostics to Worker error.")
             raise
         else:
-            if self._message_summary_strategy_enabled and isinstance(response, Mapping):
+            if (
+                self._message_summary_strategy_enabled
+                and isinstance(response, Mapping)
+                and response.get("status") == "completed"
+                and response.get("finish_reason") not in {"length", "tool_calls"}
+            ):
                 final_message = response.get("message")
                 final_content = (
                     final_message.get("content")
