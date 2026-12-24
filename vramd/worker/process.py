@@ -2,6 +2,7 @@
 """Manage the owned llama.cpp worker subprocess lifecycle."""
 
 import copy
+import json
 import logging
 import os
 import signal
@@ -15,6 +16,7 @@ from vramd.core.config import VRAMdConfig
 from vramd.inference.base import BackendUnavailableError, InferenceTimeoutError
 from vramd.inference.llama_cpp import LlamaCppBackend
 from vramd.context.persistence import ContextSummaryPersistenceAdapter
+from vramd.context.summarization import ContextSummarizer
 from vramd.worker.ipc import WorkerIPCClient
 from vramd.worker.context_executor import (
     ContextEventExecutor,
@@ -51,6 +53,11 @@ class WorkerProcess:
     ):
         self.config = config
         self._context_session_store: ManagedContextSessionStore | None = None
+        self._context_database_provider = context_database_provider
+        self._context_summary_persistence = None
+        self._message_summary_strategy_enabled = bool(
+            getattr(config, "context_message_summaries_enabled", False)
+        )
         if context_event_handler is _CONTEXT_EVENT_HANDLER_UNSET:
             context_mode = getattr(config, "context_management_mode", "fail_closed")
             if context_mode == "pass_through":
@@ -60,12 +67,18 @@ class WorkerProcess:
                     ContextSummaryPersistenceAdapter(context_database_provider)
                     if callable(context_database_provider) else None
                 )
+                self._context_summary_persistence = summary_persistence
+                if self._message_summary_strategy_enabled and summary_persistence is None:
+                    raise ValueError(
+                        "Per-message Context summaries require a conversation database provider."
+                    )
                 self._context_session_store = ManagedContextSessionStore(
                     safety_margin_percent=config.context_safety_margin_percent,
                     history_retention=config.context_history_retention,
                     protected_recent_turns=config.context_protected_recent_turns,
                     summary_persistence=summary_persistence,
                     summary_generator=self._generate_context_summary,
+                    message_summaries_enabled=self._message_summary_strategy_enabled,
                 )
                 context_event_handler = self._context_session_store.handle_event
             else:
@@ -316,6 +329,126 @@ class WorkerProcess:
             max_tokens=max_tokens,
             request_tag=request_tag,
         )
+
+    @staticmethod
+    def _format_message_summary(artifact) -> str:
+        parts = [artifact.summary]
+        if artifact.key_facts:
+            parts.append("RETAIN:\\n" + "\\n".join(f"- {fact}" for fact in artifact.key_facts))
+        if artifact.uncertainties:
+            parts.append("OPEN:\\n" + "\\n".join(f"- {item}" for item in artifact.uncertainties))
+        return "\\n\\n".join(parts)
+
+    def _summarize_conversation_message(
+        self,
+        *,
+        message_id: str,
+        role: str,
+        source_fingerprint: str,
+        content,
+        request_tag: int | None,
+    ) -> str:
+        capacity = int(getattr(self.config, "context_size", 2048))
+        output_tokens = min(128, max(64, capacity // 16))
+        input_tokens = capacity - output_tokens
+
+        def generate(messages, **kwargs):
+            kwargs["request_tag"] = request_tag
+            return self._generate_context_summary(messages, **kwargs)
+
+        if role == "assistant" and isinstance(content, Mapping):
+            source_content = content.get("text", content.get("partial_text", ""))
+        else:
+            source_content = content
+        if isinstance(source_content, str):
+            source_material = f"MESSAGE ROLE: {role}\\n\\n{source_content}"
+        elif (
+            isinstance(source_content, list)
+            and all(
+                isinstance(part, Mapping)
+                and part.get("type") in {"text", "image_file"}
+                for part in source_content
+            )
+        ):
+            source_material = [
+                {"type": "text", "text": f"MESSAGE ROLE: {role}\\n\\nSOURCE MATERIAL:"},
+                *copy.deepcopy(source_content),
+            ]
+        else:
+            source_material = (
+                f"MESSAGE ROLE: {role}\\n\\n"
+                + json.dumps(source_content, ensure_ascii=False, sort_keys=True, default=str)
+            )
+        artifact = ContextSummarizer(generate).summarize(
+            source_type="conversation_message",
+            source_identity={
+                "message_id": message_id,
+                "role": role,
+                "source_fingerprint": source_fingerprint,
+            },
+            purpose="conversation_message",
+            source_material=source_material,
+            context_capacity=capacity,
+            max_input_tokens=input_tokens,
+            max_output_tokens=output_tokens,
+        )
+        return self._format_message_summary(artifact)
+
+    def _prepare_message_summaries(
+        self,
+        canonical_history_source,
+        *,
+        request_tag: int | None,
+    ) -> None:
+        """Ensure every canonical user/assistant message has a current summary."""
+        if not self._message_summary_strategy_enabled:
+            return
+        persistence = self._context_summary_persistence
+        if persistence is None or not isinstance(canonical_history_source, Mapping):
+            raise WorkerProcessError(
+                "Per-message Context summaries require a pinned persistent conversation."
+            )
+        manifest = canonical_history_source.get("manifest")
+        rows = canonical_history_source.get("messages")
+        entries = manifest.get("messages") if isinstance(manifest, Mapping) else None
+        if (
+            not isinstance(rows, list)
+            or not isinstance(entries, list)
+        ):
+            raise WorkerProcessError("Per-message Context summary source is incomplete.")
+        fingerprints = {
+            entry.get("message_id"): entry.get("fingerprint")
+            for entry in entries
+            if isinstance(entry, Mapping)
+        }
+        for row in rows:
+            if not isinstance(row, Mapping) or row.get("role") not in {"user", "assistant"}:
+                continue
+            message_id = row.get("id")
+            fingerprint = fingerprints.get(message_id)
+            if (
+                not isinstance(message_id, str)
+                or not isinstance(fingerprint, str)
+                or len(fingerprint) != 64
+            ):
+                raise WorkerProcessError("Per-message Context summary source identity is invalid.")
+            if persistence.load_message_summary(message_id, fingerprint) is not None:
+                continue
+            summary = self._summarize_conversation_message(
+                message_id=message_id,
+                role=row["role"],
+                source_fingerprint=fingerprint,
+                content=row.get("content"),
+                request_tag=request_tag,
+            )
+            if not persistence.publish_message_summary(
+                message_id,
+                summary,
+                expected_source_fingerprint=fingerprint,
+            ):
+                raise WorkerProcessError(
+                    f"Conversation message {message_id} changed before its summary could be saved."
+                )
 
     def _wait_until_ready(self) -> None:
         """Wait for the worker's private IPC ready event."""
@@ -613,6 +746,10 @@ class WorkerProcess:
                 if not isinstance(manifest, Mapping):
                     raise WorkerProcessError("Canonical history summary source manifest is invalid.")
                 payload["canonical_history_source_manifest"] = copy.deepcopy(dict(manifest))
+                self._prepare_message_summaries(
+                    canonical_history_source,
+                    request_tag=request_tag,
+                )
             except BaseException:
                 session_store.discard_turn(turn_id)
                 raise
@@ -663,6 +800,29 @@ class WorkerProcess:
                         logger.debug("Could not attach Context diagnostics to Worker error.")
             raise
         else:
+            if self._message_summary_strategy_enabled and isinstance(response, Mapping):
+                final_message = response.get("message")
+                final_content = (
+                    final_message.get("content")
+                    if isinstance(final_message, Mapping) else None
+                )
+                if isinstance(final_content, str) and final_content.strip():
+                    try:
+                        assistant_summary = self._summarize_conversation_message(
+                            message_id=f"pending-assistant-{request_tag}",
+                            role="assistant",
+                            source_fingerprint="0" * 64,
+                            content=final_content,
+                            request_tag=request_tag,
+                        )
+                    except Exception:
+                        logger.warning(
+                            "Could not create the final assistant message summary; it can be backfilled on the next turn.",
+                            exc_info=True,
+                        )
+                    else:
+                        response = dict(response)
+                        response["assistant_message_summary"] = assistant_summary
             if (
                 session_store is not None
                 and isinstance(turn_id, str)
