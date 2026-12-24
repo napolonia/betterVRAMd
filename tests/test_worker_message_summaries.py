@@ -104,7 +104,7 @@ def test_worker_prepares_only_the_current_user_message_summary(monkeypatch):
 
 
 
-def test_worker_splits_large_message_summary_after_output_limit(monkeypatch):
+def test_worker_does_not_split_or_retry_large_message_summary_after_output_limit(monkeypatch):
     database = MessageSummaryDatabase()
     config = SimpleNamespace(
         context_message_summaries_enabled=True,
@@ -116,7 +116,7 @@ def test_worker_splits_large_message_summary_after_output_limit(monkeypatch):
     )
     worker = WorkerProcess(config, context_database_provider=lambda: database)
     generation_calls = []
-    content = "\n".join(
+    content = "\\n".join(
         f"Register {index:03d}: inventory {101000 + index}, "
         f"material material-{index}, review date 2026-{(index % 12) + 1:02d}-07, "
         f"custodian {80 + index}, dispatch {102000 + index}."
@@ -125,16 +125,11 @@ def test_worker_splits_large_message_summary_after_output_limit(monkeypatch):
 
     def generate(messages, **kwargs):
         prompt = messages[1]["content"]
-        source = prompt.split("SOURCE MATERIAL:\n", 1)[1]
+        source = prompt.split("SOURCE MATERIAL:\\n", 1)[1]
         generation_calls.append((prompt, source, kwargs))
-        if len(source) > 700:
-            return InferenceResult(
-                text="CONTEXT\n- Incomplete summary.",
-                finish_reason="length",
-            )
         return InferenceResult(
-            text="CONTEXT\n- The message records are represented.",
-            finish_reason="stop",
+            text="CONTEXT\\n- Incomplete summary.",
+            finish_reason="length",
         )
 
     monkeypatch.setattr(worker, "_generate_context_summary", generate)
@@ -159,17 +154,12 @@ def test_worker_splits_large_message_summary_after_output_limit(monkeypatch):
         request_tag=75,
     )
 
-    saved = database.get_message_summary("user-h5", "a" * 64)
-    assert saved == "The message records are represented."
-    assert len(generation_calls) > 2
+    assert len(generation_calls) == 1
     assert generation_calls[0][2]["max_tokens"] == 512
-    mapped_sources = [
-        source for prompt, source, _kwargs in generation_calls
-        if "This is one ordered segment of a larger chat." in prompt
-    ]
-    assert mapped_sources
-    assert any("Register 001:" in source for source in mapped_sources)
-    assert any("Register 052:" in source for source in mapped_sources)
+    assert "Register 001:" in generation_calls[0][1]
+    assert "Register 052:" in generation_calls[0][1]
+    assert database.published == []
+    assert database.get_message_summary("user-h5", "a" * 64) is None
 
 
 def test_worker_continues_when_optional_message_summary_cannot_be_generated(monkeypatch):
