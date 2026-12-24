@@ -461,6 +461,7 @@ def test_failed_branch_creation_cleans_staged_image_clones(conversation_api):
 
 def test_branch_prompt_can_be_reused_by_streaming_without_duplicate_message(conversation_api):
     manager, base = conversation_api
+    manager.config.context_message_summaries_enabled = True
     _, created = call(base, "/v1/conversations", method="POST", payload={})
     source_id = created["data"]["id"]
     prior_user = manager.conversation_database.append_message(
@@ -2008,6 +2009,7 @@ def test_conversation_turn_rejects_image_context_override_from_another_conversat
 
 def test_queued_context_refresh_applies_manual_image_override(conversation_api):
     manager, _ = conversation_api
+    manager.config.context_message_summaries_enabled = True
     conversation = manager.conversation_database.create_conversation("Queued image context")
     image = manager.attachment_store.save_image(
         conversation["id"],
@@ -2105,6 +2107,7 @@ def test_queued_context_preparation_pins_summary_prefix_and_protects_recent_tail
     conversation_api,
 ):
     manager, _ = conversation_api
+    manager.config.context_message_summaries_enabled = True
     database = manager.conversation_database
     conversation = database.create_conversation("Historical summary preparation")
     historical_turns = []
@@ -2722,6 +2725,7 @@ def test_edit_latest_conversation_message_replaces_answer_in_place(conversation_
 
 def test_edited_latest_prompt_can_be_submitted_with_fresh_retry_context(conversation_api):
     manager, base = conversation_api
+    manager.config.context_message_summaries_enabled = True
     conversation = manager.conversation_database.create_conversation("Edit latest and continue")
     prior_user = manager.conversation_database.append_message(
         conversation["id"], "user", "Earlier edit context.",
@@ -3001,6 +3005,7 @@ def test_archived_backup_request_cannot_be_retried_until_restored(conversation_a
 
 def test_streaming_retry_attaches_before_queue_claim_and_persists_same_turn(tmp_path):
     manager = ConversationManager(tmp_path)
+    manager.config.context_message_summaries_enabled = True
     conversation = manager.conversation_database.create_conversation("Retry stream")
     prior_user = manager.conversation_database.append_message(
         conversation["id"], "user", "Earlier retry context.",
@@ -3206,3 +3211,57 @@ def test_queue_worker_repairs_pending_user_claim_before_persisting_assistant(con
         "user", "assistant", "user"
     ]
     assert model_context[1]["content"] == "Recovered assistant answer"
+
+def test_queued_context_preparation_skips_summary_sources_when_master_switch_is_disabled(
+    conversation_api, monkeypatch
+):
+    manager, _ = conversation_api
+    manager.config.context_message_summaries_enabled = False
+    database = manager.conversation_database
+    conversation = database.create_conversation("Summary strategy disabled")
+    prior = database.append_message(
+        conversation["id"], "user", "Earlier user message.",
+        client_message_id="summary-disabled-prior-user",
+    )
+    database.append_message(
+        conversation["id"], "assistant", "Earlier assistant response.",
+        client_message_id="summary-disabled-prior-assistant",
+    )
+    current = database.append_message(
+        conversation["id"], "user", "Current request remains verbatim.",
+        client_message_id="summary-disabled-current-user",
+    )
+
+    def unexpected_summary_source(*_args, **_kwargs):
+        raise AssertionError("Disabled message summaries must not build summary sources.")
+
+    monkeypatch.setattr(
+        database, "build_canonical_history_summary_source", unexpected_summary_source
+    )
+    monkeypatch.setattr(
+        database, "build_canonical_history_summary_manifest", unexpected_summary_source
+    )
+
+    api = BetterVRAMdAPI(manager, manager.config, port=0, queue_worker=False)
+    request = SimpleNamespace(
+        request_id=991,
+        messages=(),
+        structured_messages=(),
+    )
+    api._queued_conversation_contexts[991] = {
+        "conversation_id": conversation["id"],
+        "current_client_message_id": current["client_message_id"],
+        "client_message_ids": [
+            prior["client_message_id"], current["client_message_id"],
+        ],
+        "image_context_attachment_ids": None,
+    }
+
+    api._prepare_queued_conversation_context(request)
+
+    assert request.canonical_history_source is None
+    assert request.context_summary_source is None
+    assert request.context_source["messages"]
+    assert request.context_provenance[-1]["message_id"] == current["id"]
+    assert len(request.context_provenance) == len(request.structured_messages)
+
