@@ -1,6 +1,6 @@
 # Context Management Architecture (TEMP)
 
-**Status:** Proposed architecture for review. This document defines the intended Context Management subsystem; it does not claim that the subsystem or any proposed behavior is implemented.
+**Status:** TEMP architecture under implementation reconciliation. Sections describing proposed behavior are not evidence of shipped behavior. The current implemented summary/compaction contract is recorded in Sections 5–6, 9, 15–19, and the current implementation decision section; older proposals that conflict with those sections are superseded.
 
 **Related implementation plan:** [Context Budgeting and History Compaction](CONTEXT_BUDGETING_TEMP.md)  
 **Roadmap:** Priority 8 — Conversation context management and history compaction (see [ROADMAP.md](ROADMAP.md)).  
@@ -151,24 +151,17 @@ Verbatim retention is valuable for exact wording, references, code, identifiers,
 
 ### 5.3 Derived summaries
 
-Summaries are compact derived representations of older conversation material. They can preserve useful continuity without resending every original message.
+The implemented summary representation is per-message. A saved summary is a derived artifact associated with one canonical user or assistant message and its source fingerprint. It is not a canonical message and does not replace the source row.
 
-Potential summary levels include:
+Strategy 1 creates a summary for the incoming current user message before inference and may create one for the final completed assistant response after inference. It does not backfill older messages. A later inference may reuse valid saved summaries for eligible historical messages.
 
-- A compact conversation-level summary for broad continuity.
-- Section or episode summaries for distinct topics or phases of work.
-- More detailed summaries for older sections that are relevant to the current request.
-- Explicit retained decisions, constraints, unresolved tasks, and important facts with provenance.
+Strategy 3 deterministically aggregates the available historical per-message summaries into one temporary inference-context message. Its sections are `CONTEXT`, `RETAIN`, and `OPEN`, with chronological `#n` references. Missing summaries are represented as `No summary available.` in `CONTEXT`; absent `RETAIN` or `OPEN` sections do not require placeholders.
 
-These are candidate design capabilities, not a requirement to implement every level in the first slice.
+The aggregate is not model-generated, is not persisted, and does not replace individual summary records or canonical history. Summary quality and the model's interpretation of the aggregate format are not guaranteed by the current implementation.
 
-A summary must remain distinguishable from original user/assistant messages. It must not be presented as a verbatim quote or as a fact with stronger certainty than its source supports.
+### 5.4 Historical material selection
 
-### 5.4 Selectively included older material
-
-Older original messages or detailed summaries may be included when relevant to the current request, rather than relying only on a single rolling summary.
-
-Selection must be bounded and must not silently inject unrelated conversation or Library content. The first implementation may use simple recency-based compaction; relevance-based selection can be added when its retrieval and provenance behavior is specified and tested.
+The current implementation uses the existing eligible historical-message selection and chronological order. It does not perform relevance-based retrieval or selectively fetch older messages by semantic similarity. The latest current user message remains separate and complete. Historical messages without a usable saved summary are represented in Strategy 3's aggregate as unavailable; they are not silently backfilled during that inference.
 
 ### 5.5 Tool material
 
@@ -180,41 +173,26 @@ Context Management should support multiple strategies rather than treating trunc
 
 ### 6.1 Budget allocation
 
-The effective context capacity is established when the model is loaded. It is a property of the loaded model/runtime configuration, including llama.cpp context and KV-cache allocation and the effective per-slot capacity. It does not change from one inference request to the next while that loaded configuration remains in place. Context Management must treat the reported effective capacity as a runtime fact; it must not attempt to resize or reinterpret the loaded context.
+The effective context capacity is reported by the loaded native model/slot. For each inference stage, Context calculates the usable input budget from that capacity, the native request's output-token limit, and the configured safety margin:
 
-The usable input budget is calculated for each inference stage from that fixed effective capacity, the applicable request's output-token reserve, and a configurable safety margin:
+`usable_input_budget = effective_context_capacity - output_token_limit - ceil(effective_context_capacity * safety_margin_percent / 100)`
 
-`usable_input_budget = effective_context_capacity - effective_output_reserve - ceil(effective_context_capacity * safety_margin_percent / 100)`
+The current default safety margin is 5%. The output reserve is taken from the effective native generation settings for the current request, rather than a hard-coded fraction of context capacity. Summary-generation requests use the active chat's `max_tokens` as their output reserve and apply the same configured safety-margin calculation.
 
-The safety margin is a percentage of the effective loaded context capacity, not a fixed token count. It reduces the app's usable budget and does not alter llama.cpp's hard context limit. Its default and supported range remain to be decided.
+The native route formats and measures the complete candidate, including template overhead and modality processing. Context makes its accept/revise/fail decision using those native measurements; the native runtime independently enforces its hard context limit. Server token-list counts and multimodal model-position counts remain distinct metrics.
 
-The output reserve may vary by request and must follow the actual runtime semantics of the generation settings. In particular, Context Management must establish whether `max_tokens` and `max_thinking_tokens` are overlapping, additive, or otherwise accounted for by the active backend. It must not double-count thinking capacity or assume that the two values can simply be added. Native runtime measurements and enforcement remain authoritative.
-
-The budget must account for the actual fully formatted request, including message framing and template overhead, Tool definitions/protocol, and multimodal content. A count of visible message text alone is insufficient. Where multimodal accounting exposes both server token-list size and model-position information, keep those metrics distinct rather than treating them as interchangeable.
-
-The accounting result should make clear:
-
-- Effective context capacity reported for the loaded model/slot.
-- Applicable reserved generation capacity and how it was derived.
-- Configured safety margin percentage and its token equivalent.
-- Final input token/accounting cost, with modality-specific metrics identified.
-- Remaining headroom.
-- Which compaction or selection actions were applied.
-
-The exact output-reserve derivation remains an implementation/design dependency to verify against current configuration and runtime behavior. The effective context capacity itself is not a per-request tuning variable.
+Every structural candidate change is sent through the native route again for complete formatting and measurement. A summary-generation request is separately bounded: its complete rendered prompt must fit its own input budget. An oversized individual message is not split, retried, or map/reduced by Strategy 1.
 
 ### 6.2 Recent-message retention
 
-Recent-history retention is a policy choice rather than a single hard-coded rule. The initial design should support two policies:
+The implemented ordinary history-trim policy supports:
 
-1. **Maximum context:** Retain as many recent complete eligible turns verbatim as the available input budget permits. Older eligible turns are compacted or omitted first. The budget determines how much recent history survives.
-2. **Protect recent turns:** Protect a configurable number of the latest completed eligible exchanges for verbatim retention. Older eligible turns are compacted or omitted first. If the protected exchanges cannot fit after older history has been removed or compacted, fail clearly rather than silently dropping protected exchanges.
+1. `maximum`: remove the oldest eligible historical message only as needed, retaining as much recent eligible history as the usable budget permits.
+2. `protect_recent`: additionally protect the configured number of newest completed eligible exchanges from ordinary history trimming.
 
-The protected count applies to completed eligible exchanges, not the current unfinished turn. The current user request and active-turn additions already have their own mandatory preservation rules.
+The repository template defaults to `history_retention = "maximum"` and `protected_recent_turns = 0`. The current user message and active-turn protocol material are not ordinary historical trim targets.
 
-Both policies preserve the same invariants: canonical history is never modified, current-turn material remains intact, active Tool-call/result exchanges remain coherent, and the final formatted request is re-accounted after each change. The setting changes only how much recent completed history is preferentially retained.
-
-The default policy and default protected count remain to be decided.
+When Strategy 3 is active and the aggregated candidate still exceeds budget, Context first removes the oldest entry from the temporary aggregate and remeasures. This aggregate reduction is ephemeral and does not alter canonical history or saved per-message summaries. If further reduction is needed after the aggregate is exhausted, the ordinary eligible-message trim policy applies.
 
 ### 6.2.1 Context Management settings principle
 
@@ -228,104 +206,75 @@ This principle does not make every internal detail configurable:
 
 Maintain a candidate settings register while the architecture is being designed. Record the behaviour, available choices, trade-offs, scope, and any unresolved default. Final setting names, UI placement, persistence, and defaults can be settled when the policy set is clearer.
 
-### 6.3 History summarization
+### 6.3 Per-message summarization and aggregation
 
-Summarize older completed conversation sections into compact representations. Summarization should preserve information useful for future work, including:
+The active production path is Strategy 1 plus optional Strategy 3, not progressive model-generated summaries of historical ranges.
 
-- User-stated goals and constraints.
-- Decisions and their rationale.
-- Important names, paths, identifiers, and technical facts.
-- Work completed and verified outcomes.
-- Unresolved tasks and next steps.
-- Corrections to previous assumptions.
-- Relevant references to source messages or artifacts.
+**Strategy 1 — per-message summaries**
 
-A summary should distinguish confirmed facts from hypotheses, plans, and unresolved questions. It should preserve chronology or supersession where later corrections replace earlier information.
+- Before inference, summarize only the incoming current user message.
+- After inference, summarize the final assistant response only when the native response is completed and its finish reason is neither `length` nor `tool_calls`.
+- Persist each successful summary separately from its canonical message, bound to the canonical message's source fingerprint.
+- Reuse a saved summary only when its source fingerprint matches the current canonical message.
+- Do not backfill older messages when a later inference encounters missing summaries.
+- If summary generation fails or the complete summary request exceeds its bounded input budget, do not publish a summary. Keep the canonical message unchanged and continue through ordinary inference preparation when that candidate fits.
 
-Summarization itself may require model inference. If so, that summarization request must also be budgeted, bounded, and protected against recursion or repeated compaction loops. The architecture must not assume summarization is free or that it can always be performed by the same model under pressure.
+The summary prompt is role-aware and produces `CONTEXT`, `RETAIN`, and `OPEN` sections. Generation uses the active chat's output-token limit and the configured Context safety margin. One bounded attempt is made for one source message; there is no chunk splitting, retry, or map/reduce in Strategy 1.
 
+**Strategy 3 — deterministic aggregation**
 
-#### 6.3.1 Summaries are an optional inference-preparation optimisation
+When `context.message_summary_aggregation_enabled` is enabled alongside `context.message_summaries_enabled`, Context loads valid summaries for eligible historical messages and aggregates them in chronological order using application code. It does not call the model.
 
-Canonical active Chat history is always the source of truth. A saved summary is a derived optimisation that can make preparation of a later inference request faster; it is not required state for a Chat and is never a prerequisite for inference.
+The aggregate is one temporary user-role inference-context message with three sections:
 
-Context Management prepares context whenever a message is submitted for inference in that Chat. During that preparation:
+```text
+CONTEXT:
+#1 ...
+#2 No summary available.
+#3 ...
 
-- Reuse a saved summary only when its source manifest proves it is valid for the authoritative active-chat snapshot.
-- If no summary exists, or the saved summary is stale, unavailable, or cannot be verified, prepare the request from canonical Chat history using the available request-time selection and compaction strategy. Do not block inference waiting for a durable summary.
-- Summary generation or refresh is optional work performed only when context pressure makes a summary useful during request preparation. It must not be required to complete the current message-to-inference operation.
-- Context Management runs inside the selected Worker, so the model is already loaded for the inference request. If summarisation is needed, it uses that Worker model; it does not load or wake another model.
-- A Chat may operate indefinitely without a saved summary. Summaries are not continuously maintained merely because a Chat changes.
-- If summary work occurs during Tool continuation, it uses the pinned canonical snapshot plus the transient active-turn additions. The final assistant outcome is picked up on the next inference preparation.
-- Backup/restore invalidates the saved summary after the database transition commits. The next inference rebuilds from canonical history and summarises only if context pressure requires it.
+RETAIN:
+#1 ...
 
-Summary work is part of demand-driven request preparation, not a separate background maintenance job. It must not trigger model loading/waking or interrupt the active inference/Tool continuation. Correctness never depends on a saved summary existing.
+OPEN:
+#3 ...
+```
 
-#### 6.3.2 Progressive, oldest-first compaction
+Every historical entry has a numbered `CONTEXT` line. `RETAIN` and `OPEN` include only messages with content in those sections. The current user message remains separate and complete. The aggregate is rebuilt during request preparation, is not persisted, and does not replace canonical messages or individual summary records.
 
-Compaction is triggered only when the fully prepared inference request exceeds its usable context budget. Since the previous inference completed without requiring a summary, the recent tail of canonical history, including the previous assistant outcome, should be preserved initially rather than proactively summarised.
+### 6.4 Strategy 0 — oldest-history trim and retry
 
-The preparation strategy is progressive:
+Strategy 0 is the normal fallback when the prepared candidate exceeds the usable budget or summary representations are unavailable/insufficient.
 
-1. Measure the complete candidate request, including the current user message, request instructions, and any active-turn additions.
-2. If it fits, submit it without generating or updating a summary.
-3. If it does not fit, compact the oldest eligible complete canonical turns first, retaining the newest completed turns verbatim.
-4. Rebuild and remeasure the candidate after each compaction step. Stop as soon as it fits with the required headroom.
-5. If older history has been compacted and the candidate still exceeds the budget, progressively extend compaction towards the recent tail. The previous assistant outcome and other recent turns may therefore be compacted, but only when necessary.
-6. If the portion requiring compaction is too large for one bounded summarisation input, divide it into ordered chunks at complete eligible turn boundaries and summarise/merge those chunks hierarchically. Chunking is an implementation technique used only when required by the size of the material being compacted; it is not a mandatory first step or a reason to summarise the entire Chat.
-7. Rebuild and remeasure after every structural change. Stop at the first candidate that fits.
+- When Strategy 3's aggregate is still too large, remove its oldest entry, rebuild it, and request a fresh native measurement.
+- Once the aggregate has no remaining entries, ordinary history trimming removes the oldest eligible historical message from the inference candidate.
+- Rebuild and remeasure after each removal. Stop at the first candidate that fits.
+- The current user message and protected active-turn protocol material are not ordinary history-trim targets.
+- If no eligible history remains and the required candidate still exceeds the usable budget, fail before inference submission.
 
-The current user message and active-turn additions, including coherent Tool-call/result exchanges, remain intact and are not ordinary history-compaction candidates. If mandatory content cannot fit even after all eligible canonical history has been compacted, fail preparation clearly before inference submission.
+Both aggregate reduction and ordinary history trimming affect only the current inference representation. Canonical conversation rows and saved per-message summaries remain unchanged.
 
-This policy minimises information loss and summarisation work: compact only enough history to satisfy the current request, preserve the recent tail as long as possible, and never process older history merely because it exists.
+### 6.5 Tool material
 
-### 6.4 Hierarchical and selective history
+Tool definitions, assistant Tool-call messages, Tool results, and protocol metadata remain context-bearing material and are accounted for by native candidate formatting and measurement. The production Worker disables the legacy active-Tool-result summarization path. Active-turn protocol material is not summarized or partially removed by Strategy 1 or Strategy 3; ordinary history trimming targets eligible historical material only.
 
-Hierarchical chunk summarisation is a bounded fallback when the specific portion selected for compaction is itself too large to summarise in one operation. It is not the default preparation strategy: Context Management first attempts the smallest oldest-first compaction that can recover the required budget, expanding towards the recent tail only when necessary.
+### 6.6 Strategy 2 — map/reduce (inactive)
 
-A future strategy may maintain compact top-level summaries plus more detailed summaries for older sections, allowing Context Management to select additional detail when a task requires it. This is separate from the initial progressive compaction policy and is not required for its first implementation.
-
-The first implementation should not require a full vector database, embeddings, or automatic Library retrieval. Start with deterministic, inspectable structures and add semantic retrieval only through a separately designed capability.
-
-### 6.5 Tool-result summarization
-
-Active-turn Tool results use the same summary contract as completed historical Chat material. This is one shared reduction mechanism, not a separate Tool-result truncation or reduction strategy.
-
-The source lifecycles remain distinct:
-
-- Historical summaries represent ordered, complete, eligible canonical Chat turns and follow the durable per-conversation summary lifecycle.
-- Active Tool-result summaries represent completed Tool results accumulated in the pending assistant turn. They are transient stage-preparation material and are not historical Chat summary coverage until the logical assistant turn completes and becomes canonical history.
-
-For active Tool results:
-
-- Summarize only complete, available Tool results. Do not represent pending, incomplete, failed, or unavailable outcomes as successful completed results.
-- Keep each result traceable to its exact Tool call/result identity. Preserve call IDs, Tool identity, result association, status, ordering, and all protocol structure required to resume the pending turn.
-- The model-facing result content may be represented by a validated summary when context pressure requires it. The original complete result remains unchanged in its existing execution/turn state and is never replaced as the source of truth.
-- Apply the same summary representation, provenance, fidelity, bounded-generation, validation, and failure guarantees defined for historical summaries. Do not create a second Tool-specific summary contract.
-- Summary generation uses the already-awake selected Worker model and is bounded as inference work. It does not load or wake another model and cannot recursively trigger unbounded summarization.
-- Rebuild the complete candidate and re-run native template, multimodal processing, and measurement after each representation change.
-- A later stage that requires more detail must prepare that detail from the preserved original result using the same bounded summary mechanism. No model-callable retrieval Tool or separate retrieval subsystem is introduced by this policy.
-- If a valid summary cannot be produced, retain the original result representation and continue with the established history-compaction fallback. If mandatory active content still cannot fit, fail before inference submission.
-
-A Tool-result summary remains associated with the pending logical assistant turn through its pause/resume stages. It does not alter Toolbox execution, canonical persistence, or the active Tool protocol. Once the assistant turn completes, its persisted Tool-call/result history becomes eligible for the ordinary historical summary lifecycle under the same shared contract.
-
-### 6.6 Redundancy reduction
-
-Avoid including duplicate instructions, repeated Tool descriptions, or content already represented by a reliable summary when the request protocol permits their omission. Do not deduplicate merely because two messages look similar; repeated user corrections or repeated Tool results may have distinct meaning.
+The earlier map/reduce summarization machinery remains in the codebase but is not enabled by the production Worker path. Per-message summary generation explicitly disables map/reduce. No claim is made that map/reduce is a working or selectable production strategy.
 
 ### 6.7 Strategy ordering
 
-A conservative initial strategy should:
+The implemented order is:
 
-1. Preserve mandatory instructions, the current request, and active-turn protocol state.
-2. Preserve the newest completed turns verbatim.
-3. Compact the oldest complete eligible history first.
-4. Use existing or newly generated summaries for older material when available and appropriate.
-5. When active Tool results still create context pressure, summarize eligible completed results using the same summary contract as historical Chat material; preserve original results and active Tool protocol structure.
-6. Re-account and validate the fully formatted request after every change.
-7. Fail preflight if the mandatory/current context still cannot fit.
+1. Build the current stage candidate with the full current user message and required active-turn material.
+2. Look up valid historical per-message summaries when Strategy 1 is enabled.
+3. If Strategy 3 is enabled, replace represented historical messages with one deterministic aggregate; leave the current user message separate.
+4. Ask the native route to format and measure the complete candidate.
+5. If over budget, remove the oldest aggregate entry and remeasure while aggregate entries remain.
+6. If still over budget, remove the oldest eligible historical message using the configured history-retention policy and remeasure.
+7. Submit only when the native-measured candidate fits the usable budget and native hard limit; otherwise fail before inference submission.
 
-The ordering can evolve, but any policy must be deterministic enough to test and explain.
+Summary generation for the current user message is a separate one-message pre-inference operation. Final assistant summary generation occurs after a completed inference response and is persisted against the canonical assistant message.
 
 ## 7. Tool execution and same-turn continuation
 
@@ -360,42 +309,25 @@ Multimodal requests require separate attention. Image, audio, video, and other n
 
 If the backend cannot expose an exact count before submission, the design must document the accounting guarantee, safety margin, and remaining uncertainty. A heuristic character/word estimate must not be described as exact model token accounting.
 
-## 9. Summary lifecycle, provenance, and correction
+## 9. Per-message summary lifecycle, provenance, and correction
 
-Summaries and other derived context artifacts need a defined lifecycle.
+Canonical conversation history remains the source of truth. Per-message summaries are optional derived records, not required Chat state.
 
-At minimum, the design should account for:
+The database stores summaries in `conversation_message_summaries`, keyed by canonical `message_id`. Each row includes the owning `conversation_id`, a 64-character source fingerprint, summary text, and creation/update timestamps. The message foreign key cascades on message deletion; the conversation foreign key cascades on conversation deletion.
 
-- Which source messages or ranges a summary represents.
-- When and by which mechanism it was produced.
-- Whether it is current, stale, superseded, or invalidated by later corrections.
-- How later messages update or extend it.
-- How a user correction can supersede an incorrect summary.
-- How summaries are regenerated from canonical history.
-- Whether summaries are stored persistently or generated on demand.
-- How concurrent conversation updates avoid producing stale summary state.
+Publication computes the current fingerprint from the canonical database message and checks any expected fingerprint supplied by the Worker. A summary is reusable only when the stored fingerprint and the current canonical-message fingerprint both match the expected source fingerprint. Missing, empty, stale, or unverifiable summaries are not used.
 
-The canonical history remains the source of truth. Summaries are an optimization for preserving useful older context within a limited inference budget, not a prerequisite for inference.
+The lifecycle is:
 
-The initial lifecycle is demand-driven and tied to inference preparation:
-- Do not generate a summary merely because a Chat has accumulated messages.
-- When context pressure requires older history to be represented more compactly, Context Management may generate or update a summary of eligible older complete turns before submitting the current inference.
-- Keep the current user turn and active Tool protocol structure intact. Active Tool-result content may be represented by a validated summary under the shared summary contract when context pressure requires it; the complete original result remains preserved and can be used as the source for a later bounded re-summary. Keep the selected recent completed-history verbatim window according to the retention policy.
-- Only finalized, persisted assistant turns become eligible for durable summary coverage.
-- During Tool continuation, the canonical source snapshot remains pinned. Tool calls/results are transient active-turn additions, not new canonical history. The final assistant outcome is the expected new canonical addition and is picked up by the next inference preparation for possible summary extension.
-- Backup/restore invalidates the existing summary after its database transition commits; replacement generation waits until the next inference preparation and occurs only if needed.
+- Before inference, the Worker checks and, if necessary, attempts to create a summary for the incoming current user message only.
+- After a completed assistant response, the Worker may create a summary of the final assistant text. The API publishes it after persisting the canonical assistant message.
+- Historical lookup reuses existing valid per-message summaries. It does not trigger backfill or regeneration for old messages.
+- Strategy 3 aggregates those saved summaries only for the current inference candidate. The aggregate is not stored.
+- If a summary cannot be created or validated, canonical history remains available and Strategy 0 provides the ordinary request-only trimming fallback.
 
-If summary generation fails, is unavailable, or cannot be completed within its bounded process, inference preparation must fall back to request-only history compaction. Context Management removes older eligible complete turns from the inference representation, starting with the oldest, then reprocesses and revalidates the candidate. Mandatory instructions, the current user turn, and active Tool exchanges remain intact. Canonical database messages and Tool results are never deleted or modified by this fallback. If mandatory material still cannot fit, fail before inference submission with a clear error.
+Summary generation is bounded by the current chat's output-token limit and configured safety margin. It is one attempt per source message, without chunking or map/reduce. No summary operation mutates the canonical source message.
 
-Summary generation is strictly pre-inference and demand-driven. It occurs only while preparing an inference request and only when context pressure requires older eligible history to be represented more compactly. Context Management must not generate or update a summary after inference completion merely in anticipation of a future user message. If the Chat receives no further user message, no post-inference summary work is performed.
-
-During preparation of an initial stage or Tool-resumed stage, Context Management may generate or update a summary using the currently selected Worker model when required to make that stage fit. The active-turn additions remain intact. A summary generated or updated during a Tool-resumed stage is still preparation for that stage, not background maintenance. If the inference turn completes, summary work stops; the final assistant outcome becomes canonical history and can be considered during preparation of a later user-triggered inference.
-
-Summary generation itself must have a bounded input/output budget and must not recursively trigger unbounded summarisation. A separate summarisation model or service is deferred.
-
-For the initial implementation, prefer rebuilding a summary from its covered canonical history rather than repeatedly summarizing an already-compressed summary. This avoids compounding information loss and gives rebuilds a straightforward correctness path. Incremental extension may be considered later as an optimization, with explicit safeguards and source-coverage validation.
-
-The summary producer is the currently selected Worker model. A separate summarisation model or service is deferred. Summary generation itself must have a bounded input/output budget and must not recursively trigger unbounded summarisation.
+The read-only per-message summary viewer reports saved, missing, and stale persistence state. It does not establish whether a saved summary was selected for a particular inference; Context trace diagnostics provide the inference-side lookup, aggregation, acceptance, and trimming evidence.
 
 ## 10. Failure and observability
 
@@ -488,113 +420,39 @@ Open decisions to settle during design/implementation investigation include:
 10. Context Management does not alter Manager/Scheduler/Worker/Toolbox ownership boundaries.
 11. Advanced strategies are introduced incrementally and must not weaken the safe baseline.
 
-## 15. Chat history is the primary context source
+## 15. Canonical message identity and per-message summary validity
 
-The Chat is the primary flow of canonical messages. Context Management is conversation-scoped and maintains derived context for that chat's active history. It should not treat each inference request as an unrelated message collection or make arbitrary request-local selections the normal definition of chat context.
+The active canonical conversation timeline remains the source of truth for Chat history. Context preparation receives a pinned canonical source snapshot and the inference-selected message/provenance representation for the current stage. The current user message remains distinct from eligible historical messages.
 
-The authoritative source is the chat's active canonical message flow, reconstructed using the database's existing turn eligibility rules. The current user turn and active native Tool continuation are included according to their lifecycle; only complete eligible historical turns can be represented by a durable summary.
+The implemented summary unit is one canonical user or assistant message, not a complete user/assistant turn or a contiguous historical range.
 
-A conversation ID identifies the chat, but not an immutable version of its history. In-place edits, backup/restore transitions, branch creation, attachment/document changes, and startup reconciliation can change what the active chat contains. Derived context therefore needs explicit source coverage and lifecycle notifications.
+### 15.1 Per-message source identity
 
-### 15.1 Ordered source coverage
+Each persisted per-message summary is associated with:
+- The existing canonical database message ID.
+- The owning conversation ID.
+- A source fingerprint computed from the canonical database message.
+- The summary text and timestamps.
 
-Every persisted summary or other derived conversation artifact must carry a source manifest identifying exactly which canonical chat history it represents.
+The source fingerprint is checked against the current canonical message before a summary is returned for use. A matching message ID alone is insufficient. The database excludes backup messages from summary lookup and summary listing.
 
-The manifest should identify:
-- The owning existing conversation ID.
-- The ordered existing message IDs represented by the artifact.
-- A stable content/revision fingerprint for each represented message, not just its ID.
-- The active/eligible state and turn outcome at coverage time.
-- The source-selection/eligibility rules version used to determine which turns could be represented.
-- The identity and content revision of referenced attachments or materialized documents that contributed to the derived artifact.
-- The persisted structured Tool protocol attached to assistant messages, included in the message fingerprint or represented by an equally strong revision fingerprint.
+### 15.2 Historical lookup and eligibility
 
-Use existing conversation and message identities. Do not create parallel chat/message IDs or infer coverage from a highest-ID watermark. The physical manifest storage format remains a schema detail.
+When per-message summaries are enabled, Context checks eligible historical user/assistant messages represented in the current inference candidate. A valid saved summary can replace that message's representation. A missing, stale, empty, or invalid summary remains unavailable; the Worker does not generate a historical replacement on demand.
 
-Current request-level system/developer instructions, Tool definitions, generation options, and transient active-turn continuation state remain separate request inputs. They are not absorbed into the durable chat summary.
+When aggregation is enabled, the available per-message summaries and missing-summary placeholders are combined in chronological message order. The latest current user message is not part of the aggregate and remains complete.
 
-### 15.2 Coverage follows complete eligible turns
+### 15.3 Canonical history and derived representation
 
-The normal coverage unit is a complete eligible logical chat turn, not an arbitrary message boundary. The first deterministic strategy should cover a contiguous older run of complete eligible turns in the active chat history. Recent turns remain verbatim in the working prompt.
+Summary substitution, aggregation, and trimming affect only the inference candidate. They do not update or delete canonical conversation rows. Individual summary records remain associated with their original message IDs even when Strategy 3 combines them into a temporary aggregate or Strategy 0 omits an entry from one inference request.
 
-A covered turn may include:
-- its user message;
-- its completed assistant outcome;
-- the persisted ordered assistant Tool-call/Tool-result protocol associated with that outcome;
-- attachment/document content that materially contributed to the representation.
+Branching, backup/restore, edits, and other conversation transitions continue to be governed by the database's canonical message lifecycle. Summary reuse is based on the actual current message identity and fingerprint checks, not on assumptions that an earlier aggregate remains valid.
 
-Do not summarize a pending, incomplete, interrupted, or otherwise ineligible turn. Active assistant Tool exchanges and unresolved approvals remain transient mandatory context and are never replaced by a historical summary.
+### 15.4 Concurrency and publication
 
-Operational Tool-event rows are not a substitute for the persisted assistant Tool-call/result protocol that inference actually replays.
+Before publishing a generated summary, the database recomputes the canonical message fingerprint and compares it with the expected source fingerprint. If the canonical message changed during generation, publication is rejected. This prevents a summary generated from an older message version from being stored as current.
 
-### 15.3 Normal inference uses the active chat timeline
-
-Immediately before native Worker dispatch, the API performs the authoritative execution-time refresh of the active chat history. Context Management uses that refreshed chat snapshot and its existing eligibility rules as the source for preparation.
-
-A stored summary is reusable only when:
-1. Every source message it represents belongs to the current active chat history.
-2. The covered turns remain the same ordered contiguous segment of eligible history.
-3. Each source message still has the same content/revision fingerprint.
-4. Its active state and turn outcome still agree with the manifest.
-5. Every attachment/document dependency represented in the summary still resolves to the same content revision.
-
-New completed turns appended after the covered segment do not by themselves invalidate the summary; they are simply newer uncovered history and can remain verbatim until context pressure requires a summary update. In a normal logical assistant turn, the pinned canonical snapshot is reused across Tool-resume stages. Tool calls/results are transient active-turn additions, and the only expected canonical addition after completion is the final assistant outcome. The next inference preparation can then extend or rebuild summary coverage if needed.
-
-If any covered source changes or cannot be verified, the summary is stale and must be rebuilt from canonical chat history before it is used. When in doubt, canonical history wins.
-
-### 15.4 Branch and backup are different chat-history transitions
-
-Branching and backup/restore operations occur after the active inference has completed. They therefore do not need to interrupt or mutate a live native stage-preparation exchange. They must nevertheless notify Context Management as part of the chat lifecycle, and they must not be treated as equivalent operations.
-
-**Branch creation: a new Chat with a copied history and a changed latest message**
-
-A branch creates a new conversation with its own conversation ID and newly copied message IDs. It carries forward the eligible history, while the edited target/latest user message is represented by the branch's edited version. The parent Chat and its active history remain unchanged.
-
-If the parent has derived context, Context Management should be invoked for the new branch. It may safely derive a new artifact from the parent's context only if it can account for the changed latest message and prove that the copied source coverage maps correctly; otherwise it rebuilds from the branch's actual canonical history. Parent coverage must never simply be assigned to the branch: the branch has new message identities, its edited message differs, and attachment references may have been cloned/remapped.
-
-The parent Chat's derived context remains valid because branch creation does not mutate the parent timeline.
-
-**Backup/preserve-continuation and restore: the same Chat's active timeline changes**
-
-Backup is more delicate because it changes which messages constitute the active flow of the existing Chat. In the preserve-continuation path, the previous active continuation is moved into backup state and a replacement continuation becomes active. Restoring the backup performs the inverse kind of transition: the replacement active continuation is removed and the backed-up messages/Tool events become active again.
-
-These are not merely edits to the latest message. Depending on the restore point, the active Chat can switch back to a substantially different conversation flow, including a different set and ordering of messages and Tool exchanges.
-
-For both operations:
-1. Commit the database transition first. The database's resulting active message timeline is authoritative.
-2. Notify Context Management for the existing conversation ID after the transition.
-3. Invalidate/clear the existing derived summary so it cannot be reused against the changed active timeline.
-4. Do not synchronously generate a replacement summary as part of the backup/restore operation. The next inference prepares from the resulting canonical history and generates a summary only if context pressure requires one.
-5. Never reactivate an older derived summary solely because its message IDs appear again after restore. Its previous coverage must not be assumed valid for the restored active timeline.
-
-Backup/restore is an explicit summary-invalidation boundary. The first subsequent inference is responsible for deciding whether a new summary is needed.
-
-If no derived context exists, there is nothing to invalidate or rebuild; the next normal context preparation can initialize it.
-
-These lifecycle notifications do not require branch/backup UI operations to synchronously wait for a model-generated summary. The exact scheduling and failure UX remain to be designed.
-
-### 15.5 Other source changes and validity
-
-The manifest comparison and lifecycle handling must also detect:
-- In-place message edits even when the database message ID remains unchanged.
-- Changes to assistant outcome/status or persisted Tool protocol.
-- A turn becoming eligible or ineligible under the authoritative selection rules.
-- Attachment identity/content changes, missing attachment data, or changed materialized document content.
-- Startup reconciliation changing pending turns or Tool operations into interrupted outcomes.
-
-A message edit or eligibility change affecting covered material makes the artifact stale even if its message ID and position remain unchanged. When coverage cannot be proven, treat the artifact as stale and fall back to canonical history.
-
-### 15.6 Concurrency and update rule
-
-A summary update is tied to the exact active chat source manifest from which it was generated. Before publishing, verify that the active source manifest still matches. If source content or eligibility changed during generation, do not publish the result as current; rebuild from a fresh snapshot.
-
-The first implementation should favor deterministic invalidation over incremental cleverness. A full rebuild from canonical chat history is acceptable when a covered source changes. Incremental extension is safe only when the prior manifest still matches and new complete turns are a valid continuation of the covered active history.
-
-### 15.7 Storage and identity
-
-Derived context remains conversation-scoped and survives Worker sleep, wake, and recreation. It is not keyed to a transient Worker process or a single model. The manifest reuses existing conversation and message IDs.
-
-This section defines the chat-history lifecycle and validity contract, not the final SQL schema, fingerprint algorithm, summary format, or rebuild scheduling policy.
+The implementation does not maintain a single rolling conversation summary or a complete-turn coverage manifest for Strategy 1. Its persistence granularity is one summary row per canonical message.
 
 ## 16. Per-stage preparation and native validation contract
 
@@ -668,16 +526,13 @@ The exact feedback protocol remains open, including:
 
 The responsibilities must remain distinct: llama.cpp reports authoritative processing/capacity facts and enforces its hard prompt limit; betterVRAMd Context Management applies the usable-budget/headroom policy and chooses whether to accept, revise, or fail the candidate. The native route must not queue a candidate that violates its hard limit, and the app must not claim that a candidate is policy-safe without using the native measurements. Neither side may silently weaken the other's responsibility.
 
-### 16.3.1 Tool-result pressure policy
+### 16.3.1 Implemented summary and trim decisions
 
-When a Tool batch has completed and the next native stage is being prepared:
+For each inference stage, the native route processes and measures the complete candidate before Context decides whether it fits the usable input budget.
 
-1. Preserve the active-turn Tool-call/result exchange intact and in its original order. Do not truncate, partially remove, or rewrite structured Tool protocol as ordinary history compaction.
-2. If the candidate exceeds the usable context budget, compact older eligible canonical Chat history first. The current user turn and active-turn additions remain verbatim.
-3. Rebuild the structured request and have llama.cpp reapply the template and repeat text/MTMD processing and measurement. Never reuse processed prompt state from a structurally changed candidate.
-4. If mandatory current-turn content still cannot fit after eligible older history has been compacted, fail the stage clearly before inference submission. Do not silently truncate the Tool result or weaken the hard runtime limit.
+When the summary strategies are enabled, historical per-message summaries may be substituted and, when Strategy 3 is enabled, aggregated into one temporary context message. If the candidate remains over budget, Context removes the oldest aggregate entry and requests a fresh native measurement. Once the aggregate is exhausted, ordinary Strategy 0 history trimming removes the oldest eligible historical message and remeasures after each revision.
 
-This is the initial policy. Tool-result summarization is a separate future capability and is not part of ordinary conversation-history summarization. It would require an explicit contract for preserving the meaning and provenance of Tool output and is not authorized by this policy.
+The current user message and active-turn Tool protocol remain separate from the historical aggregate and are not ordinary history-trim targets. The production Worker does not summarize active Tool results. If required current/active-turn content cannot fit after eligible historical material is removed, preparation fails before inference submission.
 
 ### 16.4 Stage provenance and correlation
 
@@ -797,98 +652,32 @@ The next architecture investigation should resume from the existing IPC source f
 
 This is a continuation of the P8.2 native Worker investigation, not a request to redesign the Worker architecture or reopen already-established ownership boundaries. The exact event and reply types, stage state machine, and native route integration should be documented from the source before implementation.
 
-## 18. First persistence schema candidate
+## 18. Implemented per-message summary persistence
 
-The current database is SQLite, with additive schema migrations controlled by ConversationDatabase.SCHEMA_VERSION. Canonical conversation rows and messages already have stable IDs, conversation deletion uses foreign-key cascades, and message content plus Tool protocol are stored separately from operational Tool events.
-
-A deliberately small first persistence shape is:
-
-**Table: conversation_contexts**
+The implemented SQLite table is `conversation_message_summaries`. It stores one derived summary per canonical message:
 
 | Column | Purpose |
 |---|---|
-| conversation_id | Primary key and foreign key to conversations(id) with ON DELETE CASCADE; one current derived-context record per conversation |
-| summary_json | Structured derived summary content; never canonical conversation content |
-| source_manifest_json | Ordered source-coverage manifest using existing message IDs and content/dependency fingerprints |
-| source_manifest_sha256 | Digest of the canonical serialized manifest for fast equality and compare-before-write checks |
-| artifact_version | Monotonically increasing revision of the stored derived artifact |
-| format_version | Version of the summary representation format |
-| selection_policy_version | Version of the canonical turn-selection/eligibility rules used to establish coverage |
-| producer_model_key | Registered model key/name used to generate the summary, when model-generated |
-| producer_model_revision | Optional stronger model revision identity when available; the current registry does not guarantee one |
-| created_at | Creation timestamp |
-| updated_at | Last successful update timestamp |
+| `message_id` | Primary key and foreign key to `messages(id)`, with delete cascade. |
+| `conversation_id` | Foreign key to `conversations(id)`, with delete cascade. |
+| `source_fingerprint` | 64-character fingerprint of the canonical source message. |
+| `summary` | Derived per-message summary text. |
+| `created_at` | Creation timestamp. |
+| `updated_at` | Last update timestamp. |
 
-The manifest should contain ordered complete-turn entries. Each entry reuses the existing user and assistant message IDs and includes their content/revision fingerprints, the assistant outcome and persisted Tool-protocol fingerprint, plus any attachment/document dependencies that materially contributed to the summary. Coverage remains a contiguous run of eligible turns from the active chat timeline for the first implementation.
+The table is additive schema migration version 15. Canonical message content remains in the existing `messages` table. There is no single conversation-level summary row, summary-range manifest, artifact revision, or Strategy 3 aggregate row in this implementation.
 
-The manifest can be stored as canonical JSON in this first version. A separate row per covered message is not required to establish validity and would introduce more migration and cascade behavior. If later query patterns or hierarchical summaries require normalized coverage rows, that can be a deliberate follow-up migration. The JSON manifest must still be validated against current canonical records; its digest is an integrity/equality aid, not proof by itself.
+## 19. Per-message source fingerprint validation
 
-### 18.1 Why one row per conversation is a reasonable first step
+The database uses the shared `_message_fingerprint` helper to compute a fingerprint from the canonical message representation. Summary publication recomputes the fingerprint from the current database row and compares it with the Worker-supplied expected fingerprint before writing.
 
-- It matches the initial requirement for a separate chat-to-summary/context record.
-- Conversation identity remains the isolation boundary and existing conversation ID is reused as the key.
-- It survives Worker sleep, wake, and recreation without binding state to a Worker process or model instance.
-- A single summary can represent cross-model conversation history; the producer model is provenance, not source ownership.
-- Model-specific prompt formatting and budgeting remain runtime work performed for each selected Worker.
-- Whole-conversation deletion naturally cascades the derived record.
+Summary lookup independently recomputes the current canonical message fingerprint and returns the saved summary only when:
+- the message exists as a non-backup canonical user or assistant message;
+- the stored summary fingerprint matches the expected source fingerprint;
+- the current canonical message fingerprint matches that same expected fingerprint; and
+- the stored summary is non-empty.
 
-This is a first-slice shape, not a commitment that the product will forever have only one summary per conversation. If multiple independent artifacts or hierarchical summaries become necessary, the storage can evolve to one-to-many artifact records with their own coverage manifests.
-
-### 18.2 Staleness and concurrency
-
-Do not rely on a stored stale boolean as the source of truth. Eligibility is determined by comparing the stored manifest with the authoritative active-chat source snapshot for the current request. A mismatch means the record is not reusable for that active chat history.
-
-Summary generation occurs outside a long-running database write transaction. Before publishing:
-1. Begin a write transaction.
-2. Reconstruct or verify the source manifest against the current canonical database state.
-3. Confirm that it matches the snapshot used to generate the summary.
-4. Confirm that the expected artifact revision has not been superseded by another writer.
-5. Update the derived record and increment its artifact version.
-6. Commit atomically.
-
-If source content or eligibility changed during generation, do not publish the result as current. Rebuild from a fresh snapshot. A failed or stale summary write must never block canonical conversation writes or corrupt conversation history.
-
-The exact fingerprint serialization, hashing algorithm, and treatment of external Library document changes still need to be specified against the attachment/document materialization paths before schema implementation.
-
-## 19. Source fingerprint contents
-
-The coverage manifest needs fingerprints that detect changes relevant to the inference representation, including in-place edits that retain the same database message ID. The fingerprint should represent what an eligible active-chat turn contributes to future inference, not indiscriminately hash every database field.
-
-### 19.1 Per-message context fingerprint
-
-A candidate message fingerprint should be computed from a versioned canonical representation containing:
-
-- Existing database message ID, role, client-message identity, and conversation position.
-- The normalized message content that the authoritative context-selection path actually replays.
-- The persisted structured Tool protocol for assistant messages, when present.
-- The message's turn-pairing relationship and relevant outcome/eligibility classification.
-
-The content projection must follow current replay semantics. For example, persisted assistant reasoning content is not currently replayed as ordinary context, so changing only that display/inspection field should not be treated as a change to the material represented by a summary. If replay semantics change in the future, the fingerprint/coverage version must change accordingly.
-
-Do not use the operational Tool-events table as a substitute for the persisted assistant Tool-call/result protocol. The latter is part of the inference representation and must be fingerprinted.
-
-### 19.2 External content dependencies
-
-Message content may refer to material whose bytes or resolved text live outside the message row. Include the identity and content revision of every such dependency that materially contributed to the derived summary.
-
-For managed image attachments, the dependency record should include the existing attachment ID and stored content digest, with the attachment store's integrity verification remaining authoritative. A missing attachment or digest mismatch makes the derived artifact ineligible.
-
-For Library documents, use the digest of the materialized text/content snapshot actually supplied to inference, together with the source identity and extraction/materialization version needed to explain that representation. A mutable Library reference by itself is not a stable content fingerprint. If the current materialization cannot be reproduced or verified, do not assume the old summary remains valid.
-
-Multimodal-derived information in a summary is therefore covered by the media/document content identity, not merely by the visible text of the user message.
-
-### 19.3 Canonical serialization and digest
-
-The manifest and per-message fingerprint inputs need a versioned canonical serialization before hashing. A candidate deterministic representation is UTF-8 JSON with stable object-key ordering, compact separators, finite JSON values only, and array order preserved. SHA-256 is consistent with the existing attachment integrity mechanism and is a suitable candidate digest.
-
-Maintain both:
-- a fingerprint for each covered message/turn and its content dependencies, so a mismatch can be diagnosed precisely;
-- a digest for the complete ordered source manifest, so exact coverage equality can be checked efficiently.
-
-The manifest version must identify the canonicalization/fingerprint rules. Changing those rules requires a version change and deliberate invalidation or migration; old digests must not be compared as though they were produced by the new algorithm.
-
-These are fingerprint design recommendations, not finalized helper names or code. Exact normalization must be verified against the current database reconstruction path before implementation.
-
+The fingerprint is an integrity/version check for one canonical message. The implementation does not use the earlier proposed conversation-level contiguous-turn coverage manifest for per-message summaries.
 
 ## 20. Native Context Management IPC contract (proposed v1)
 
@@ -968,22 +757,13 @@ Server token-list count and multimodal model-position accounting must remain dis
 
 The prepared/decision replies must preserve structured message order and per-message provenance. A revised candidate may change canonical-history representation through compaction, but must retain the current user message, request instructions and active-turn additions intact. The active Tool-call/result exchange is never truncated or partially rewritten as ordinary history.
 
-### 20.5 Same-Worker summary inference
+### 20.5 Per-message summary generation
 
-Context Management runs only after Scheduler has awakened the selected Worker for the model turn. It does not issue load, wake, sleep, or model-selection commands.
+Per-message summary generation is performed by the already-awake selected Worker model through the Worker backend's bounded summary-generation path. It does not use Tools and does not load or wake another model.
 
-If summary generation is required, the Context Management consumer submits a separate, bounded ordinary inference request to that same Worker/model. This request:
-- uses the already-loaded model;
-- does not use Tools;
-- has its own bounded input and output budget;
-- is submitted from the consumer/executor, never synchronously from the IPC reader callback;
-- does not submit the waiting candidate inference task until preparation and validation accept it.
+The summary request has its own input budget, uses the active chat's `max_tokens` as its output reserve, and applies the configured Context safety margin. The complete rendered summary request must fit. One source message is summarized per attempt; no chunk splitting, retry, or map/reduce is used. A failed or over-budget attempt does not publish a partial summary and leaves the canonical source message unchanged.
 
-The native candidate route waits before task submission and does not reserve a llama slot at that point. Its request/awake reference is not a slot reservation. The summary request can therefore use normal Worker slot scheduling.
-
-This also applies to the Tool-call gap with `parallel = 1`: the native route completes and releases the inference slot before the dispatcher waits for Tool results. Context Management can run summary inference sequentially during that wait, then the Tool-result continuation uses the same slot afterward. No second parallel slot is required. The one-slot setting limits simultaneous inference tasks, not sequential inference requests within one logical model turn.
-
-This is source-based lifecycle reasoning from the custom llama.cpp fork. Runtime confirmation is still required that no additional route lock or resource prevents the independent request from progressing.
+The incoming current user message is the only pre-inference summary-generation target. The final assistant response may be summarized after a completed native turn and then persisted against the newly appended canonical assistant message.
 
 ### 20.6 Pending operations, duplicate replies and ordering
 
