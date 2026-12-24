@@ -349,6 +349,62 @@ def test_unanswered_historical_user_message_is_trimmed_as_one_message():
 
 
 
+def test_canonical_production_session_trims_one_oldest_message_before_summary_fallbacks():
+    turn_id = "turn-canonical-message-trim"
+    conversation_id = "conversation-canonical-message-trim"
+    source = manifest()
+    canonical_manifest = {
+        "conversation_id": conversation_id,
+        "timeline_generation": 1,
+        "messages": [
+            {
+                "message_id": row["message_id"],
+                "position": row["position"],
+                "role": row["role"],
+            }
+            for row in source["messages"]
+        ],
+        "dependencies": [],
+    }
+    canonical_rows = [
+        {"id": row["message_id"], "role": row["role"], "content": row["message_id"]}
+        for row in source["messages"]
+    ]
+    event = prepare_event()
+    event["turn_id"] = turn_id
+    event["conversation_id"] = conversation_id
+    event["canonical_history_source_manifest"] = canonical_manifest
+    event["source_manifest"] = source
+
+    store = ManagedContextSessionStore(safety_margin_percent=5.0)
+    store.register_canonical_history_source(
+        turn_id,
+        {"manifest": canonical_manifest, "messages": canonical_rows},
+    )
+    store.handle_event(41, event)
+
+    first = store.handle_event(41, {
+        **validation(model_positions=171),
+        "turn_id": turn_id,
+    })
+    assert first["decision"] == "revise"
+    assert first["provenance"][1]["message_id"] == "assistant-1"
+    assert first["messages"][1:] == event["messages"][2:]
+
+    second = store.handle_event(41, {
+        **validation(model_positions=171, revision=1),
+        "turn_id": turn_id,
+    })
+    assert second["decision"] == "revise"
+    assert second["provenance"][1]["message_id"] == "user-2"
+    assert second["messages"][1:] == event["messages"][5:]
+
+    snapshot = store.get_session(turn_id)
+    assert snapshot["compacted_message_ids"] == ["user-1", "assistant-1"]
+    assert snapshot["canonical_history_source_messages"] == canonical_rows
+    assert snapshot["source_manifest"] == source
+
+
 def test_exact_budget_boundary_accepts_without_revising_the_candidate():
     store = ManagedContextSessionStore(safety_margin_percent=5.0)
     event = prepare_event()
