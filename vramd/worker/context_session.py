@@ -1448,8 +1448,8 @@ class ManagedContextSessionStore:
                 )
                 return None
             # This is the manifest used for the successful generation attempt.
-            # In particular, it may differ from the requested manifest when the
-            # one-oldest-message budget retry removed its first source entry.
+            # It may differ from the requested manifest after one or more
+            # oldest-message budget retries.
             session["summary_source_manifest"] = copy.deepcopy(working_manifest)
             self._record_summary_diagnostics(
                 session,
