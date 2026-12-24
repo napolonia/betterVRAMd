@@ -615,8 +615,9 @@ class ContextSummarizer:
         on_progress: Callable[[str, str], None] | None = None,
         require_compression: bool = True,
         map_first: bool = False,
+        allow_map_reduce: bool = True,
     ) -> ContextSummaryArtifact:
-        """Summarize full chat history, falling back to native-measured map/reduce.
+        """Summarize full chat history, optionally falling back to native-measured map/reduce.
 
         The initial whole-history attempt keeps the cheap path for small chats. If
         llama.cpp measures it over budget, or the result does not compress the
@@ -648,7 +649,11 @@ class ContextSummarizer:
             for part in group
         ):
             raise ContextSummaryError("Historical summary source contains an unsupported content part.")
-        if not isinstance(require_compression, bool) or not isinstance(map_first, bool):
+        if (
+            not isinstance(require_compression, bool)
+            or not isinstance(map_first, bool)
+            or not isinstance(allow_map_reduce, bool)
+        ):
             raise ContextSummaryError("Historical summary strategy flags are invalid.")
         groups = [
             [copy.deepcopy(dict(part)) for part in group]
@@ -846,7 +851,7 @@ class ContextSummarizer:
                 right = summarize_groups((split[1],), path=path + "R")
                 return reduce_artifacts((left, right), final=False)
 
-        if map_first and len(groups) > 2:
+        if allow_map_reduce and map_first and len(groups) > 2:
             # Small language models often retain facts more evenly when the
             # history is summarized in bounded message groups before reduction.
             # Keep each map request independent, then merge adjacent chunks.
@@ -878,16 +883,22 @@ class ContextSummarizer:
                 mode="direct",
             )
         except InferenceContextBudgetError:
+            if not allow_map_reduce:
+                raise
             report(
                 "summary_map_start",
                 "The complete history exceeds the native input budget; switching to message-boundary map/reduce.",
             )
         except ContextSummaryCompressionError:
+            if not allow_map_reduce:
+                raise
             report(
                 "summary_map_start",
                 "The first summary did not reduce the source; retrying with compact per-message summaries.",
             )
         except ContextSummaryOutputLimitError:
+            if not allow_map_reduce:
+                raise
             report(
                 "summary_map_start",
                 "The first summary reached its output limit; retrying with compact message groups.",
