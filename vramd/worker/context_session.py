@@ -161,8 +161,6 @@ class ManagedContextSessionStore:
             current = self._sessions.get(turn_id)
             canonical_history_source = self._canonical_history_sources.get(turn_id)
 
-        if summary_source_manifest is None and current is not None:
-            summary_source_manifest = current.get("summary_source_manifest")
         if canonical_history_source_manifest is None and isinstance(
             canonical_history_source, Mapping
         ):
@@ -804,15 +802,16 @@ class ManagedContextSessionStore:
             not isinstance(previous_messages, list)
             or not isinstance(previous_provenance, list)
             or len(previous_messages) != len(previous_provenance)
-            or len(provenance) != len(previous_provenance)
-            or provenance != previous_provenance
+            or len(messages) != len(provenance)
+            or len(provenance) < len(previous_provenance)
+            or provenance[:len(previous_provenance)] != previous_provenance
         ):
             raise ContextSessionError(
                 "Tool continuation provenance does not match the last Context Manager candidate."
             )
-        if len(messages) == len(provenance):
-            if messages == previous_messages:
-                return copy.deepcopy(provenance)
+        if len(messages) == len(previous_messages):
+            if messages == previous_messages and len(provenance) == len(previous_provenance):
+                return copy.deepcopy(previous_provenance)
             raise ContextSessionError(
                 "A new Context stage changed candidate messages without an active Tool addition."
             )
@@ -840,7 +839,10 @@ class ManagedContextSessionStore:
                 raise ContextSessionError("An active Tool outcome has invalid identity or status.")
             result_statuses[call_id] = status
 
-        revised = copy.deepcopy(provenance)
+        # Only the previous candidate's provenance is authoritative. New
+        # entries supplied alongside Tool messages are provisional; derive
+        # those descriptors from the actual messages and Tool outcome metadata.
+        revised = copy.deepcopy(previous_provenance)
         for message_index in range(len(previous_messages), len(messages)):
             message = messages[message_index]
             if not isinstance(message, Mapping):
