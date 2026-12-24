@@ -78,6 +78,52 @@ def test_worker_process_dispatches_complete_model_turn_to_its_backend():
     )]
 
 
+def test_worker_summarizes_only_a_completed_final_assistant_response(monkeypatch):
+    worker = _worker()
+    worker._message_summary_strategy_enabled = True
+    worker.backend.run_model_turn = lambda *_args, **_kwargs: {
+        "status": "completed",
+        "finish_reason": "stop",
+        "message": {"role": "assistant", "content": "The actual final answer."},
+    }
+    generated = []
+
+    def summarize(**kwargs):
+        generated.append(kwargs)
+        return "Summary of the final answer."
+
+    monkeypatch.setattr(worker, "_summarize_conversation_message", summarize)
+
+    result = worker.run_model_turn({"turn_id": "turn-summary"}, request_tag=81)
+
+    assert result["assistant_message_summary"] == "Summary of the final answer."
+    assert len(generated) == 1
+    assert generated[0]["role"] == "assistant"
+    assert generated[0]["content"] == "The actual final answer."
+    assert generated[0]["message_id"] == "pending-assistant-81"
+
+
+def test_worker_does_not_summarize_an_incomplete_assistant_response(monkeypatch):
+    worker = _worker()
+    worker._message_summary_strategy_enabled = True
+    worker.backend.run_model_turn = lambda *_args, **_kwargs: {
+        "status": "completed",
+        "finish_reason": "length",
+        "message": {"role": "assistant", "content": "A truncated answer."},
+    }
+    generated = []
+    monkeypatch.setattr(
+        worker,
+        "_summarize_conversation_message",
+        lambda **kwargs: generated.append(kwargs) or "Must not be generated.",
+    )
+
+    result = worker.run_model_turn({"turn_id": "turn-incomplete"}, request_tag=82)
+
+    assert "assistant_message_summary" not in result
+    assert generated == []
+
+
 def test_worker_process_delivers_tool_outcome_to_same_owned_backend():
     worker = _worker()
     payload = {"turn_id": "turn-1", "tool_call_id": "call-1", "status": "completed"}
