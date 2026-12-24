@@ -101,7 +101,7 @@ def choose_oldest_removable_message(
     history_retention: str,
     protected_recent_turns: int,
 ) -> str | None:
-    """Choose exactly one oldest eligible canonical history message."""
+    """Choose exactly one oldest eligible canonical history message or summary."""
     if len(messages) != len(provenance):
         raise ContextPolicyInputError("Managed Context candidate messages and provenance are misaligned.")
     if history_retention not in {"maximum", "protect_recent"}:
@@ -165,7 +165,7 @@ def revised_candidate_without_message(
     provenance: list[dict[str, Any]],
     message_id: str,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-    """Remove one canonical history message and its attached protocol components."""
+    """Remove one canonical history message or summary and attached protocol components."""
     kept_messages: list[dict[str, Any]] = []
     kept_provenance: list[dict[str, Any]] = []
     for message, descriptor in zip(messages, provenance, strict=True):
