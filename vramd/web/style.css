@@ -1721,76 +1721,6 @@ footer { max-width: 1160px; margin: 0 auto; }
 .models-refresh-button { min-width: 116px; }
 .model-subview[hidden] { display: none !important; }
 .model-operations-guidance { margin: 15px 0 8px; }
-.model-operation-feedback {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin: 0 0 14px;
-  padding: 11px 13px;
-  border: 1px solid rgba(112,164,103,.45);
-  border-radius: 9px;
-  color: #cce8c2;
-  background: rgba(36,75,39,.2);
-  font-size: 11px;
-  line-height: 1.5;
-}
-.model-operation-feedback[hidden] { display: none !important; }
-.model-operation-feedback.is-error {
-  border-color: #80504b;
-  color: #ffd1c6;
-  background: rgba(84,36,33,.28);
-}
-.model-operation-feedback .button { flex: 0 0 auto; }
-.model-registration-progress {
-  display: grid;
-  gap: 9px;
-  margin: 0 0 14px;
-  padding: 13px 15px;
-  border: 1px solid #3b536d;
-  border-left: 3px solid #6fa7c9;
-  border-radius: 9px;
-  color: #e5edf6;
-  background: linear-gradient(110deg, rgba(38, 63, 86, .62), rgba(22, 32, 45, .92));
-  box-shadow: 0 5px 18px rgba(0, 0, 0, .16);
-  font-size: 12px;
-  line-height: 1.5;
-}
-.model-registration-progress[hidden] { display: none !important; }
-.model-registration-progress-heading {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-}
-.model-registration-progress-heading span { font-weight: 600; }
-.model-registration-progress-heading strong {
-  flex: 0 0 auto;
-  color: #a9d8f3;
-  font-size: 13px;
-  font-variant-numeric: tabular-nums;
-}
-.model-registration-progress progress {
-  display: block;
-  width: 100%;
-  height: 7px;
-  overflow: hidden;
-  border: 0;
-  border-radius: 99px;
-  background: #101923;
-  accent-color: #75b8df;
-}
-.model-registration-progress progress::-webkit-progress-bar { border-radius: 99px; background: #101923; }
-.model-registration-progress progress::-webkit-progress-value { border-radius: 99px; background: #75b8df; transition: width .18s ease; }
-.model-registration-progress progress::-moz-progress-bar { border-radius: 99px; background: #75b8df; }
-@media (max-width: 620px) {
-  .models-page-heading { align-items: flex-start; }
-  .models-heading-actions { justify-content: flex-start; }
-  .model-operation-feedback { align-items: flex-start; flex-direction: column; }
-}
-
-
-/* Registry and Load are separate model workflows. */
 .model-load-intro { margin: 4px 0 14px; }
 .model-load-intro h3 { margin: 0 0 5px; font-size: 15px; }
 .model-load-intro p { margin: 0; }
@@ -2373,12 +2303,6 @@ footer { max-width: 1160px; margin: 0 auto; }
 .toolbox-plugin-setting input:not([type="checkbox"]), .toolbox-plugin-setting select { width: min(100%, 360px); min-height: 32px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 7px; background: var(--surface); color: var(--text); font: inherit; }
 .toolbox-plugin-setting input[type="checkbox"] { width: 15px; height: 15px; accent-color: var(--accent); }
 .toolbox-plugin-setting small { font-weight: 400; }
-
-.toolbox-install-progress { margin: 12px 0; padding: 11px 13px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface-muted, #111923); }
-.toolbox-install-progress[hidden] { display: none; }
-.toolbox-install-progress strong { font-size: 11px; }
-.toolbox-install-progress ol { display: grid; gap: 5px; max-height: 180px; overflow-y: auto; margin: 8px 0 0; padding-left: 0; list-style: none; color: var(--muted); font-size: 11px; }
-
 
 /* Read-only inspection of persisted per-message summaries. */
 .context-summary-modal { z-index: 76; }
