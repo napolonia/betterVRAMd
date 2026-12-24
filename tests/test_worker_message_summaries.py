@@ -208,3 +208,28 @@ def test_worker_continues_when_optional_message_summary_cannot_be_generated(monk
     )
 
     assert database.published == []
+
+def test_worker_initializes_message_summary_strategy_from_master_switch():
+    disabled_config = SimpleNamespace(
+        context_message_summaries_enabled=False,
+        context_management_mode="managed",
+        context_safety_margin_percent=5.0,
+        context_history_retention="maximum",
+        context_protected_recent_turns=0,
+        context_size=2048,
+    )
+    disabled_worker = WorkerProcess(disabled_config)
+    assert disabled_worker._message_summary_strategy_enabled is False
+    assert disabled_worker._context_session_store._message_summaries_enabled is False
+    assert disabled_worker._context_summary_persistence is None
+
+    enabled_config = SimpleNamespace(
+        context_message_summaries_enabled=True,
+        context_management_mode="managed",
+        context_safety_margin_percent=5.0,
+        context_history_retention="maximum",
+        context_protected_recent_turns=0,
+        context_size=2048,
+    )
+    with pytest.raises(ValueError, match="conversation database provider"):
+        WorkerProcess(enabled_config)
