@@ -613,7 +613,21 @@ class VRAMdManager:
                 logger.info("Startup: model %s [%s]: %s", model_name, stage, message)
 
             try:
-                self.load_model(name, progress_callback=report)
+                startup_options = dict(
+                    getattr(
+                        registry.models[name],
+                        "startup_initialization_options",
+                        {},
+                    ) or {}
+                )
+                load_kwargs = {"progress_callback": report}
+                if "gpu" in startup_options:
+                    load_kwargs["gpu"] = startup_options["gpu"]
+                if "context_size" in startup_options:
+                    load_kwargs["context_size"] = startup_options["context_size"]
+                if "parallel_requests" in startup_options:
+                    load_kwargs["parallel_requests"] = startup_options["parallel_requests"]
+                self.load_model(name, **load_kwargs)
                 self._record_startup_initialization(
                     name, "sleeping", "sleeping",
                     "Initialization complete; putting the retained worker to sleep.",
@@ -3278,17 +3292,35 @@ class VRAMdManager:
             return self.model_registry.default_model
 
     def set_model_startup_initialization(
-        self, name: str, enabled: bool
+        self, name: str, enabled: bool, options: dict | None = None
     ) -> dict[str, Any]:
-        """Persist the per-model initialize-then-sleep startup preference."""
+        """Persist the per-model initialize-then-sleep preference and load options."""
         if type(enabled) is not bool:
             raise TypeError("startup initialization preference must be a boolean")
+        if options is not None:
+            if not isinstance(options, dict) or set(options) - {
+                "gpu", "context_size", "parallel_requests"
+            }:
+                raise ValueError("invalid startup initialization options")
+            config_updates = {}
+            if "gpu" in options:
+                config_updates["gpu_offload"] = options["gpu"]
+            if "context_size" in options:
+                config_updates["context_size"] = options["context_size"]
+            if "parallel_requests" in options:
+                config_updates["worker_max_parallel_requests"] = options["parallel_requests"]
+            VRAMdConfig.model_validate({
+                **self.config.model_dump(mode="python"),
+                **config_updates,
+            })
         with self._operation_lock:
             if self.state != ManagerState.RUNNING:
                 raise RuntimeError(
                     "Changing startup initialization requires a running manager."
                 )
-            model = self.model_registry.set_startup_initialization(name, enabled)
+            model = self.model_registry.set_startup_initialization(
+                name, enabled, options
+            )
             if enabled:
                 if not hasattr(self, "_startup_initialization_status"):
                     self._startup_initialization_status = {}
@@ -3302,6 +3334,9 @@ class VRAMdManager:
             return {
                 "name": name,
                 "startup_initialize": model.startup_initialize,
+                "startup_initialization_options": dict(
+                    getattr(model, "startup_initialization_options", {}) or {}
+                ),
                 "startup_initialization_status": dict(
                     getattr(self, "_startup_initialization_status", {}).get(name, {})
                 ),
@@ -3473,7 +3508,11 @@ class VRAMdManager:
             for model_info in models:
                 model_name = model_info["name"]
                 model_info["is_default"] = model_name == default_model
-                model_info["startup_initialize"] = getattr(self.model_registry.get(model_name), "startup_initialize", False) is True
+                model_record = self.model_registry.get(model_name)
+                model_info["startup_initialize"] = getattr(model_record, "startup_initialize", False) is True
+                model_info["startup_initialization_options"] = dict(
+                    getattr(model_record, "startup_initialization_options", {}) or {}
+                )
                 model_info["startup_initialization_status"] = dict(
                     getattr(self, "_startup_initialization_status", {}).get(model_name, {})
                 )
