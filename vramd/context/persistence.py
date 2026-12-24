@@ -39,6 +39,38 @@ class ContextSummaryPersistenceAdapter:
             logger.warning("Context summary lookup is unavailable; treating it as a cache miss.")
             return None
 
+    def load_message_summary(
+        self,
+        message_id: str,
+        source_fingerprint: str,
+    ) -> str | None:
+        """Load a summary only when its canonical message fingerprint matches."""
+        try:
+            database = self._database_provider()
+            return database.get_message_summary(message_id, source_fingerprint)
+        except Exception:
+            logger.warning("Per-message summary lookup failed; treating it as unavailable.")
+            return None
+
+    def publish_message_summary(
+        self,
+        message_id: str,
+        summary: str,
+        *,
+        expected_source_fingerprint: str | None = None,
+    ) -> bool:
+        """Publish a per-message summary without changing the source message."""
+        try:
+            database = self._database_provider()
+            return database.publish_message_summary(
+                message_id,
+                summary,
+                expected_source_fingerprint=expected_source_fingerprint,
+            )
+        except Exception:
+            logger.warning("Per-message summary publication failed.", exc_info=True)
+            return False
+
     def build_canonical_history_summary_manifest(
         self,
         conversation_id: str,
