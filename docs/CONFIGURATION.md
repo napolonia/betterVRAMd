@@ -88,6 +88,16 @@ The RAM budget is not a promise that Linux will retain file-backed pages. The ap
 
 The one-active-worker limit and retained-sleeping-worker limit are different controls. The latter does not authorize concurrent inference.
 
+## Context message summaries
+
+| TOML key | Python field | Committed default | Meaning |
+| --- | --- | --- | --- |
+| `context.message_summaries_enabled` | `context_message_summaries_enabled` | `false` | Opts into per-message summaries for historical chat context. Requires managed Context mode and a Worker restart. |
+
+When enabled, the Worker creates and stores a summary for each selected user message before inference, then creates a summary for the final assistant response. Summaries are stored separately from canonical messages and are tied to the source message fingerprint. Historical user and assistant messages are supplied to inference as summaries only; the current user message remains complete. If the measured context still exceeds its budget, the Worker removes exactly one oldest historical message summary and retries that stage once. It never falls back to full historical message content while this strategy is enabled.
+
+Existing conversations are backfilled as their messages are selected for inference. If a required historical summary cannot be created or loaded, the turn fails rather than silently mixing full messages into summary-only context. Disabling the setting and restarting restores the existing full-history context path. Stored summaries remain dormant and canonical conversation messages are never rewritten or deleted.
+
 ## Worker process
 
 | TOML key | Python field | Committed default | Meaning |
