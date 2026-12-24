@@ -2976,3 +2976,172 @@ def test_disabled_message_summary_strategy_skips_lookup_and_keeps_normal_trimmin
     assert decision["provenance"][0]["message_id"] == "current-user"
     assert persistence.load_calls == []
 
+
+
+def test_message_summary_aggregation_builds_one_compact_history_context():
+    class MessageSummaryPersistence:
+        summaries = {
+            "history-1": (
+                "The user is developing betterVRAMd.\n\n"
+                "RETAIN:\n- Uses llama.cpp.\n\n"
+                "OPEN:\n- Model sleep/wake behaviour."
+            ),
+            "history-3": "Testing inference with Qwen3-VL-4B.",
+        }
+
+        def load_message_summary(self, message_id, source_fingerprint):
+            return self.summaries.get(message_id)
+
+    messages = [
+        {"role": "user", "content": "FULL HISTORICAL USER MESSAGE ONE"},
+        {"role": "assistant", "content": "FULL HISTORICAL ASSISTANT MESSAGE TWO"},
+        {"role": "user", "content": "FULL HISTORICAL USER MESSAGE THREE"},
+        {"role": "user", "content": "FULL CURRENT USER MESSAGE"},
+    ]
+    provenance = [
+        {
+            "kind": "canonical_history", "message_id": f"history-{index}",
+            "source_fingerprint": str(index) * 64,
+            "selection_kind": "eligible_historical_turn_member", "role": role,
+            "position": index - 1,
+        }
+        for index, role in enumerate(("user", "assistant", "user"), start=1)
+    ] + [{
+        "kind": "canonical_history", "message_id": "current-user",
+        "source_fingerprint": "4" * 64,
+        "selection_kind": "current_user", "role": "user", "position": 3,
+    }]
+    source_manifest = {
+        "messages": [
+            {
+                "message_id": item["message_id"],
+                "position": item["position"],
+                "role": item["role"],
+                "selection_kind": item["selection_kind"],
+            }
+            for item in provenance
+        ],
+        "dependencies": [],
+    }
+    store = ManagedContextSessionStore(
+        summary_persistence=MessageSummaryPersistence(),
+        message_summaries_enabled=True,
+        message_summary_aggregation_enabled=True,
+    )
+
+    prepared = store.handle_event(94, prepare_event(
+        "turn-summary-aggregation",
+        messages=messages,
+        provenance=provenance,
+        source_manifest=source_manifest,
+    ))
+
+    assert prepared["messages"] == [
+        {
+            "role": "user",
+            "content": (
+                "CONTEXT:\n"
+                "#1 The user is developing betterVRAMd.\n"
+                "#2 No summary available.\n"
+                "#3 Testing inference with Qwen3-VL-4B.\n\n"
+                "RETAIN:\n"
+                "#1 Uses llama.cpp.\n\n"
+                "OPEN:\n"
+                "#1 Model sleep/wake behaviour."
+            ),
+        },
+        messages[-1],
+    ]
+    assert [item["kind"] for item in prepared["provenance"]] == [
+        "aggregated_message_summaries",
+        "canonical_history",
+    ]
+    snapshot = store.get_session("turn-summary-aggregation")
+    assert snapshot["original_messages"] == messages
+    assert snapshot["per_message_summary_checked_ids"] == [
+        "history-1", "history-2", "history-3",
+    ]
+    assert snapshot["per_message_summary_hit_ids"] == ["history-1", "history-3"]
+    assert snapshot["per_message_summary_missing_ids"] == ["history-2"]
+    assert snapshot["per_message_summary_substituted_ids"] == []
+    assert snapshot["per_message_summary_aggregated_ids"] == [
+        "history-1", "history-3",
+    ]
+
+
+def test_message_summary_aggregation_uses_oldest_message_trim_as_fallback():
+    class MessageSummaryPersistence:
+        def load_message_summary(self, message_id, source_fingerprint):
+            return f"Summary for {message_id}."
+
+    messages = [
+        {"role": "user", "content": "Oldest full message"},
+        {"role": "assistant", "content": "Newer full message"},
+        {"role": "user", "content": "Current full message"},
+    ]
+    provenance = [
+        {
+            "kind": "canonical_history", "message_id": message_id,
+            "source_fingerprint": fingerprint,
+            "selection_kind": "eligible_historical_turn_member", "role": role,
+            "position": position,
+        }
+        for message_id, fingerprint, role, position in (
+            ("oldest", "1" * 64, "user", 0),
+            ("newer", "2" * 64, "assistant", 1),
+        )
+    ] + [{
+        "kind": "canonical_history", "message_id": "current-user",
+        "source_fingerprint": "3" * 64,
+        "selection_kind": "current_user", "role": "user", "position": 2,
+    }]
+    source_manifest = {
+        "messages": [
+            {
+                "message_id": item["message_id"],
+                "position": item["position"],
+                "role": item["role"],
+                "selection_kind": item["selection_kind"],
+            }
+            for item in provenance
+        ],
+        "dependencies": [],
+    }
+    store = ManagedContextSessionStore(
+        safety_margin_percent=5.0,
+        summary_persistence=MessageSummaryPersistence(),
+        message_summaries_enabled=True,
+        message_summary_aggregation_enabled=True,
+    )
+    store.handle_event(95, prepare_event(
+        "turn-summary-aggregation-trim",
+        messages=messages,
+        provenance=provenance,
+        source_manifest=source_manifest,
+    ))
+
+    first = store.handle_event(
+        95,
+        validate_event("turn-summary-aggregation-trim", model_position_count=2000),
+    )
+
+    assert first["decision"] == "revise"
+    assert len(first["messages"]) == 2
+    assert "#1 Summary for oldest." not in first["messages"][0]["content"]
+    assert "#2 Summary for newer." in first["messages"][0]["content"]
+    assert first["messages"][-1] == messages[-1]
+    snapshot = store.get_session("turn-summary-aggregation-trim")
+    assert snapshot["compacted_message_ids"] == ["oldest"]
+    assert [entry["message_id"] for entry in snapshot["aggregated_history_entries"]] == [
+        "newer",
+    ]
+
+    second = store.handle_event(
+        95,
+        validate_event(
+            "turn-summary-aggregation-trim",
+            revision=1,
+            model_position_count=1000,
+        ),
+    )
+    assert second == {"decision": "accept"}
