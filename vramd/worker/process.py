@@ -401,6 +401,7 @@ class WorkerProcess:
         self,
         canonical_history_source,
         *,
+        selected_source_manifest=None,
         request_tag: int | None,
     ) -> None:
         """Ensure every canonical user/assistant message has a current summary."""
@@ -424,10 +425,21 @@ class WorkerProcess:
             for entry in entries
             if isinstance(entry, Mapping)
         }
+        selected_entries = (
+            selected_source_manifest.get("messages")
+            if isinstance(selected_source_manifest, Mapping) else None
+        )
+        selected_ids = {
+            entry.get("message_id")
+            for entry in selected_entries
+            if isinstance(entry, Mapping) and isinstance(entry.get("message_id"), str)
+        } if isinstance(selected_entries, list) else set()
         for row in rows:
             if not isinstance(row, Mapping) or row.get("role") not in {"user", "assistant"}:
                 continue
             message_id = row.get("id")
+            if selected_ids and message_id not in selected_ids:
+                continue
             fingerprint = fingerprints.get(message_id)
             if (
                 not isinstance(message_id, str)
@@ -751,6 +763,7 @@ class WorkerProcess:
                 payload["canonical_history_source_manifest"] = copy.deepcopy(dict(manifest))
                 self._prepare_message_summaries(
                     canonical_history_source,
+                    selected_source_manifest=payload.get("context_source"),
                     request_tag=request_tag,
                 )
             except BaseException:
