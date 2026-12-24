@@ -1114,6 +1114,24 @@
     return parts.join(" ");
   }
 
+  const operationFeedback = window.betterVRAMdOperationFeedback;
+
+  function beginOperationFeedback(title, message) {
+    return operationFeedback.start(title, message);
+  }
+
+  function updateOperationFeedback(id, message, percentage = null) {
+    operationFeedback.update(id, message, percentage);
+  }
+
+  function completeOperationFeedback(id, message) {
+    operationFeedback.complete(id, message);
+  }
+
+  function failOperationFeedback(id, error) {
+    operationFeedback.fail(id, formatError(error));
+  }
+
   let noticeDismissTimeout = null;
 
   function notice(message) {
@@ -1167,7 +1185,10 @@
   async function registerModelWithProgress(payload) {
     if (modelRegistrationInProgress) return false;
     modelRegistrationInProgress = true;
-    showModelRegistrationProgress("Starting model registration…");
+    const operationId = beginOperationFeedback(
+      "Register model",
+      "Starting model registration…"
+    );
     const manualSubmit = byId("register-form").querySelector('button[type="submit"]');
     const scanSubmit = byId("discover-form").querySelector('button[type="submit"]');
     const registerButtons = Array.from(
@@ -1191,7 +1212,8 @@
         ].join("\\u0000");
         if (signature !== lastSignature) {
           lastSignature = signature;
-          showModelRegistrationProgress(
+          updateOperationFeedback(
+            operationId,
             "Registering " + (progress.model || "model") + ": "
               + (progress.message || "Working…"),
             progress.progress
@@ -1203,24 +1225,20 @@
         }
         await delay(300);
       }
-      showModelRegistrationProgress("");
       await refresh();
       await scanModelDirectory(
         byId("model-discovery-directory").value.trim() || latestConfig?.model_directory || ""
       );
-      showModelOperationFeedback(
+      completeOperationFeedback(
+        operationId,
         "Model " + (payload.path.split(/[\\/]/).pop() || "model")
           + " registered successfully. It is registered but not loaded."
       );
-      scrollMessageIntoView(byId("model-operation-feedback"));
       return true;
     } catch (error) {
-      showModelRegistrationProgress("");
-      showModelOperationFeedback(formatError(error), true);
-      scrollMessageIntoView(byId("model-operation-feedback"));
+      failOperationFeedback(operationId, error);
       return false;
     } finally {
-      showModelRegistrationProgress("");
       modelRegistrationInProgress = false;
       manualSubmit.disabled = false;
       scanSubmit.disabled = false;
