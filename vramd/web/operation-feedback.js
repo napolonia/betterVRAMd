@@ -1,0 +1,114 @@
+(() => {
+  "use strict";
+
+  function createOperationFeedback(doc) {
+    const panel = doc.getElementById("operation-feedback");
+    const title = doc.getElementById("operation-feedback-title");
+    const message = doc.getElementById("operation-feedback-message");
+    const progress = doc.getElementById("operation-feedback-progress");
+    const value = doc.getElementById("operation-feedback-value");
+    const dismissButton = doc.getElementById("operation-feedback-dismiss");
+    if (!panel || !title || !message || !progress || !value || !dismissButton) {
+      throw new Error("The operation feedback popup markup is incomplete.");
+    }
+
+    const operations = new Map();
+    let nextId = 0;
+    let visibleId = null;
+
+    function selectedOperation() {
+      const rows = [...operations.values()];
+      return rows.filter((item) => item.active).at(-1)
+        || rows.filter((item) => !item.dismissed).at(-1)
+        || null;
+    }
+
+    function render() {
+      const current = selectedOperation();
+      if (!current) {
+        visibleId = null;
+        panel.hidden = true;
+        return;
+      }
+      visibleId = current.id;
+      panel.hidden = false;
+      panel.dataset.state = current.error ? "error" : current.active ? "running" : "success";
+      title.textContent = current.title;
+      message.textContent = current.message;
+      progress.hidden = !current.active;
+      if (current.active && Number.isFinite(current.percentage)) {
+        progress.value = Math.max(0, Math.min(100, current.percentage));
+        value.textContent = Math.round(progress.value) + "%";
+        value.hidden = false;
+      } else {
+        progress.removeAttribute("value");
+        value.textContent = "";
+        value.hidden = true;
+      }
+      panel.setAttribute("role", current.error ? "alert" : "status");
+      panel.setAttribute("aria-live", current.error ? "assertive" : "polite");
+      dismissButton.hidden = current.active;
+    }
+
+    function start(operationTitle, initialMessage) {
+      const id = ++nextId;
+      operations.set(id, {
+        id,
+        title: String(operationTitle || "Operation"),
+        message: String(initialMessage || "Working…"),
+        active: true,
+        error: false,
+        percentage: null,
+        dismissed: false,
+      });
+      render();
+      return id;
+    }
+
+    function update(id, nextMessage, percentage = null) {
+      const current = operations.get(id);
+      if (!current || !current.active) return false;
+      current.message = String(nextMessage || "Working…");
+      current.percentage = Number.isFinite(percentage) ? percentage : null;
+      render();
+      return true;
+    }
+
+    function finish(id, finalMessage, error = false) {
+      const current = operations.get(id);
+      if (!current || !current.active) return false;
+      current.message = String(finalMessage || (error ? "Operation failed." : "Completed."));
+      current.active = false;
+      current.error = Boolean(error);
+      current.percentage = null;
+      render();
+      return true;
+    }
+
+    function complete(id, finalMessage) {
+      return finish(id, finalMessage, false);
+    }
+
+    function fail(id, finalMessage) {
+      return finish(id, finalMessage, true);
+    }
+
+    function dismiss() {
+      const current = operations.get(visibleId);
+      if (!current || current.active) return false;
+      current.dismissed = true;
+      render();
+      return true;
+    }
+
+    dismissButton.addEventListener("click", dismiss);
+    return {start, update, complete, fail, dismiss};
+  }
+
+  if (typeof module !== "undefined" && module.exports) {
+    module.exports = {createOperationFeedback};
+  }
+  if (typeof window !== "undefined" && window.document) {
+    window.betterVRAMdOperationFeedback = createOperationFeedback(window.document);
+  }
+})();
