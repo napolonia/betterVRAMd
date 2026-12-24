@@ -107,7 +107,7 @@ The source manifest and dependencies remain pinned and unchanged. The candidate 
 
 - Context mode: `managed` is the shipped template default; explicit `pass_through` remains available for compatibility, and the Pydantic fallback remains `fail_closed`.
 - Safety margin: **5%** of effective per-slot context capacity, rounded up to whole model positions.
-- History retention policy: **maximum context** by default, retaining as many recent complete eligible turns as fit.
+- History retention policy: **maximum context** by default, retaining as many recent eligible historical messages as fit.
 - Optional alternative: **protect recent turns**, with a configurable count of latest completed eligible exchanges that cannot be removed; if those plus mandatory material cannot fit, fail clearly.
 - No summary generation or summary persistence in P8.5. If request-only compaction is insufficient for continuity, optional summaries are a later slice, not a prerequisite.
 
