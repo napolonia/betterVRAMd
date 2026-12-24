@@ -247,12 +247,10 @@ This idea does not mean copying GPU drivers or every operating-system component 
 ## 12. Unified operation-progress popup for WebUI actions
 
 **Scope:** betterVRAMd - WebUI
-**Status:** Future idea — not yet scheduled.
+**Status:** Implemented and closed.
 
-Replace the transient status messages and banners that appear at the top of pages when an operation starts, stops, or otherwise changes application state with the application's custom popup as a consistent live progress surface.
+WebUI operations use a shared custom popup for live progress and success or failure results, replacing competing page-level feedback. Success results dismiss after 8 seconds and failures after 12 seconds. Dismissing a popup or navigating away does not cancel the underlying operation.
 
-For an operation in progress, the popup should show a concise status line that updates as progress information arrives, so the user can see what the application is currently doing without having to infer progress from a sequence of unrelated page-level messages. When the operation finishes, update that same surface with a clear success or failure result rather than leaving the user with an intermediate status.
+The session-only Activity panel lists in-progress operations and the last 20 finished results. Results can be reopened, and Clear finished removes completed entries without affecting active operations. Activity history is not persisted to the database.
 
-Apply this consistently to relevant WebUI actions, including start/stop and other operations that have meaningful progress or a completion result. Keep the feedback tied to the operation that produced it, and avoid showing duplicate or contradictory notifications for the same action.
-
-The intent is a reusable, coherent progress-and-result experience across the WebUI, not a redesign of the underlying operation flows or their lifecycle behavior. 
+Implementation: commits `86d962b` and `302e106` on `vmm-sleep-wake`.
