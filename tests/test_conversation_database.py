@@ -42,6 +42,7 @@ def test_per_message_summaries_are_source_bound_and_do_not_change_messages(tmp_p
     conversation = database.create_conversation("Message summaries")
     user = database.append_message(
         conversation["id"], "user", "Original user prompt",
+        request_id=71,
         client_message_id="summary-user",
     )
     assistant = database.append_assistant_response(
