@@ -1114,22 +1114,22 @@
     return parts.join(" ");
   }
 
-  const operationFeedback = window.betterVRAMdOperationFeedback;
+  const operationFeedback = window.betterVRAMdConfirmation;
 
   function beginOperationFeedback(title, message) {
-    return operationFeedback.start(title, message);
+    return operationFeedback.startOperation(title, message);
   }
 
   function updateOperationFeedback(id, message, percentage = null) {
-    operationFeedback.update(id, message, percentage);
+    operationFeedback.updateOperation(id, message, percentage);
   }
 
   function completeOperationFeedback(id, message) {
-    operationFeedback.complete(id, message);
+    operationFeedback.completeOperation(id, message);
   }
 
   function failOperationFeedback(id, error) {
-    operationFeedback.fail(id, formatError(error));
+    operationFeedback.failOperation(id, formatError(error));
   }
 
   let noticeDismissTimeout = null;
@@ -1143,7 +1143,7 @@
       noticeDismissTimeout = null;
     }
     if (noticeOperationId !== null) {
-      operationFeedback.dismiss(noticeOperationId);
+      operationFeedback.dismissOperation(noticeOperationId);
       noticeOperationId = null;
     }
     if (!text) return;
