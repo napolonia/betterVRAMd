@@ -1423,6 +1423,10 @@
     if (input) input.disabled = true;
     const current = toolboxPluginPreferences[pluginId] || {};
     const next = {...current, [componentId]: enabled};
+    const operationId = beginOperationFeedback(
+      "Tool auto-start preference",
+      (enabled ? "Enabling" : "Disabling") + " auto-start for " + pluginId + "…"
+    );
     try {
       const configResponse = await api("/v1/plugins/" + encodeURIComponent(pluginId) + "/config");
       const config = configResponse.data && typeof configResponse.data === "object" ? configResponse.data : {};
@@ -1433,13 +1437,17 @@
       });
       toolboxSettingsConfigs[pluginId] = {...config};
       toolboxPluginPreferences[pluginId] = next;
+      completeOperationFeedback(
+        operationId,
+        "Auto-start " + (enabled ? "enabled" : "disabled") + " for " + pluginId + "."
+      );
       if (input) input.disabled = false;
     } catch (error) {
       if (input) {
         input.checked = !enabled;
         input.disabled = false;
       }
-      notice("Could not update Tool auto-start preference: " + formatError(error));
+      failOperationFeedback(operationId, error);
     }
   }
 
@@ -1722,6 +1730,10 @@
   async function saveToolboxPluginSetting(pluginId, key, value, input, defaultValue) {
     const previous = toolboxSettingsConfigs[pluginId] || {};
     input.disabled = true;
+    const operationId = beginOperationFeedback(
+      "Save Tool setting",
+      "Saving " + key + " for " + pluginId + "…"
+    );
     try {
       const currentResponse = await api("/v1/plugins/" + encodeURIComponent(pluginId) + "/config");
       const current = currentResponse.data && typeof currentResponse.data === "object" && !Array.isArray(currentResponse.data)
@@ -1731,8 +1743,7 @@
         method: "PUT", body: JSON.stringify(next),
       });
       toolboxSettingsConfigs[pluginId] = next;
-      const status = byId("toolbox-settings-status");
-      if (status) status.textContent = "Saved " + key + " for " + pluginId + ".";
+      completeOperationFeedback(operationId, "Saved " + key + " for " + pluginId + ".");
     } catch (error) {
       const restore = Object.prototype.hasOwnProperty.call(previous, key) ? previous[key] : defaultValue;
       if (input.type === "checkbox") input.checked = restore === true;
@@ -1740,7 +1751,7 @@
         const restoredValues = new Set(restore.map(String));
         for (const option of input.options) option.selected = restoredValues.has(option.value);
       } else if (restore !== undefined && restore !== null) input.value = String(restore);
-      notice("Could not save Tool setting: " + formatError(error));
+      failOperationFeedback(operationId, error);
     } finally {
       input.disabled = false;
     }
@@ -1794,6 +1805,10 @@
 
   async function setToolboxAutoStartMaster(enabled, input) {
     if (input) input.disabled = true;
+    const operationId = beginOperationFeedback(
+      "Toolbox automatic startup",
+      (enabled ? "Enabling" : "Disabling") + " automatic Tool startup…"
+    );
     try {
       const result = await api("/v1/plugins/settings", {
         method: "POST",
@@ -1801,24 +1816,36 @@
       });
       toolboxAutoStartEnabled = result.data?.auto_start_enabled === true;
       renderToolboxSettings();
+      completeOperationFeedback(
+        operationId,
+        "Automatic Tool startup " + (toolboxAutoStartEnabled ? "enabled." : "disabled.")
+      );
     } catch (error) {
       if (input) input.checked = !enabled;
-      notice("Could not update automatic Tool startup: " + formatError(error));
+      failOperationFeedback(operationId, error);
       if (input) input.disabled = false;
     }
   }
 
   async function setToolboxGlobalTool(pluginId, componentId, enabled, input) {
     if (input) input.disabled = true;
+    const operationId = beginOperationFeedback(
+      "Global Tool availability",
+      (enabled ? "Enabling " : "Disabling ") + pluginId + "/" + componentId + "…"
+    );
     try {
       await api("/v1/plugins/tools/availability", {
         method: "POST",
         body: JSON.stringify({plugin_id: pluginId, component_id: componentId, enabled}),
       });
       await Promise.all([refreshToolboxSettings(), refreshChatToolSelector()]);
+      completeOperationFeedback(
+        operationId,
+        "Global availability " + (enabled ? "enabled" : "disabled") + " for " + pluginId + "/" + componentId + "."
+      );
     } catch (error) {
       if (input) input.checked = !enabled;
-      notice("Could not update global Tool availability: " + formatError(error));
+      failOperationFeedback(operationId, error);
       if (input) input.disabled = false;
     }
   }
