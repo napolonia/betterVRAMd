@@ -84,6 +84,7 @@ class VRAMdConfig(BaseModel):
     context_history_retention: Literal["maximum", "protect_recent"] = "maximum"
     context_protected_recent_turns: int = Field(default=0, ge=0, le=1000)
     context_message_summaries_enabled: bool = False
+    context_message_summary_aggregation_enabled: bool = False
     
     # Owned llama.cpp worker
     worker_startup_timeout_seconds: int = Field(default=60, ge=1)
@@ -254,6 +255,7 @@ TOML_MAPPING = {
         "history_retention": "context_history_retention",
         "protected_recent_turns": "context_protected_recent_turns",
         "message_summaries_enabled": "context_message_summaries_enabled",
+        "message_summary_aggregation_enabled": "context_message_summary_aggregation_enabled",
     },
     "worker": {
         "use_separate_process": "use_separate_process",
