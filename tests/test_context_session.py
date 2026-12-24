@@ -648,14 +648,18 @@ def test_cached_historical_summary_replaces_only_its_verified_prefix_before_comp
         {"kind": "active_turn_addition", "message_index": len(second_compaction["messages"])},
         {"kind": "active_turn_addition", "message_index": len(second_compaction["messages"]) + 1},
     ]
-    store.handle_event(41, prepare_event(
+    continuation_event = prepare_event(
         stage_id="stage-2",
         stage_sequence=2,
         messages=continuation_messages,
         provenance=continuation_provenance,
         source_manifest=full_manifest,
         summary_source_manifest=summary_manifest,
-    ))
+    )
+    continuation_event["active_tool_results"] = [{
+        "tool_call_id": "continuation-call", "status": "completed",
+    }]
+    store.handle_event(41, continuation_event)
     continued = store.get_session("turn-1")
     assert continued["original_messages"] == messages
     assert continued["original_provenance"] == provenance
@@ -772,14 +776,18 @@ def test_context_pressure_trims_history_without_generating_summaries():
         {"kind": "active_turn_addition", "message_index": 5},
         {"kind": "active_turn_addition", "message_index": 6},
     ]
-    store.handle_event(41, prepare_event(
+    continuation_event = prepare_event(
         stage_id="stage-2",
         stage_sequence=2,
         messages=continuation_messages,
         provenance=continuation_provenance,
         source_manifest=full_manifest,
         summary_source_manifest=summary_manifest,
-    ))
+    )
+    continuation_event["active_tool_results"] = [{
+        "tool_call_id": "call-1", "status": "completed",
+    }]
+    store.handle_event(41, continuation_event)
 
     def pressure(revision):
         return validate_event(
@@ -1124,6 +1132,9 @@ def test_managed_session_tool_continuation_keeps_source_and_starts_revision_zero
         provenance=second_provenance,
         source_manifest=first["source_manifest"],
     )
+    second["active_tool_results"] = [{
+        "tool_call_id": "call-1", "status": "completed",
+    }]
     store.handle_event(1, second)
 
     snapshot = store.get_session("turn-1")
