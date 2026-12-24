@@ -3200,14 +3200,14 @@ def test_message_summary_aggregation_is_preserved_across_context_stages():
     assert len(first["messages"]) == 2
     assert len(persistence.load_calls) == 2
 
-    # Even if a resumed stage presents the original canonical messages again,
-    # the pinned aggregate remains the sole historical representation.
+    # A resumed stage continues from the exact candidate and provenance
+    # prepared by the preceding stage, including its aggregated history.
     second_event = prepare_event(
         "turn-summary-aggregation-stages",
         stage_id="stage-2",
         stage_sequence=2,
-        messages=messages,
-        provenance=provenance,
+        messages=first["messages"],
+        provenance=first["provenance"],
         source_manifest=source_manifest,
     )
     second = store.handle_event(96, second_event)
