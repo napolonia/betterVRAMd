@@ -2,7 +2,7 @@
 
 **Status:** Permanent implementation record. Repository module mapping, package and runtime contracts, Toolbox UI/API behavior, persistence, Worker integration, and current acceptance evidence are maintained here. This document describes implemented behavior and its evidence; the active future-work backlog is maintained separately in [Toolbox Next Tasks](../TOOLBOX_NEXT_TASKS_TEMP.md).
 
-This document is the implementation record for the Toolbox subsystem. It describes what exists in the repository, where it lives, its API and persistence contracts, and the evidence and limitations of the implemented behavior.
+This document is the implementation record for the Toolbox subsystem. It describes what exists in the repository, where it lives, its API and persistence contracts, and the evidence and limitations of the implemented behavior. P6 is partially implemented, not closed: work was paused while Context Management limitations affected the intended Tool workflows. With P8 now complete, P6 is the next phase to resume. The backlog remains authoritative for unfinished work; resumption begins by reconciling those items against the current code and validating them rather than assuming P8 automatically resolves every prior blocker.
 
 ## 1. Implementation map
 
