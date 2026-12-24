@@ -50,6 +50,7 @@ class ManagedContextSessionStore:
         summary_persistence: Any | None = None,
         summary_generator: Any | None = None,
         message_summaries_enabled: bool = False,
+        summarization_enabled: bool = False,
     ) -> None:
         self._lock = threading.RLock()
         self._sessions: dict[str, dict[str, Any]] = {}
@@ -57,6 +58,9 @@ class ManagedContextSessionStore:
         self._summary_persistence = summary_persistence
         self._summary_generator = summary_generator
         self._message_summaries_enabled = bool(message_summaries_enabled)
+        # Historical and active-Tool summarization is dormant unless explicitly
+        # enabled by a caller. The production Worker currently uses trimming only.
+        self._summarization_enabled = bool(summarization_enabled)
         self._policy = {
             "safety_margin_percent": safety_margin_percent,
             "history_retention": history_retention,
@@ -490,7 +494,7 @@ class ManagedContextSessionStore:
                 # Reuse a verified persisted summary before accepting the full
                 # candidate. A cache hit is a context substitution, not summary
                 # generation; native measures the revised candidate next.
-                if not session["summary_lookup_attempted"]:
+                if self._summarization_enabled and not session["summary_lookup_attempted"]:
                     session["summary_lookup_attempted"] = True
                     logger.debug(
                         "[CONTEXT_TRACE] phase=summary_cache_lookup request=%s turn=%s stage=%s coverage_before=%s",
@@ -551,7 +555,8 @@ class ManagedContextSessionStore:
                 # user-delimited canonical history group. Each replacement is
                 # regenerated from the original pinned source, never the prior summary.
                 if (
-                    canonical_source_available
+                    self._summarization_enabled
+                    and canonical_source_available
                     and session.get("summary_applied")
                 ):
                     expanded_manifest = self._next_historical_summary_manifest(session)
@@ -605,7 +610,11 @@ class ManagedContextSessionStore:
                 # The production path has an independently pinned canonical
                 # snapshot. Generate from that source before request-only pruning;
                 # the summary can cover canonical rows absent from inference selection.
-                if canonical_source_available and not session["summary_generation_attempted"]:
+                if (
+                    self._summarization_enabled
+                    and canonical_source_available
+                    and not session["summary_generation_attempted"]
+                ):
                     session["summary_generation_attempted"] = True
                     logger.debug(
                         "[CONTEXT_TRACE] phase=summary_generate_initial request=%s turn=%s stage=%s sequence=%s revision=%s positions=%s usable_budget=%s canonical_messages=%s",
@@ -716,7 +725,7 @@ class ManagedContextSessionStore:
                 if not canonical_source_available:
                     # Legacy fixtures may summarize only after their eligible
                     # request-local history has been compacted.
-                    if not session["summary_generation_attempted"]:
+                    if self._summarization_enabled and not session["summary_generation_attempted"]:
                         session["summary_generation_attempted"] = True
                         summary_candidate = self._generate_historical_summary_candidate(
                             session,
@@ -750,9 +759,9 @@ class ManagedContextSessionStore:
                             }
 
                 # Active Tool results are the final optional reduction source.
-                active_summary_candidate = self._generate_active_tool_result_candidate(
-                    session,
-                    measurements,
+                active_summary_candidate = (
+                    self._generate_active_tool_result_candidate(session, measurements)
+                    if self._summarization_enabled else None
                 )
                 if active_summary_candidate is not None:
                     revised_messages, revised_provenance, summarized_call_ids = active_summary_candidate
