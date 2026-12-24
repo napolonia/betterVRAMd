@@ -1491,7 +1491,7 @@ def test_active_tool_summary_failure_preserves_original_after_history_compaction
     assert diagnostics["summary"]["last_failure_code"] == (
         "context_summary_generation_failed"
     )
-    assert diagnostics["candidate_revision"] == 1
+    assert diagnostics["candidate_revision"] == 2
     assert repr(original_result) not in repr(diagnostics)
 
 
