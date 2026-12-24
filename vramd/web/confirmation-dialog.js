@@ -66,6 +66,8 @@
       dialog.setAttribute("aria-modal", "true");
       dialog.setAttribute("aria-labelledby", "confirmation-title");
       dialog.setAttribute("aria-describedby", "confirmation-message");
+      dialog.removeAttribute("aria-live");
+      dialog.removeAttribute("data-state");
       eyebrow.textContent = "CONFIRM ACTION";
       cancelButton.hidden = false;
       confirmButton.hidden = false;
@@ -93,6 +95,7 @@
       dialog.removeAttribute("aria-modal");
       dialog.setAttribute("aria-labelledby", "confirmation-title");
       dialog.setAttribute("aria-describedby", "confirmation-message");
+      dialog.dataset.state = current.error ? "error" : current.active ? "running" : "success";
       eyebrow.textContent = "OPERATION";
       title.textContent = current.title;
       message.textContent = current.message;
