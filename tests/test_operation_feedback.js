@@ -126,3 +126,43 @@ test("operation popup markup and styles are loaded by the WebUI", () => {
   assert.match(css, /\.operation-feedback-popup/);
   assert.match(css, /pointer-events: none/);
 });
+
+
+test("transient notices share the operation popup instead of a page banner", () => {
+  const root = path.join(__dirname, "..", "vramd", "web");
+  const app = fs.readFileSync(path.join(root, "app.js"), "utf8");
+  const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
+  assert.match(app, /operationFeedback\.notify\(text, isError\)/);
+  assert.match(app, /operationFeedback\.dismiss\(noticeOperationId\)/);
+  assert.doesNotMatch(html, /id="notice"/);
+});
+
+test("model and Toolbox operations publish progress and one terminal result", () => {
+  const root = path.join(__dirname, "..", "vramd", "web");
+  const app = fs.readFileSync(path.join(root, "app.js"), "utf8");
+  const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
+
+  const loadWatch = app.slice(
+    app.indexOf("function startModelLoadProgressWatch("),
+    app.indexOf("\n  function renderModelLifecycleError", app.indexOf("function startModelLoadProgressWatch("))
+  );
+  assert.match(loadWatch, /updateOperationFeedback\(operationId/);
+
+  const runtimeStart = app.indexOf("async function setToolboxPluginRuntime(");
+  const runtimeEnd = app.indexOf("\n  async function updateToolboxPlugin", runtimeStart);
+  const runtime = app.slice(runtimeStart, runtimeEnd);
+  assert.match(runtime, /beginOperationFeedback\(/);
+  assert.match(runtime, /completeOperationFeedback\(/);
+  assert.match(runtime, /failOperationFeedback\(/);
+
+  const installStart = app.indexOf('byId("toolbox-plugin-install-form")?.addEventListener');
+  const installEnd = app.indexOf("\n  let toolboxSettingsRows", installStart);
+  const install = app.slice(installStart, installEnd);
+  assert.match(install, /updateOperationFeedback\(operationId/);
+  assert.match(install, /completeOperationFeedback\(operationId/);
+  assert.match(install, /failOperationFeedback\(operationId/);
+
+  assert.doesNotMatch(html, /id="model-operation-feedback"/);
+  assert.doesNotMatch(html, /id="model-registration-progress"/);
+  assert.doesNotMatch(html, /id="toolbox-install-progress"/);
+});
