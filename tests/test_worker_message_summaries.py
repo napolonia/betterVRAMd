@@ -98,7 +98,7 @@ def test_worker_prepares_only_the_current_user_message_summary(monkeypatch):
         selected_source_manifest=selected_source,
         request_tag=74,
     )
-    assert len(generation_calls) == 2
+    assert len(generation_calls) == 1
 
 
 
