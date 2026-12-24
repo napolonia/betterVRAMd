@@ -7565,6 +7565,19 @@ class BetterVRAMdAPI:
                             "working" if counts["running"] else "queued"
                         )
                     return {"data": activity}
+                if path.startswith("/v1/conversations/") and path.endswith("/message-summaries"):
+                    conversation_id = unquote(
+                        path[len("/v1/conversations/"):-len("/message-summaries")].rstrip("/")
+                    )
+                    if not conversation_id or "/" in conversation_id:
+                        raise ApiRequestError(400, "Invalid conversation ID.")
+                    try:
+                        summaries = owner.manager.conversation_database.list_message_summaries(
+                            conversation_id
+                        )
+                    except ConversationNotFoundError as exc:
+                        raise ApiRequestError(404, "Conversation not found.") from exc
+                    return {"data": summaries}
                 if path.startswith("/v1/conversations/") and path.endswith("/summary"):
                     conversation_id = unquote(
                         path[len("/v1/conversations/"):-len("/summary")].rstrip("/")
