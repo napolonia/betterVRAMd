@@ -1324,7 +1324,6 @@ class ManagedContextSessionStore:
                 "historical_chat",
                 attempted=1,
             )
-            session["summary_source_manifest"] = copy.deepcopy(working_manifest)
             logger.debug(
                 "[CONTEXT_TRACE] phase=summary_candidate_accepted request=%s turn=%s stage=%s candidate_messages=%s source_messages=%s",
                 session.get("model_turn_request_id"), session.get("turn_id"),
