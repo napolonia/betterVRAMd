@@ -767,6 +767,6 @@ The implemented trim operation is message-granular, not whole-turn-granular. `ch
 
 For `protect_recent`, the protected newest completed exchanges are identified from the original pinned source manifest; removal still proceeds one message at a time outside those protected groups. The repository template uses `history_retention = "maximum"` and `protected_recent_turns = 0`.
 
-Strategy 3 adds an earlier ephemeral reduction step when its aggregate is present: Context removes the oldest aggregate entry and remeasures. This does not change Strategy 0's canonical-history fallback or mutate database records. See the reconciled P8.6 slice for the combined Strategy 1 + 3 + 0 flow.
+Strategy 3 adds an earlier ephemeral reduction step when its aggregate is present: Context removes the oldest aggregate entry and remeasures. This aggregate-entry removal is always oldest-first and is not filtered by the ordinary `protect_recent` policy; that setting governs subsequent canonical-message trimming. This does not change Strategy 0's canonical-history fallback or mutate database records. See the reconciled P8.6 slice for the combined Strategy 1 + 3 + 0 flow.
 
 The P8.5 foundation was subsequently exercised as part of the full user-run Python suite on 2026-12-24: **2,790 passed in 275.92s**. P8.6 focused Context/Worker/configuration tests passed **77 tests**, and the user confirmed live compaction and summarization behavior.
