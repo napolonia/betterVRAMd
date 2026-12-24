@@ -1257,6 +1257,7 @@ class ManagedContextSessionStore:
                     for part in group
                 ),
                 map_first=False,
+                allow_map_reduce=False,
             )
             logger.debug(
                 "[CONTEXT_TRACE] phase=summary_inference_complete request=%s turn=%s stage=%s",
