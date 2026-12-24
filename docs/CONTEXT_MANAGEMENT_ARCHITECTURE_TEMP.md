@@ -350,61 +350,40 @@ Diagnostics should avoid leaking secrets or unnecessarily duplicating sensitive 
 
 ## 11. Persistence and recovery
 
-The conversation database remains the owner of canonical messages and active-turn persistence. Context Management may eventually own derived summary records or metadata, but those records must be rebuildable from canonical history.
+Canonical conversation messages and active-turn persistence remain owned by ConversationDatabase. Per-message summaries are stored separately in `conversation_message_summaries`, keyed by canonical message ID and protected by a source fingerprint. They are derived state and never replace canonical messages.
 
-The proposed direction is to store durable conversation summaries/context state in a **separate database table**, rather than adding summary content to canonical conversation messages or Tool-call/result events. This keeps derived context maintenance independent from the actual chat history and protects the integrity of the event/message record.
+Strategy 3's aggregated historical context is temporary request state. It is not stored in the database. Strategy 0 trimming also changes only the inference candidate. Neither operation deletes or rewrites canonical messages or individual summary records.
 
-A conceptual record is a mapping from a conversation to its derived summary context. The exact schema is deliberately not settled yet. At minimum, the design will need to identify the conversation and the portion of canonical history represented by the summary (for example, a source message/event watermark or covered-through identifier), so reconstruction cannot accidentally skip or duplicate messages. It may also need summary version/status and timestamps. Do not bind durable state to a transient Worker process ID; Worker restart or sleep/wake must not lose it.
+Summary publication verifies that the canonical source message still matches the expected fingerprint. Conversation/message foreign-key cascades remove associated summary rows when their canonical owners are deleted. Summary lookup excludes backup messages and validates the current canonical source before returning stored text.
 
-The conversation association is the isolation boundary: every chat gets its own derived context record(s), even when several chats are handled by the same Worker. Whether summary content itself should be shared across model identities, or whether model-specific variants are needed, remains an open design decision. Keep that separate from the per-model runtime budgeting and formatting performed by the Worker-owned Context Management subsystem.
+A Chat remains usable when summaries are missing or stale. Inference preparation uses the available valid summaries and the configured request-only trimming path; it does not require a conversation-level summary record.
 
-This storage is derived state, not a second canonical history. It must be possible to invalidate or rebuild it from the original conversation history. The first budgeting implementation may still use request-only compaction without writing summaries; persistent summary storage should be introduced only after its schema, source watermark, invalidation, concurrency, and recovery semantics are specified.
+## 12. Implementation status and progression
 
-The design must define how summary writes interact with:
+The P8 Context implementation is delivered through the following verified layers:
 
-- Conversation edits and message deletion.
-- Retry and regeneration.
-- Interrupted or failed assistant turns.
-- Tool execution recovery.
-- Concurrent requests or conversation updates.
-- Database migration and application restart.
+1. **P8.3/P8.4 — native Context stage preparation and validation:** the native route and Worker exchange correlated preparation/validation events and accept, revise, or fail decisions. The complete route is rerun and remeasured after a candidate revision.
+2. **P8.5 / Strategy 0 — managed budgeting and oldest-first request-only trimming:** every persistent managed model-turn stage is checked against native measurements, output reserve, and the configured safety margin. One oldest eligible historical message is removed per ordinary trim revision.
+3. **P8.6 / Strategy 1 — per-message summaries:** the incoming current user message may be summarized before inference; a completed final assistant response may be summarized after inference. Individual summaries are persisted separately with source-fingerprint validation.
+4. **Strategy 3 — deterministic aggregation:** available historical per-message summaries are combined in application code into one ephemeral inference-context message. No model call or aggregate persistence is involved.
 
-A failed summary update must not corrupt canonical history or prevent a conversation from being reconstructed. Request-only compaction should not require a database mutation.
+The production Worker disables the legacy historical-range/active-Tool summarization path. Strategy 2 map/reduce remains retained but inactive. Summary quality and inference-presentation refinements are deferred.
 
-## 12. Proposed implementation progression
-
-The detailed execution checkpoints and acceptance tests live in [CONTEXT_BUDGETING_TEMP.md](CONTEXT_BUDGETING_TEMP.md). The architecture suggests this progression:
-
-1. **Inspect current behavior:** trace all model submission paths, request assembly, tokenizer/template use, context-size resolution, generation reserve, and Tool continuation state.
-2. **Establish shared accounting:** implement or consolidate one preflight path for initial inference, continuation, retry, edit, and regeneration.
-3. **Implement safe request-only compaction:** retain canonical history and compact oldest eligible complete turns from the inference representation.
-4. **Protect Tool continuation:** verify every pause/resume cycle, call/result pairing, and repeated Tool round.
-5. **Add summary capabilities:** define summary schema, provenance, update/invalidation, and bounded summarization execution before implementing persistent or hierarchical summaries.
-6. **Add selective context retrieval:** only after relevance, provenance, privacy, and deterministic budgeting are designed.
-7. **Verify runtime behavior:** test long ordinary conversations and multi-round Tool workflows under deliberately constrained context windows.
-
-The first accepted implementation does not need every advanced strategy. It must establish the correct subsystem boundary and safe shared budgeting foundation so additional strategies can be added without redesigning inference ownership.
+Detailed implementation and user-run acceptance evidence are recorded in the reconciled P8.5 and P8.6 TEMP slices. The roadmap is updated only after this implementation record is reconciled.
 
 ## 13. Non-goals and deferred decisions
 
-The following are not prerequisites for the first budgeting slice:
+The following are not part of the delivered P8 implementation:
 
-- Vector databases, embeddings, or semantic search.
-- Automatic retrieval or injection from the Library.
-- A general-purpose long-term user Memory system. Conversation summaries and user memory are distinct concepts and need separate semantics.
-- Arbitrary Tool-result truncation.
-- Automatic changes to model context size or VRAM admission policy.
-- Moving Scheduler, Manager, Worker, or Toolbox responsibilities into Context Management.
+- Strategy 2 map/reduce is retained in code but disabled in the production Worker path.
+- Model-generated global conversation summaries.
+- Historical summary backfill for messages that have no saved per-message summary.
+- Chunking or retrying an oversized individual per-message summary request.
+- Active Tool-result summarization or rewriting.
+- Relevance-based retrieval, embeddings, vector stores, or automatic Library injection.
+- Further refinement of summary content quality and model interpretation of the aggregate's `#n` references.
 
-Open decisions to settle during design/implementation investigation include:
-
-- The exact module/API boundary and prepared-request data contract.
-- Whether token accounting can be exact for every currently supported text and multimodal request path.
-- Generation reserve and safety-margin configuration semantics.
-- Summary storage format and update/invalidation policy.
-- Whether summaries are produced by the active model or another configured mechanism, and how their own inference is budgeted.
-- How full Tool results can be referenced or selectively recovered after compaction.
-- How context selection should evolve from deterministic recency-based policy to relevance-based retrieval.
+These may be considered in future work, but they are not prerequisites for P8 closure and must not be described as implemented.
 
 ## 14. Architectural invariants
 
@@ -589,68 +568,17 @@ This section defines the responsibilities and information that must cross the bo
 
 The first implementation slice should turn this logical contract into explicit Python and C++ types and state transitions only after the remaining feedback/rebuild questions are resolved. It must preserve the native Tool loop and the existing Manager/Scheduler/Worker/Toolbox ownership boundaries.
 
-## 17. Validation feedback protocol options
+## 17. Implemented validation feedback protocol
 
-The source investigation establishes that the native route can pause after template application and prompt processing, before task submission, while the route-local request and media state remain alive. The main IPC reader can receive a correlated reply while the model-turn dispatcher waits. This makes an app decision at the post-processing gate feasible.
+P8 selected the explicit application decision at the post-processing native gate (Option A). For every managed inference stage, native code applies the chat template and processes text/multimodal input, then sends a correlated measurement event before task submission. Worker-owned Context Management returns one of:
 
-The remaining design question is how often that gate must synchronously involve betterVRAMd.
+- `accept`: submit the already-processed candidate;
+- `revise`: replace the structured candidate and rerun the complete native route, including formatting, processing, and measurement;
+- `fail`: terminate before task submission.
 
-### 17.1 Option A: explicit app decision for every processed candidate
+The implementation uses the existing private IPC channel and correlated Context event/reply types. Candidate revisions are handled within the same stage; Tool continuations begin a new stage with the same pinned canonical source and the accumulated active-turn additions. The native hard context limit remains independent of the application's usable-budget policy.
 
-For each candidate:
-1. Native code applies the template and processes text/MTMD input.
-2. Before task submission, native code sends a correlated measurement event containing the actual prompt metrics, effective capacity, and parsed generation limit.
-3. The app's internal context consumer invokes Context Management.
-4. Context Management returns one of: accept this candidate, provide a revised structured message representation, or fail with a reason.
-5. Native code queues the already-processed task on accept, rebuilds the request on revise, or returns an error on fail.
-
-**Advantages**
-- The app directly applies its own usable-budget and generation-headroom policy using actual native measurements.
-- The native route can reuse the already-tokenized task on acceptance.
-- Compaction can be iterative and informed by the measured result of each candidate.
-- The ownership contract is explicit and easy to reason about.
-
-**Costs**
-- Adds a blocking app roundtrip for every inference stage, including candidates that fit comfortably.
-- Each additional compaction attempt adds another measurement/decision cycle.
-- Requires a dedicated internal event/response path and well-defined wait/cancellation handling.
-
-### 17.2 Option B: app supplies an ordered candidate set
-
-Context Management prepares multiple progressively compacted candidate message representations in one response. Native code processes them in order and selects the first candidate that satisfies the app-supplied budget target and the hard runtime limit.
-
-**Advantages**
-- Avoids an app roundtrip after every candidate.
-- Keeps all template/tokenization/MTMD measurements native.
-- Allows the native route to reuse the selected candidate's already-processed task.
-
-**Costs**
-- The app must generate a useful candidate sequence without seeing the exact cost of each candidate first.
-- Candidate payloads and repeated media processing may increase memory and work.
-- The protocol needs deterministic ordering, candidate identity, and a clear all-candidates-failed result.
-- It is less adaptive when a candidate is close to the limit or when multimodal processing changes the expected cost.
-
-### 17.3 Option C: native fast-path check with app callback only when needed
-
-The app supplies explicit policy inputs with the prepared request (for example, the configured generation reserve and safety margin). Native code measures the processed prompt and compares it with the resulting app-defined target. If it fits, it queues without waiting for another app decision. If it does not, it sends the measurement to Context Management and waits for a revised candidate or failure.
-
-**Advantages**
-- Avoids the post-processing roundtrip for the common fit case.
-- Keeps the policy parameters owned/configured by the app while using native measurements.
-- Retains adaptive compaction for candidates that exceed the target.
-
-**Costs**
-- The native side must evaluate a small, precisely specified policy expression supplied by the app.
-- The contract must distinguish applying app-supplied numeric policy inputs from owning the policy itself.
-- More protocol states exist than in Option A, especially around fast-path acceptance and slow-path revision.
-
-### 17.4 Protocol decision remains open
-
-The options above are investigation branches, not an accepted protocol design. No option is selected yet.
-
-The next architecture investigation should resume from the existing IPC source findings and trace the concrete protocol mechanisms available on both sides: command/event framing, request correlation, reply routing, concurrent pending operations, dispatch-thread waiting, cancellation and shutdown wake-up, error propagation, and the Python reader/consumer execution model. The goal is to select and specify the actual IPC exchange for per-stage context preparation and post-processing validation while preserving the existing native Tool-call/result flow.
-
-This is a continuation of the P8.2 native Worker investigation, not a request to redesign the Worker architecture or reopen already-established ownership boundaries. The exact event and reply types, stage state machine, and native route integration should be documented from the source before implementation.
+The alternative ordered-candidate-set and native-fast-path options were investigated but were not selected.
 
 ## 18. Implemented per-message summary persistence
 
@@ -679,7 +607,7 @@ Summary lookup independently recomputes the current canonical message fingerprin
 
 The fingerprint is an integrity/version check for one canonical message. The implementation does not use the earlier proposed conversation-level contiguous-turn coverage manifest for per-message summaries.
 
-## 20. Native Context Management IPC contract (proposed v1)
+## 20. Native Context Management IPC contract (implemented)
 
 This contract extends the existing framed main IPC channel. It does not add a socket, change Worker ownership, move the native Tool loop, or make Context Management responsible for model lifecycle. The selected Worker is already awake before the first Context Management event. Summary inference uses that same Worker model through an independent ordinary inference request.
 
@@ -713,7 +641,7 @@ The Python IPC client must preserve the existing public `on_turn_event(data)` ca
 
 The reply payloads use the common fields `model_turn_request_id`, `turn_id`, `stage_id`, `stage_sequence`, and `candidate_revision`. `context_prepared` adds `outcome: "ready" | "fail"`; ready carries `messages` and `provenance`, fail carries a typed `error: {code, message}`. `context_decision` adds `decision: "accept" | "revise" | "fail"`; revise carries replacement `messages` and `provenance`, fail carries the same typed error. For revise, the echoed revision identifies the rejected candidate; native code advances exactly one revision. Each command's outer IPC request ID correlates only its own acknowledgement and is not the model-turn cancellation identity.
 
-The current Worker protocol does not yet implement these Context events or reply commands. The updated `docs/worker-ipc.md` marks them as planned rather than current behavior.
+The Context events and reply commands are implemented. The current wire-level contract and event payload details are maintained in `docs/worker-ipc.md`.
 
 ### 20.3 Stage state machine
 
@@ -822,7 +750,7 @@ Worker construction currently receives configuration through LifecycleController
 
 Summary inference uses a Tool-free ordinary `chat_completion`, not `model_turn`. Only `model_turn` creates Context stage events, so the recursion boundary is structural and the private purpose marker is consumed in Python before native payload serialization.
 
-The next implementation boundary is P8.4.1: implement and review the IPC Context event/reply transport independently, leaving the route gate and Context policy disconnected. This makes request correlation, acknowledgement, cancellation and shutdown behavior independently reviewable before native route interception is connected.
+P8.4.1 and subsequent native stage-gate integration are implemented. The current protocol contract is documented in `docs/worker-ipc.md`; this historical decision record is retained to explain the selected boundary, not as pending work.
 
 
 ---
