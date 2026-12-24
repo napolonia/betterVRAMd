@@ -72,7 +72,7 @@ The complete candidate is processed through the native formatting and measuremen
 
 If an aggregated candidate is still over budget, Context first removes the oldest entry from the temporary aggregate, rebuilds that aggregate, and requests a fresh native measurement. This is request-time reduction of the ephemeral aggregate only; it does not delete or alter the underlying canonical message or its saved per-message summary.
 
-If no aggregate entries remain and the candidate is still over budget, the ordinary message-granular history trim selects the oldest eligible removable historical message according to the configured history-retention policy. The candidate is revised and remeasured after each removal. The current user message and protected active-turn material are not ordinary history-trim targets.
+If no aggregate entries remain and the candidate is still over budget, the ordinary message-granular history trim selects the oldest eligible removable historical message according to the configured history-retention policy. The candidate is revised and remeasured after each removal. The aggregate-entry removal itself is always oldest-first and is not filtered by the ordinary `protect_recent` policy; that setting governs the subsequent canonical-message trim. The current user message and protected active-turn material are not ordinary history-trim targets.
 
 If no eligible history remains and the required candidate still exceeds the usable budget, Context returns the existing budget-exceeded outcome before inference submission.
 
