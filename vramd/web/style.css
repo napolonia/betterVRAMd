@@ -163,8 +163,6 @@ td .muted { display: block; font-weight: 400; font-size: 10px; margin-top: 3px; 
 .request-item { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 11px; border: 1px solid #293645; border-radius: 10px; background: #0d131b; }
 .request-item strong { display: block; font-size: 11px; }
 .request-item small { display: block; color: var(--muted); margin-top: 4px; font-size: 10px; }
-.notice { padding: 11px 14px; margin: -10px 0 15px; border-radius: 10px; border: 1px solid #73504a; color: #ffd1c6; background: #2a1c1c; font-size: 12px; }
-.notice[hidden] { display: none; }
 footer { display: flex; justify-content: space-between; gap: 10px; color: #657487; font-size: 10px; padding: 22px 4px 0; }
 @media (max-width: 850px) {
   .intro { align-items: stretch; flex-direction: column; }
