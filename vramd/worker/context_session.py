@@ -161,6 +161,13 @@ class ManagedContextSessionStore:
             current = self._sessions.get(turn_id)
             canonical_history_source = self._canonical_history_sources.get(turn_id)
 
+        if summary_source_manifest is None and current is not None:
+            summary_source_manifest = current.get("summary_source_manifest")
+        if canonical_history_source_manifest is None and isinstance(
+            canonical_history_source, Mapping
+        ):
+            canonical_history_source_manifest = canonical_history_source.get("manifest")
+
         provenance = self._extend_active_turn_provenance(
             messages,
             provenance,
