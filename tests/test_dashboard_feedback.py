@@ -55,8 +55,9 @@ def test_model_load_progress_uses_backend_stages_without_fake_percentages():
         Path(__file__).parents[1] / "vramd" / "core" / "manager.py"
     ).read_text(encoding="utf-8")
 
-    assert 'function renderModelLoadProgress(name, progress)' in app
-    assert 'startModelLoadProgressWatch(name)' in app
+    assert 'function startModelLoadProgressWatch(name, operationId)' in app
+    assert 'updateOperationFeedback(' in app
+    assert 'beginOperationFeedback(' in app
     assert '"/v1/models/load/status"' in app
     for stage in ("preparing_gpu", "starting_worker", "loading_model", "waking_model", "ready", "failed"):
         assert stage in app or stage in server or stage in manager
@@ -72,9 +73,10 @@ def test_model_actions_scroll_their_feedback_into_view():
 
     assert 'function scrollMessageIntoView(node)' in app
     assert 'node.scrollIntoView({ behavior: "smooth", block: "center" });' in app
-    assert 'renderModelActionProgress(name, "load");' in app
+    assert 'beginOperationFeedback(' in app
     assert 'scrollMessageIntoView(panel);' in app
-    assert 'scrollMessageIntoView(byId("model-operation-feedback"));' in app
+    assert 'completeOperationFeedback(operationId, successMessage);' in app
+    assert 'failOperationFeedback(operationId, actionError);' in app
 
 
 def test_model_load_terminal_progress_does_not_keep_the_processing_spinner():
@@ -85,11 +87,12 @@ def test_model_load_terminal_progress_does_not_keep_the_processing_spinner():
         Path(__file__).parents[1] / "vramd" / "web" / "style.css"
     ).read_text(encoding="utf-8")
 
-    assert 'progress?.status === "completed" || progress?.stage === "ready"' in app
-    assert 'progress?.status === "failed" || progress?.stage === "failed"' in app
-    assert '"model-action-progress model-action-result"' in app
-    assert '"chat-progress model-action-progress"' in app
-    assert ".chat-progress::before" in styles
+    popup = (Path(__file__).parents[1] / "vramd" / "web" / "operation-feedback.js").read_text(encoding="utf-8")
+    assert 'panel.dataset.state = current.error ? "error" : current.active ? "running" : "success";' in popup
+    assert 'panel.setAttribute("role", current.error ? "alert" : "status");' in popup
+    assert 'progress.hidden = !current.active;' in popup
+    assert 'operationFeedback.update(' in app
+    assert ".operation-feedback-popup[data-state=\"success\"]" in styles
 
 
 def test_worker_startup_log_includes_model_and_projector_paths():
