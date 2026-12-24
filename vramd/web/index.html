@@ -351,7 +351,7 @@
                   <div id="chat-tools-list" class="chat-tools-list" aria-live="polite"></div>
                 </div>
               </details>
-              <button id="chat-summary-open" class="button secondary compact-button composer-attach-button" type="button">Summary</button>
+              <button id="chat-summary-open" class="button secondary compact-button composer-attach-button" type="button">Summaries</button>
             </div>
             <div id="chat-attachments-preview" class="chat-attachments-preview" aria-live="polite"></div>
             <div class="composer-controls">
@@ -791,25 +791,11 @@
     <section id="context-summary-modal" class="settings-modal context-summary-modal" role="dialog" aria-modal="true" aria-labelledby="context-summary-title" hidden>
       <div class="settings-modal-dialog context-summary-dialog" tabindex="-1">
         <header class="settings-modal-header">
-          <div><p class="eyebrow">DERIVED CONTEXT</p><h2 id="context-summary-title">Conversation summary</h2><p id="context-summary-subtitle" class="muted compact"></p></div>
-          <button id="context-summary-close" class="button quiet compact-button" type="button" aria-label="Close summary">Close</button>
+          <div><p class="eyebrow">PER-MESSAGE CONTEXT</p><h2 id="context-summary-title">Per-message summaries</h2><p id="context-summary-subtitle" class="muted compact"></p></div>
+          <button id="context-summary-close" class="button quiet compact-button" type="button" aria-label="Close summaries">Close</button>
         </header>
-        <div id="context-summary-status" class="muted compact" role="status" aria-live="polite">Loading saved summary…</div>
+        <div id="context-summary-status" class="muted compact" role="status" aria-live="polite">Loading saved message summaries…</div>
         <div id="context-summary-content" class="context-summary-content"></div>
-        <section class="context-summary-generation" aria-label="Manual summary generation">
-          <div class="context-summary-working">
-            <div class="context-summary-working-heading">
-              <strong>Generation activity</strong>
-              <span id="context-summary-elapsed" class="muted compact">Idle</span>
-            </div>
-            <div id="context-summary-log" class="context-summary-log" role="log" aria-live="polite" aria-relevant="additions text">
-              <p class="context-summary-log-empty">Generate a summary to see the live Scheduler and model activity here.</p>
-            </div>
-          </div>
-          <div class="context-summary-generation-actions">
-            <button id="context-summary-generate" class="button primary" type="button">Generate summary</button>
-          </div>
-        </section>
       </div>
     </section>
 
