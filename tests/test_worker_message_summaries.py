@@ -381,3 +381,39 @@ def test_worker_assistant_summary_uses_active_chat_max_tokens(monkeypatch):
 
     assert captured["max_tokens"] == 777
     assert result["assistant_message_summary"] == "Assistant response summary."
+
+
+def test_worker_requires_per_message_summaries_for_aggregation():
+    config = SimpleNamespace(
+        context_message_summaries_enabled=False,
+        context_message_summary_aggregation_enabled=True,
+        context_management_mode="managed",
+        context_safety_margin_percent=5.0,
+        context_history_retention="maximum",
+        context_protected_recent_turns=0,
+        context_size=2048,
+    )
+
+    with pytest.raises(ValueError, match="requires per-message summaries"):
+        WorkerProcess(config)
+
+
+def test_worker_passes_aggregation_switch_to_managed_context_store():
+    config = SimpleNamespace(
+        context_message_summaries_enabled=True,
+        context_message_summary_aggregation_enabled=True,
+        context_management_mode="managed",
+        context_safety_margin_percent=5.0,
+        context_history_retention="maximum",
+        context_protected_recent_turns=0,
+        context_size=2048,
+    )
+    worker = WorkerProcess(
+        config,
+        context_database_provider=lambda: MessageSummaryDatabase(),
+    )
+
+    assert worker._message_summary_strategy_enabled is True
+    assert worker._message_summary_aggregation_enabled is True
+    assert worker._context_session_store._message_summaries_enabled is True
+    assert worker._context_session_store._message_summary_aggregation_enabled is True
