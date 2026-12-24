@@ -57,9 +57,8 @@ def context_prepare(turn_id: str) -> dict:
         "source_manifest": {},
         "messages": [{"role": "user", "content": "hello"}],
         "provenance": [],
-        "instructions": {},
+        "active_tool_results": [],
         "request_config": {},
-        "dependencies": {},
     }
 
 
