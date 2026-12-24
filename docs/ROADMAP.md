@@ -166,13 +166,13 @@ Implementation and acceptance evidence have been consolidated into the permanent
 
 ### Remaining and deferred scope
 
-- Actual Integration connection adapters/lifecycle, native MCP server connections, capability mapping, and MCP connection management UI.
-- Initial Web Search and workspace-restricted read-only Files Tools.
+- Integration configuration UI for creating/configuring instances, selecting among eligible instances, and chat-specific configuration-value overlays; additional built-in and direct HTTP/API adapters. Native MCP STDIO connection management, authorized Tool dispatch, and the installed Web Search chat path are already implemented and accepted for their tested paths.
+- Workspace-restricted read-only Files Tool.
 - Persistent global sandbox defaults and per-plugin overrides; Windows sandbox enforcement and real delegated-cgroup v2 enforcement acceptance on WSL.
 - User-facing operation cancellation, Force Quit, and dependent-component shutdown safeguards.
 - Full CLI Tool activity/approval interaction parity.
 - Application-managed VRAM resource coordination for VRAM-intensive Tools.
-- Additional integrated acceptance for MCP/non-MCP Integrations, initial Tools, cancellation, and VRAM-intensive Tool flows.
+- Additional integrated acceptance for new Integration adapters, the Files Tool, cancellation, and VRAM-intensive Tool flows.
 - Model-specific native Tool-call compatibility remains a compatibility caveat; see [Toolbox Architecture](TOOLBOX/TOOLBOX_ARCHITECTURE.md#11-worker-owned-model-turn) and [Toolbox Implementation](TOOLBOX/TOOLBOX_IMPLEMENTATION.md#9-tests-and-acceptance-evidence).
 
 **Resumption order:** Resume P6 now that P8 is complete. Reconcile the existing implementation and [Toolbox Next Tasks](TOOLBOX_NEXT_TASKS_TEMP.md) against current code, then continue in bounded implementation slices. P6-specific CLI Tool interaction parity remains part of the Toolbox backlog where required to deliver Toolbox functionality; it must not be confused with the broader later CLI update planned as P9. Once accepted, update the permanent Toolbox documentation and remove completed items from the backlog.
