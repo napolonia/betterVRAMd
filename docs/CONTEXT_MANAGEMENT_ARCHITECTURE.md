@@ -192,7 +192,7 @@ The implemented ordinary history-trim policy supports:
 
 The repository template defaults to `history_retention = "maximum"` and `protected_recent_turns = 0`. The current user message and active-turn protocol material are not ordinary historical trim targets.
 
-When Strategy 3 is active and the aggregated candidate still exceeds budget, Context first removes the oldest entry from the temporary aggregate and remeasures. This aggregate reduction is ephemeral and does not alter canonical history or saved per-message summaries. If further reduction is needed after the aggregate is exhausted, the ordinary eligible-message trim policy applies.
+When Strategy 3 is active and the aggregated candidate still exceeds budget, Context first removes the oldest entry from the temporary aggregate and remeasures. This aggregate reduction is always oldest-first and is not filtered by the ordinary `protect_recent` policy; it is ephemeral and does not alter canonical history or saved per-message summaries. If further reduction is needed after the aggregate is exhausted, the ordinary eligible-message trim policy applies.
 
 ### 6.2.1 Context Management settings principle
 
