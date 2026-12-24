@@ -32,48 +32,42 @@
 
 This document is the current status source. A feature is not considered verified merely because its source exists.
 
-## P8.5 Context Budgeting and Request-Only Compaction — FOUNDATION CHECKPOINT VERIFIED (2026-12-22)
+## P8 — Conversation Context Management and History Compaction — COMPLETE (2026-12-24)
 
-The initial managed Context foundation is implemented and user-verified. Managed Context budgeting runs at every persistent native model-turn inference stage, including Tool continuations, retries, edits, regenerations, and branches. This checkpoint demonstrates that the native measurement, validation and request-only historical-compaction path is working in the intended direction. It is not a claim that the broader Context Management behavior is complete; further design and implementation slices remain. It uses native model-position measurements and the effective per-slot capacity, reserves the stage output limit plus the configured safety margin, and removes oldest complete eligible historical exchanges from the request candidate only. Canonical Chat history and the pinned source snapshot remain unchanged.
+P8 is implemented and user-verified. The production strategy set is **Strategy 0 + Strategy 1 + Strategy 3**.
 
-The Worker owns the per-logical-turn Context session. Each revision removes one complete eligible historical exchange, including persisted Tool protocol owned by that assistant message, then re-enters the complete native route for fresh measurements. Current instructions, the current user request, and active-turn Tool-call/result additions remain protected. If protected content still cannot fit, the policy returns the typed `context_budget_exceeded` failure before native task submission.
+### Delivered strategies
 
-**Approved defaults are now active in the shipped template:** managed mode, 5% effective per-slot safety margin, maximum history retention, and zero protected recent turns. Explicit `pass_through` remains available for compatibility; the Pydantic fallback remains `fail_closed` when no configured Context responder is selected. Context settings require a Worker restart.
+- **Strategy 0 — history-trim-oldest-retry:** Managed Context budgets every persistent native model-turn inference stage using native model-position measurements, effective per-slot capacity, the request output-token limit, and the configured safety margin. If Strategy 3's temporary aggregate remains over budget, its oldest entry is removed first and remeasured. Ordinary history trimming then removes one oldest eligible historical message per revision, re-entering the complete native route for fresh measurement. All reductions affect only the inference candidate.
+- **Strategy 1 — per-message summaries:** Before inference, the Worker may summarize only the incoming current user message. After inference, it may summarize the final assistant response when the native response is completed and its finish reason is neither `length` nor `tool_calls`. Summaries are persisted separately and validated against their canonical message fingerprints. Historical messages are not backfilled.
+- **Strategy 3 — deterministic aggregation:** Valid historical per-message summaries are combined in application code into one temporary inference-context message with `CONTEXT`, `RETAIN`, and `OPEN` sections and chronological `#n` references. Missing summaries are marked in `CONTEXT`. The aggregate is not model-generated or persisted; the current user message remains separate and complete.
 
-### Automated verification (all user-run)
+**Strategy 2 — map/reduce** remains in the codebase but is disabled in the production Worker path. The legacy historical-range and active-Tool-result summarization path is also disabled by the production Worker. Oversized individual summary inputs receive one bounded attempt; no chunk splitting or retry occurs.
 
-- `.venv/bin/python -m pytest -q tests/test_context_policy.py tests/test_context_session.py tests/test_worker_turn_dispatch.py tests/test_context_ipc_transport.py tests/test_worker_ipc.py` — **76 passed in 6.97s** after the native typed-error diagnostic-preservation correction.
-- Native `test-server-ipc` — **1/1 passed in 3.59s** after the same correction.
-- `.venv/bin/python -m pytest -q tests/test_manager_parallel_inference.py tests/test_llama_cpp_chat.py` — **79 passed in 0.86s**.
-- `.venv/bin/python -m pytest -q tests/test_context_session.py tests/test_worker_turn_dispatch.py tests/test_manager_parallel_inference.py tests/test_config_persistence.py tests/test_llama_cpp_chat.py` — **114 passed**.
-- `node --test tests/test_webui_chat_interactions.js` — **71 passed**; `node --check vramd/web/app.js` passed.
-- Final cancellation regression: `.venv/bin/python -m pytest -q tests/test_manager_parallel_inference.py` — **30 passed in 1.06s**.
-- `.venv/bin/python -m pytest -q tests/test_config_persistence.py -k context` — **2 passed, 13 deselected in 1.13s** (user-run after the closeout commit).
+Canonical conversation messages remain authoritative and unchanged by summary generation, aggregation, or request-time trimming. Per-message summaries are separate database records. Strategy 3's aggregate is ephemeral. Missing or over-budget summaries do not block normal inference; Strategy 0 is the fallback when the inference candidate needs reduction.
 
-These are focused regression results, not a new full-suite run. The previously recorded full Python/JavaScript baseline predates P8.5. No tests, builds, model loads, or hardware checks were run by the assistant.
+### Configuration
 
-### User-run live verification
+The shipped template selects managed Context mode, a 5% safety margin, maximum history retention, and zero protected recent turns. The per-message summary master switch and aggregation switch both default to disabled. Aggregation requires per-message summaries to be enabled. Explicit `pass_through` remains available for compatibility; the Pydantic fallback remains `fail_closed`.
 
-- **Small-context ordinary chat:** with 512 context capacity, 128 output reserve, and 5% margin, a 204-position initial prompt was accepted against a 358-position usable budget without revision. A later accumulated-history request compacted **2 historical turns / 4 canonical messages** over **2 revisions** and completed successfully. A subsequent 213-position request was accepted without compaction.
-- **Tool-assisted turn:** a real Python-version Tool request completed through two native stages at 2,048 context capacity, with no compaction required for the active turn.
-- **Completed Tool history compaction:** in a fresh conversation, the Tool-assisted Python-version turn completed successfully; the following ordinary-text joke request then compacted **2 historical turns / 4 canonical messages** over **2 revisions** and completed successfully at 210 final model positions. The user confirmed the canonical history remains present while the compaction call omits those messages from the request.
-- **Expected active-turn limit:** a separate weather Tool request at 2,048 capacity compacted one historical turn / two canonical messages, but the protected active request and Tool context still measured 2,153 positions against a 1,762 usable budget. It correctly failed with `context_budget_exceeded`. The user confirmed this is expected because P8.5 implements history compaction, not active-turn summarization.
+### User-run verification (2026-12-24)
 
-### Accepted scope boundary
+- Focused Context/Worker/configuration tests: **77 passed**.
+- Full Python suite: **2,790 passed in 275.92s**.
+- Live model testing confirmed that Strategies 1 + 3 + 0 work together, including per-message summary persistence and temporary aggregation.
 
-The current foundation does not summarize or rewrite oversized active-turn Tool results. A large Tool return can therefore prevent llama.cpp from resuming inference even after all eligible historical turns have been compacted. Active Tool-call/result messages remain intact and paired; no arbitrary Tool payload is discarded. This is a known capability gap for the next Context Management design/implementation work, not something the current tests claim to have solved.
+The live tests showed that a bounded summary-generation rejection leaves the canonical message intact, short completed assistant output can be summarized and persisted, and subsequent user/assistant summaries can be reused. The read-only summary viewer reports persistence state; Context diagnostics, rather than the viewer, identify which summaries entered a particular inference candidate.
 
-### Group H source/architecture review
+### Deferred quality work
 
-Source review at application branch head `1265c814315ca46c7bb5dedc17ad270cba43dfae` confirmed:
+The current summary template is functional but not final. Live examples showed repeated story details, some `OPEN` entries that describe absent information, and unreliable model interpretation of the aggregate's `#n` references. Improving summary quality and inference presentation is deferred and is not an acceptance blocker for P8.
 
-- `context_policy.py` operates on the detached request candidate and provenance; it has no ConversationDatabase write path.
-- `ManagedContextSessionStore` validates the exact stage/revision, pins the source and policy, removes one eligible complete exchange per revision, and fails closed when no removable history remains.
-- `WorkerProcess.run_model_turn()` spans the complete logical turn, attaches content-free diagnostics, and releases the session in `finally`, including Tool pause/resume and terminal failures.
-- Native IPC starts each Tool continuation as a new stage while retaining the same pinned source snapshot and adding ordered active-turn Tool messages.
-- Manager's Tool-turn lease release asks `InferenceScheduler.should_sleep_model()` before forwarding the resulting Sleep decision to the Worker. No independent Manager sleep policy or Scheduler/Manager/Worker ownership drift was introduced.
+### Documentation
 
-The native stage-gate and Worker Context contract is documented in [worker-ipc.md](worker-ipc.md). The P8.5 slice record retains the detailed checkpoints and user-run evidence.
+- [P8.5 — Context Budgeting and Request-Only Compaction (TEMP)](CONTEXT_P8_5_BUDGETING_COMPACTION_SLICE_TEMP.md)
+- [P8.6 Context Summarization (TEMP)](CONTEXT_P8_6_SUMMARIZATION_SLICE_TEMP.md)
+- [Context Management Architecture (TEMP)](CONTEXT_MANAGEMENT_ARCHITECTURE_TEMP.md)
+- [Worker IPC contract](worker-ipc.md)
 
 ## Backend startup preparation — IMPLEMENTED, USER-VALIDATED (2026-12-11)
 
