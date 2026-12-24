@@ -83,6 +83,149 @@ def validate_event(
     }
 
 
+
+def test_message_summary_strategy_uses_summaries_for_history_and_full_current_user_message():
+    class MessageSummaryPersistence:
+        def load_message_summary(self, message_id, source_fingerprint):
+            return {
+                "old-user": "Summary of the earlier user request.",
+                "old-assistant": "Summary of the earlier assistant answer.",
+            }.get(message_id)
+
+    messages = [
+        {"role": "user", "content": "FULL OLD USER PROMPT"},
+        {"role": "assistant", "content": "FULL OLD ASSISTANT ANSWER"},
+        {"role": "user", "content": "FULL CURRENT USER PROMPT"},
+    ]
+    provenance = [
+        {
+            "kind": "canonical_history", "message_id": "old-user",
+            "source_fingerprint": "1" * 64,
+            "selection_kind": "eligible_historical_turn_member", "role": "user",
+        },
+        {
+            "kind": "canonical_history", "message_id": "old-assistant",
+            "source_fingerprint": "2" * 64,
+            "selection_kind": "eligible_historical_turn_member", "role": "assistant",
+        },
+        {
+            "kind": "canonical_history", "message_id": "current-user",
+            "source_fingerprint": "3" * 64,
+            "selection_kind": "current_user", "role": "user",
+        },
+    ]
+    source_manifest = {
+        "messages": [
+            {
+                "message_id": item["message_id"],
+                "position": index,
+                "role": item["role"],
+                "selection_kind": item["selection_kind"],
+            }
+            for index, item in enumerate(provenance)
+        ],
+        "dependencies": [],
+    }
+    store = ManagedContextSessionStore(
+        summary_persistence=MessageSummaryPersistence(),
+        message_summaries_enabled=True,
+    )
+    event = prepare_event(
+        "turn-message-summaries",
+        messages=messages,
+        provenance=provenance,
+        source_manifest=source_manifest,
+    )
+
+    outcome = store.handle_event(91, event)
+
+    assert [item["content"] for item in outcome["messages"]] == [
+        "Summary of the earlier user request.",
+        "Summary of the earlier assistant answer.",
+        "FULL CURRENT USER PROMPT",
+    ]
+    assert [item["kind"] for item in outcome["provenance"]] == [
+        "message_summary", "message_summary", "canonical_history",
+    ]
+    snapshot = store.get_session("turn-message-summaries")
+    assert snapshot["original_messages"] == messages
+    assert snapshot["messages"] == outcome["messages"]
+
+
+def test_message_summary_strategy_trims_only_one_oldest_summary_when_over_budget():
+    class MessageSummaryPersistence:
+        def load_message_summary(self, message_id, source_fingerprint):
+            return f"Summary for {message_id}."
+
+    messages = [
+        {"role": "user", "content": "Oldest full user prompt"},
+        {"role": "assistant", "content": "Oldest full assistant answer"},
+        {"role": "user", "content": "Current full user prompt"},
+    ]
+    provenance = [
+        {
+            "kind": "canonical_history", "message_id": "old-user",
+            "source_fingerprint": "1" * 64,
+            "selection_kind": "eligible_historical_turn_member", "role": "user",
+        },
+        {
+            "kind": "canonical_history", "message_id": "old-assistant",
+            "source_fingerprint": "2" * 64,
+            "selection_kind": "eligible_historical_turn_member", "role": "assistant",
+        },
+        {
+            "kind": "canonical_history", "message_id": "current-user",
+            "source_fingerprint": "3" * 64,
+            "selection_kind": "current_user", "role": "user",
+        },
+    ]
+    source_manifest = {
+        "messages": [
+            {
+                "message_id": item["message_id"],
+                "position": index,
+                "role": item["role"],
+                "selection_kind": item["selection_kind"],
+            }
+            for index, item in enumerate(provenance)
+        ],
+        "dependencies": [],
+    }
+    store = ManagedContextSessionStore(
+        summary_persistence=MessageSummaryPersistence(),
+        message_summaries_enabled=True,
+    )
+    store.handle_event(92, prepare_event(
+        "turn-message-trim",
+        messages=messages,
+        provenance=provenance,
+        source_manifest=source_manifest,
+    ))
+
+    first = store.handle_event(
+        92,
+        validate_event("turn-message-trim", model_position_count=2000),
+    )
+    assert first["decision"] == "revise"
+    assert [item["content"] for item in first["messages"]] == [
+        "Summary for old-assistant.",
+        "Current full user prompt",
+    ]
+    assert [item["kind"] for item in first["provenance"]] == [
+        "message_summary", "canonical_history",
+    ]
+
+    second = store.handle_event(
+        92,
+        validate_event("turn-message-trim", revision=1, model_position_count=2000),
+    )
+    assert second["decision"] == "fail"
+    snapshot = store.get_session("turn-message-trim")
+    assert snapshot["original_messages"] == messages
+    assert snapshot["messages"] == first["messages"]
+    assert snapshot["compacted_message_ids"] == []
+
+
 def test_managed_session_retains_detached_candidate_and_pinned_request_context():
     store = ManagedContextSessionStore()
     event = prepare_event()
