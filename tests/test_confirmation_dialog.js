@@ -387,6 +387,8 @@ test("WebUI operation feedback reuses the confirmation popup rather than a separ
   assert.doesNotMatch(html, /operation-feedback\.js/);
   assert.match(html, /id="topbar-activity"/);
   assert.match(html, /id="activity-drawer"/);
+  assert.match(html, /id="activity-clear"/);
+  assert.match(app, /operationFeedback\.clearFinishedOperations\(\)/);
   assert.match(app, /operationFeedback\.subscribe\(renderOperationActivity\)/);
   assert.match(app, /operationFeedback\.showOperation\(operation\.id\)/);
   assert.match(app, /if \(pageChanged\) operationFeedback\.hideStatus\(\)/);
@@ -452,4 +454,24 @@ test("failed popup uses the longer error auto-dismiss and remains recoverable", 
   assert.equal(api.showOperation(id), true);
   assert.equal(elements.get("confirmation-message").textContent, "Installation failed.");
   assert.equal(elements.get("confirmation-dialog").dataset.state, "error");
+});
+
+test("clearing activity removes only finished entries and preserves running operations", () => {
+  const {api, elements} = createHarness();
+  const running = api.startOperation("Running", "Working");
+  const done = api.startOperation("Done", "Working");
+  api.completeOperation(done, "Done");
+  const failed = api.notify("Failed", true);
+  let snapshot;
+  const unsubscribe = api.subscribe((items) => { snapshot = items; });
+  assert.equal(api.clearFinishedOperations(), 2);
+  assert.deepEqual(api.listOperations().map((item) => item.id), [running]);
+  assert.deepEqual(snapshot.map((item) => item.id), [running]);
+  assert.equal(api.showOperation(failed), false);
+  assert.equal(elements.get("confirmation-modal").hidden, true);
+  assert.equal(api.updateOperation(running, "Still working", 50), true);
+  assert.equal(api.completeOperation(running, "Finished"), true);
+  assert.equal(api.clearFinishedOperations(), 1);
+  assert.equal(api.clearFinishedOperations(), 0);
+  unsubscribe();
 });

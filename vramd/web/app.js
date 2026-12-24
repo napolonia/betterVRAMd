@@ -3424,6 +3424,7 @@
     const list = byId("activity-list");
     const activeCount = operations.filter((item) => item.active).length;
     const completedCount = operations.length - activeCount;
+    byId("activity-clear").disabled = completedCount === 0;
     const count = byId("activity-count");
     count.textContent = String(activeCount);
     count.hidden = activeCount === 0;
@@ -8606,6 +8607,7 @@
     if (byId("activity-drawer").hidden) openActivityDrawer();
     else closeActivityDrawer();
   });
+  byId("activity-clear").addEventListener("click", () => operationFeedback.clearFinishedOperations());
   byId("activity-close").addEventListener("click", () => closeActivityDrawer());
   byId("activity-backdrop").addEventListener("click", () => closeActivityDrawer());
   operationFeedback.subscribe(renderOperationActivity);

@@ -342,6 +342,21 @@
       return id;
     }
 
+    function clearFinishedOperations() {
+      let removed = 0;
+      for (const [id, item] of operations) {
+        if (item.active) continue;
+        operations.delete(id);
+        removed++;
+        if (visibleOperationId === id) {
+          visibleOperationId = null;
+          hideStatus();
+        }
+      }
+      if (removed) emitChange();
+      return removed;
+    }
+
     function dismissOperation(id = visibleOperationId) {
       const current = operations.get(id);
       if (!current || current.active) return false;
@@ -408,6 +423,7 @@
       hideStatus,
       showOperation,
       listOperations,
+      clearFinishedOperations,
       subscribe,
     };
   }
