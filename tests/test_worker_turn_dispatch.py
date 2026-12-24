@@ -417,3 +417,69 @@ def test_worker_selects_context_pass_through_only_when_configured():
         context_event_handler=None,
     )
     assert explicit_override._context_event_handler is None
+
+def test_disabled_message_summary_strategy_skips_user_and_assistant_summary_work(
+    monkeypatch,
+):
+    worker = _worker()
+    worker._message_summary_strategy_enabled = False
+    persistence_calls = []
+
+    class SummaryPersistence:
+        def load_message_summary(self, *args, **kwargs):
+            persistence_calls.append(("load", args, kwargs))
+            raise AssertionError("Disabled message summaries must not be loaded.")
+
+        def publish_message_summary(self, *args, **kwargs):
+            persistence_calls.append(("publish", args, kwargs))
+            raise AssertionError("Disabled message summaries must not be published.")
+
+    worker._context_summary_persistence = SummaryPersistence()
+    generated = []
+    monkeypatch.setattr(
+        worker,
+        "_summarize_conversation_message",
+        lambda **kwargs: generated.append(kwargs) or "Must not be generated.",
+    )
+
+    worker._prepare_message_summaries(
+        {
+            "manifest": {
+                "messages": [{
+                    "message_id": "current-user",
+                    "fingerprint": "a" * 64,
+                }],
+            },
+            "messages": [{
+                "id": "current-user",
+                "role": "user",
+                "content": "The incoming user message.",
+            }],
+        },
+        selected_source_manifest={
+            "messages": [{
+                "message_id": "current-user",
+                "role": "user",
+                "selection_kind": "current_user",
+            }],
+        },
+        request_tag=83,
+    )
+
+    worker.backend.run_model_turn = lambda *_args, **_kwargs: {
+        "status": "completed",
+        "finish_reason": "stop",
+        "message": {
+            "role": "assistant",
+            "content": "The final assistant response.",
+        },
+    }
+    result = worker.run_model_turn(
+        {"turn_id": "turn-summaries-disabled"},
+        request_tag=84,
+    )
+
+    assert "assistant_message_summary" not in result
+    assert generated == []
+    assert persistence_calls == []
+
