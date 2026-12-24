@@ -335,7 +335,18 @@ class WorkerProcess:
 
     @staticmethod
     def _format_message_summary(artifact) -> str:
-        parts = [artifact.summary]
+        summary_lines = []
+        for line in artifact.summary.splitlines():
+            stripped = line.lstrip()
+            if stripped.startswith(("- ", "* ", "+ ")):
+                stripped = stripped[2:]
+            else:
+                marker, separator, remainder = stripped.partition(". ")
+                if separator and marker.isdigit():
+                    stripped = remainder
+            summary_lines.append(stripped)
+        summary = "\n".join(summary_lines).strip()
+        parts = [summary] if summary else []
         if artifact.key_facts:
             parts.append("RETAIN:\n" + "\n".join(f"- {fact}" for fact in artifact.key_facts))
         if artifact.uncertainties:
