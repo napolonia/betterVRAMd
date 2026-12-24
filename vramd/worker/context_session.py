@@ -429,12 +429,24 @@ class ManagedContextSessionStore:
 
         if per_message_lookup_attempted:
             logger.debug(
-                "[CONTEXT_TRACE] phase=per_message_summary_lookup request=%s turn=%s stage=%s sequence=%s checked_ids=%s hit_ids=%s missing_ids=%s substituted_ids=%s",
+                "[CONTEXT_TRACE] phase=per_message_summary_lookup request=%s turn=%s stage=%s sequence=%s checked_ids=%s hit_ids=%s missing_ids=%s substituted_ids=%s aggregated_ids=%s",
                 model_turn_request_id, turn_id, stage_id, stage_sequence,
                 ",".join(per_message_checked_ids),
                 ",".join(per_message_hit_ids),
                 ",".join(per_message_missing_ids),
                 ",".join(per_message_substituted_ids),
+                ",".join(per_message_aggregated_ids),
+            )
+        if self._message_summary_aggregation_enabled and aggregated_history_entries:
+            logger.debug(
+                "[CONTEXT_TRACE] phase=message_summary_aggregation request=%s turn=%s stage=%s sequence=%s message_ids=%s entry_count=%s",
+                model_turn_request_id, turn_id, stage_id, stage_sequence,
+                ",".join(
+                    entry["message_id"] for entry in aggregated_history_entries
+                    if isinstance(entry, Mapping)
+                    and isinstance(entry.get("message_id"), str)
+                ),
+                len(aggregated_history_entries),
             )
 
         snapshot = {
