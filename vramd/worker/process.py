@@ -772,7 +772,6 @@ class WorkerProcess:
                 manifest = canonical_history_source.get("manifest")
                 if not isinstance(manifest, Mapping):
                     raise WorkerProcessError("Canonical history summary source manifest is invalid.")
-                payload["canonical_history_source_manifest"] = copy.deepcopy(dict(manifest))
                 self._prepare_message_summaries(
                     canonical_history_source,
                     selected_source_manifest=payload.get("context_source"),
