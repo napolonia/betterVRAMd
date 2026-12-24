@@ -842,9 +842,9 @@ class ManagedContextSessionStore:
         turn_id: str,
     ) -> list[dict[str, Any]]:
         """Derive provenance for new Tool messages inside the Context Manager."""
-        if len(messages) == len(provenance):
-            return copy.deepcopy(provenance)
         if current is None:
+            if len(messages) == len(provenance):
+                return copy.deepcopy(provenance)
             raise ContextSessionError(
                 "A first Context stage cannot contain untracked active-turn messages."
             )
@@ -857,7 +857,18 @@ class ManagedContextSessionStore:
             or len(previous_messages) != len(previous_provenance)
             or len(provenance) != len(previous_provenance)
             or provenance != previous_provenance
-            or len(messages) < len(previous_messages)
+        ):
+            raise ContextSessionError(
+                "Tool continuation provenance does not match the last Context Manager candidate."
+            )
+        if len(messages) == len(provenance):
+            if messages == previous_messages:
+                return copy.deepcopy(provenance)
+            raise ContextSessionError(
+                "A new Context stage changed candidate messages without an active Tool addition."
+            )
+        if (
+            len(messages) < len(previous_messages)
             or messages[:len(previous_messages)] != previous_messages
         ):
             raise ContextSessionError(
