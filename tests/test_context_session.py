@@ -428,8 +428,8 @@ def test_cached_historical_summary_replaces_only_its_verified_prefix_before_comp
         {"role": "tool", "tool_call_id": "continuation-call", "content": "Continuation result."},
     ]
     continuation_provenance = second_compaction["provenance"] + [
-        {"kind": "active_turn_addition", "message_index": len(compacted["messages"])},
-        {"kind": "active_turn_addition", "message_index": len(compacted["messages"]) + 1},
+        {"kind": "active_turn_addition", "message_index": len(second_compaction["messages"])},
+        {"kind": "active_turn_addition", "message_index": len(second_compaction["messages"]) + 1},
     ]
     store.handle_event(41, prepare_event(
         stage_id="stage-2",
