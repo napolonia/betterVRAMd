@@ -15,7 +15,7 @@ from vramd.db import (
 )
 from vramd.core.config import DEFAULT_CONFIG, VRAMdConfig, load_config
 from vramd.core.scheduler import InferenceScheduler
-from vramd.context.source_manifest import build_context_source_snapshot
+from vramd.context.source_manifest import build_context_source_snapshot, _message_fingerprint
 
 
 def test_database_creates_parent_directory_and_versioned_schema(tmp_path: Path):
@@ -26,14 +26,64 @@ def test_database_creates_parent_directory_and_versioned_schema(tmp_path: Path):
     assert database.database_file == database_file
     assert database_file.is_file()
     with sqlite3.connect(database_file) as connection:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 14
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 15
         tables = {
             row[0]
             for row in connection.execute(
                 "SELECT name FROM sqlite_master WHERE type = 'table'"
             )
         }
-    assert {"conversations", "messages", "attachments", "message_requests", "tool_events", "conversation_context_summaries"} <= tables
+    assert {"conversations", "messages", "attachments", "message_requests", "tool_events", "conversation_context_summaries", "conversation_message_summaries"} <= tables
+
+
+
+def test_per_message_summaries_are_source_bound_and_do_not_change_messages(tmp_path: Path):
+    database = ConversationDatabase(tmp_path / "conversations.sqlite3")
+    conversation = database.create_conversation("Message summaries")
+    user = database.append_message(
+        conversation["id"], "user", "Original user prompt",
+        client_message_id="summary-user",
+    )
+    assistant = database.append_assistant_response(
+        conversation["id"], "Original assistant answer",
+        request_id=71,
+    )
+
+    user_fingerprint = _message_fingerprint(user)
+    assert database.publish_message_summary(
+        user["id"],
+        "Summary of the user prompt.",
+        expected_source_fingerprint=user_fingerprint,
+    )
+    assert database.get_message_summary(user["id"], user_fingerprint) == (
+        "Summary of the user prompt."
+    )
+
+    # Assistant summaries can be attached after the final message row is created.
+    assert database.publish_message_summary(
+        assistant["id"], "Summary of the assistant answer."
+    )
+    assistant_fingerprint = _message_fingerprint(assistant)
+    assert database.get_message_summary(
+        assistant["id"], assistant_fingerprint
+    ) == "Summary of the assistant answer."
+
+    # A stale worker cannot publish against a changed canonical message.
+    assert not database.publish_message_summary(
+        user["id"],
+        "Stale summary.",
+        expected_source_fingerprint="0" * 64,
+    )
+    with sqlite3.connect(database.database_file) as connection:
+        connection.execute(
+            "UPDATE messages SET content_json = ? WHERE id = ?",
+            (json.dumps("Edited user prompt"), user["id"]),
+        )
+    assert database.get_message_summary(user["id"], user_fingerprint) is None
+
+    restored = database.get_conversation(conversation["id"])
+    assert restored["messages"][0]["content"] == "Edited user prompt"
+    assert restored["messages"][1]["content"] == "Original assistant answer"
 
 
 def test_conversation_and_messages_survive_database_reopen(tmp_path: Path):
