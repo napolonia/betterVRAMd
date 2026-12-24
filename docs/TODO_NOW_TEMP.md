@@ -26,5 +26,6 @@ Temporary next-session checklist. Implement in small slices, validate, then reco
 
 - Initially focus/scroll to a new assistant message or Tool call.
 - After initial focus, allow the user to scroll back freely. Streaming chunks, progress and Tool updates must not repeatedly steal scroll position.
+- New tool calls should focus again on that new tool call if they need Approval from user.
 - Resume following when the user returns to the bottom, or explicitly requests it; verify new messages and Tool calls do not override an intentional scroll-back.
 - Test streaming, Tool calls, manual scroll up/down and normal follow-at-bottom behavior.
