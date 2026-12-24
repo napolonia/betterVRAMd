@@ -69,6 +69,8 @@
       dialog.removeAttribute("aria-live");
       dialog.removeAttribute("data-state");
       eyebrow.textContent = "CONFIRM ACTION";
+      confirmButton.classList.remove("danger");
+      alternateButton.classList.remove("danger");
       cancelButton.hidden = false;
       confirmButton.hidden = false;
       alternateButton.hidden = true;
