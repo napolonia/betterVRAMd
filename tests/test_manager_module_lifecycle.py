@@ -2069,6 +2069,27 @@ def test_model_startup_initialization_preference_updates_registry(manager):
 
 
 
+def test_model_startup_initialization_persists_advanced_options(manager):
+    options = {
+        "gpu": 0.65,
+        "context_size": 4096,
+        "parallel_requests": 2,
+    }
+    manager.model_registry.set_startup_initialization.return_value = SimpleNamespace(
+        startup_initialize=True,
+        startup_initialization_options=options,
+    )
+    manager._startup_initialization_status = {}
+
+    result = manager.set_model_startup_initialization("example", True, options)
+
+    manager.model_registry.set_startup_initialization.assert_called_once_with(
+        "example", True, options
+    )
+    assert result["startup_initialization_options"] == options
+
+
+
 def test_startup_retention_limit_counts_only_successful_models(manager):
     manager.config.max_retained_sleeping_workers = 2
     manager.model_registry.models = {
