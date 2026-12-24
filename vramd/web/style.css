@@ -2441,6 +2441,7 @@ footer { max-width: 1160px; margin: 0 auto; }
   height: auto;
   min-height: 0;
   max-height: min(80dvh, 420px);
+  border-radius: 14px;
   overflow: visible;
   pointer-events: auto;
 }
