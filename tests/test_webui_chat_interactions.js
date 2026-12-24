@@ -468,14 +468,15 @@ test("Model registration uses shared asynchronous progress before reporting succ
   assert.ok(operation.indexOf("await scanModelDirectory") < successMessage);
   assert.match(operation, /progress\.status === "failed"/);
   assert.match(operation, /modelRegistrationInProgress = true/);
-  assert.match(operation, /showModelRegistrationProgress\(/);
+  assert.match(operation, /beginOperationFeedback\(/);
+  assert.match(operation, /updateOperationFeedback\(operationId/);
+  assert.match(operation, /completeOperationFeedback\(operationId/);
+  assert.match(operation, /failOperationFeedback\(operationId, error\)/);
   assert.match(operation, /progress\.progress/);
-  assert.doesNotMatch(operation, /showModelOperationFeedback\([\s\S]*?progress\.message/);
   assert.match(operation, /manualSubmit\.disabled = true/);
-  assert.match(html, /id="model-registration-progress"/);
-  assert.match(html, /id="model-registration-progress-bar"/);
-  assert.match(css, /\.model-registration-progress \{/);
-  assert.match(css, /\.model-registration-progress progress \{/);
+  assert.match(html, /id="operation-feedback"/);
+  assert.match(html, /id="operation-feedback-progress"/);
+  assert.match(css, /\.operation-feedback-popup/);
 
   const discoveredStart = app.indexOf('byId("discovered-models").addEventListener("click"');
   const manualStart = app.indexOf('byId("register-form").addEventListener("submit"', discoveredStart);
@@ -525,9 +526,12 @@ test("Registry remove rescans discovery and Refresh data awaits a complete dashb
   const actionHandler = app.slice(actionStart, actionEnd);
   assert.match(actionHandler, /if \(action === "remove"\) \{[\s\S]*?await scanModelDirectory\(/);
   const refreshStart = app.indexOf('byId("refresh-button").addEventListener("click"');
-  const refreshEnd = app.indexOf('byId("model-operation-feedback-dismiss")', refreshStart);
+  const refreshEnd = app.indexOf('byId("app-close").addEventListener', refreshStart);
   const refreshHandler = app.slice(refreshStart, refreshEnd);
   assert.ok(refreshHandler.indexOf("await refresh()") < refreshHandler.indexOf("await scanModelDirectory("));
+  assert.match(refreshHandler, /beginOperationFeedback\("Refresh model data"/);
+  assert.match(refreshHandler, /completeOperationFeedback\(operationId/);
+  assert.match(refreshHandler, /failOperationFeedback\(operationId, error\)/);
   assert.match(refreshHandler, /button\.setAttribute\("aria-busy", "true"\)/);
   assert.match(app, /if \(refreshPromise\) return refreshPromise/);
   assert.match(app, /refreshPromise = performRefresh\(forceConfig, announce\)\.finally/);
