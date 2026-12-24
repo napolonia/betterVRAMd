@@ -18,6 +18,16 @@
     let dismissedThrough = 0;
     let visibleId = null;
 
+    function pruneFinished() {
+      const finished = [...operations.values()]
+        .filter((item) => !item.active)
+        .sort((left, right) => left.updatedSequence - right.updatedSequence);
+      while (finished.length > 20) {
+        const oldest = finished.shift();
+        operations.delete(oldest.id);
+      }
+    }
+
     function selectedOperation() {
       const rows = [...operations.values()];
       const active = rows.filter((item) => item.active && !item.dismissed)
@@ -68,6 +78,7 @@
         dismissed: false,
         updatedSequence: ++updateSequence,
       });
+      pruneFinished();
       render();
       return id;
     }
@@ -90,6 +101,7 @@
       current.error = Boolean(error);
       current.percentage = null;
       current.updatedSequence = ++updateSequence;
+      pruneFinished();
       render();
       return true;
     }
@@ -114,6 +126,7 @@
         dismissed: false,
         updatedSequence: ++updateSequence,
       });
+      pruneFinished();
       render();
       return id;
     }
