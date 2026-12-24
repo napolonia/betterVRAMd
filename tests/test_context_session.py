@@ -3145,3 +3145,76 @@ def test_message_summary_aggregation_uses_oldest_message_trim_as_fallback():
         ),
     )
     assert second == {"decision": "accept"}
+
+
+def test_message_summary_aggregation_is_preserved_across_context_stages():
+    class MessageSummaryPersistence:
+        def __init__(self):
+            self.load_calls = []
+
+        def load_message_summary(self, message_id, source_fingerprint):
+            self.load_calls.append(message_id)
+            return f"Summary for {message_id}."
+
+    messages = [
+        {"role": "user", "content": "Original historical user message"},
+        {"role": "assistant", "content": "Original historical assistant message"},
+        {"role": "user", "content": "Current user message"},
+    ]
+    provenance = [
+        {
+            "kind": "canonical_history", "message_id": message_id,
+            "source_fingerprint": fingerprint,
+            "selection_kind": selection_kind, "role": role, "position": position,
+        }
+        for message_id, fingerprint, selection_kind, role, position in (
+            ("history-user", "1" * 64, "eligible_historical_turn_member", "user", 0),
+            ("history-assistant", "2" * 64, "eligible_historical_turn_member", "assistant", 1),
+            ("current-user", "3" * 64, "current_user", "user", 2),
+        )
+    ]
+    source_manifest = {
+        "messages": [
+            {
+                "message_id": item["message_id"],
+                "position": item["position"],
+                "role": item["role"],
+                "selection_kind": item["selection_kind"],
+            }
+            for item in provenance
+        ],
+        "dependencies": [],
+    }
+    persistence = MessageSummaryPersistence()
+    store = ManagedContextSessionStore(
+        summary_persistence=persistence,
+        message_summaries_enabled=True,
+        message_summary_aggregation_enabled=True,
+    )
+    first = store.handle_event(96, prepare_event(
+        "turn-summary-aggregation-stages",
+        messages=messages,
+        provenance=provenance,
+        source_manifest=source_manifest,
+    ))
+    assert len(first["messages"]) == 2
+    assert len(persistence.load_calls) == 2
+
+    # Even if a resumed stage presents the original canonical messages again,
+    # the pinned aggregate remains the sole historical representation.
+    second_event = prepare_event(
+        "turn-summary-aggregation-stages",
+        stage_id="stage-2",
+        stage_sequence=2,
+        messages=messages,
+        provenance=provenance,
+        source_manifest=source_manifest,
+    )
+    second = store.handle_event(96, second_event)
+
+    assert second["messages"] == first["messages"]
+    assert second["provenance"] == first["provenance"]
+    assert len(persistence.load_calls) == 2
+    assert store.get_session("turn-summary-aggregation-stages")[
+        "aggregated_history_source_ids"
+    ] == ["history-user", "history-assistant"]
