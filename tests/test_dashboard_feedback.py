@@ -87,12 +87,12 @@ def test_model_load_terminal_progress_does_not_keep_the_processing_spinner():
         Path(__file__).parents[1] / "vramd" / "web" / "style.css"
     ).read_text(encoding="utf-8")
 
-    popup = (Path(__file__).parents[1] / "vramd" / "web" / "operation-feedback.js").read_text(encoding="utf-8")
-    assert 'panel.dataset.state = current.error ? "error" : current.active ? "running" : "success";' in popup
-    assert 'panel.setAttribute("role", current.error ? "alert" : "status");' in popup
+    popup = (Path(__file__).parents[1] / "vramd" / "web" / "confirmation-dialog.js").read_text(encoding="utf-8")
+    assert 'dialog.dataset.state = current.error ? "error" : current.active ? "running" : "success";' in popup
+    assert 'dialog.setAttribute("role", current.error ? "alert" : "status");' in popup
     assert 'progress.hidden = !current.active;' in popup
-    assert 'operationFeedback.update(' in app
-    assert ".operation-feedback-popup[data-state=\"success\"]" in styles
+    assert 'operationFeedback.updateOperation(' in app
+    assert '.confirmation-modal.is-status .confirmation-modal-dialog[data-state="success"]' in styles
 
 
 def test_worker_startup_log_includes_model_and_projector_paths():
