@@ -121,4 +121,4 @@ The following must not be described as implemented active behavior:
 
 ## 9. Reconciliation and retirement
 
-This TEMP implementation record is to be reconciled into [P8.6 Context Summarization (TEMP)](CONTEXT_P8_6_SUMMARIZATION_SLICE_TEMP.md), then into [Context Management Architecture (TEMP)](CONTEXT_MANAGEMENT_ARCHITECTURE_TEMP.md). Once those documents contain the verified implementation and acceptance record, retire this execution-plan document. Do not copy its earlier proposed progressive historical-summary or active-Tool-result flow into permanent architecture as though it shipped.
+This TEMP implementation record is to be reconciled into [P8.6 Context Summarization (TEMP)](CONTEXT_P8_6_SUMMARIZATION_SLICE_TEMP.md), then into [Context Management Architecture (TEMP)](CONTEXT_MANAGEMENT_ARCHITECTURE.md). Once those documents contain the verified implementation and acceptance record, retire this execution-plan document. Do not copy its earlier proposed progressive historical-summary or active-Tool-result flow into permanent architecture as though it shipped.
