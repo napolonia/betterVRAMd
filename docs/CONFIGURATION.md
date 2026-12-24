@@ -88,15 +88,19 @@ The RAM budget is not a promise that Linux will retain file-backed pages. The ap
 
 The one-active-worker limit and retained-sleeping-worker limit are different controls. The latter does not authorize concurrent inference.
 
-## Context message summaries
+## Context message summaries and aggregation
 
 | TOML key | Python field | Committed default | Meaning |
 | --- | --- | --- | --- |
-| `context.message_summaries_enabled` | `context_message_summaries_enabled` | `false` | Opts into per-message summaries for historical chat context. Requires managed Context mode and a Worker restart. |
+| `context.message_summaries_enabled` | `context_message_summaries_enabled` | `false` | Enables Strategy 1, per-message summary generation, persistence and historical reuse. Requires managed Context mode and a Worker restart. |
+| `context.message_summary_aggregation_enabled` | `context_message_summary_aggregation_enabled` | `false` | Enables Strategy 3, deterministic aggregation of available per-message summaries into one historical inference-context message. Requires Strategy 1 and a Worker restart. |
 
-When enabled, the Worker creates and stores a summary for each selected user message before inference, then creates a summary for the final assistant response. Summaries are stored separately from canonical messages and are tied to the source message fingerprint. Historical user and assistant messages are supplied to inference as summaries only; the current user message remains complete. If the measured context still exceeds its budget, the Worker removes exactly one oldest historical message summary and retries that stage once. It never falls back to full historical message content while this strategy is enabled.
+Strategy 1 creates and stores a summary for the incoming user message before inference and for the final assistant response after inference. On later turns, valid saved summaries are loaded for eligible historical user/assistant messages. A missing or unusable summary does not trigger historical backfill: the canonical historical message remains available to the ordinary inference-context path. The latest user message is always kept in full and separate. Summaries are derived records tied to their source-message fingerprint; canonical conversation messages are never rewritten.
 
-Existing conversations are backfilled as their messages are selected for inference. If a required historical summary cannot be created or loaded, the turn fails rather than silently mixing full messages into summary-only context. Disabling the setting and restarting restores the existing full-history context path. Stored summaries remain dormant and canonical conversation messages are never rewritten or deleted.
+When Strategy 3 is enabled alongside Strategy 1, the Worker does not send each historical summary as a separate message. It deterministically combines their existing `CONTEXT`, `RETAIN`, and `OPEN` sections into one compact history-context message. This operation makes no model call and does not rewrite or persist a new summary. Each section is aggregated independently and uses short chronological references (`#1`, `#2`, ...). Every represented historical message gets a `CONTEXT` entry; if its summary is unavailable, that entry says `No summary available.` Missing `RETAIN` or `OPEN` details produce no placeholder entries. The latest user message remains original and separate.
+
+If the aggregated candidate still exceeds the usable context budget, Strategy 0 (`history-trim-oldest-retry`) removes the oldest represented historical message from the aggregate and asks the native path to measure the revised candidate again. This changes only the inference representation. Canonical history and individually persisted summaries remain intact.
+
 
 ## Worker process
 
