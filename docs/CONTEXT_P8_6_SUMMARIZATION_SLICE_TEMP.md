@@ -70,7 +70,7 @@ The aggregate replaces the represented individual historical messages/summaries 
 
 Every candidate is formatted and measured through the native inference route. The usable input budget accounts for native context capacity, the request's output-token limit, and the configured safety margin.
 
-If the aggregate still exceeds the usable budget, Context removes its oldest numbered entry, rebuilds the temporary aggregate, and requests a fresh native measurement. This changes only the inference candidate; canonical messages and saved per-message summaries remain untouched.
+If the aggregate still exceeds the usable budget, Context removes its oldest numbered entry, rebuilds the temporary aggregate, and requests a fresh native measurement. This aggregate-entry removal is always oldest-first and is not filtered by the ordinary `protect_recent` policy; that setting governs subsequent canonical-message trimming. This changes only the inference candidate; canonical messages and saved per-message summaries remain untouched.
 
 If the aggregate has been exhausted and the candidate still does not fit, the ordinary history-trim policy removes the oldest eligible historical message from the candidate and remeasures. The current user message and protected active-turn material are not ordinary history-trim targets. If no eligible history remains and the required candidate is still too large, Context rejects it before inference submission.
 
