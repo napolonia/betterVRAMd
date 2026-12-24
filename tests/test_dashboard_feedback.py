@@ -797,13 +797,13 @@ def test_dashboard_offers_cancellation_for_queued_and_running_requests():
 
 
 def test_model_load_progress_announces_lifecycle_updates_accessibly():
-    app = (
-        Path(__file__).parents[1] / "vramd" / "web" / "app.js"
+    dialog = (
+        Path(__file__).parents[1] / "vramd" / "web" / "confirmation-dialog.js"
     ).read_text(encoding="utf-8")
 
-    assert 'progressMessage.setAttribute("role", failed ? "alert" : "status")' in app
-    assert 'progressMessage.setAttribute("aria-live", failed ? "assertive" : "polite")' in app
-    assert 'progressMessage.setAttribute("aria-atomic", "true")' in app
+    assert 'dialog.setAttribute("role", current.error ? "alert" : "status")' in dialog
+    assert 'dialog.setAttribute("aria-live", current.error ? "assertive" : "polite")' in dialog
+    assert 'dialog.setAttribute("aria-describedby", "confirmation-message")' in dialog
 
 
 def test_monitoring_refresh_exposes_busy_state_and_prevents_duplicate_manual_refresh():
