@@ -87,9 +87,23 @@ def validate_event(
 def test_tool_continuation_provenance_is_derived_by_context_manager():
     store = ManagedContextSessionStore()
     turn_id = "turn-tool-context"
-    first_event = prepare_event(turn_id)
+    system_message = {"role": "system", "content": "Keep the answer concise."}
+    first_event = prepare_event(
+        turn_id,
+        messages=[
+            system_message,
+            {"role": "user", "content": f"request for {turn_id}"},
+        ],
+        provenance=[
+            {"kind": "request_instruction", "instruction_index": 0, "role": "system"},
+            {"kind": "canonical_history", "message_id": f"source-{turn_id}", "position": 0},
+        ],
+    )
+    dependency = {"kind": "image_attachment", "source_id": "image-1"}
+    first_event["source_manifest"]["dependencies"] = [dependency]
+    first_event["instructions"] = {"messages": [{"role": "system", "content": "wrong"}]}
+    first_event["dependencies"] = {"items": []}
     prepared = store.handle_event(91, first_event)
-    store.handle_event(91, validate_event(turn_id))
 
     call_message = {
         "role": "assistant",
@@ -120,13 +134,13 @@ def test_tool_continuation_provenance_is_derived_by_context_manager():
 
     outcome = store.handle_event(91, continuation)
 
-    assert len(outcome["messages"]) == 3
+    assert len(outcome["messages"]) == 4
     assert outcome["provenance"][-2:] == [
         {
             "kind": "active_turn_addition",
             "origin": "native_tool_call",
             "turn_id": turn_id,
-            "message_index": 1,
+            "message_index": 3,
             "role": "assistant",
             "tool_call_ids": ["call-context-1"],
         },
@@ -142,6 +156,8 @@ def test_tool_continuation_provenance_is_derived_by_context_manager():
     ]
     snapshot = store.get_session(turn_id)
     assert snapshot["active_tool_result_sources"]["call-context-1"]["tool_name"] == "lookup"
+    assert snapshot["instructions"] == {"messages": [system_message]}
+    assert snapshot["dependencies"] == {"items": [dependency]}
 
 
 def test_message_summary_strategy_uses_summaries_for_history_and_full_current_user_message():
