@@ -802,7 +802,7 @@ class ManagedContextSessionStore:
             not isinstance(previous_messages, list)
             or not isinstance(previous_provenance, list)
             or len(previous_messages) != len(previous_provenance)
-            or len(messages) != len(provenance)
+            or len(provenance) not in {len(previous_provenance), len(messages)}
             or len(provenance) < len(previous_provenance)
             or provenance[:len(previous_provenance)] != previous_provenance
         ):
