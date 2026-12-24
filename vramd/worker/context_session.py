@@ -858,6 +858,7 @@ class ManagedContextSessionStore:
             status = result.get("status")
             if (
                 not isinstance(call_id, str) or not call_id
+                or not isinstance(status, str)
                 or status not in {"completed", "denied", "failed"}
             ):
                 raise ContextSessionError("An active Tool outcome has invalid identity or status.")
