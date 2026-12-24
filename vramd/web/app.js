@@ -2768,6 +2768,10 @@
           }
         }
         autoInitButton.disabled = true;
+        const operationId = beginOperationFeedback(
+          "Model Auto-Init",
+          (enabled ? "Enabling" : "Disabling") + " Auto-Init for " + name + "…"
+        );
         try {
           const result = await api(
             "/v1/models/" + encodeURIComponent(name) + "/startup-initialization",
@@ -2789,8 +2793,12 @@
             || (enabled
               ? "Initialize at startup using this model's Advanced settings, then sleep"
               : "Do not initialize this model at startup");
+          completeOperationFeedback(
+            operationId,
+            "Auto-Init " + (enabled ? "enabled" : "disabled") + " for " + name + "."
+          );
         } catch (error) {
-          notice("Could not update Auto-Init for " + name + ": " + formatError(error));
+          failOperationFeedback(operationId, error);
         } finally {
           if (autoInitButton.isConnected) autoInitButton.disabled = false;
         }
@@ -8070,17 +8078,18 @@
     button.textContent = "Applying…";
     byId("config-apply-status").textContent = "Applying…";
     setSettingsFeedback("Applying session settings…", "info");
+    const operationId = beginOperationFeedback("Apply session settings", "Applying configuration changes…");
     try {
       await api("/v1/config", { method: "PATCH", body: JSON.stringify(settings) });
       configDirty = false;
       byId("config-apply-status").textContent = "Session settings are active. They have not been saved as persistent defaults.";
-      notice("");
       await refresh(true);
       setSettingsFeedback("Session settings applied.", "success");
+      completeOperationFeedback(operationId, "Session settings applied.");
     } catch (error) {
       byId("config-apply-status").textContent = "Apply failed.";
       setSettingsFeedback("Could not apply session settings: " + (formatError(error) || "The settings were not changed."), "error");
-      notice(error);
+      failOperationFeedback(operationId, error);
     } finally {
       button.textContent = originalLabel;
       button.disabled = configLocked;
@@ -8111,6 +8120,7 @@
     button.textContent = "Saving…";
     status.textContent = "Saving…";
     setSettingsFeedback("Saving persistent defaults…", "info");
+    const operationId = beginOperationFeedback("Save persistent settings", "Saving defaults for future launches…");
     try {
       await api("/v1/config/persist", {
         method: "POST",
@@ -8119,11 +8129,11 @@
       await refreshAdvancedConfigInventory();
       status.textContent = "Saved.";
       setSettingsFeedback("Saved for future launches. Restart betterVRAMd to apply.", "success");
-      notice("");
+      completeOperationFeedback(operationId, "Persistent defaults saved. Restart betterVRAMd to apply.");
     } catch (error) {
       status.textContent = "Save failed.";
       setSettingsFeedback("Could not save persistent defaults: " + (formatError(error) || "Persistent settings were not changed."), "error");
-      notice(error);
+      failOperationFeedback(operationId, error);
     } finally {
       button.textContent = originalLabel;
       button.disabled = false;
