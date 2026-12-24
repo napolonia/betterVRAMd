@@ -204,7 +204,7 @@ This principle does not make every internal detail configurable:
 - **Invariants and safeguards** remain unconditional and cannot be disabled by settings. Examples include preserving canonical history, keeping active Tool protocol coherent, and respecting the native hard context limit.
 - **Implementation strategies** remain internal when they can change without altering the user's chosen behaviour or guarantees.
 
-Maintain a candidate settings register while the architecture is being designed. Record the behaviour, available choices, trade-offs, scope, and any unresolved default. Final setting names, UI placement, persistence, and defaults can be settled when the policy set is clearer.
+The implemented Context settings, names, and shipped defaults are documented in [DESIGN.md](DESIGN.md) and the configuration reference. Internal implementation details are not automatically user-configurable.
 
 ### 6.3 Per-message summarization and aggregation
 
@@ -369,7 +369,7 @@ The P8 Context implementation is delivered through the following verified layers
 
 The production Worker disables the legacy historical-range/active-Tool summarization path. Strategy 2 map/reduce remains retained but inactive. Summary quality and inference-presentation refinements are deferred.
 
-Detailed implementation and user-run acceptance evidence are recorded in the reconciled P8.5 and P8.6 TEMP slices. The roadmap is updated only after this implementation record is reconciled.
+Implementation navigation and the latest recorded user-run acceptance evidence are maintained in [IMPLEMENTATION.md](IMPLEMENTATION.md) and [TESTING.md](TESTING.md). The P8 TEMP investigation/slice documents have been retired after reconciliation.
 
 ## 13. Non-goals and deferred decisions
 
@@ -636,7 +636,7 @@ The Python IPC client must preserve the existing public `on_turn_event(data)` ca
 
 The reply payloads use the common fields `model_turn_request_id`, `turn_id`, `stage_id`, `stage_sequence`, and `candidate_revision`. `context_prepared` adds `outcome: "ready" | "fail"`; ready carries `messages` and `provenance`, fail carries a typed `error: {code, message}`. `context_decision` adds `decision: "accept" | "revise" | "fail"`; revise carries replacement `messages` and `provenance`, fail carries the same typed error. For revise, the echoed revision identifies the rejected candidate; native code advances exactly one revision. Each command's outer IPC request ID correlates only its own acknowledgement and is not the model-turn cancellation identity.
 
-The Context events and reply commands are implemented. The current wire-level contract and event payload details are maintained in `docs/worker-ipc.md`.
+The Context events and reply commands are implemented. The current wire-level contract and event payload details are maintained in `IPC.md`.
 
 ### 20.3 Stage state machine
 
@@ -723,33 +723,23 @@ On terminal preparation failure, native code does not submit the candidate task.
 - The selected Worker remains awake throughout the active request; terminal failure releases its awake/in-flight references for Scheduler lifecycle handling.
 - Canonical history is pinned for the logical turn and is never mutated by compaction.
 
-The logical IPC contract is implemented. Its current wire-level events, payload fields, correlation, candidate revision behavior, and error handling are documented in `docs/worker-ipc.md`. The P8.3/P8.4 slice documents are historical implementation records, not pending protocol work.
+The logical IPC contract is implemented. Its current wire-level events, payload fields, correlation, candidate revision behavior, and error handling are documented in `IPC.md`. The P8.3/P8.4 slice documents are historical implementation records, not pending protocol work.
 
 
-## 21. P8.3.3 implementation-boundary decisions
+## 21. Implemented boundary decisions
 
-The P8.3.3 review selected a request-scoped typed Context control object shared by the native logical-turn dispatcher and its private chat-route invocation.
+The selected implementation uses a request-scoped Context control object shared by the native logical-turn dispatcher and its private chat-route invocation.
 
-The control result is one of:
-- `proceed`: consume the normal successful route response;
-- `revise`: route posted no task; dispatcher takes the replacement structured candidate, advances the candidate revision once, and reruns the complete route;
-- `fail`: route posted no task; dispatcher returns a typed logical-turn failure.
+- The native route performs prompt formatting, text/multimodal processing, and authoritative model-position measurement before task submission.
+- The Worker-owned Context executor returns `accept`, `revise`, or `fail` for the exact correlated stage and candidate revision.
+- A revised structured candidate is sent through the complete native route again. The rejected processed task is never submitted.
+- Context work runs outside the IPC reader callback. The existing public turn-event callback remains unchanged; private Context events are handled by the dedicated Worker Context path.
+- Summary generation uses the already-awake selected Worker model through an ordinary Tool-free inference request, not a nested managed `model_turn`.
+- Canonical source identity and provenance are passed separately from the model-visible role/content messages and pinned for the logical turn.
+- ConversationDatabase owns canonical messages and per-message summary persistence. The Worker receives only the derived-summary persistence operations it needs.
 
-The control object is optional and exists only for a managed native model-turn route invocation. Ordinary HTTP routes retain their existing handler and response behavior. The dispatcher checks the control outcome before interpreting a null response or HTTP status. Do not encode Context revision as an HTTP error. The validation gate remains after prompt/task processing and before `rd.post_tasks()`; rejected candidates cannot submit tasks.
-
-The API's execution-time refresh should attach an opaque `context_source` snapshot to the claimed `InferenceRequest`. Scheduler preserves it without interpreting it. Manager forwards it and the existing `conversation_id` separately from model-visible messages, Tools and generation options. The manifest is sourced from canonical DB rows, using DB message `id` as canonical identity and retaining `client_message_id` only as secondary provenance.
-
-The Context executor belongs to the host-side Python `WorkerProcess` that owns the backend. The IPC reader only dispatches Context events to a separate callback that receives the original native model-turn request ID and enqueues work. The existing public `on_turn_event(data)` callback remains unchanged. The Worker executor performs Context policy, persistence-adapter operations, same-Worker summary inference and correlated reply submission.
-
-Worker construction currently receives configuration through LifecycleController's worker factory. The Context persistence adapter must therefore be explicitly injected through that construction path after the Manager's database initialization order is understood. It must expose derived Context storage operations only; canonical conversation history remains owned by ConversationDatabase.
-
-Summary inference uses a Tool-free ordinary `chat_completion`, not `model_turn`. Only `model_turn` creates Context stage events, so the recursion boundary is structural and the private purpose marker is consumed in Python before native payload serialization.
-
-P8.4.1 and subsequent native stage-gate integration are implemented. The current protocol contract is documented in `docs/worker-ipc.md`; this historical decision record is retained to explain the selected boundary, not as pending work.
-
-
----
-
+The current wire contract is in [IPC.md](IPC.md). The source map is in [IMPLEMENTATION.md](IMPLEMENTATION.md).
+ 
 ## Current implementation decision: history representation strategies
 
 This section records the implemented per-message summary path and supersedes earlier proposed summarization/compaction flows wherever they conflict.
