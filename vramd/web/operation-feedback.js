@@ -94,16 +94,31 @@
       return finish(id, finalMessage, true);
     }
 
-    function dismiss() {
-      const current = operations.get(visibleId);
+    function notify(notificationMessage, error = false) {
+      const id = ++nextId;
+      operations.set(id, {
+        id,
+        title: error ? "Attention" : "Notification",
+        message: String(notificationMessage || ""),
+        active: false,
+        error: Boolean(error),
+        percentage: null,
+        dismissed: false,
+      });
+      render();
+      return id;
+    }
+
+    function dismiss(id = visibleId) {
+      const current = operations.get(id);
       if (!current || current.active) return false;
       current.dismissed = true;
       render();
       return true;
     }
 
-    dismissButton.addEventListener("click", dismiss);
-    return {start, update, complete, fail, dismiss};
+    dismissButton.addEventListener("click", () => dismiss());
+    return {start, update, complete, fail, notify, dismiss};
   }
 
   if (typeof module !== "undefined" && module.exports) {
