@@ -24,7 +24,7 @@ P8.5 implements deterministic request-only oldest-first compaction. It does **no
 
 1. Canonical active Chat history remains the source of truth. No compaction operation edits or deletes database messages.
 2. The pinned `context_source` remains unchanged for the full native logical turn.
-3. Each trim revision removes exactly one oldest eligible historical canonical message (or its summary representation) from the inference candidate. The selected message's persisted Tool-protocol components are removed with their owning message.
+3. Each trim revision removes exactly one oldest eligible historical canonical message (or its summary representation) from the inference candidate. The selected message's persisted Tool-protocol components are removed with their owning assistant message.
 4. Request instructions, the current user request, and active-turn additions remain unchanged.
 5. Persisted assistant Tool protocol entries are removed only together with their owning historical assistant message.
 6. Active assistant Tool-call/result messages remain intact, ordered, and paired. Never truncate arbitrary Tool output or structured payloads.
@@ -103,9 +103,9 @@ When a candidate exceeds the usable budget:
 
 The source manifest and dependencies remain pinned and unchanged. The candidate provenance must remain a valid ordered subsequence accepted by the native validator. No arbitrary Tool-result reduction is part of P8.5.
 
-### Proposed defaults for review
+### Implemented configuration defaults
 
-- Context mode: make `managed` the normal default once P8.5 is implemented and verified; retain `pass_through` as an explicit selectable compatibility mode, and keep `fail_closed` available for strict operation when no handler is configured. Until P8.5 is complete, the existing `pass_through` template default remains unchanged.
+- Context mode: `managed` is the shipped template default; explicit `pass_through` remains available for compatibility, and the Pydantic fallback remains `fail_closed`.
 - Safety margin: **5%** of effective per-slot context capacity, rounded up to whole model positions.
 - History retention policy: **maximum context** by default, retaining as many recent complete eligible turns as fit.
 - Optional alternative: **protect recent turns**, with a configurable count of latest completed eligible exchanges that cannot be removed; if those plus mandatory material cannot fit, fail clearly.
@@ -119,12 +119,12 @@ The following settings are persisted in the `[context]` section and exposed in A
 
 | Field | Default | Validation | Meaning |
 |---|---:|---|---|
-| `context_management_mode` | `pass_through` in shipped template; model default `fail_closed` | `fail_closed`, `pass_through`, `managed` | Managed becomes the shipped default only after P8.5 is complete and verified. |
+| `context_management_mode` | `managed` in shipped template; model fallback `fail_closed` | `fail_closed`, `pass_through`, `managed` | Managed is the default; `pass_through` remains an explicit compatibility option. |
 | `context_safety_margin_percent` | `5.0` | finite number, 0-100 inclusive | Percentage of effective per-slot context capacity, rounded up to whole model positions. |
 | `context_history_retention` | `maximum` | `maximum` or `protect_recent` | Maximum removes oldest eligible history as needed. Protect-recent makes messages belonging to the configured latest completed canonical exchanges ineligible for removal. |
 | `context_protected_recent_turns` | `0` | integer, 0-1000 | Number of latest completed canonical exchanges protected when retention mode is `protect_recent`. Ignored by `maximum`. |
 
-Settings are persisted through the existing user config override mechanism. They require a Worker/application restart to take effect; they do not mutate a running stage's pinned policy. The template remains `pass_through` until managed mode passes the complete P8.5 runtime verification.
+Settings are persisted through the existing user config override mechanism. They require a Worker/application restart to take effect; they do not mutate a running stage's pinned policy. The shipped template selects `managed`; the fallback remains `fail_closed` and explicit `pass_through` remains available.
 
 ### Typed policy failures
 
@@ -174,7 +174,7 @@ For `context_budget_exceeded`, include numeric diagnostics when available: `mode
 ### Group F — Focused regression coverage
 - [x] Initial request fits unchanged and causes no revision.
 - [x] Oldest eligible historical message is removed first; other messages remain unless selected by a later revision.
-- [x] Persisted Tool protocol is removed only with its owning assistant turn.
+- [x] Persisted Tool protocol is removed only with its owning assistant message.
 - [x] Current user, instructions and active-turn Tool exchange remain byte/structure-identical.
 - [x] Exact budget boundary accepts; one position over triggers revision.
 - [x] Output reservation and safety-margin arithmetic, including rounding and invalid values.
