@@ -15,6 +15,7 @@ import pytest
 
 from vramd.api.server import ApiRequestError, BetterVRAMdAPI
 from vramd.db import AttachmentStore, ConversationDatabase, LibraryStore
+from vramd.context.source_manifest import _message_fingerprint
 from vramd.inference.base import InferenceResult
 from vramd.inference.media import ImageInput
 from vramd.worker.context_session import ManagedContextSessionStore
@@ -928,6 +929,7 @@ def test_queue_worker_completion_persists_assistant_message(conversation_api):
             completion_tokens=7,
             total_duration_seconds=2.0,
             generation_tokens_per_second=3.5,
+            message_summary="A concise summary of the greeting response.",
         ),
         started_at=10.0,
         finished_at=12.0,
@@ -948,6 +950,10 @@ def test_queue_worker_completion_persists_assistant_message(conversation_api):
         "completion_tokens": 7,
         "tokens_per_second": 3.5,
     }
+    assistant = persisted["messages"][1]
+    assert manager.conversation_database.get_message_summary(
+        assistant["id"], _message_fingerprint(assistant)
+    ) == "A concise summary of the greeting response."
 
     status, response = call(
         base, f"/v1/conversations/{conversation_id}/turns",
