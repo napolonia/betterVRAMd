@@ -17,15 +17,19 @@ class FakeElement {
         if (force) classes.add(name);
         else classes.delete(name);
       },
+      add(name) { classes.add(name); },
       remove(name) { classes.delete(name); },
       contains(name) { return classes.has(name); },
     };
     this.isConnected = true;
     this.focusCount = 0;
-    this.value = "";
+    this.value = 0;
+    this.dataset = {};
+    this.attributes = {};
   }
 
-  setAttribute() {}
+  setAttribute(name, value) { this.attributes[name] = String(value); }
+  removeAttribute(name) { delete this.attributes[name]; }
 
   select() {
     this.selected = true;
@@ -95,6 +99,10 @@ function createHarness() {
     "confirmation-cancel",
     "confirmation-alternate",
     "confirmation-ok",
+    "confirmation-eyebrow",
+    "confirmation-progress-row",
+    "confirmation-progress",
+    "confirmation-progress-value",
   ].forEach((id) => doc.getElementById(id));
 
   doc.getElementById("confirmation-dialog").focusables = [
@@ -270,4 +278,88 @@ test("three-way choice keeps all visible actions inside the focus trap", () => {
   doc.activeElement = ok;
   doc.dispatch("keydown", {key: "Tab"});
   assert.equal(cancel.focusCount, 2);
+});
+
+
+test("the existing custom popup presents live operation progress and a terminal result", () => {
+  const {api, elements} = createHarness();
+  const overlay = elements.get("confirmation-modal");
+  const dialog = elements.get("confirmation-dialog");
+  const progress = elements.get("confirmation-progress");
+  const progressValue = elements.get("confirmation-progress-value");
+  const dismiss = elements.get("confirmation-ok");
+
+  const operationId = api.startOperation("Load model", "Preparing worker…");
+  assert.equal(overlay.hidden, false);
+  assert.equal(overlay.classList.contains("is-status"), true);
+  assert.equal(dialog.attributes.role, "status");
+  assert.equal(dialog.attributes["aria-modal"], undefined);
+  assert.equal(elements.get("confirmation-title").textContent, "Load model");
+  assert.equal(elements.get("confirmation-progress-row").hidden, false);
+  assert.equal(progress.hidden, false);
+  assert.equal(dismiss.hidden, true);
+
+  assert.equal(api.updateOperation(operationId, "Loading model weights…", 37), true);
+  assert.equal(progress.value, 37);
+  assert.equal(progressValue.textContent, "37%");
+
+  assert.equal(api.completeOperation(operationId, "Model ready."), true);
+  assert.equal(dialog.dataset.state, "success");
+  assert.equal(elements.get("confirmation-message").textContent, "Model ready.");
+  assert.equal(elements.get("confirmation-progress-row").hidden, true);
+  assert.equal(dismiss.hidden, false);
+  assert.equal(dismiss.textContent, "Dismiss");
+  dismiss.dispatch("click");
+  assert.equal(overlay.hidden, true);
+});
+
+test("operation failures use alert semantics and stale progress cannot replace a result", () => {
+  const {api, elements} = createHarness();
+  const operationId = api.startOperation("Install plugin", "Reading package…");
+  assert.equal(api.failOperation(operationId, "Package validation failed."), true);
+  const dialog = elements.get("confirmation-dialog");
+  assert.equal(dialog.dataset.state, "error");
+  assert.equal(dialog.attributes.role, "alert");
+  assert.equal(dialog.attributes["aria-live"], "assertive");
+  assert.equal(api.updateOperation(operationId, "Late progress", 80), false);
+  assert.equal(elements.get("confirmation-message").textContent, "Package validation failed.");
+});
+
+test("operation feedback is suspended while a confirmation is open and restored afterward", async () => {
+  const {api, elements} = createHarness();
+  const operationId = api.startOperation("Model load", "Loading…");
+  const confirmation = api.confirm("Continue with another action?");
+  assert.equal(elements.get("confirmation-modal").classList.contains("is-status"), false);
+  assert.equal(elements.get("confirmation-message").textContent, "Continue with another action?");
+  elements.get("confirmation-ok").dispatch("click");
+  assert.equal(await confirmation, true);
+  assert.equal(elements.get("confirmation-modal").classList.contains("is-status"), true);
+  assert.equal(elements.get("confirmation-title").textContent, "Model load");
+  api.completeOperation(operationId, "Model ready.");
+  assert.equal(elements.get("confirmation-message").textContent, "Model ready.");
+});
+
+test("transient notices use the same popup and dismiss without resurrecting older results", () => {
+  const {api, elements} = createHarness();
+  const first = api.startOperation("First operation", "Working…");
+  api.completeOperation(first, "First done.");
+  const noticeId = api.notify("Copied to clipboard.");
+  assert.equal(elements.get("confirmation-title").textContent, "Notification");
+  api.dismissOperation(noticeId);
+  assert.equal(elements.get("confirmation-modal").hidden, true);
+});
+
+test("WebUI operation feedback reuses the confirmation popup rather than a separate banner", () => {
+  const root = path.join(__dirname, "..", "vramd", "web");
+  const app = fs.readFileSync(path.join(root, "app.js"), "utf8");
+  const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
+  assert.match(app, /const operationFeedback = window\.betterVRAMdConfirmation/);
+  assert.match(app, /operationFeedback\.startOperation\(/);
+  assert.match(app, /operationFeedback\.updateOperation\(/);
+  assert.match(app, /operationFeedback\.completeOperation\(/);
+  assert.match(app, /operationFeedback\.failOperation\(/);
+  assert.match(app, /operationFeedback\.notify\(text, isError\)/);
+  assert.match(html, /id="confirmation-progress-row"/);
+  assert.doesNotMatch(html, /id="notice"/);
+  assert.doesNotMatch(html, /operation-feedback\.js/);
 });
