@@ -272,7 +272,7 @@ def test_worker_assistant_summary_uses_active_chat_max_tokens(monkeypatch):
 
     monkeypatch.setattr(worker, "_summarize_conversation_message", summarize)
     result = worker.run_model_turn(
-        {"turn_id": "turn-77", "max_tokens": 777},
+        {"turn_id": "turn-77", "generation": {"max_tokens": 777}},
         on_event=lambda _event: None,
         request_tag=77,
     )
