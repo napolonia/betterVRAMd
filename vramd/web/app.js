@@ -4347,7 +4347,7 @@
     scrollMessageIntoView(panel);
   }
 
-  function startModelLoadProgressWatch(name) {
+  function startModelLoadProgressWatch(name, operationId) {
     const control = { stopped: false };
     let lastSignature = "";
     const delay = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds));
@@ -4358,7 +4358,11 @@
       ].join("\\u0000");
       if (signature === lastSignature) return;
       lastSignature = signature;
-      renderModelLoadProgress(name, progress);
+      updateOperationFeedback(
+        operationId,
+        progress.message || ("Model " + name + ": " + String(progress.stage || "working").replaceAll("_", " ")),
+        progress.progress
+      );
     };
     const task = (async () => {
       while (!control.stopped) {
@@ -8336,6 +8340,21 @@
       )) return;
     }
     const changesModelState = ["load", "sleep", "unload", "remove", "projector"].includes(action);
+    const usesOperationPopup = ["default", "projector", "load", "sleep", "unload", "remove"].includes(action);
+    const operationId = usesOperationPopup
+      ? beginOperationFeedback(
+        action === "default" ? "Set default model"
+          : action === "projector" ? "Update projector association"
+            : action === "load" ? (previousName && previousName !== name ? "Switch model" : "Load model")
+              : action === "sleep" ? "Sleep model"
+                : action === "unload" ? "Unload model" : "Unregister model",
+        action === "default" ? "Updating the default model…"
+          : action === "projector" ? "Updating the projector association…"
+            : action === "load" ? "Preparing model load…"
+              : action === "sleep" ? "Putting model to sleep…"
+                : action === "unload" ? "Unloading model…"
+                  : "Removing model registration…"
+      ) : null;
     if (changesModelState) modelStateChangeInProgress = true;
     modelActionInProgress = true;
     // Only disable model-row actions. Details-panel Close buttons are
@@ -8381,9 +8400,8 @@
         });
         successMessage = projectorPath ? "Projector association updated. Inspect the model to check compatibility." : "Projector association cleared.";
       } else if (action === "load") {
-        renderModelActionProgress(name, "load");
         button.textContent = previousName && previousName !== name ? "Switching…" : "Loading…";
-        const stopProgressWatch = startModelLoadProgressWatch(name);
+        const stopProgressWatch = startModelLoadProgressWatch(name, operationId);
         try {
           const modelRow = button.closest("tr");
           const loadPayload = {
@@ -8439,14 +8457,10 @@
           byId("model-discovery-directory").value.trim() || latestConfig?.model_directory || ""
         );
       }
-      if (actionError) {
-        showModelOperationFeedback(formatError(actionError), true);
-        notice(actionError);
-      } else if (successMessage) {
-        showModelOperationFeedback(successMessage, false);
-        notice(successMessage);
+      if (operationId !== null) {
+        if (actionError) failOperationFeedback(operationId, actionError);
+        else if (successMessage) completeOperationFeedback(operationId, successMessage);
       }
-      if (actionError || successMessage) scrollMessageIntoView(byId("model-operation-feedback"));
     }
   });
 
