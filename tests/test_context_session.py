@@ -2109,7 +2109,7 @@ def test_canonical_summary_is_generated_before_pruning_and_replaces_exact_histor
 
 
 
-def test_worker_generates_historical_summary_only_after_pressure_and_uses_message_groups(monkeypatch):
+def test_worker_trims_oldest_historical_message_one_at_a_time_until_summary_fits(monkeypatch):
     turn_id = "turn-worker-map-reduce"
     conversation_id = f"conversation-{turn_id}"
     canonical_rows = [
@@ -2187,10 +2187,14 @@ def test_worker_generates_historical_summary_only_after_pressure_and_uses_messag
             assert protected_recent_turns == 0
             return {**source, "messages": source["messages"][:-1]}
 
-    captured = {}
+    from vramd.inference.base import InferenceContextBudgetError
+
+    attempts = []
 
     def summarize_historical(self, **kwargs):
-        captured.update(kwargs)
+        attempts.append(kwargs)
+        if len(attempts) < 3:
+            raise InferenceContextBudgetError("Synthetic summary prompt overflow.")
         return ContextSummaryArtifact(
             request_id="d" * 32,
             source_type="historical_chat",
@@ -2250,21 +2254,20 @@ def test_worker_generates_historical_summary_only_after_pressure_and_uses_messag
         validate_event(turn_id, model_position_count=4096),
     )
     assert pressure["decision"] == "revise"
-    assert pressure["provenance"][0]["kind"] == "historical_summary"
-    assert pressure["provenance"][0]["source_message_ids"] == [
-        "system-row", "old-user", "old-assistant",
+    assert pressure["provenance"][2]["kind"] == "historical_summary"
+    assert pressure["provenance"][2]["source_message_ids"] == ["old-assistant"]
+    assert pressure["messages"] == [
+        messages[0], messages[1], pressure["messages"][2], messages[3],
     ]
-    assert pressure["messages"][1:] == messages[3:]
-    assert len(captured["source_groups"]) == 3
-    assert all(len(group) >= 2 for group in captured["source_groups"])
-    assert "system-row" in captured["source_groups"][0][0]["text"]
-    assert "old-user" in captured["source_groups"][1][0]["text"]
-    assert "old-assistant" in captured["source_groups"][2][0]["text"]
-    assert captured["map_first"] is False
-    assert captured["allow_map_reduce"] is False
-    assert captured["require_compression"] is True
+    assert [len(attempt["source_groups"]) for attempt in attempts] == [3, 2, 1]
+    assert "system-row" in attempts[0]["source_groups"][0][0]["text"]
+    assert "old-user" in attempts[1]["source_groups"][0][0]["text"]
+    assert "old-assistant" in attempts[2]["source_groups"][0][0]["text"]
+    assert attempts[2]["map_first"] is False
+    assert attempts[2]["allow_map_reduce"] is False
+    assert attempts[2]["require_compression"] is True
     assert len(persistence.published) == 1
-    assert persistence.published[0][2] == summary_manifest
+    assert persistence.published[0][2]["messages"] == [canonical_entries[2]]
 
 
 def test_canonical_cached_summary_reuses_verified_prefix_without_generation():
