@@ -1210,18 +1210,7 @@ class ManagedContextSessionStore:
             measurements.get("output_token_limit"),
         )
         try:
-            source_groups = self._historical_summary_source_groups(
-                session,
-                summary_messages,
-            )
-            if source_groups is None:
-                logger.debug(
-                    "[CONTEXT_TRACE] phase=summary_generation_skipped request=%s turn=%s stage=%s reason=source_groups_unavailable",
-                    session.get("model_turn_request_id"), session.get("turn_id"),
-                    session.get("stage_id"),
-                )
-                return None
-            identity = historical_chat_source_identity(summary_manifest)
+            working_manifest = copy.deepcopy(dict(summary_manifest))
             capacity = measurements["slot_context_capacity"]
             output_limit = measurements["output_token_limit"]
             summary_output_tokens = min(
@@ -1236,29 +1225,65 @@ class ManagedContextSessionStore:
                     session.get("stage_id"), capacity, summary_output_tokens,
                 )
                 return None
-            attempted = True
-            logger.debug(
-                "[CONTEXT_TRACE] phase=summary_inference_begin request=%s turn=%s stage=%s source_groups=%s input_budget=%s output_budget=%s map_first=false",
-                session.get("model_turn_request_id"), session.get("turn_id"),
-                session.get("stage_id"), len(source_groups), summary_input_tokens,
-                summary_output_tokens,
-            )
-            artifact = ContextSummarizer(
-                self._summary_generator_for_session(session)
-            ).summarize_historical(
-                source_identity=identity,
-                source_groups=source_groups,
-                context_capacity=capacity,
-                max_input_tokens=summary_input_tokens,
-                max_output_tokens=summary_output_tokens,
-                require_compression=not any(
-                    part.get("type") == "image_file"
-                    for group in source_groups
-                    for part in group
-                ),
-                map_first=False,
-                allow_map_reduce=False,
-            )
+
+            # Trim only the detached summary source. Canonical history and the
+            # Worker-pinned snapshot are never modified by this retry policy.
+            while True:
+                working_messages = working_manifest.get("messages")
+                if not isinstance(working_messages, list) or not working_messages:
+                    raise InferenceContextBudgetError(
+                        "Historical summary source was exhausted by oldest-message trimming."
+                    )
+                source_groups = self._historical_summary_source_groups(
+                    session,
+                    working_messages,
+                )
+                if source_groups is None:
+                    logger.debug(
+                        "[CONTEXT_TRACE] phase=summary_generation_skipped request=%s turn=%s stage=%s reason=source_groups_unavailable",
+                        session.get("model_turn_request_id"), session.get("turn_id"),
+                        session.get("stage_id"),
+                    )
+                    return None
+                identity = historical_chat_source_identity(working_manifest)
+                attempted = True
+                logger.debug(
+                    "[CONTEXT_TRACE] phase=summary_inference_begin request=%s turn=%s stage=%s source_groups=%s input_budget=%s output_budget=%s map_first=false",
+                    session.get("model_turn_request_id"), session.get("turn_id"),
+                    session.get("stage_id"), len(source_groups), summary_input_tokens,
+                    summary_output_tokens,
+                )
+                try:
+                    artifact = ContextSummarizer(
+                        self._summary_generator_for_session(session)
+                    ).summarize_historical(
+                        source_identity=identity,
+                        source_groups=source_groups,
+                        context_capacity=capacity,
+                        max_input_tokens=summary_input_tokens,
+                        max_output_tokens=summary_output_tokens,
+                        require_compression=not any(
+                            part.get("type") == "image_file"
+                            for group in source_groups
+                            for part in group
+                        ),
+                        map_first=False,
+                        allow_map_reduce=False,
+                    )
+                    break
+                except InferenceContextBudgetError:
+                    if len(working_messages) <= 1:
+                        raise
+                    removed = working_messages.pop(0)
+                    removed_id = (
+                        removed.get("message_id")
+                        if isinstance(removed, Mapping) else None
+                    )
+                    logger.warning(
+                        "[CONTEXT_TRACE] phase=summary_retry_trim_oldest request=%s turn=%s stage=%s removed_message=%s remaining_messages=%s",
+                        session.get("model_turn_request_id"), session.get("turn_id"),
+                        session.get("stage_id"), removed_id, len(working_messages),
+                    )
             logger.debug(
                 "[CONTEXT_TRACE] phase=summary_inference_complete request=%s turn=%s stage=%s",
                 session.get("model_turn_request_id"), session.get("turn_id"),
@@ -1267,7 +1292,7 @@ class ManagedContextSessionStore:
             published = self.publish_persisted_summary(
                 session["conversation_id"],
                 artifact.to_dict(),
-                summary_manifest,
+                working_manifest,
                 expected_timeline_generation=timeline_generation,
             )
             if not published:
@@ -1283,7 +1308,7 @@ class ManagedContextSessionStore:
                 session,
                 artifact,
                 allow_compacted_prefix=True,
-                summary_manifest=summary_manifest,
+                summary_manifest=working_manifest,
             )
             if candidate is None:
                 self._record_summary_diagnostics(
@@ -1531,19 +1556,32 @@ class ManagedContextSessionStore:
         )
         canonical_source_available = isinstance(canonical_entries, list)
         if canonical_source_available:
-            # The summary manifest is a canonical prefix, not a claim that every
-            # covered row appeared in the inference-selected candidate.
-            if (
-                len(canonical_entries) < len(summary_messages)
-                or canonical_entries[:len(summary_messages)] != summary_messages
+            # The normal source is a canonical prefix. A budget retry may
+            # instead summarise a contiguous suffix after omitting oldest rows.
+            canonical_ids = [
+                entry.get("message_id")
+                for entry in canonical_entries
+                if isinstance(entry, Mapping)
+            ]
+            try:
+                canonical_indexes = [canonical_ids.index(message_id) for message_id in source_ids]
+            except ValueError:
+                return None
+            if canonical_indexes != sorted(canonical_indexes) or any(
+                right != left + 1
+                for left, right in zip(canonical_indexes, canonical_indexes[1:])
             ):
                 return None
             covered_ids = set(source_ids)
+            start_position = summary_messages[0].get("position")
             end_position = summary_messages[-1].get("position")
             if (
-                isinstance(end_position, bool)
+                isinstance(start_position, bool)
+                or not isinstance(start_position, int)
+                or start_position < 0
+                or isinstance(end_position, bool)
                 or not isinstance(end_position, int)
-                or end_position < 0
+                or end_position < start_position
             ):
                 return None
             remove_indexes = set()
@@ -1576,7 +1614,7 @@ class ManagedContextSessionStore:
                 elif (
                     isinstance(position, int)
                     and not isinstance(position, bool)
-                    and position <= end_position
+                    and start_position <= position <= end_position
                 ):
                     # A canonical row inside the covered prefix must never be
                     # left beside the summary, even if its identity is malformed.
