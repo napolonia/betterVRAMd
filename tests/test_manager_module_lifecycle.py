@@ -1967,8 +1967,8 @@ def test_cancelled_mid_thinking_retains_reasoning_without_final_answer(manager):
 def test_startup_selected_models_are_initialized_then_slept_in_registry_order(manager):
     manager.config.max_retained_sleeping_workers = 2
     manager.model_registry.models = {
-        "alpha": SimpleNamespace(startup_initialize=True),
-        "beta": SimpleNamespace(startup_initialize=True),
+        "alpha": SimpleNamespace(startup_initialize=True, startup_initialization_options={}),
+        "beta": SimpleNamespace(startup_initialize=True, startup_initialization_options={}),
     }
     events = []
     manager.load_model = Mock(side_effect=lambda name, progress_callback=None: events.append(("load", name)))
@@ -1983,6 +1983,33 @@ def test_startup_selected_models_are_initialized_then_slept_in_registry_order(ma
     assert manager._startup_initialization_status["alpha"]["status"] == "ready"
     assert manager._startup_initialization_status["beta"]["status"] == "ready"
 
+
+
+
+def test_startup_initialization_uses_saved_per_model_load_options(manager):
+    manager.config.max_retained_sleeping_workers = 1
+    manager.model_registry.models = {
+        "alpha": SimpleNamespace(
+            startup_initialize=True,
+            startup_initialization_options={
+                "gpu": 0.65,
+                "context_size": 4096,
+                "parallel_requests": 2,
+            },
+        ),
+    }
+    manager.load_model = Mock()
+    manager.sleep_model = Mock(return_value=True)
+    manager._startup_initialization_status = {}
+
+    manager._initialize_startup_models()
+
+    manager.load_model.assert_called_once()
+    assert manager.load_model.call_args.args == ("alpha",)
+    assert manager.load_model.call_args.kwargs["gpu"] == 0.65
+    assert manager.load_model.call_args.kwargs["context_size"] == 4096
+    assert manager.load_model.call_args.kwargs["parallel_requests"] == 2
+    assert callable(manager.load_model.call_args.kwargs["progress_callback"])
 
 def test_startup_initialization_failure_is_recorded_and_does_not_block_next_model(manager):
     manager.config.max_retained_sleeping_workers = 2
@@ -2024,14 +2051,20 @@ def test_startup_initialization_respects_retained_worker_limit(manager):
 
 def test_model_startup_initialization_preference_updates_registry(manager):
     manager.model_registry.set_startup_initialization.return_value = SimpleNamespace(
-        startup_initialize=True
+        startup_initialize=True,
+        startup_initialization_options={"gpu": "off", "context_size": 4096},
     )
     manager._startup_initialization_status = {}
 
     result = manager.set_model_startup_initialization("example", True)
 
-    manager.model_registry.set_startup_initialization.assert_called_once_with("example", True)
+    manager.model_registry.set_startup_initialization.assert_called_once_with(
+        "example", True, None
+    )
     assert result["startup_initialize"] is True
+    assert result["startup_initialization_options"] == {
+        "gpu": "off", "context_size": 4096,
+    }
     assert result["startup_initialization_status"]["status"] == "scheduled"
 
 
