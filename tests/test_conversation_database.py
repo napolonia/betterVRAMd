@@ -26,7 +26,7 @@ def test_database_creates_parent_directory_and_versioned_schema(tmp_path: Path):
     assert database.database_file == database_file
     assert database_file.is_file()
     with sqlite3.connect(database_file) as connection:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 15
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == database.SCHEMA_VERSION
         tables = {
             row[0]
             for row in connection.execute(
@@ -567,7 +567,7 @@ def test_existing_schema_migrates_to_unpinned_conversations_and_request_links(tm
     assert migrated.get_message_by_request(17)["id"] == user["id"]
     assert restored["messages"][0]["generation_metadata"] is None
     with sqlite3.connect(database_file) as connection:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 14
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == migrated.SCHEMA_VERSION
 
 
 def test_schema_v11_migration_preserves_existing_conversation_backups(tmp_path: Path):
@@ -597,8 +597,41 @@ def test_schema_v11_migration_preserves_existing_conversation_backups(tmp_path: 
         version = connection.execute("PRAGMA user_version").fetchone()[0]
 
     assert backup == (conversation["id"], "marker-message", 2, 3, 123.0)
-    assert version == 14
+    assert version == migrated.SCHEMA_VERSION
     assert migrated.get_conversation(conversation["id"])["title"] == "Existing backup"
+
+
+def test_schema_v14_migration_creates_per_message_summary_storage(tmp_path: Path):
+    database_file = tmp_path / "conversations.sqlite3"
+    database = ConversationDatabase(database_file)
+    conversation = database.create_conversation("Message summaries")
+
+    with sqlite3.connect(database_file) as connection:
+        connection.execute("DROP TABLE conversation_message_summaries")
+        connection.execute("PRAGMA user_version = 14")
+
+    migrated = ConversationDatabase(database_file)
+    with sqlite3.connect(database_file) as connection:
+        version = connection.execute("PRAGMA user_version").fetchone()[0]
+        tables = {
+            row[0]
+            for row in connection.execute(
+                "SELECT name FROM sqlite_master WHERE type = 'table'"
+            )
+        }
+
+    assert version == migrated.SCHEMA_VERSION == 15
+    assert "conversation_message_summaries" in tables
+    assert migrated.get_conversation(conversation["id"])["title"] == "Message summaries"
+
+    # Reopening an already migrated database leaves the new table available.
+    reopened = ConversationDatabase(database_file)
+    with sqlite3.connect(database_file) as connection:
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == reopened.SCHEMA_VERSION
+        assert connection.execute(
+            "SELECT name FROM sqlite_master WHERE type = 'table' "
+            "AND name = 'conversation_message_summaries'"
+        ).fetchone() is not None
 
 
 def test_set_pinned_rejects_invalid_values_and_missing_conversations(tmp_path: Path):
@@ -1014,7 +1047,7 @@ def test_retry_inputs_survive_database_reopen(tmp_path):
     reopened = ConversationDatabase(database_path)
     restored = reopened.get_conversation(conversation["id"])["messages"][0]
 
-    assert reopened.SCHEMA_VERSION == 14
+    assert reopened.SCHEMA_VERSION == 15
     assert saved["retry_context"] == context
     assert restored["retry_context"] == context
     assert restored["generation_options"] == options
