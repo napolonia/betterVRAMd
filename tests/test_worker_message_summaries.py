@@ -105,7 +105,7 @@ def test_worker_splits_large_message_summary_after_output_limit(monkeypatch):
     )
     worker = WorkerProcess(config, context_database_provider=lambda: database)
     generation_calls = []
-    content = "\\n".join(
+    content = "\n".join(
         f"Register {index:03d}: inventory {101000 + index}, "
         f"material material-{index}, review date 2026-{(index % 12) + 1:02d}-07, "
         f"custodian {80 + index}, dispatch {102000 + index}."
@@ -114,15 +114,15 @@ def test_worker_splits_large_message_summary_after_output_limit(monkeypatch):
 
     def generate(messages, **kwargs):
         prompt = messages[1]["content"]
-        source = prompt.split("SOURCE MATERIAL:\\n", 1)[1]
+        source = prompt.split("SOURCE MATERIAL:\n", 1)[1]
         generation_calls.append((prompt, source, kwargs))
         if len(source) > 700:
             return InferenceResult(
-                text="CONTEXT\\n- Incomplete summary.",
+                text="CONTEXT\n- Incomplete summary.",
                 finish_reason="length",
             )
         return InferenceResult(
-            text="CONTEXT\\n- The message records are represented.",
+            text="CONTEXT\n- The message records are represented.",
             finish_reason="stop",
         )
 
