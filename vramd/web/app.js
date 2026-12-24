@@ -3871,6 +3871,10 @@
           saveButton.disabled = true;
           status.textContent = "Saving…";
           setSettingsFeedback("Saving " + field.label + "…", "info");
+          const operationId = beginOperationFeedback(
+            "Save configuration override",
+            "Saving " + field.label + "…"
+          );
           try {
             const valueToSave = readAdvancedConfigEditor(field, editor, config);
             await api("/v1/config/persist", {
@@ -3884,12 +3888,15 @@
             if (refreshedStatus) refreshedStatus.textContent = "Saved.";
             byId("config-persist-status").textContent = "Saved. Restart betterVRAMd to apply.";
             setSettingsFeedback("Saved " + field.label + ". Restart betterVRAMd to apply.", "success");
-            notice("");
+            completeOperationFeedback(
+              operationId,
+              "Saved " + field.label + ". Restart betterVRAMd to apply."
+            );
           } catch (error) {
             status.textContent = "Save failed.";
             byId("config-persist-status").textContent = "Save failed.";
             setSettingsFeedback("Could not save " + field.label + ": " + (formatError(error) || String(error)), "error");
-            notice(error);
+            failOperationFeedback(operationId, error);
           } finally {
             saveButton.disabled = false;
           }
@@ -3901,6 +3908,10 @@
           resetButton.addEventListener("click", async () => {
             resetButton.disabled = true;
             status.textContent = "Resetting…";
+            const operationId = beginOperationFeedback(
+              "Reset configuration override",
+              "Removing the saved override for " + field.label + "…"
+            );
             try {
               await api("/v1/config/persist/reset", {
                 method: "POST",
@@ -3909,11 +3920,14 @@
               await refreshAdvancedConfigInventory();
               byId("config-persist-status").textContent = "Saved override removed. The base configuration value will take effect after restarting betterVRAMd.";
               setSettingsFeedback("Reset " + field.label + ". Restart betterVRAMd to apply the base value.", "success");
-              notice("");
+              completeOperationFeedback(
+                operationId,
+                "Reset " + field.label + ". Restart betterVRAMd to apply the base value."
+              );
             } catch (error) {
               status.textContent = "Reset failed.";
               setSettingsFeedback("Could not reset " + field.label + ": " + (formatError(error) || "The saved override was not changed."), "error");
-              notice(error);
+              failOperationFeedback(operationId, error);
             } finally {
               resetButton.disabled = false;
             }
