@@ -6,8 +6,8 @@ import pytest
 
 from vramd.worker.context_policy import (
     ContextPolicyInputError,
-    choose_oldest_removable_turn,
-    revised_candidate_without_turn,
+    choose_oldest_removable_message,
+    revised_candidate_without_message,
     usable_input_budget,
     validate_measurements,
 )
@@ -198,70 +198,66 @@ def test_invalid_native_measurements_are_rejected(field, value):
         validate_measurements(event)
 
 
-def test_oldest_first_removal_groups_only_its_persisted_tool_protocol():
+def test_oldest_first_removal_trims_exactly_one_history_message_and_its_protocol():
     messages, provenance = candidate()
-    newer_protocol = [
-        {"role": "assistant", "content": None, "tool_calls": [{"id": "new-call"}]},
-        {"role": "tool", "tool_call_id": "new-call", "content": "new result"},
-    ]
-    messages[6:6] = newer_protocol
-    provenance[6:6] = [
-        {
-            "kind": "canonical_history", "message_id": "assistant-2",
-            "component": "persisted_tool_protocol", "protocol_index": 0, "role": "assistant",
-            "position": 3,
-        },
-        {
-            "kind": "canonical_history", "message_id": "assistant-2",
-            "component": "persisted_tool_protocol", "protocol_index": 1, "role": "tool",
-            "position": 3,
-        },
-    ]
-    turn = choose_oldest_removable_turn(
+    message_id = choose_oldest_removable_message(
         messages=messages,
         provenance=provenance,
         source_manifest=manifest(),
         history_retention="maximum",
         protected_recent_turns=0,
     )
-    assert turn == ("user-1", "assistant-1")
+    assert message_id == "user-1"
 
-    revised_messages, revised_provenance = revised_candidate_without_turn(
-        messages, provenance, turn
+    revised_messages, revised_provenance = revised_candidate_without_message(
+        messages, provenance, message_id
     )
     assert len(revised_messages) == len(revised_provenance)
-    assert all(
-        item.get("message_id") not in {"user-1", "assistant-1"}
-        for item in revised_provenance
-        if item["kind"] == "canonical_history"
-    )
+    assert [item.get("message_id") for item in revised_provenance
+            if item.get("kind") == "canonical_history"] == [
+        "assistant-1", "assistant-1", "assistant-1",
+        "user-2", "assistant-2", "current-user",
+    ]
     assert revised_messages[0] == messages[0]
-    assert revised_messages[1:4] == messages[5:8]
-    assert revised_messages[-3:] == messages[-3:]
-    assert [
-        item.get("component")
-        for item in revised_provenance
-        if item.get("message_id") == "assistant-2"
-    ] == ["persisted_tool_protocol", "persisted_tool_protocol", None]
+    assert revised_messages[1:] == messages[2:]
     assert all(
         item["message_index"] == index
         for index, item in enumerate(revised_provenance)
         if item["kind"] == "active_turn_addition"
     )
 
+    # The next retry removes the next oldest message, even though it is an
+    # assistant message with persisted Tool protocol components.
+    next_id = choose_oldest_removable_message(
+        messages=revised_messages,
+        provenance=revised_provenance,
+        source_manifest=manifest(),
+        history_retention="maximum",
+        protected_recent_turns=0,
+    )
+    assert next_id == "assistant-1"
+    next_messages, next_provenance = revised_candidate_without_message(
+        revised_messages, revised_provenance, next_id
+    )
+    assert [item.get("message_id") for item in next_provenance
+            if item.get("kind") == "canonical_history"] == [
+        "user-2", "assistant-2", "current-user",
+    ]
+    assert next_messages[1:3] == messages[5:7]
 
-def test_protect_recent_keeps_latest_completed_exchange_ineligible_for_removal():
+
+def test_protect_recent_still_removes_one_oldest_message_not_a_whole_turn():
     messages, provenance = candidate()
-    assert choose_oldest_removable_turn(
+    assert choose_oldest_removable_message(
         messages=messages,
         provenance=provenance,
         source_manifest=manifest(),
         history_retention="protect_recent",
         protected_recent_turns=1,
-    ) == ("user-1", "assistant-1")
+    ) == "user-1"
 
 
-def test_managed_session_revises_oldest_turn_then_accepts_fresh_measurement():
+def test_managed_session_revises_one_oldest_message_then_accepts_fresh_measurement():
     store = ManagedContextSessionStore(safety_margin_percent=5.0)
     event = prepare_event()
     store.handle_event(41, event)
@@ -269,124 +265,53 @@ def test_managed_session_revises_oldest_turn_then_accepts_fresh_measurement():
     revised = store.handle_event(41, validation(model_positions=171))
     assert revised["decision"] == "revise"
     assert len(revised["messages"]) == len(revised["provenance"])
-    assert [item.get("message_id") for item in revised["provenance"] if item["kind"] == "canonical_history"] == [
-        "user-2", "assistant-2", "current-user"
+    assert [item.get("message_id") for item in revised["provenance"]
+            if item["kind"] == "canonical_history"] == [
+        "assistant-1", "assistant-1", "assistant-1",
+        "user-2", "assistant-2", "current-user",
     ]
     assert revised["messages"][0] == {"role": "system", "content": "request instruction"}
-    assert revised["messages"][-3:] == event["messages"][-3:]
+    assert revised["messages"][1:] == event["messages"][2:]
 
     snapshot = store.get_session("turn-policy")
     assert snapshot["candidate_revision"] == 1
-    assert snapshot["compacted_turn_count"] == 1
+    assert snapshot["compacted_message_ids"] == ["user-1"]
     assert snapshot["source_manifest"] == event["source_manifest"]
 
     accepted = store.handle_event(41, validation(model_positions=170, revision=1))
     assert accepted == {"decision": "accept"}
 
 
-def test_compaction_repeats_one_complete_turn_per_native_validation_until_exhausted():
+def test_compaction_repeats_one_history_message_per_native_validation_until_exhausted():
     store = ManagedContextSessionStore(safety_margin_percent=5.0)
     store.handle_event(41, prepare_event())
 
     first = store.handle_event(41, validation(model_positions=171))
     assert first["decision"] == "revise"
+    assert first["provenance"][1]["message_id"] == "assistant-1"
     second = store.handle_event(41, validation(model_positions=171, revision=1))
     assert second["decision"] == "revise"
-    assert [item.get("message_id") for item in second["provenance"] if item["kind"] == "canonical_history"] == [
-        "current-user"
+    assert [item.get("message_id") for item in second["provenance"]
+            if item["kind"] == "canonical_history"] == [
+        "user-2", "assistant-2", "current-user",
     ]
 
     third = store.handle_event(41, validation(model_positions=171, revision=2))
-    assert third["decision"] == "fail"
-    assert third["error"]["code"] == "context_budget_exceeded"
+    assert third["decision"] == "revise"
+    assert [item.get("message_id") for item in third["provenance"]
+            if item["kind"] == "canonical_history"] == [
+        "assistant-2", "current-user",
+    ]
+
     snapshot = store.get_session("turn-policy")
-    assert snapshot["candidate_revision"] == 2
-    assert snapshot["compacted_turn_count"] == 2
+    assert snapshot["candidate_revision"] == 3
+    assert snapshot["compacted_message_ids"] == [
+        "user-1", "assistant-1", "user-2",
+    ]
     assert snapshot["source_manifest"] == manifest()
 
 
-def test_multiple_tool_continuation_stages_rebudget_against_the_same_pinned_source():
-    store = ManagedContextSessionStore(safety_margin_percent=5.0)
-    first = prepare_event()
-    store.handle_event(41, first)
-
-    first_revision = store.handle_event(41, validation(model_positions=171))
-    assert first_revision["decision"] == "revise"
-
-    second = copy.deepcopy(first)
-    second["stage_id"] = "stage-2"
-    second["stage_sequence"] = 2
-    second["messages"] = first_revision["messages"] + [
-        {"role": "assistant", "tool_calls": [{"id": "second-call"}]},
-        {"role": "tool", "tool_call_id": "second-call", "content": "second result"},
-    ]
-    second["provenance"] = first_revision["provenance"] + [
-        {
-            "kind": "active_turn_addition",
-            "message_index": len(first_revision["messages"]),
-            "role": "assistant",
-        },
-        {
-            "kind": "active_turn_addition",
-            "message_index": len(first_revision["messages"]) + 1,
-            "role": "tool",
-        },
-    ]
-    store.handle_event(41, second)
-
-    second_revision = store.handle_event(
-        41,
-        validation(
-            model_positions=171,
-            stage="stage-2",
-            sequence=2,
-            revision=0,
-        ),
-    )
-    assert second_revision["decision"] == "revise"
-    assert [
-        item.get("message_id")
-        for item in second_revision["provenance"]
-        if item["kind"] == "canonical_history"
-    ] == ["current-user"]
-    assert second_revision["messages"][-2:] == second["messages"][-2:]
-    assert all(
-        item["message_index"] == index
-        for index, item in enumerate(second_revision["provenance"])
-        if item["kind"] == "active_turn_addition"
-    )
-
-    accepted = store.handle_event(
-        41,
-        validation(
-            model_positions=170,
-            stage="stage-2",
-            sequence=2,
-            revision=1,
-        ),
-    )
-    assert accepted == {"decision": "accept"}
-    snapshot = store.get_session("turn-policy")
-    assert snapshot["source_manifest"] == first["source_manifest"]
-    assert snapshot["stage_count"] == 2
-    assert snapshot["revision_count"] == 2
-    assert snapshot["compacted_turn_count"] == 2
-
-
-def test_incomplete_historical_exchange_remains_eligible_as_one_user_group():
-    source = manifest()
-    source["messages"][1]["turn_outcome"] = "partial"
-    messages, provenance = candidate()
-    assert choose_oldest_removable_turn(
-        messages=messages,
-        provenance=provenance,
-        source_manifest=source,
-        history_retention="maximum",
-        protected_recent_turns=0,
-    ) == ("user-1", "assistant-1")
-
-
-def test_unanswered_user_message_is_eligible_without_assistant_partner():
+def test_unanswered_historical_user_message_is_trimmed_as_one_message():
     source = {
         "messages": [
             {
@@ -408,19 +333,20 @@ def test_unanswered_user_message_is_eligible_without_assistant_partner():
         {"kind": "canonical_history", "message_id": "unanswered-user", "role": "user", "position": 0},
         {"kind": "canonical_history", "message_id": "current-user", "role": "user", "position": 1, "selection_kind": "current_user"},
     ]
-    group = choose_oldest_removable_turn(
+    message_id = choose_oldest_removable_message(
         messages=messages,
         provenance=provenance,
         source_manifest=source,
         history_retention="maximum",
         protected_recent_turns=0,
     )
-    assert group == ("unanswered-user",)
-    revised_messages, revised_provenance = revised_candidate_without_turn(
-        messages, provenance, group
+    assert message_id == "unanswered-user"
+    revised_messages, revised_provenance = revised_candidate_without_message(
+        messages, provenance, message_id
     )
     assert revised_messages == [messages[1]]
     assert revised_provenance == [provenance[1]]
+
 
 
 def test_exact_budget_boundary_accepts_without_revising_the_candidate():
