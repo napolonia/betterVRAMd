@@ -186,6 +186,7 @@ def test_shipped_context_management_defaults_are_managed():
     assert defaults["context"]["safety_margin_percent"] == 5.0
     assert defaults["context"]["history_retention"] == "maximum"
     assert defaults["context"]["protected_recent_turns"] == 0
+    assert defaults["context"]["message_summaries_enabled"] is False
 
 
 def test_context_management_mode_is_loaded_persisted_and_exposed_as_advanced_setting(
