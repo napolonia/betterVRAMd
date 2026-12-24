@@ -358,7 +358,10 @@ def test_cached_historical_summary_replaces_only_its_verified_prefix_before_comp
         {"kind": "active_turn_addition", "message_index": 5},
         {"kind": "active_turn_addition", "message_index": 6},
     ]
-    store = ManagedContextSessionStore(summary_persistence=cache)
+    store = ManagedContextSessionStore(
+        summary_persistence=cache,
+        summarization_enabled=True,  # Explicitly exercise the deferred cache path.
+    )
     event = prepare_event(
         messages=messages,
         provenance=provenance,
@@ -450,7 +453,7 @@ def test_cached_historical_summary_replaces_only_its_verified_prefix_before_comp
     assert continued["summary_request_id"] == "a" * 32
 
 
-def test_context_pressure_compacts_history_before_generating_and_publishing_summary():
+def test_context_pressure_trims_history_without_generating_summaries():
     source_messages = [
         {
             "message_id": "old-user", "position": 0, "role": "user",
@@ -534,6 +537,7 @@ def test_context_pressure_compacts_history_before_generating_and_publishing_summ
     persistence = SummaryPersistence()
     store = ManagedContextSessionStore(
         summary_persistence=persistence,
+        summarization_enabled=True,  # Explicit opt-in for deferred summary-path tests.
         summary_generator=generate,
     )
     event = prepare_event(
@@ -590,43 +594,18 @@ def test_context_pressure_compacts_history_before_generating_and_publishing_summ
     assert fourth_compaction["messages"] == continuation_messages[4:]
     assert generation_calls == []
 
-    summary_decision = store.handle_event(41, pressure(4))
-    assert summary_decision["decision"] == "revise"
-    assert summary_decision["provenance"][0]["kind"] == "historical_summary"
-    assert summary_decision["provenance"][0]["source_message_ids"] == [
-        "old-user", "old-assistant", "recent-user", "recent-assistant",
-    ]
-    assert "The historical exchanges established the initial constraints." in (
-        summary_decision["messages"][0]["content"]
-    )
-    assert summary_decision["messages"][1:] == continuation_messages[4:]
-    source_text = generation_calls[0][0][1]["content"]
-    assert isinstance(source_text, str)
-    assert source_text.endswith(
-        "\n[USER]\nOriginal oldest user message."
-        "\n[ASSISTANT]\nOriginal oldest assistant response."
-        "\n[USER]\nOriginal recent user message."
-        "\n[ASSISTANT]\nOriginal recent assistant response."
-    )
-    assert generation_calls[0][1] == {
-        "context_capacity": 2048,
-        "max_input_tokens": 1984,
-        "max_tokens": 64,
-        "request_tag": 41,
-    }
-    assert len(persistence.published) == 1
-    published = persistence.published[0]
-    assert published[0] == event["conversation_id"]
-    assert published[1]["source_identity"] == historical_chat_source_identity(
-        summary_manifest
-    )
-    assert published[2] == summary_manifest
-    assert published[3] == 19
+    exhausted = store.handle_event(41, pressure(4))
+    assert exhausted["decision"] == "fail"
+    assert exhausted["error"]["code"] == "context_budget_exceeded"
+    assert generation_calls == []
+    assert persistence.published == []
     snapshot = store.get_session("turn-1")
     assert snapshot["original_messages"] == messages
     assert snapshot["original_provenance"] == provenance
-    assert snapshot["summary_generated"] is True
-    assert snapshot["summary_generation_attempted"] is True
+    assert snapshot["summary_lookup_attempted"] is False
+    assert snapshot["summary_generation_attempted"] is False
+    assert snapshot["summary_applied"] is False
+    assert snapshot["summary_generated"] is False
     assert snapshot["compacted_message_ids"] == [
         "old-user", "old-assistant", "recent-user", "recent-assistant",
     ]
@@ -677,6 +656,7 @@ def test_historical_summary_generation_failure_preserves_canonical_source_after_
 
     store = ManagedContextSessionStore(
         summary_persistence=SummaryPersistence(),
+        summarization_enabled=True,  # Explicit opt-in for deferred summary-path tests.
         summary_generator=fail_generation,
     )
     store.handle_event(81, prepare_event(
@@ -770,6 +750,7 @@ def test_cancelled_historical_summary_propagates_instead_of_falling_back_to_comp
 
     store = ManagedContextSessionStore(
         summary_persistence=SummaryPersistence(),
+        summarization_enabled=True,  # Explicit opt-in for deferred summary-path tests.
         summary_generator=cancel_generation,
     )
     store.handle_event(82, prepare_event(
@@ -1097,7 +1078,10 @@ def test_context_pressure_summarizes_only_completed_active_tool_results_from_ori
             finish_reason="stop",
         )
 
-    store = ManagedContextSessionStore(summary_generator=generate)
+    store = ManagedContextSessionStore(
+        summarization_enabled=True,  # Explicit opt-in for active Tool-result summary tests.
+        summary_generator=generate,
+    )
     prepared = prepare_event(turn_id, messages=messages, provenance=provenance)
     store.handle_event(71, prepared)
 
@@ -1443,7 +1427,10 @@ def test_active_tool_summary_failure_preserves_original_after_history_compaction
     def fail_summary(*_args, **_kwargs):
         raise RuntimeError("summary generation unavailable")
 
-    store = ManagedContextSessionStore(summary_generator=fail_summary)
+    store = ManagedContextSessionStore(
+        summarization_enabled=True,  # Explicit opt-in for deferred summary-path test.
+        summary_generator=fail_summary,
+    )
     store.handle_event(
         74,
         prepare_event(
@@ -1543,6 +1530,7 @@ def test_failed_active_tool_result_is_never_sent_to_summary_generator():
     ]
     generated = []
     store = ManagedContextSessionStore(
+        summarization_enabled=True,  # Explicit opt-in for deferred summary-path tests.
         summary_generator=lambda *args, **kwargs: generated.append((args, kwargs))
     )
     store.handle_event(72, prepare_event(turn_id, messages=messages, provenance=provenance))
@@ -1798,6 +1786,7 @@ def test_canonical_summary_coverage_expands_oldest_first_and_regenerates_from_so
     persistence = SummaryPersistence()
     store = ManagedContextSessionStore(
         summary_persistence=persistence,
+        summarization_enabled=True,  # Explicit opt-in for deferred summary-path tests.
         summary_generator=generate,
     )
     store.register_canonical_history_source(
@@ -2043,6 +2032,7 @@ def test_canonical_summary_is_generated_before_pruning_and_replaces_exact_histor
     persistence = SummaryPersistence()
     store = ManagedContextSessionStore(
         summary_persistence=persistence,
+        summarization_enabled=True,  # Explicit opt-in for deferred summary-path tests.
         summary_generator=generate,
     )
     store.register_canonical_history_source(
@@ -2248,6 +2238,7 @@ def test_worker_trims_oldest_historical_message_one_at_a_time_until_summary_fits
     persistence = SummaryPersistence()
     store = ManagedContextSessionStore(
         summary_persistence=persistence,
+        summarization_enabled=True,  # Explicit opt-in for deferred summary-path tests.
         summary_generator=lambda *_args, **_kwargs: None,
     )
     store.register_canonical_history_source(
@@ -2388,7 +2379,10 @@ def test_canonical_cached_summary_reuses_verified_prefix_without_generation():
             return {**source, "messages": source["messages"][:-1]}
 
     persistence = SummaryPersistence()
-    store = ManagedContextSessionStore(summary_persistence=persistence)
+    store = ManagedContextSessionStore(
+        summary_persistence=persistence,
+        summarization_enabled=True,  # Explicitly exercise the deferred cache path.
+    )
     store.register_canonical_history_source(
         turn_id,
         {"manifest": canonical_manifest, "messages": canonical_rows},
@@ -2590,6 +2584,7 @@ def test_canonical_cache_out_of_bounds_preserves_history_when_summary_fails(cach
     persistence = SummaryPersistence()
     store = ManagedContextSessionStore(
         summary_persistence=persistence,
+        summarization_enabled=True,  # Explicit opt-in for deferred summary-path tests.
         summary_generator=fail_generation,
     )
     store.register_canonical_history_source(
