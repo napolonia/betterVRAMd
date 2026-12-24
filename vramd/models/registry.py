@@ -20,6 +20,7 @@ class ModelInfo:
     chat_capabilities: dict[str, bool] | None = None
     multimodal_calibration: dict | None = None
     startup_initialize: bool = False
+    startup_initialization_options: dict | None = None
 
     @property
     def size_mb(self) -> float:
@@ -74,9 +75,36 @@ class ModelRegistry:
                 chat_capabilities = entry.get("chat_capabilities")
                 multimodal_calibration = entry.get("multimodal_calibration")
                 startup_initialize = entry.get("startup_initialize", False)
+                startup_options = entry.get("startup_initialization_options", {})
                 inspection = entry.get("inspection")
                 if type(startup_initialize) is not bool:
                     raise ValueError("invalid startup initialization preference")
+                if not isinstance(startup_options, dict) or set(startup_options) - {
+                    "gpu", "context_size", "parallel_requests"
+                }:
+                    raise ValueError("invalid startup initialization options")
+                gpu_option = startup_options.get("gpu")
+                if gpu_option is not None and not (
+                    isinstance(gpu_option, str) and gpu_option in {"auto", "off", "max"}
+                    or isinstance(gpu_option, (int, float))
+                    and not isinstance(gpu_option, bool)
+                    and 0 <= gpu_option <= 1
+                ):
+                    raise ValueError("invalid startup GPU option")
+                context_option = startup_options.get("context_size")
+                if context_option is not None and (
+                    isinstance(context_option, bool)
+                    or not isinstance(context_option, int)
+                    or context_option < 512
+                ):
+                    raise ValueError("invalid startup context-size option")
+                parallel_option = startup_options.get("parallel_requests")
+                if parallel_option is not None and (
+                    isinstance(parallel_option, bool)
+                    or not isinstance(parallel_option, int)
+                    or parallel_option < 1
+                ):
+                    raise ValueError("invalid startup parallel-requests option")
                 if multimodal_calibration is not None:
                     if not isinstance(multimodal_calibration, dict):
                         raise ValueError("invalid multimodal calibration record")
@@ -145,6 +173,7 @@ class ModelRegistry:
                     chat_capabilities=chat_capabilities,
                     multimodal_calibration=multimodal_calibration,
                     startup_initialize=startup_initialize,
+                    startup_initialization_options=dict(startup_options),
                 )
                 restored_inspections[name] = inspection
             default_model = payload.get("default_model")
@@ -191,6 +220,7 @@ class ModelRegistry:
                     "chat_capabilities": model.chat_capabilities,
                     "multimodal_calibration": model.multimodal_calibration,
                     "startup_initialize": model.startup_initialize,
+                    "startup_initialization_options": dict(model.startup_initialization_options or {}),
                     "inspection": self.inspections.get(model.name),
                 }
                 for model in self.models.values()
@@ -476,19 +506,50 @@ class ModelRegistry:
             raise
         return model
 
-    def set_startup_initialization(self, name: str, enabled: bool) -> ModelInfo:
-        """Persist whether a model should be initialized and slept at startup."""
+    def set_startup_initialization(
+        self, name: str, enabled: bool, options: dict | None = None
+    ) -> ModelInfo:
+        """Persist a model's startup preference and optional per-model load settings."""
         if type(enabled) is not bool:
             raise TypeError("startup initialization preference must be a boolean")
+        if options is not None:
+            if not isinstance(options, dict) or set(options) - {
+                "gpu", "context_size", "parallel_requests"
+            }:
+                raise ValueError("invalid startup initialization options")
+            gpu_option = options.get("gpu")
+            if gpu_option is not None and not (
+                isinstance(gpu_option, str) and gpu_option in {"auto", "off", "max"}
+                or isinstance(gpu_option, (int, float))
+                and not isinstance(gpu_option, bool)
+                and 0 <= gpu_option <= 1
+            ):
+                raise ValueError("invalid startup GPU option")
+            context_option = options.get("context_size")
+            if context_option is not None and (
+                isinstance(context_option, bool)
+                or not isinstance(context_option, int)
+                or context_option < 512
+            ):
+                raise ValueError("invalid startup context-size option")
+            parallel_option = options.get("parallel_requests")
+            if parallel_option is not None and (
+                isinstance(parallel_option, bool)
+                or not isinstance(parallel_option, int)
+                or parallel_option < 1
+            ):
+                raise ValueError("invalid startup parallel-requests option")
         model = self.get(name)
-        previous = model.startup_initialize
-        if previous == enabled:
-            return model
+        previous_enabled = model.startup_initialize
+        previous_options = dict(model.startup_initialization_options or {})
         model.startup_initialize = enabled
+        if options is not None:
+            model.startup_initialization_options = dict(options)
         try:
             self._save()
         except Exception:
-            model.startup_initialize = previous
+            model.startup_initialize = previous_enabled
+            model.startup_initialization_options = previous_options
             raise
         return model
 
