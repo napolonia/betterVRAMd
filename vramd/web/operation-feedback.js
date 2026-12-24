@@ -18,9 +18,10 @@
 
     function selectedOperation() {
       const rows = [...operations.values()];
-      return rows.filter((item) => item.active).at(-1)
-        || rows.filter((item) => !item.dismissed).at(-1)
-        || null;
+      const active = rows.filter((item) => item.active && !item.dismissed).at(-1);
+      if (active) return active;
+      const latest = rows.at(-1);
+      return latest && !latest.dismissed ? latest : null;
     }
 
     function render() {
