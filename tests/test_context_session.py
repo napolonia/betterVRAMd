@@ -2118,6 +2118,7 @@ def test_worker_generates_historical_summary_only_after_pressure_and_uses_messag
     assert "old-user" in captured["source_groups"][1][0]["text"]
     assert "old-assistant" in captured["source_groups"][2][0]["text"]
     assert captured["map_first"] is False
+    assert captured["allow_map_reduce"] is False
     assert captured["require_compression"] is True
     assert len(persistence.published) == 1
     assert persistence.published[0][2] == summary_manifest
