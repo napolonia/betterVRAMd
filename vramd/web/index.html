@@ -377,21 +377,10 @@
           <button id="refresh-button" class="button secondary models-refresh-button" type="button" title="Refresh application, model, and worker data">Refresh data</button>
         </div>
       </div>
-      <div id="model-operation-feedback" class="model-operation-feedback" role="status" aria-live="polite" hidden>
-        <span id="model-operation-feedback-text"></span>
-        <button id="model-operation-feedback-dismiss" class="button quiet compact-button" type="button">Dismiss</button>
-      </div>
       <section id="model-registry-view" class="model-subview">
       <section class="model-discovery panel-subsection">
         <div class="section-heading">
           <div><h3>Registered models</h3><p class="muted compact">All saved registrations, including models outside the discovery directory.</p></div>
-        </div>
-        <div id="model-registration-progress" class="model-registration-progress" role="status" aria-live="polite" hidden>
-          <div class="model-registration-progress-heading">
-            <span id="model-registration-progress-text"></span>
-            <strong id="model-registration-progress-value"></strong>
-          </div>
-          <progress id="model-registration-progress-bar" max="100" aria-label="Model registration progress"></progress>
         </div>
         <div id="registered-models" class="discovered-models" aria-live="polite"><p class="muted compact">Loading registered models…</p></div>
       </section>
@@ -673,10 +662,6 @@
             <input id="toolbox-plugin-package" type="file" accept=".bvrplugin,application/octet-stream" required>
             <button id="toolbox-plugin-install" class="button primary compact-button" type="submit">Install plugin</button>
           </form>
-          <section id="toolbox-install-progress" class="toolbox-install-progress" aria-live="polite" aria-label="Plugin installation progress" hidden>
-            <strong>Installation progress</strong>
-            <ol id="toolbox-install-progress-log"></ol>
-          </section>
           <div id="toolbox-plugin-list" class="toolbox-plugin-list" aria-live="polite"></div>
         </section>
         <section id="toolbox-settings" class="tools-subview" data-toolbox-subview="toolbox-settings" hidden>
