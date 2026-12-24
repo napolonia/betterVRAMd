@@ -452,7 +452,7 @@ def test_mandatory_content_over_budget_returns_typed_failure_with_numeric_diagno
         "output_token_limit": 20,
         "safety_margin_tokens": 10,
         "protected_recent_turns": 0,
-        "compacted_turn_count": 0,
+        "compacted_message_count": 0,
     }
 
 
