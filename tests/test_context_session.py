@@ -158,7 +158,7 @@ def test_tool_continuation_provenance_is_derived_by_context_manager():
     assert snapshot["dependencies"] == {"items": [dependency]}
 
 
-def test_message_summary_strategy_uses_summaries_for_history_and_full_current_user_message():
+def test_message_summary_strategy_uses_summaries_for_history_and_full_current_user_message(caplog):
     class MessageSummaryPersistence:
         def load_message_summary(self, message_id, source_fingerprint):
             return {
@@ -224,9 +224,16 @@ def test_message_summary_strategy_uses_summaries_for_history_and_full_current_us
     snapshot = store.get_session("turn-message-summaries")
     assert snapshot["original_messages"] == messages
     assert snapshot["messages"] == outcome["messages"]
+    assert snapshot["per_message_summary_lookup_attempted"] is True
+    assert snapshot["per_message_summary_checked_ids"] == ["old-user", "old-assistant"]
+    assert snapshot["per_message_summary_hit_ids"] == ["old-user", "old-assistant"]
+    assert snapshot["per_message_summary_missing_ids"] == []
+    assert snapshot["per_message_summary_substituted_ids"] == ["old-user", "old-assistant"]
+    assert "phase=per_message_summary_lookup" in caplog.text
+    assert "substituted_ids=old-user,old-assistant" in caplog.text
 
 
-def test_message_summary_strategy_accepts_candidate_that_already_fits():
+def test_message_summary_strategy_accepts_candidate_that_already_fits(caplog):
     class MessageSummaryPersistence:
         def load_message_summary(self, message_id, source_fingerprint):
             return f"Summary for {message_id}."
@@ -289,9 +296,12 @@ def test_message_summary_strategy_accepts_candidate_that_already_fits():
         "Current full user prompt",
     ]
     assert snapshot["compacted_message_ids"] == []
+    assert "phase=inference_context_ready" in caplog.text
+    assert "summary_message_ids=old-user,old-assistant" in caplog.text
+    assert "current_user_message_ids=current-user" in caplog.text
 
 
-def test_message_summary_strategy_trims_oldest_summary_using_normal_history_policy():
+def test_message_summary_strategy_trims_oldest_summary_using_normal_history_policy(caplog):
     class MessageSummaryPersistence:
         def load_message_summary(self, message_id, source_fingerprint):
             return f"Summary for {message_id}."
@@ -354,6 +364,8 @@ def test_message_summary_strategy_trims_oldest_summary_using_normal_history_poli
         "message_summary", "canonical_history",
     ]
     assert store.get_session("turn-message-trim")["compacted_message_ids"] == ["old-user"]
+    assert "removed_message=old-user removed_representation=message_summary" in caplog.text
+    assert "remaining_summary_message_ids=old-assistant" in caplog.text
 
     second = store.handle_event(
         92,
