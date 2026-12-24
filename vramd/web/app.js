@@ -1153,7 +1153,7 @@
     const operationId = operationFeedback.notify(text, isError);
     noticeOperationId = operationId;
     noticeDismissTimeout = window.setTimeout(() => {
-      operationFeedback.dismiss(operationId);
+      operationFeedback.dismissOperation(operationId);
       if (noticeOperationId === operationId) {
         noticeOperationId = null;
         noticeDismissTimeout = null;
