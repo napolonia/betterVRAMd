@@ -619,11 +619,12 @@ class ContextSummarizer:
     ) -> ContextSummaryArtifact:
         """Summarize full chat history, optionally falling back to native-measured map/reduce.
 
-        The initial whole-history attempt keeps the cheap path for small chats. If
-        llama.cpp measures it over budget, or the result does not compress the
-        source, canonical message groups are summarized independently and then
-        reduced hierarchically. Native model-position accounting decides every
-        split; text length is used only to bisect an indivisible oversized message.
+        The initial whole-history attempt keeps the cheap path for small chats.
+        When allow_map_reduce is false, any budget, compression, or output-limit
+        failure is returned to the caller without starting map/reduce. The
+        map/reduce implementation remains available to callers that opt in.
+        When enabled, native model-position accounting decides every split; text
+        length is used only to bisect an indivisible oversized message.
         """
         if (
             not isinstance(source_groups, Sequence)
