@@ -1159,29 +1159,6 @@
     }, duration);
   }
 
-  function showModelOperationFeedback(message, isError = false) {
-    const panel = byId("model-operation-feedback");
-    const text = byId("model-operation-feedback-text");
-    text.textContent = String(message || "");
-    panel.classList.toggle("is-error", Boolean(isError));
-    panel.setAttribute("role", isError ? "alert" : "status");
-    panel.setAttribute("aria-live", isError ? "assertive" : "polite");
-    panel.hidden = !text.textContent;
-  }
-
-  function showModelRegistrationProgress(message, percentage = null) {
-    const status = byId("model-registration-progress");
-    const text = byId("model-registration-progress-text");
-    const value = byId("model-registration-progress-value");
-    const bar = byId("model-registration-progress-bar");
-    text.textContent = String(message || "");
-    const hasPercentage = Number.isFinite(percentage);
-    value.textContent = hasPercentage ? percentage + "%" : "";
-    if (hasPercentage) bar.value = Math.max(0, Math.min(100, percentage));
-    else bar.removeAttribute("value");
-    status.hidden = !text.textContent;
-  }
-
   async function registerModelWithProgress(payload) {
     if (modelRegistrationInProgress) return false;
     modelRegistrationInProgress = true;
@@ -4318,40 +4295,6 @@
         ? "Requesting model load and waiting for worker readiness…"
         : "Calculating RAM/VRAM placement and resource requirements…";
     addText(panel, "p", message, "chat-progress model-action-progress");
-    scrollMessageIntoView(panel);
-  }
-
-  function renderModelLoadProgress(name, progress) {
-    const labels = {
-      queued: "QUEUED",
-      preparing_gpu: "PREPARING GPU",
-      starting_worker: "STARTING WORKER",
-      loading_model: "LOADING MODEL",
-      waking_model: "WAKING MODEL",
-      ready: "MODEL READY",
-      failed: "MODEL LOAD FAILED",
-    };
-    const panel = renderModelDetailsHeading(
-      byId("model-load-feedback"),
-      labels[progress?.stage] || "LOADING MODEL",
-      name
-    );
-    const completed = progress?.status === "completed" || progress?.stage === "ready";
-    const failed = progress?.status === "failed" || progress?.stage === "failed";
-    const messageClass = completed
-      ? "model-action-progress model-action-result"
-      : failed
-        ? "model-action-progress request-error"
-        : "chat-progress model-action-progress";
-    const progressMessage = addText(
-      panel,
-      "p",
-      progress?.message || "Waiting for backend lifecycle status…",
-      messageClass
-    );
-    progressMessage.setAttribute("role", failed ? "alert" : "status");
-    progressMessage.setAttribute("aria-live", failed ? "assertive" : "polite");
-    progressMessage.setAttribute("aria-atomic", "true");
     scrollMessageIntoView(panel);
   }
 
