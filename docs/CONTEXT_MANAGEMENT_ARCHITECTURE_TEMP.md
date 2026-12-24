@@ -1043,3 +1043,53 @@ Worker construction currently receives configuration through LifecycleController
 Summary inference uses a Tool-free ordinary `chat_completion`, not `model_turn`. Only `model_turn` creates Context stage events, so the recursion boundary is structural and the private purpose marker is consumed in Python before native payload serialization.
 
 The next implementation boundary is P8.4.1: implement and review the IPC Context event/reply transport independently, leaving the route gate and Context policy disconnected. This makes request correlation, acknowledgement, cancellation and shutdown behavior independently reviewable before native route interception is connected.
+
+
+---
+
+## Current implementation decision: history representation strategies
+
+This section records the implemented per-message summary path and supersedes earlier proposed summarization/compaction flows wherever they conflict.
+
+| Strategy | Name | Behavior | Status |
+| --- | --- | --- | --- |
+| 0 | \`history-trim-oldest-retry\` | Remove the oldest historical message from the inference representation, remeasure, and retry. | Active baseline and fallback. |
+| 1 | \`per-message-summary\` | Generate and persist summaries for individual user/assistant messages; reuse valid summaries for historical context. | Implemented. |
+| 2 | \`map-reduce\` | Split oversized source material into bounded chunks, summarize chunks, then combine their summaries. | Disabled in the production Worker path, retained in code. |
+| 3 | \`per-message-summary-aggregation\` | Deterministically aggregate existing per-message summaries into one historical inference-context message. | Implemented behind an independent setting; requires Strategy 1. |
+
+### Strategy 1: per-message summaries
+
+The canonical conversation remains authoritative. Before inference, the Worker may summarize only the incoming current user message. After inference, it may summarize the final assistant response. Each derived summary is persisted separately and bound to its source-message fingerprint. Historical messages are never backfilled just because a later turn selects them.
+
+When preparing a later inference context, valid saved summaries are available as derived representations. A missing or unusable summary does not block inference and does not cause a new historical summary-generation request. The latest user message always remains complete and separate.
+
+### Strategy 3: deterministic aggregation
+
+When enabled alongside Strategy 1, Context Management loads the available summaries for eligible historical user/assistant messages and combines them without invoking the model. It replaces the many historical message representations with one derived user-role context message. The canonical conversation and individual summary records remain unchanged.
+
+The aggregate has three independently populated sections:
+
+\`\`\`text
+CONTEXT:
+#1 ...
+#2 No summary available.
+#3 ...
+
+RETAIN:
+#1 ...
+
+OPEN:
+#3 ...
+\`\`\`
+
+- References are short, chronological, one-based positions among eligible historical messages, not database IDs.
+- Every eligible historical message contributes one CONTEXT entry. A missing or unusable summary is represented there as \`No summary available.\`
+- RETAIN and OPEN contain only actual details from summaries that provide those sections. They do not receive missing-summary placeholders.
+- Entries are not deduplicated across source messages, rewritten, or merged by another model call.
+- The latest user message and required instructions remain separate from the aggregate.
+- The aggregate is derived for inference only. It is not persisted as a replacement summary and never replaces canonical history.
+
+If the complete aggregated candidate still exceeds the usable context budget, Strategy 0 removes exactly the oldest represented historical message from the aggregate, rebuilds the aggregate deterministically, and asks the native path to measure again. This repeats until the candidate fits or no eligible historical entries remain. The latest user message is never trimmed.
+
+The independent settings are \`context.message_summaries_enabled\` (Strategy 1) and \`context.message_summary_aggregation_enabled\` (Strategy 3). Strategy 3 cannot be enabled without Strategy 1.
