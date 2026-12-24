@@ -2031,6 +2031,10 @@
     }
     const checkbox = sourceCheckbox;
     if (checkbox) checkbox.disabled = true;
+    const operationId = beginOperationFeedback(
+      "Chat Tool selection",
+      (active ? "Enabling " : "Disabling ") + componentId + " for this chat…"
+    );
     try {
       await api("/v1/plugins/tools/availability", {
         method: "POST",
@@ -2042,9 +2046,13 @@
         }),
       });
       await refreshChatToolSelector();
+      completeOperationFeedback(
+        operationId,
+        componentId + (active ? " enabled" : " disabled") + " for this chat."
+      );
     } catch (error) {
       if (checkbox) checkbox.checked = !active;
-      notice("Could not update this chat's Tools: " + formatError(error));
+      failOperationFeedback(operationId, error);
       if (checkbox) checkbox.disabled = false;
     }
   }
