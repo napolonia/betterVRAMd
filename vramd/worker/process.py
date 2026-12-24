@@ -72,7 +72,8 @@ class WorkerProcess:
             elif context_mode == "managed":
                 summary_persistence = (
                     ContextSummaryPersistenceAdapter(context_database_provider)
-                    if callable(context_database_provider) else None
+                    if self._message_summary_strategy_enabled and callable(context_database_provider)
+                    else None
                 )
                 self._context_summary_persistence = summary_persistence
                 if self._message_summary_strategy_enabled and summary_persistence is None:
