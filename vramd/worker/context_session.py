@@ -1349,11 +1349,11 @@ class ManagedContextSessionStore:
                 )
                 return None
 
-            # Trim at most one oldest message from the detached summary source.
-            # The model decides what remains useful; native provenance validates
-            # source identity and ordering without imposing turn-shape restrictions.
-            # Canonical history and the Worker-pinned snapshot stay untouched.
-            trim_retry_used = False
+            # On each budget failure, trim exactly one oldest message from the
+            # detached summary source and retry. Continue until it fits or only
+            # one source message remains. The model decides what is useful;
+            # canonical history and the Worker-pinned snapshot stay untouched.
+            trim_count = 0
             while True:
                 working_messages = working_manifest.get("messages")
                 if not isinstance(working_messages, list) or not working_messages:
@@ -1398,22 +1398,19 @@ class ManagedContextSessionStore:
                     )
                     break
                 except InferenceContextBudgetError:
-                    if (
-                        trim_retry_used
-                        or not canonical_source_available
-                        or len(working_messages) <= 1
-                    ):
+                    if not canonical_source_available or len(working_messages) <= 1:
                         raise
                     removed = working_messages.pop(0)
-                    trim_retry_used = True
+                    trim_count += 1
                     removed_id = (
                         removed.get("message_id")
                         if isinstance(removed, Mapping) else None
                     )
                     logger.warning(
-                        "[CONTEXT_TRACE] phase=summary_retry_trim_oldest request=%s turn=%s stage=%s removed_message=%s remaining_messages=%s",
+                        "[CONTEXT_TRACE] phase=summary_retry_trim_oldest request=%s turn=%s stage=%s trim_count=%s removed_message=%s remaining_messages=%s",
                         session.get("model_turn_request_id"), session.get("turn_id"),
-                        session.get("stage_id"), removed_id, len(working_messages),
+                        session.get("stage_id"), trim_count, removed_id,
+                        len(working_messages),
                     )
             logger.debug(
                 "[CONTEXT_TRACE] phase=summary_inference_complete request=%s turn=%s stage=%s",
