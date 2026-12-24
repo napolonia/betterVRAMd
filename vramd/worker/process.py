@@ -58,6 +58,9 @@ class WorkerProcess:
         self._message_summary_strategy_enabled = bool(
             getattr(config, "context_message_summaries_enabled", False)
         )
+        configured_context_mode = getattr(config, "context_management_mode", "fail_closed")
+        if self._message_summary_strategy_enabled and configured_context_mode != "managed":
+            raise ValueError("Per-message Context summaries require managed Context mode.")
         if context_event_handler is _CONTEXT_EVENT_HANDLER_UNSET:
             context_mode = getattr(config, "context_management_mode", "fail_closed")
             if context_mode == "pass_through":
@@ -334,10 +337,10 @@ class WorkerProcess:
     def _format_message_summary(artifact) -> str:
         parts = [artifact.summary]
         if artifact.key_facts:
-            parts.append("RETAIN:\\n" + "\\n".join(f"- {fact}" for fact in artifact.key_facts))
+            parts.append("RETAIN:\n" + "\n".join(f"- {fact}" for fact in artifact.key_facts))
         if artifact.uncertainties:
-            parts.append("OPEN:\\n" + "\\n".join(f"- {item}" for item in artifact.uncertainties))
-        return "\\n\\n".join(parts)
+            parts.append("OPEN:\n" + "\n".join(f"- {item}" for item in artifact.uncertainties))
+        return "\n\n".join(parts)
 
     def _summarize_conversation_message(
         self,
@@ -361,7 +364,7 @@ class WorkerProcess:
         else:
             source_content = content
         if isinstance(source_content, str):
-            source_material = f"MESSAGE ROLE: {role}\\n\\n{source_content}"
+            source_material = f"MESSAGE ROLE: {role}\n\n{source_content}"
         elif (
             isinstance(source_content, list)
             and all(
@@ -371,12 +374,12 @@ class WorkerProcess:
             )
         ):
             source_material = [
-                {"type": "text", "text": f"MESSAGE ROLE: {role}\\n\\nSOURCE MATERIAL:"},
+                {"type": "text", "text": f"MESSAGE ROLE: {role}\n\nSOURCE MATERIAL:"},
                 *copy.deepcopy(source_content),
             ]
         else:
             source_material = (
-                f"MESSAGE ROLE: {role}\\n\\n"
+                f"MESSAGE ROLE: {role}\n\n"
                 + json.dumps(source_content, ensure_ascii=False, sort_keys=True, default=str)
             )
         artifact = ContextSummarizer(generate).summarize(
