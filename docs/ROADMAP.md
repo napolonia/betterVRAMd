@@ -209,12 +209,7 @@ The production Worker also disables the legacy historical-range and active-Tool-
 The live tests identified future refinement opportunities in summary quality and inference presentation: repeated content, unhelpful `OPEN` entries, and unreliable model interpretation of `#n` references. These are deferred quality improvements, not P8 blockers. No claim is made that the current summary template is final or that the model always interprets the aggregate correctly.
 
 Implementation details and reconciliation evidence:
-- [P8.5 — Context Budgeting and Request-Only Compaction (TEMP)](CONTEXT_P8_5_BUDGETING_COMPACTION_SLICE_TEMP.md)
-- [P8.6 Context Summarization (TEMP)](CONTEXT_P8_6_SUMMARIZATION_SLICE_TEMP.md)
-- [Context Management Architecture](CONTEXT_MANAGEMENT_ARCHITECTURE.md)
-- [Worker IPC contract](worker-ipc.md)
-
-P8 requires no further runtime implementation for closure. Retire the superseded TEMP execution/slice documents only after their verified facts have been reconciled into the permanent architecture and project status documentation.
+Maintained subsystem documentation now lives in [docs/Context/](Context/README.md): design, architecture, native ↔ Worker IPC, implementation map, and validation evidence. Superseded P8 TEMP investigation/slice documents have been retired after their relevant implementation facts were reconciled. The earlier Tool-continuation test report is retained under [Context history](Context/history/P8_6_TOOL_CONTINUATION_TEST_RESULTS.md) with an explicit historical-status warning.
 
 ## Deferred / out of current scope
 
