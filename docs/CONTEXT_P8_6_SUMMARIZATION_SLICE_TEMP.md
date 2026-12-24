@@ -2,7 +2,7 @@
 
 **Status:** Implemented and user-verified. This slice is reconciled to the code present on `vmm-sleep-wake`. The earlier shared historical-range/active-Tool-result summarization proposal below has been superseded; it must not be treated as shipped behavior.
 
-**Architecture:** [Context Management Architecture (TEMP)](CONTEXT_MANAGEMENT_ARCHITECTURE.md)
+**Architecture:** [Context Management Architecture](CONTEXT_MANAGEMENT_ARCHITECTURE.md)
 
 **Implementation record:** [P8.6 Summary and Context-Pressure Flow: Implementation Reconciliation (TEMP)](CONTEXT_P8_6_SUMMARIZATION_FLOW_IMPLEMENTATION_TEMP.md)
 
