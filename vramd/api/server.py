@@ -23,7 +23,7 @@ import threading
 import time
 from types import SimpleNamespace
 import uuid
-from dataclasses import asdict, is_dataclass
+from dataclasses import fields, is_dataclass
 from enum import Enum
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -1011,9 +1011,11 @@ def _conversation_content_for_inference(
 def _json_value(value: Any) -> Any:
     """Convert manager snapshots into JSON-safe values."""
     if is_dataclass(value):
-        data = asdict(value)
-        if isinstance(value, InferenceResult):
-            data.pop("message_summary", None)
+        data = {
+            item.name: getattr(value, item.name)
+            for item in fields(value)
+            if not (isinstance(value, InferenceResult) and item.name == "message_summary")
+        }
         return _json_value(data)
     if isinstance(value, dict):
         return {str(key): _json_value(item) for key, item in value.items()}
