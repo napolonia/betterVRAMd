@@ -2255,7 +2255,7 @@ class VRAMdManager:
                 if isinstance(assistant_message_summary, str):
                     # Keep this persistence-only metadata off InferenceResult so
                     # request snapshots and public inference diagnostics stay unchanged.
-                    request.assistant_message_summary = assistant_message_summary
+                    request._assistant_message_summary = assistant_message_summary
                 result = InferenceResult(
                     text=result_text,
                     prompt_tokens=prompt_tokens,
