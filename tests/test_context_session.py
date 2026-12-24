@@ -499,9 +499,11 @@ def test_context_pressure_trims_history_without_generating_summaries():
 
     class SummaryPersistence:
         def __init__(self):
+            self.load_calls = []
             self.published = []
 
-        def load(self, _conversation_id, *, expected_timeline_generation):
+        def load(self, conversation_id, *, expected_timeline_generation):
+            self.load_calls.append((conversation_id, expected_timeline_generation))
             assert expected_timeline_generation == 19
             return None
 
@@ -537,7 +539,7 @@ def test_context_pressure_trims_history_without_generating_summaries():
     persistence = SummaryPersistence()
     store = ManagedContextSessionStore(
         summary_persistence=persistence,
-        summary_generator=generate,
+        summary_generator=generate,  # Supplied but deliberately not enabled.
     )
     event = prepare_event(
         messages=messages,
@@ -597,6 +599,7 @@ def test_context_pressure_trims_history_without_generating_summaries():
     assert exhausted["decision"] == "fail"
     assert exhausted["error"]["code"] == "context_budget_exceeded"
     assert generation_calls == []
+    assert persistence.load_calls == []
     assert persistence.published == []
     snapshot = store.get_session("turn-1")
     assert snapshot["original_messages"] == messages
