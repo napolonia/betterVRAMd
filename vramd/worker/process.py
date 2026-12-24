@@ -814,9 +814,15 @@ class WorkerProcess:
             payload.pop("canonical_history_source", None)
             if isinstance(payload, dict) else None
         )
-        # max_tokens is part of this chat request's effective generation
-        # settings, not a global Worker default.
-        summary_max_tokens = payload.get("max_tokens") if isinstance(payload, Mapping) else None
+        # max_tokens is part of this chat request's generation settings,
+        # nested in the native model-turn payload, not a global Worker default.
+        generation_settings = (
+            payload.get("generation") if isinstance(payload, Mapping) else None
+        )
+        summary_max_tokens = (
+            generation_settings.get("max_tokens")
+            if isinstance(generation_settings, Mapping) else None
+        )
         if self._message_summary_strategy_enabled and canonical_history_source is not None:
             if session_store is None or not isinstance(turn_id, str):
                 raise WorkerProcessError(
