@@ -111,6 +111,8 @@ history_retention = "maximum"
 protected_recent_turns = 0
 # Store one summary per user/assistant message and use summaries only for historical context.
 message_summaries_enabled = false
+# Aggregate available historical per-message summaries into one inference context.
+message_summary_aggregation_enabled = false
 
 # ============================================================
 # WORKER PROCESS
