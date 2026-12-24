@@ -2722,17 +2722,33 @@
         + " Auto-Init for " + name);
       const startupStatus = model.startup_initialization_status || {};
       autoInitButton.title = startupStatus.message || (model.startup_initialize === true
-        ? "Initialize at startup, then sleep"
+        ? "Initialize at startup using this model's Advanced settings, then sleep"
         : "Do not initialize this model at startup");
       autoInitButton.addEventListener("click", async () => {
         const enabled = model.startup_initialize !== true;
+        let startupOptions = {};
+        if (enabled) {
+          try {
+            startupOptions = readModelAdvancedOptions(
+              autoInitButton.closest("tr")?.querySelector(".model-load-advanced")
+            );
+          } catch (error) {
+            notice("Could not update Auto-Init for " + name + ": " + formatError(error));
+            return;
+          }
+        }
         autoInitButton.disabled = true;
         try {
           const result = await api(
             "/v1/models/" + encodeURIComponent(name) + "/startup-initialization",
-            {method: "POST", body: JSON.stringify({enabled})}
+            {
+              method: "POST",
+              body: JSON.stringify({enabled, ...(enabled ? startupOptions : {})}),
+            }
           );
           model.startup_initialize = enabled;
+          model.startup_initialization_options = result.data?.startup_initialization_options
+            || (enabled ? startupOptions : model.startup_initialization_options || {});
           model.startup_initialization_status = result.data?.startup_initialization_status || {};
           autoInitButton.classList.toggle("is-enabled", enabled);
           autoInitButton.classList.toggle("is-disabled", !enabled);
@@ -2740,7 +2756,9 @@
           autoInitButton.setAttribute("aria-label", (enabled ? "Disable" : "Enable")
             + " Auto-Init for " + name);
           autoInitButton.title = model.startup_initialization_status.message
-            || (enabled ? "Initialize at startup, then sleep" : "Do not initialize this model at startup");
+            || (enabled
+              ? "Initialize at startup using this model's Advanced settings, then sleep"
+              : "Do not initialize this model at startup");
         } catch (error) {
           notice("Could not update Auto-Init for " + name + ": " + formatError(error));
         } finally {
@@ -2756,7 +2774,7 @@
       loadAdvanced.appendChild(loadAdvancedSummary);
       const loadAdvancedNote = document.createElement("p");
       loadAdvancedNote.className = "model-load-advanced-note";
-      loadAdvancedNote.textContent = "Applies to this worker only. Blank values use global Settings defaults.";
+      loadAdvancedNote.textContent = "Used when loading this model. Auto-Init saves these per-model settings for startup; blank values use global Settings defaults.";
       loadAdvanced.appendChild(loadAdvancedNote);
       const loadAdvancedFields = document.createElement("div");
       loadAdvancedFields.className = "model-load-advanced-fields";
@@ -2829,8 +2847,17 @@
         gpuRatio.value = previousAdvanced.gpuRatio;
         contextInput.value = previousAdvanced.contextSize;
         parallelInput.value = previousAdvanced.parallelRequests;
-        gpuRatioLabel.hidden = gpuPolicy.value !== "ratio";
+      } else {
+        const startupOptions = model.startup_initialization_options || {};
+        const savedGpu = startupOptions.gpu;
+        gpuPolicy.value = typeof savedGpu === "number" ? "ratio" : (savedGpu || "");
+        gpuRatio.value = typeof savedGpu === "number" ? String(savedGpu) : "";
+        contextInput.value = startupOptions.context_size == null
+          ? "" : String(startupOptions.context_size);
+        parallelInput.value = startupOptions.parallel_requests == null
+          ? "" : String(startupOptions.parallel_requests);
       }
+      gpuRatioLabel.hidden = gpuPolicy.value !== "ratio";
       if (active || model.worker_retained || model.cached || state === "cleanup_required") {
         actions.appendChild(actionButton("Unload model", "unload", name));
       }
