@@ -117,7 +117,13 @@ def choose_oldest_removable_message(
         item.get("message_id")
         for item in provenance
         if isinstance(item, Mapping)
-        and item.get("kind") == "canonical_history"
+        and (
+            item.get("kind") == "canonical_history"
+            or (
+                item.get("kind") == "message_summary"
+                and item.get("original_kind") == "canonical_history"
+            )
+        )
         and isinstance(item.get("message_id"), str)
     }
     all_eligible = _eligible_historical_messages(source_manifest)
@@ -165,7 +171,17 @@ def revised_candidate_without_message(
     for message, descriptor in zip(messages, provenance, strict=True):
         remove = (
             isinstance(descriptor, Mapping)
-            and descriptor.get("kind") == "canonical_history"
+            and descriptor.get("message_id") == message_id
+            and (
+                descriptor.get("kind") == "canonical_history"
+                or (
+                    descriptor.get("kind") == "message_summary"
+                    and descriptor.get("original_kind") == "canonical_history"
+                )
+            )
+        ) or (
+            isinstance(descriptor, Mapping)
+            and descriptor.get("component") == "persisted_tool_protocol"
             and descriptor.get("message_id") == message_id
         )
         if remove:
