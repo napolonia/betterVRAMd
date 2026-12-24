@@ -109,6 +109,8 @@ safety_margin_percent = 5.0
 # protect_recent also protects the configured number of newest completed exchanges.
 history_retention = "maximum"
 protected_recent_turns = 0
+# Store one summary per user/assistant message and use summaries only for historical context.
+message_summaries_enabled = false
 
 # ============================================================
 # WORKER PROCESS
