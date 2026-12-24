@@ -3918,8 +3918,8 @@ def test_context_summary_inspection_is_read_only_from_chat_and_history():
     assert 'id="context-summary-open"' not in markup
     assert 'dataset.summaryConversation = conversation.id' in script
     assert 'button[data-summary-conversation]' in script
-    assert '"/summary"' in script
-    assert 'No saved summary exists for this conversation yet.' in script
+    assert '"/message-summaries"' in script
+    assert 'No per-message summaries have been saved for this conversation yet.' in script
     assert 'api("/v1/conversations/" + encodeURIComponent(conversationId) + "/summary")' not in script
     assert '.context-summary-dialog' in styles
     assert 'generate_summary' not in script
