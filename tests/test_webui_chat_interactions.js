@@ -469,7 +469,7 @@ test("Model registration uses shared asynchronous progress before reporting succ
   assert.match(operation, /progress\.status === "failed"/);
   assert.match(operation, /modelRegistrationInProgress = true/);
   assert.match(operation, /beginOperationFeedback\(/);
-  assert.match(operation, /updateOperationFeedback\(operationId/);
+  assert.match(operation, /updateOperationFeedback\(\s*operationId/);
   assert.match(operation, /completeOperationFeedback\(operationId/);
   assert.match(operation, /failOperationFeedback\(operationId, error\)/);
   assert.match(operation, /progress\.progress/);
@@ -1142,7 +1142,7 @@ test("Thinking control and every Chat submission path require verified per-reque
 });
 
 test("Summary controls inspect persisted per-message summaries without generating aggregate summaries", () => {
-  assert.match(html, /id="chat-summary-open"[^>]*>Summaries<\/button>/);
+  assert.match(html, /id="chat-summary-open"[^>]*>[\s\S]*?Summaries<\/button>/);
   assert.match(html, /id="context-summary-content"/);
   assert.doesNotMatch(html, /id="context-summary-generate"/);
   assert.match(app, /\/message-summaries/);
