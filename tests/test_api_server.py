@@ -5771,7 +5771,7 @@ def test_manual_summary_generation_uses_scheduler_request_and_persists_full_cano
         assert kwargs["options"]["summary_generation"] is True
         assert kwargs["options"]["summary_context_capacity"] == 4096
         assert kwargs["options"]["summary_max_input_tokens"] == 3379
-        assert kwargs["options"]["max_tokens"] == 512
+        assert kwargs["options"]["max_tokens"] == 128
         request_id = 731
         kwargs["on_request_started"](request_id)
         kwargs["write_submitted"](request_id)
