@@ -9085,7 +9085,7 @@ class BetterVRAMdAPI:
                         lambda: owner.manager.set_model_startup_initialization(
                             name,
                             payload["enabled"],
-                            startup_options if startup_options else None,
+                            startup_options if payload["enabled"] else (startup_options or None),
                         ),
                     )
                     return {"data": result}
