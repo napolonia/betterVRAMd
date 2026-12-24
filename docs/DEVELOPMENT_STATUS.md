@@ -1,8 +1,8 @@
 # Development status
 
-**Snapshot:** 2026-12-22
+**Snapshot:** 2026-12-24
 
-**Latest automated regression baseline (user-run 2026-12-14, after `4dab5b8`):** `.venv/bin/python -m pytest -q` passed **1,249 tests in 146.07s**; `node --test tests/*.js` passed **124/124 tests**; and `node --check vramd/web/app.js` passed. These are full-suite software regression results, not P4 calibration acceptance.
+**Latest full Python regression baseline (user-run 2026-12-24):** `.venv/bin/python -m pytest` passed **2,794 tests in 301.18s**. This is a full Python software regression result, not a new full JavaScript-suite result, browser acceptance, or P4 GPU/hardware acceptance. The focused Auto-Init Advanced Settings regression group also passed **351 tests**.
 
 **Retained-worker startup cleanup-state fix (2026-12-14):** pooled-worker status now distinguishes a healthy retained worker from a worker that actually requires cleanup. The WebUI recovery action and cleanup warning use `worker_cleanup_required`, rather than treating any retained-but-not-currently-awake worker as a recovery case. The user restarted the app with two Auto-Init models and confirmed there was no false **Cleanup required** warning and no **Recover retained Worker** button; both workers initialized, entered SLEEP 2.0, and remained retained asleep. A stale static-WebUI test assertion was updated in commit `4dab5b8`. The complete Python and JavaScript suites and WebUI syntax check then passed at the counts above.
 
@@ -28,7 +28,7 @@
 
 **CUDA allocator separation:** P5 remains **PASS at compiled source-path and representative runtime level**. The recorded build has `GGML_CUDA_NO_POOL_VMM=ON` while model-weight VMM remains enabled with `GGML_CUDA_NO_VMM=OFF`. The three targeted VMM CTests passed 3/3; this is not a per-allocation runtime trace.
 
-**Application acceptance:** P0, P1, P2, P3's established CLI/TTY scope, and P5 are closed. The latest full Python/JavaScript suites and WebUI syntax check pass. The user has accepted real-model text/image inference with a matching mmproj, idle sleep, and sleep-before-exit teardown. P4 as a whole is explicitly deferred by the user on 2026-12-14; do not schedule its Calibrate browser acceptance or managed hardware probe until the user reauthorizes it and has a suitable stable GPU/WSL window. P6 remains design-only; P7 Library/PDF browser acceptance remains deferred by user choice. The latest software regression run did not perform model loads, inference, GPU queries, builds, or hardware checks.
+**Application acceptance and phase order:** P0, P1, P2, P3's established CLI/TTY scope, and P5 are closed. P8 Context Management is complete and user-verified. P6 Toolbox is partially implemented and was paused while Context Management limitations blocked further intended workflows; with P8 now closed, P6 is the next phase to resume. P9 is a later planned CLI functionality update, after P6, to bring the CLI up to date with capabilities added since P3. P6-specific CLI Tool interaction remains within the P6 Toolbox backlog. P4 as a whole remains explicitly deferred by user choice; do not schedule its Calibrate browser acceptance or managed hardware probe until reauthorized. P7 Library/PDF browser acceptance remains deferred. The latest full Python regression run did not perform model loads, inference, GPU queries, builds, or hardware checks.
 
 This document is the current status source. A feature is not considered verified merely because its source exists.
 
@@ -53,7 +53,7 @@ The shipped template selects managed Context mode, a 5% safety margin, maximum h
 ### User-run verification (2026-12-24)
 
 - Focused Context/Worker/configuration tests: **77 passed**.
-- Full Python suite: **2,790 passed in 275.92s**.
+- P8-era full Python suite: **2,790 passed in 275.92s**. Following the per-model Auto-Init Advanced Settings change and follow-up fix, the latest user-run full Python suite passed **2,794 tests in 301.18s** (2026-12-24).
 - Live model testing confirmed that Strategies 1 + 3 + 0 work together, including per-message summary persistence and temporary aggregation.
 
 The live tests showed that a bounded summary-generation rejection leaves the canonical message intact, short completed assistant output can be summarized and persisted, and subsequent user/assistant summaries can be reused. The read-only summary viewer reports persistence state; Context diagnostics, rather than the viewer, identify which summaries entered a particular inference candidate.
