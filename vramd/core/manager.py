@@ -3331,11 +3331,16 @@ class VRAMdManager:
                 }
             else:
                 getattr(self, "_startup_initialization_status", {}).pop(name, None)
+            startup_options = getattr(
+                model, "startup_initialization_options", {}
+            )
             return {
                 "name": name,
                 "startup_initialize": model.startup_initialize,
-                "startup_initialization_options": dict(
-                    getattr(model, "startup_initialization_options", {}) or {}
+                "startup_initialization_options": (
+                    dict(startup_options)
+                    if isinstance(startup_options, Mapping)
+                    else {}
                 ),
                 "startup_initialization_status": dict(
                     getattr(self, "_startup_initialization_status", {}).get(name, {})
