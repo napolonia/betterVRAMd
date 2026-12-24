@@ -593,13 +593,15 @@ class ManagedContextSessionStore:
                                 session,
                                 "historical_chat",
                                 accepted=1,
-                                covered_sources=len(expanded_manifest.get("messages", [])),
+                                covered_sources=len(
+                                    session["summary_source_manifest"].get("messages", [])
+                                ),
                             )
                             return {
                                 "decision": "revise",
                                 "messages": copy.deepcopy(revised_messages),
                                 "provenance": copy.deepcopy(revised_provenance),
-                                "summary_source_manifest": copy.deepcopy(expanded_manifest),
+                                "summary_source_manifest": copy.deepcopy(session["summary_source_manifest"]),
                             }
 
                 # The production path has an independently pinned canonical
