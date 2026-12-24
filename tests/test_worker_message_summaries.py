@@ -1,8 +1,9 @@
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
-from vramd.inference.base import InferenceResult
+from vramd.inference.base import InferenceContextBudgetError, InferenceResult
 from vramd.worker.process import WorkerProcess
 
 
@@ -108,7 +109,7 @@ def test_worker_prepares_only_the_current_user_message_summary(monkeypatch):
 
 
 
-def test_worker_does_not_split_or_retry_large_message_summary_after_output_limit(monkeypatch):
+def test_worker_does_not_split_or_retry_actual_h5_message_after_input_budget_error(monkeypatch):
     database = MessageSummaryDatabase()
     config = SimpleNamespace(
         context_message_summaries_enabled=True,
@@ -120,20 +121,19 @@ def test_worker_does_not_split_or_retry_large_message_summary_after_output_limit
     )
     worker = WorkerProcess(config, context_database_provider=lambda: database)
     generation_calls = []
-    content = "\n".join(
-        f"Register {index:03d}: inventory {101000 + index}, "
-        f"material material-{index}, review date 2026-{(index % 12) + 1:02d}-07, "
-        f"custodian {80 + index}, dispatch {102000 + index}."
-        for index in range(1, 53)
-    )
+    content = (
+        Path(__file__).parent / "fixtures" / "h5_cache_reuse_message.txt"
+    ).read_text(encoding="utf-8")
 
     def generate(messages, **kwargs):
         prompt = messages[1]["content"]
-        source = prompt.split("SOURCE MATERIAL:\n", 1)[1]
+        source = prompt.split("SOURCE MATERIAL:\\n", 1)[1]
         generation_calls.append((prompt, source, kwargs))
-        return InferenceResult(
-            text="CONTEXT\n- Incomplete summary.",
-            finish_reason="length",
+        # This is the failure recorded for the live H5 request: the full
+        # rendered summary prompt, including its instructions, exceeds the
+        # bounded input allowance even though the canonical chat prompt fits.
+        raise InferenceContextBudgetError(
+            "The complete Context summary input exceeds its bounded slot budget."
         )
 
     monkeypatch.setattr(worker, "_generate_context_summary", generate)
@@ -162,11 +162,12 @@ def test_worker_does_not_split_or_retry_large_message_summary_after_output_limit
     assert len(generation_calls) == 1
     assert generation_calls[0][2]["max_tokens"] == 512
     assert generation_calls[0][2]["max_input_tokens"] == 3379
-    assert "Register 001:" in generation_calls[0][1]
-    assert "Register 052:" in generation_calls[0][1]
+    assert generation_calls[0][1].split("MESSAGE ROLE: user\\n\\n", 1)[1] == content
+    assert content.count("Register ") == 52
+    assert "Register 001:" in content
+    assert "Register 052:" in content
     assert database.published == []
     assert database.get_message_summary("user-h5", "a" * 64) is None
-
 
 def test_worker_continues_when_optional_message_summary_cannot_be_generated(monkeypatch):
     database = MessageSummaryDatabase()
