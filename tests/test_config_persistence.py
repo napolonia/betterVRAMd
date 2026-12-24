@@ -260,7 +260,7 @@ def test_message_summary_master_switch_loads_persists_and_is_described(
 ):
     base = tmp_path / "default.toml"
     base.write_text(
-        '[context]\\nmanagement_mode = "managed"\\nmessage_summaries_enabled = true\\n',
+        '[context]\nmanagement_mode = "managed"\nmessage_summaries_enabled = true\n',
         encoding="utf-8",
     )
     override = tmp_path / "user" / "config-overrides.json"
