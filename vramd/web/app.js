@@ -1548,22 +1548,13 @@
     event.preventDefault();
     const input = byId("toolbox-plugin-package");
     const button = byId("toolbox-plugin-install");
-    const progress = byId("toolbox-install-progress");
-    const log = byId("toolbox-install-progress-log");
     const file = input?.files?.[0];
     if (!file) { notice("Choose a .bvrplugin package first."); return; }
     button.disabled = true;
-    if (progress) progress.hidden = false;
-    if (log) log.replaceChildren();
-    const addProgress = (message) => {
-      if (!log) return;
-      const item = document.createElement("li");
-      item.textContent = message;
-      log.append(item);
-      log.scrollTop = log.scrollHeight;
-    };
+    const operationId = beginOperationFeedback("Install plugin", "Reading " + file.name + "…");
     try {
       const package_base64 = await readPluginPackageBase64(file);
+      updateOperationFeedback(operationId, "Uploading package and preparing installation…");
       const headers = {"Accept": "text/event-stream", "Content-Type": "application/json"};
       if (bearerToken) headers.Authorization = "Bearer " + bearerToken;
       const response = await fetch("/v1/plugins/install/stream", {
@@ -1589,20 +1580,18 @@
           const dataLine = frame.match(/^data: (.+)$/m)?.[1];
           if (!event || !dataLine) continue;
           const data = JSON.parse(dataLine);
-          if (event === "progress") addProgress(data.message);
+          if (event === "progress") updateOperationFeedback(operationId, data.message || "Installing plugin…");
           else if (event === "error") throw new Error(data.message || "Plugin installation failed.");
           else if (event === "complete") completed = true;
         }
       }
       if (!completed) throw new Error("The installation stream ended before completion was confirmed.");
       input.value = "";
-      addProgress("Plugin installed and registered.");
-      notice("Plugin installed and registered.");
       await refreshToolboxManage();
       await refreshChatToolSelector();
+      completeOperationFeedback(operationId, "Plugin installed and registered.");
     } catch (error) {
-      addProgress("Installation failed: " + formatError(error));
-      notice("Plugin installation failed: " + formatError(error));
+      failOperationFeedback(operationId, error);
     } finally {
       button.disabled = false;
     }
