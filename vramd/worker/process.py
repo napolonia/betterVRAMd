@@ -431,7 +431,7 @@ class WorkerProcess:
         selected_source_manifest=None,
         request_tag: int | None,
     ) -> None:
-        """Ensure every canonical user/assistant message has a current summary."""
+        """Summarize only the incoming current user message before inference."""
         if not self._message_summary_strategy_enabled:
             return
         persistence = self._context_summary_persistence
@@ -456,16 +456,25 @@ class WorkerProcess:
             selected_source_manifest.get("messages")
             if isinstance(selected_source_manifest, Mapping) else None
         )
-        selected_ids = {
+        current_user_ids = {
             entry.get("message_id")
             for entry in selected_entries
-            if isinstance(entry, Mapping) and isinstance(entry.get("message_id"), str)
+            if (
+                isinstance(entry, Mapping)
+                and entry.get("selection_kind") == "current_user"
+                and entry.get("role") == "user"
+                and isinstance(entry.get("message_id"), str)
+            )
         } if isinstance(selected_entries, list) else set()
+        if len(current_user_ids) != 1:
+            raise WorkerProcessError(
+                "Per-message Context summary source must identify exactly one current user message."
+            )
         for row in rows:
-            if not isinstance(row, Mapping) or row.get("role") not in {"user", "assistant"}:
+            if not isinstance(row, Mapping) or row.get("role") != "user":
                 continue
             message_id = row.get("id")
-            if selected_ids and message_id not in selected_ids:
+            if message_id not in current_user_ids:
                 continue
             fingerprint = fingerprints.get(message_id)
             if (
