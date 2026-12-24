@@ -1,218 +1,124 @@
-# P8.6 Summary and Context-Pressure Flow Implementation Plan (TEMP)
+# P8.6 Summary and Context-Pressure Flow: Implementation Reconciliation (TEMP)
 
-**Status:** Step 1, Historical source correction, is implemented and verified. Step 2, Summary application, including progressive oldest-first canonical coverage, cached-prefix reuse, Worker regeneration/replacement and native manifest-extension validation, has passed its current focused Python and native IPC checks. Cached-summary edge cases and fallback behavior remain for further review; Steps 3–4 remain pending.
+**Status:** Implemented and user-verified. This document records the behavior present in code; it supersedes the earlier proposed progressive historical-summary and active-Tool-result flow below. It is an implementation record for reconciliation into the P8.6 slice and permanent Context Management architecture, not a new design proposal.
 
 **Branch:** `vmm-sleep-wake`
 
-**Parent slice to resume:** [P8.6 Context Summarization (TEMP)](CONTEXT_P8_6_SUMMARIZATION_SLICE_TEMP.md)
+**Code reviewed:** `vramd/worker/process.py`, `vramd/worker/context_session.py`, `vramd/worker/context_policy.py`, `vramd/context/message_summary_aggregation.py`, `vramd/context/summarization.py`, conversation summary persistence and API integration, and the corresponding tests.
 
-**Architecture reference:** [Context Management Architecture (TEMP)](CONTEXT_MANAGEMENT_ARCHITECTURE_TEMP.md), especially Sections 6.3.1, 6.3.2, 6.4, 6.5 and 6.7.
+## 1. Implemented strategy set
 
----
+P8's working compaction/summarization path consists of three strategies:
 
-## 1. Context decision
+- **Strategy 0 — oldest-history trim and retry.** The prepared candidate is measured through the native inference route. If it exceeds the usable input budget, Context revises the inference candidate by removing the oldest eligible historical representation and requests a fresh native measurement. This repeats until the candidate fits or no eligible history remains. It is the fallback when summaries are unavailable or insufficient.
+- **Strategy 1 — per-message summaries.** A summary is generated for the incoming current user message before inference. After inference, a summary is generated for the final completed assistant response when the response is eligible. Summaries are persisted separately from canonical messages and are reusable only when their source fingerprint is current.
+- **Strategy 3 — deterministic summary aggregation.** Valid persisted historical per-message summaries are parsed and combined in code into one temporary inference-context message. Aggregation does not call the model and is not persisted as a replacement summary or canonical message.
 
-### 1.1 — The prepared history fits
+**Strategy 2 — map/reduce:** the earlier historical-range/map/reduce summarization machinery remains in the codebase but is not enabled by the production Worker path. Per-message generation explicitly disables map/reduce. This document does not claim Strategy 2 is implemented as an active or selectable production strategy.
 
-1. Build the complete candidate for the current inference stage.
-2. Run the normal model-native formatting, multimodal processing and measurement path.
-3. Compare the measured candidate with the usable input budget.
+## 2. Strategy 1: per-message generation and persistence
 
-**If it fits:**
-- Submit it for inference.
-- Do not generate, refresh or fetch a summary merely for maintenance.
-- Do not prune history.
-- Continue through the normal Scheduler → Worker → inference lifecycle.
+### 2.1 Incoming user message
 
-A Chat whose full prepared history fits must not incur summary work.
+Before inference, the Worker:
 
-### 1.2 — The prepared history exceeds the usable context
+1. Uses the pinned canonical source and selected-source manifest to identify exactly one current user message.
+2. Checks whether a current summary already exists for that message fingerprint.
+3. If no valid summary exists, makes one bounded summary-generation attempt for that message only.
+4. Persists a successful summary separately from the canonical message.
 
-Context pressure is now real. Begin reduction without changing canonical Chat history.
+It does not backfill summaries for older user or assistant messages. A failed, unavailable, or over-budget summary attempt does not alter the canonical message and does not itself prevent normal inference.
 
-1. Check for an existing saved summary whose source manifest proves it is valid for the pinned canonical snapshot.
-2. If valid, substitute that summary for exactly the historical source range it covers in the model-facing candidate. Keep uncovered/recent history and current-turn material intact.
-3. Rebuild the complete candidate through the native route and measure it again.
-4. If no valid summary exists, or the candidate still exceeds budget, proceed with historical summary generation/application. Start with the oldest history and preserve the recent tail, current request, required instructions and active-turn protocol.
+### 2.2 Final assistant response
 
-The summary source must be the canonical history snapshot, not the inference-selected or already-pruned message list. Source manifests establish identity, ordering, freshness and invalidation; they must not decide which persisted history rows the summarizer is allowed to see.
+After the native logical turn completes, the Worker may summarize the final assistant text when the response is completed and its finish reason is neither `length` nor `tool_calls`. The API persists the summary against the newly persisted canonical assistant message. The canonical assistant response remains unchanged.
 
----
+### 2.3 Summary format and budget
 
-## 2. Implementation steps and checkpoints
+The per-message summarizer produces the `CONTEXT`, `RETAIN`, and `OPEN` sections consumed by the deterministic aggregation parser. The prompt is role-aware for user and assistant messages.
 
-### 1. Historical source correction
+Each summary attempt is bounded by the active chat generation `max_tokens` and the configured Context safety margin, using the same usable-input-budget calculation. The complete rendered summary request must fit. There is one attempt: no chunk splitting, map/reduce, or retry is used for an oversized individual message. If it cannot fit or generation fails, no summary is published and the canonical message remains available to normal inference and Strategy 0.
 
-- Build an independent snapshot from the complete canonical conversation history.
-- Build a complete source manifest for that snapshot, preserving source identity, order, content fingerprints and relevant dependency revisions.
-- Deliver the full source content and persisted Tool protocol to the summarizer.
-- Do not derive summary input from inference-selected messages or pre-filtered user/assistant pairs.
-- Do not reject or omit persisted rows because of role-pair adjacency, missing assistant pairs, gaps, Tool calls/results/continuations, or failed/interrupted outcomes.
-- Preserve everything that exists and its ordering. The summarizer interprets the source and must not invent missing information.
-- Use the manifest for provenance, freshness and invalidation only. It must not act as a content filter.
+## 3. Strategy 3: temporary deterministic aggregation
 
-**Acceptance: PASS.** Focused checks verified the complete canonical source contract, including Tool protocol and irregular/incomplete historical rows outside the ordinary inference candidate.
+When both `context.message_summaries_enabled` and `context.message_summary_aggregation_enabled` are enabled, Context looks up summaries for eligible historical messages and validates them against their canonical source fingerprints.
 
-Recorded user-run results:
-- `.venv/bin/python -m pytest tests/test_context_source_manifest.py tests/test_context_summarization.py`: 26 passed.
-- `.venv/bin/python -m pytest tests/test_conversation_database.py -k canonical_history_summary_source`: 2 passed.
-- `.venv/bin/python -m pytest tests/test_context_session.py`: 19 passed at the Step 1 checkpoint.
-- `.venv/bin/python -m pytest tests/test_conversation_api.py -k queued_context_refresh_applies_manual_image_override`: 1 passed.
-- `.venv/bin/python -m pytest tests/test_conversation_database.py -k canonical_history_summary_manifest`: 1 passed.
-- `.venv/bin/python -m pytest tests/test_conversation_api.py -k "queued_context_refresh_applies_manual_image_override or queued_context_preparation_pins_summary_prefix_and_protects_recent_tail"`: 2 passed.
-- `cmake --build build-cuda --target test-server-ipc -j2 && ctest --test-dir build-cuda -R '^test-server-ipc$' --output-on-failure`: native IPC test passed, 1/1.
+The aggregation parser reads the three sections from each saved summary. It creates one model-facing historical context message with this shape:
 
-These are targeted checks, not a full-suite result.
+```text
+CONTEXT:
+#1 ...
+#2 No summary available.
+#3 ...
 
-### 2. Summary application
+RETAIN:
+#1 ...
+#3 ...
 
-- Apply a validated derived summary to the appropriate model-facing historical range.
-- Replace exactly the source range represented by that summary, retaining uncovered/recent history and mandatory current-turn material.
-- Keep canonical Chat messages and original Tool results unchanged.
-- Rebuild the complete candidate through native formatting, multimodal processing and measurement after substitution.
-- If the candidate remains over budget, expand the summarized range from the oldest end toward newer history and rebuild the summary from canonical source, not from a prior summary when the original source is available.
-- If summary generation or validation cannot produce a usable candidate, retain the established request-only oldest-first pruning fallback. Pruning may omit material from this inference candidate only; it must never mutate canonical records.
-- Persist a validated summary and its manifest as derived conversation-scoped state, and reuse it only while its manifest remains valid.
+OPEN:
+#2 ...
+#3 ...
+```
 
-**Current subcheckpoint: Python Worker-session application path.** Historical canonical summary generation is attempted before request-only pruning when the pinned canonical snapshot is available. The candidate builder substitutes the verified historical prefix while retaining the request-level instruction, current request and active Tool exchange. A later validation can independently reduce the active Tool result if pressure remains.
+The numbering follows the original historical message order. Every historical entry receives a `CONTEXT` line; a missing summary is represented there as `No summary available.` A `RETAIN` or `OPEN` line is emitted only when that summary actually has content for that section. The aggregation does not duplicate missing-summary markers into the other sections.
 
-Recorded user-run result:
-- `.venv/bin/python -m pytest tests/test_context_session.py`: 20 passed in 0.20s.
+The aggregate replaces the corresponding individual historical messages/summaries in the inference candidate. The latest current user message remains separate and complete. Other non-represented candidate material remains governed by its existing provenance and stage rules.
 
-This verifies the focused Python session behavior and its two-stage candidate revisions. A code read-through confirms that a native `revise` decision updates the message payload, increments the candidate revision and loops through `routes.post_chat_completions` again, so the native route is invoked again for formatting and validation. It does **not** by itself prove the full live Worker/native integration.
+Aggregation is deterministic application code. It does not invoke the model, does not create or publish another database summary, and is not stored as canonical conversation history. It is rebuilt as part of inference-context preparation.
 
-The custom llama.cpp IPC test, `test_canonical_history_summary_revision_reenters_native_route`, now exercises a monotonic summary-manifest extension from an initial canonical prefix to a larger prefix during a revised candidate. The test and native validation changes are on `napolonia/llama.cpp` branch `bettervramd-vmm` (test commit `1c4a6245`, native validation commit `746f4f1e`). The earlier native revision-loop test passed 1/1; this expanded-coverage version still needs its own user-run build/test.
+## 4. Strategy 0: budget validation and oldest-first fallback
 
-**Progressive coverage implementation (verification pending):**
-- The API starts with the oldest complete user-delimited source group, including any leading system/developer rows and every persisted row through the next user boundary. This is a range boundary only; no rows inside it are filtered by role pairing, outcome or position gaps.
-- If the candidate remains over budget after native remeasurement, the Worker asks the DB adapter for the next larger, freshly revalidated canonical prefix, preserving the configured recent tail.
-- Every larger summary is regenerated from the original pinned canonical rows and persisted under its expanded manifest. The prior derived summary is replaced in the candidate, not stacked or used as source.
-- A verified cached summary may cover more than the initial group. The Worker accepts it only when its manifest is an exact canonical prefix within the current protected-history boundary.
-- Native IPC now accepts only monotonic prefix extensions: existing message entries and dependencies must remain intact, and the revised candidate must validate against the updated manifest before another native route pass.
+The complete candidate is processed through the native formatting and measurement path. Context computes the usable input budget from native slot capacity, the request's output-token limit, and the configured safety margin.
 
-**Verified focused checkpoint (user-run):**
-- `.venv/bin/python -m pytest tests/test_conversation_database.py -k "canonical_history_summary_manifest or canonical_summary_manifest_grows"`: **2 passed, 62 deselected**.
-- `.venv/bin/python -m pytest tests/test_context_session.py`: **21 passed**.
-- `.venv/bin/python -m pytest tests/test_conversation_api.py -k "queued_context_preparation_pins_summary_prefix_and_protects_recent_tail or queued_context_refresh_applies_manual_image_override"`: **2 passed, 71 deselected**.
-- In `napolonia/llama.cpp` branch `bettervramd-vmm`, `cmake --build build-cuda --target test-server-ipc -j2 && ctest --test-dir build-cuda -R '^test-server-ipc
+If an aggregated candidate is still over budget, Context first removes the oldest entry from the temporary aggregate, rebuilds that aggregate, and requests a fresh native measurement. This is request-time reduction of the ephemeral aggregate only; it does not delete or alter the underlying canonical message or its saved per-message summary.
 
-### 3. Manual Summary
+If no aggregate entries remain and the candidate is still over budget, the ordinary message-granular history trim selects the oldest eligible removable historical message according to the configured history-retention policy. The candidate is revised and remeasured after each removal. The current user message and protected active-turn material are not ordinary history-trim targets.
 
-- Route the manual Summary feature through exactly the same canonical source snapshot, complete manifest, full content and Tool-protocol contract established in Step 1.
-- Do not retain a separate manual-summary selector or a special completed-pair/contiguous-turn eligibility gate.
-- Keep manual Summary's user-triggered behavior and result handling, but share the same source construction and provenance validation used by automatic historical summarization.
-- A manual request must not silently summarize only the subset selected for ordinary inference.
+If no eligible history remains and the required candidate still exceeds the usable budget, Context returns the existing budget-exceeded outcome before inference submission.
 
-**Acceptance:** focused tests prove manual Summary receives the same complete canonical source contract as automatic summary generation, including irregular history and persisted Tool protocol.
+## 5. Canonical data and lifecycle boundaries
 
-### 4. Oversized Tool results
+- Canonical conversation messages remain the source of truth.
+- Per-message summaries are separate derived database records associated with canonical message IDs and source fingerprints.
+- Strategy 3's aggregate exists only in the inference candidate. It is neither written to the conversation database nor used to replace individual summary records.
+- Strategy 0 changes only the candidate supplied for the current inference stage.
+- A later stage must continue from the prior stage's prepared candidate and provenance; it does not resend the original canonical candidate as though no prior stage transformation occurred.
+- Summary lookup, substitution, aggregation, acceptance, and trimming have distinct Context diagnostics.
 
-- Investigate and implement hierarchical/staged summarisation for a completed Tool result that is too large for one bounded summary request.
-- Split the original result into ordered, bounded chunks and combine their summaries in stages as needed.
-- Preserve the original complete Tool result and its execution ownership. Never truncate or overwrite it.
-- Preserve Tool identity, call ID, result association, status, ordering and active protocol structure throughout the pending assistant turn.
-- Allow later stages to re-summarise from the original result when more detail is needed. Do not treat an earlier derived summary as the only surviving source.
-- Rebuild and remeasure the full resumed candidate through the native route after each substitution.
-- Keep this summary transient to the active logical turn; it becomes eligible for historical summary lifecycle only after the turn completes and is persisted.
-- Continue through the same Scheduler and already-selected Worker. Do not introduce a separate model load/wake path.
+## 6. Configuration and activation
 
-**Acceptance:** focused tests prove staged reduction of oversized results, source fidelity and ordering, preservation of original results and protocol identity, later re-summarisation from the original, and successful same-turn continuation.
+The relevant settings in `[context]` are:
 
----
+- `message_summaries_enabled`: master switch for per-message summary generation, lookup/use, and persistence integration.
+- `message_summary_aggregation_enabled`: enables Strategy 3 and requires per-message summaries to be enabled.
+- `safety_margin_percent`: input headroom applied when calculating the usable budget.
+- `history_retention` and `protected_recent_turns`: govern ordinary eligible-message trimming.
 
-## 3. Shared invariants and reduction behavior
+The repository template defaults both summary switches to `false`. Managed Context budgeting is independently configured by `management_mode`. The production Worker disables the legacy historical-range/active-Tool summarization path; this must not be confused with the per-message Strategy 1 path.
 
-- Canonical Chat history is authoritative and immutable under context preparation.
-- Summary source is canonical history, not inference-filtered messages.
-- Source manifests track freshness and provenance; they are not content filters.
-- Summary generation is demand-driven. If the prepared request fits, do no summary work.
-- Compaction means substituting a validated derived summary for an exact source range. Request-only pruning means omitting old material from one inference candidate. Keep these operations distinct.
-- Any request-only pruning is oldest-first and affects only the model-facing candidate.
-- Preserve the recent tail, current request, required instructions and active Tool state.
-- Preserve original Tool results and protocol identity.
-- Rebuild and remeasure the entire native request after every candidate change.
-- Summary generation uses the already-awake selected Worker model and remains inside the normal Scheduler/Worker lifecycle.
-- If mandatory instructions, the current request or active-turn state still cannot fit after safe reduction, fail before inference submission.
-- No arbitrary truncation, destructive history edits, background summary maintenance or separate summarization service.
+## 7. Verification and acceptance evidence
 
----
+User-run verification on 2026-12-24:
 
-## 4. Execution discipline
+- Focused Context/Worker/configuration tests: **77 passed**.
+- Full Python suite: **2,790 passed in 275.92s**.
+- Live model testing confirmed the Strategy 1 + Strategy 3 + Strategy 0 flow works.
 
-Implement the four steps above as small, reviewable checkpoints, in order. For each step:
+The live summary viewer showed persisted per-message summaries, including the expected missing summary when a single source message could not fit the bounded summary-generation request. The original canonical message remained intact. The assistant's short final response was summarized and persisted successfully. Subsequent story turns produced saved user and assistant summaries and exercised the aggregation path.
 
-1. Inspect the current implementation path before changing it.
-2. Make the smallest coherent change for that step.
-3. Add focused tests for its acceptance criteria.
-4. Review the diff and preserve unrelated working behavior.
-5. Have the user run the targeted tests and record the results before proceeding.
+The live test also exposed future quality work: some summaries are repetitive or describe missing information, and the model did not reliably interpret the aggregate's `#n` references. This is a summary-template/inference-presentation refinement, not a blocker to the implemented compaction and summarization flow. No template or code change is included in this P8 closeout.
 
-Do not run broad tests or alter unrelated lifecycle behavior as part of this work.
+## 8. Deferred or inactive behavior
 
----
+The following must not be described as implemented active behavior:
 
-## 5. Relationship to the original P8.6 slice
+- Strategy 2 map/reduce is not enabled in the production Worker path.
+- Historical user/assistant summary backfill is not performed.
+- Oversized individual messages are not split into chunks for summary generation.
+- Strategy 3 does not generate a global model-written chat summary; it only aggregates existing per-message summaries.
+- The aggregate is not persisted.
+- The model's reliable interpretation of message ordinals and summary content is not guaranteed by the current template.
 
-This document is a focused execution aid, not a replacement architecture or a new source of truth. Once these four steps are implemented and reconciled, fold durable clarifications and verified results into the main Context Management Architecture and the original P8.6 slice, then retire this TEMP document.
- --output-on-failure`: **1/1 passed**.
+## 9. Reconciliation and retirement
 
-This verifies the current progressive-coverage checkpoint. Further Step 2 review remains for cached-summary edge cases, stale/out-of-bound coverage rejection, dependency invalidation and safe request-only oldest-first fallback when summary generation or validation fails.
-
-### 3. Manual Summary
-
-- Route the manual Summary feature through exactly the same canonical source snapshot, complete manifest, full content and Tool-protocol contract established in Step 1.
-- Do not retain a separate manual-summary selector or a special completed-pair/contiguous-turn eligibility gate.
-- Keep manual Summary's user-triggered behavior and result handling, but share the same source construction and provenance validation used by automatic historical summarization.
-- A manual request must not silently summarize only the subset selected for ordinary inference.
-
-**Acceptance:** focused tests prove manual Summary receives the same complete canonical source contract as automatic summary generation, including irregular history and persisted Tool protocol.
-
-### 4. Oversized Tool results
-
-- Investigate and implement hierarchical/staged summarisation for a completed Tool result that is too large for one bounded summary request.
-- Split the original result into ordered, bounded chunks and combine their summaries in stages as needed.
-- Preserve the original complete Tool result and its execution ownership. Never truncate or overwrite it.
-- Preserve Tool identity, call ID, result association, status, ordering and active protocol structure throughout the pending assistant turn.
-- Allow later stages to re-summarise from the original result when more detail is needed. Do not treat an earlier derived summary as the only surviving source.
-- Rebuild and remeasure the full resumed candidate through the native route after each substitution.
-- Keep this summary transient to the active logical turn; it becomes eligible for historical summary lifecycle only after the turn completes and is persisted.
-- Continue through the same Scheduler and already-selected Worker. Do not introduce a separate model load/wake path.
-
-**Acceptance:** focused tests prove staged reduction of oversized results, source fidelity and ordering, preservation of original results and protocol identity, later re-summarisation from the original, and successful same-turn continuation.
-
----
-
-## 3. Shared invariants and reduction behavior
-
-- Canonical Chat history is authoritative and immutable under context preparation.
-- Summary source is canonical history, not inference-filtered messages.
-- Source manifests track freshness and provenance; they are not content filters.
-- Summary generation is demand-driven. If the prepared request fits, do no summary work.
-- Compaction means substituting a validated derived summary for an exact source range. Request-only pruning means omitting old material from one inference candidate. Keep these operations distinct.
-- Any request-only pruning is oldest-first and affects only the model-facing candidate.
-- Preserve the recent tail, current request, required instructions and active Tool state.
-- Preserve original Tool results and protocol identity.
-- Rebuild and remeasure the entire native request after every candidate change.
-- Summary generation uses the already-awake selected Worker model and remains inside the normal Scheduler/Worker lifecycle.
-- If mandatory instructions, the current request or active-turn state still cannot fit after safe reduction, fail before inference submission.
-- No arbitrary truncation, destructive history edits, background summary maintenance or separate summarization service.
-
----
-
-## 4. Execution discipline
-
-Implement the four steps above as small, reviewable checkpoints, in order. For each step:
-
-1. Inspect the current implementation path before changing it.
-2. Make the smallest coherent change for that step.
-3. Add focused tests for its acceptance criteria.
-4. Review the diff and preserve unrelated working behavior.
-5. Have the user run the targeted tests and record the results before proceeding.
-
-Do not run broad tests or alter unrelated lifecycle behavior as part of this work.
-
----
-
-## 5. Relationship to the original P8.6 slice
-
-This document is a focused execution aid, not a replacement architecture or a new source of truth. Once these four steps are implemented and reconciled, fold durable clarifications and verified results into the main Context Management Architecture and the original P8.6 slice, then retire this TEMP document.
+This TEMP implementation record is to be reconciled into [P8.6 Context Summarization (TEMP)](CONTEXT_P8_6_SUMMARIZATION_SLICE_TEMP.md), then into [Context Management Architecture (TEMP)](CONTEXT_MANAGEMENT_ARCHITECTURE_TEMP.md). Once those documents contain the verified implementation and acceptance record, retire this execution-plan document. Do not copy its earlier proposed progressive historical-summary or active-Tool-result flow into permanent architecture as though it shipped.
