@@ -2879,3 +2879,79 @@ def test_canonical_cache_out_of_bounds_preserves_history_when_summary_fails(cach
     assert diagnostics["summary"]["last_failure_code"] == (
         "context_summary_generation_failed"
     )
+
+def test_disabled_message_summary_strategy_skips_lookup_and_keeps_normal_trimming():
+    class MessageSummaryPersistence:
+        def __init__(self):
+            self.load_calls = []
+
+        def load_message_summary(self, message_id, source_fingerprint):
+            self.load_calls.append((message_id, source_fingerprint))
+            raise AssertionError("Disabled message summaries must not be looked up.")
+
+    persistence = MessageSummaryPersistence()
+    store = ManagedContextSessionStore(
+        summary_persistence=persistence,
+        message_summaries_enabled=False,
+    )
+    messages = [
+        {"role": "user", "content": "FULL HISTORICAL USER MESSAGE"},
+        {"role": "user", "content": "FULL CURRENT USER MESSAGE"},
+    ]
+    provenance = [
+        {
+            "kind": "canonical_history",
+            "message_id": "old-user",
+            "position": 0,
+            "source_fingerprint": "1" * 64,
+            "selection_kind": "eligible_historical_turn_member",
+            "role": "user",
+        },
+        {
+            "kind": "canonical_history",
+            "message_id": "current-user",
+            "position": 1,
+            "source_fingerprint": "2" * 64,
+            "selection_kind": "current_user",
+            "role": "user",
+        },
+    ]
+    source_manifest = {
+        "messages": [
+            {
+                "message_id": item["message_id"],
+                "position": index,
+                "role": item["role"],
+                "selection_kind": item["selection_kind"],
+            }
+            for index, item in enumerate(provenance)
+        ],
+        "dependencies": [],
+    }
+
+    prepared = store.handle_event(
+        91,
+        prepare_event(
+            "turn-message-summaries-disabled",
+            messages=messages,
+            provenance=provenance,
+            source_manifest=source_manifest,
+        ),
+    )
+
+    assert prepared["messages"] == messages
+    assert persistence.load_calls == []
+
+    decision = store.handle_event(
+        91,
+        validate_event(
+            "turn-message-summaries-disabled",
+            model_position_count=2048,
+        ),
+    )
+
+    assert decision["decision"] == "revise"
+    assert decision["messages"] == [messages[1]]
+    assert decision["provenance"][0]["message_id"] == "current-user"
+    assert persistence.load_calls == []
+
