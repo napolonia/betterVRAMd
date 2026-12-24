@@ -466,14 +466,20 @@ def test_disabled_message_summary_strategy_skips_user_and_assistant_summary_work
         request_tag=83,
     )
 
-    worker.backend.run_model_turn = lambda *_args, **_kwargs: {
-        "status": "completed",
-        "finish_reason": "stop",
-        "message": {
-            "role": "assistant",
-            "content": "The final assistant response.",
-        },
-    }
+    dispatched_payloads = []
+
+    def dispatch(payload, **_kwargs):
+        dispatched_payloads.append(payload)
+        return {
+            "status": "completed",
+            "finish_reason": "stop",
+            "message": {
+                "role": "assistant",
+                "content": "The final assistant response.",
+            },
+        }
+
+    worker.backend.run_model_turn = dispatch
     result = worker.run_model_turn(
         {
             "turn_id": "turn-summaries-disabled",
@@ -485,7 +491,8 @@ def test_disabled_message_summary_strategy_skips_user_and_assistant_summary_work
         request_tag=84,
     )
 
-    assert "canonical_history_source" not in worker.backend.calls[-1][1]
+    assert len(dispatched_payloads) == 1
+    assert "canonical_history_source" not in dispatched_payloads[0]
     assert "assistant_message_summary" not in result
     assert generated == []
     assert persistence_calls == []
