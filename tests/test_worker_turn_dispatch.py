@@ -475,10 +475,17 @@ def test_disabled_message_summary_strategy_skips_user_and_assistant_summary_work
         },
     }
     result = worker.run_model_turn(
-        {"turn_id": "turn-summaries-disabled"},
+        {
+            "turn_id": "turn-summaries-disabled",
+            "canonical_history_source": {
+                "manifest": {"messages": []},
+                "messages": [],
+            },
+        },
         request_tag=84,
     )
 
+    assert "canonical_history_source" not in worker.backend.calls[-1][1]
     assert "assistant_message_summary" not in result
     assert generated == []
     assert persistence_calls == []
