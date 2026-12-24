@@ -674,7 +674,13 @@ class ManagedContextSessionStore:
                         sum(
                             1 for source in revised_provenance
                             if isinstance(source, Mapping)
-                            and source.get("kind") == "canonical_history"
+                            and (
+                                source.get("kind") == "canonical_history"
+                                or (
+                                    source.get("kind") == "message_summary"
+                                    and source.get("original_kind") == "canonical_history"
+                                )
+                            )
                             and source.get("selection_kind") != "current_user"
                         ),
                     )
