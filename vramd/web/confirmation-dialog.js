@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  function createConfirmationDialog(doc) {
+  function createConfirmationDialog(doc, options = {}) {
     const overlay = doc.getElementById("confirmation-modal");
     const dialog = doc.getElementById("confirmation-dialog");
     const eyebrow = doc.getElementById("confirmation-eyebrow");
@@ -18,9 +18,17 @@
     const operations = new Map();
     let nextOperationId = 0;
     let updateSequence = 0;
-    let dismissedThrough = 0;
     let visibleOperationId = null;
     let statusSuppressed = false;
+    let statusTimer = null;
+    let statusTimerOperationId = null;
+    const subscribers = new Set();
+    const scheduleTimeout = options.setTimeout || setTimeout;
+    const cancelTimeout = options.clearTimeout || clearTimeout;
+    const successAutoDismissMs = Number.isFinite(options.successAutoDismissMs)
+      ? Math.max(0, options.successAutoDismissMs) : 8000;
+    const errorAutoDismissMs = Number.isFinite(options.errorAutoDismissMs)
+      ? Math.max(0, options.errorAutoDismissMs) : 12000;
 
     if (!overlay || !dialog || !eyebrow || !title || !message || !input || !cancelButton || !confirmButton || !alternateButton
       || !progressRow || !progress || !progressValue) {
@@ -51,11 +59,61 @@
     }
 
     function selectedOperation() {
+      const visible = operations.get(visibleOperationId);
+      if (visible && !visible.dismissed) return visible;
       return [...operations.values()]
-        .filter((item) => !item.dismissed && (
-          item.active || item.updatedSequence > dismissedThrough
-        ))
+        .filter((item) => !item.dismissed)
         .sort((left, right) => left.updatedSequence - right.updatedSequence).at(-1) || null;
+    }
+
+    function clearStatusTimer() {
+      if (statusTimer !== null) cancelTimeout(statusTimer);
+      statusTimer = null;
+      statusTimerOperationId = null;
+    }
+
+    function emitChange() {
+      const snapshot = listOperations();
+      for (const listener of subscribers) listener(snapshot);
+    }
+
+    function scheduleAutoDismiss(current) {
+      if (!current || current.active || current.dismissed) {
+        clearStatusTimer();
+        return;
+      }
+      if (statusTimer !== null && statusTimerOperationId === current.id) return;
+      clearStatusTimer();
+      const duration = current.error ? errorAutoDismissMs : successAutoDismissMs;
+      if (duration <= 0) {
+        hideStatus();
+        return;
+      }
+      statusTimerOperationId = current.id;
+      statusTimer = scheduleTimeout(() => {
+        if (visibleOperationId === current.id && !pending) hideStatus();
+      }, duration);
+    }
+
+    function listOperations() {
+      return [...operations.values()]
+        .sort((left, right) => right.updatedSequence - left.updatedSequence)
+        .map((item) => ({
+          id: item.id,
+          title: item.title,
+          message: item.message,
+          active: item.active,
+          error: item.error,
+          percentage: item.percentage,
+          dismissed: item.dismissed,
+          updatedSequence: item.updatedSequence,
+        }));
+    }
+
+    function subscribe(listener) {
+      if (typeof listener !== "function") return () => {};
+      subscribers.add(listener);
+      return () => subscribers.delete(listener);
     }
 
     function restoreConfirmationPresentation() {
@@ -84,6 +142,7 @@
       const current = selectedOperation();
       if (!current) {
         visibleOperationId = null;
+        clearStatusTimer();
         overlay.hidden = true;
         overlay.classList.remove("is-status");
         return;
@@ -117,6 +176,27 @@
         progressValue.hidden = true;
       }
       dialog.setAttribute("aria-live", current.error ? "assertive" : "polite");
+      scheduleAutoDismiss(current);
+    }
+
+    function hideStatus() {
+      if (pending) return false;
+      statusSuppressed = true;
+      clearStatusTimer();
+      overlay.hidden = true;
+      overlay.classList.remove("is-status");
+      return true;
+    }
+
+    function showOperation(id) {
+      const current = operations.get(id);
+      if (!current) return false;
+      current.dismissed = false;
+      visibleOperationId = id;
+      statusSuppressed = false;
+      clearStatusTimer();
+      renderStatus();
+      return true;
     }
 
     function settle(result) {
@@ -135,6 +215,7 @@
       if (pending) return Promise.resolve(mode === "confirm" ? false : null);
 
       statusSuppressed = true;
+      clearStatusTimer();
       restoreConfirmationPresentation();
       const returnFocus = doc.activeElement;
       eyebrow.textContent = "CONFIRM ACTION";
@@ -186,6 +267,9 @@
 
     function startOperation(operationTitle, initialMessage) {
       const id = ++nextOperationId;
+      clearStatusTimer();
+      statusSuppressed = false;
+      visibleOperationId = id;
       operations.set(id, {
         id,
         title: String(operationTitle || "Operation"),
@@ -198,6 +282,7 @@
       });
       pruneFinishedOperations();
       renderStatus();
+      emitChange();
       return id;
     }
 
@@ -207,7 +292,9 @@
       current.message = String(nextMessage || "Working…");
       current.percentage = Number.isFinite(percentage) ? percentage : null;
       current.updatedSequence = ++updateSequence;
+      visibleOperationId = id;
       renderStatus();
+      emitChange();
       return true;
     }
 
@@ -219,8 +306,10 @@
       current.error = Boolean(error);
       current.percentage = null;
       current.updatedSequence = ++updateSequence;
+      visibleOperationId = id;
       pruneFinishedOperations();
       renderStatus();
+      emitChange();
       return true;
     }
 
@@ -234,6 +323,9 @@
 
     function notify(notificationMessage, error = false) {
       const id = ++nextOperationId;
+      clearStatusTimer();
+      statusSuppressed = false;
+      visibleOperationId = id;
       operations.set(id, {
         id,
         title: error ? "Attention" : "Notification",
@@ -246,6 +338,7 @@
       });
       pruneFinishedOperations();
       renderStatus();
+      emitChange();
       return id;
     }
 
@@ -253,11 +346,9 @@
       const current = operations.get(id);
       if (!current || current.active) return false;
       current.dismissed = true;
-      dismissedThrough = Math.max(dismissedThrough, current.updatedSequence);
-      for (const [operationId, item] of operations) {
-        if (!item.active && item.updatedSequence <= dismissedThrough) operations.delete(operationId);
-      }
-      renderStatus();
+      if (visibleOperationId === id) hideStatus();
+      else renderStatus();
+      emitChange();
       return true;
     }
 
@@ -314,6 +405,10 @@
       failOperation,
       notify,
       dismissOperation,
+      hideStatus,
+      showOperation,
+      listOperations,
+      subscribe,
     };
   }
 

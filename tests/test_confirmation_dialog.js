@@ -377,4 +377,71 @@ test("WebUI operation feedback reuses the confirmation popup rather than a separ
   assert.match(html, /id="confirmation-progress-row"/);
   assert.doesNotMatch(html, /id="notice"/);
   assert.doesNotMatch(html, /operation-feedback\.js/);
+  assert.match(html, /id="topbar-activity"/);
+  assert.match(html, /id="activity-drawer"/);
+  assert.match(app, /operationFeedback\.subscribe\(renderOperationActivity\)/);
+  assert.match(app, /operationFeedback\.showOperation\(operation\.id\)/);
+  assert.match(app, /if \(pageChanged\) operationFeedback\.hideStatus\(\)/);
+});
+
+
+test("hiding a running popup preserves session activity and allows it to be reopened", () => {
+  const {api, elements} = createHarness();
+  const id = api.startOperation("Register model", "Hashing model files…");
+  assert.equal(api.hideStatus(), true);
+  assert.equal(elements.get("confirmation-modal").hidden, true);
+  assert.equal(api.listOperations()[0].id, id);
+  assert.equal(api.listOperations()[0].active, true);
+  assert.equal(api.updateOperation(id, "Hashing model files…", 65), true);
+  assert.equal(elements.get("confirmation-modal").hidden, true);
+  assert.equal(api.showOperation(id), true);
+  assert.equal(elements.get("confirmation-modal").hidden, false);
+  assert.equal(elements.get("confirmation-message").textContent, "Hashing model files…");
+});
+
+test("completed popup auto-dismisses but remains in the session activity log", () => {
+  const {doc, elements} = createHarness();
+  const scheduled = [];
+  const api = createConfirmationDialog(doc, {
+    successAutoDismissMs: 25,
+    errorAutoDismissMs: 40,
+    setTimeout(callback, delay) {
+      const timer = {callback, delay, cancelled: false};
+      scheduled.push(timer);
+      return timer;
+    },
+    clearTimeout(timer) {
+      if (timer) timer.cancelled = true;
+    },
+  });
+  const id = api.startOperation("Load model", "Loading…");
+  api.completeOperation(id, "Model ready.");
+  assert.equal(scheduled.at(-1).delay, 25);
+  scheduled.at(-1).callback();
+  assert.equal(elements.get("confirmation-modal").hidden, true);
+  assert.equal(api.listOperations()[0].id, id);
+  assert.equal(api.listOperations()[0].message, "Model ready.");
+});
+
+test("failed popup uses the longer error auto-dismiss and remains recoverable", () => {
+  const {doc, elements} = createHarness();
+  const scheduled = [];
+  const api = createConfirmationDialog(doc, {
+    successAutoDismissMs: 25,
+    errorAutoDismissMs: 40,
+    setTimeout(callback, delay) {
+      const timer = {callback, delay};
+      scheduled.push(timer);
+      return timer;
+    },
+    clearTimeout() {},
+  });
+  const id = api.startOperation("Install plugin", "Installing…");
+  api.failOperation(id, "Installation failed.");
+  assert.equal(scheduled.at(-1).delay, 40);
+  scheduled.at(-1).callback();
+  assert.equal(elements.get("confirmation-modal").hidden, true);
+  assert.equal(api.showOperation(id), true);
+  assert.equal(elements.get("confirmation-message").textContent, "Installation failed.");
+  assert.equal(elements.get("confirmation-dialog").dataset.state, "error");
 });

@@ -616,6 +616,7 @@
 
   const VALID_VIEWS = new Set(["chat", "history", "models", "monitoring", "tools", "library", "terminal", "logs"]);
   let activeViewAnchor = null;
+  let activeViewName = null;
   let chatComposerFocusedBeforeWindowBlur = false;
 
   // If the user was composing when they switched apps/tabs, restore that
@@ -640,6 +641,12 @@
     const selectedAnchor = selected === "models"
       ? (anchor === "model-manage" ? "model-manage" : "model-registry")
       : anchor;
+    const pageChanged = activeViewName !== null && (
+      activeViewName !== selected
+      || (anchor !== null && anchor !== activeViewAnchor)
+    );
+    if (pageChanged) operationFeedback.hideStatus();
+    activeViewName = selected;
     activeViewAnchor = selectedAnchor;
     document.querySelectorAll("[data-view-panel]").forEach((panel) => {
       panel.hidden = panel.dataset.viewPanel !== selected;
@@ -3411,6 +3418,85 @@
     byId("queue-backdrop").hidden = true;
     byId("queue-toggle").setAttribute("aria-expanded", "false");
     if (restoreFocus) byId("queue-toggle").focus();
+  }
+
+  function renderOperationActivity(operations = operationFeedback.listOperations()) {
+    const list = byId("activity-list");
+    const activeCount = operations.filter((item) => item.active).length;
+    const completedCount = operations.length - activeCount;
+    const count = byId("activity-count");
+    count.textContent = String(activeCount);
+    count.hidden = activeCount === 0;
+    byId("topbar-activity").title = activeCount
+      ? "Open activity: " + activeCount + " operation(s) running"
+      : "Open recent operation activity";
+    byId("activity-summary").textContent = activeCount
+      ? activeCount + " running · " + completedCount + " completed"
+      : completedCount + " completed in this session";
+    byId("activity-entry-count").textContent = operations.length + " item" + (operations.length === 1 ? "" : "s");
+    list.replaceChildren();
+    if (!operations.length) {
+      const empty = document.createElement("p");
+      empty.className = "empty";
+      empty.textContent = "No operations yet.";
+      list.append(empty);
+      return;
+    }
+
+    for (const operation of operations) {
+      const item = document.createElement("button");
+      item.type = "button";
+      item.className = "activity-item";
+      item.dataset.operationId = String(operation.id);
+      const heading = document.createElement("span");
+      heading.className = "activity-item-heading";
+      const title = document.createElement("strong");
+      title.textContent = operation.title;
+      const state = document.createElement("span");
+      state.className = "activity-item-state " + (
+        operation.active ? "is-running" : operation.error ? "is-error" : "is-complete"
+      );
+      state.textContent = operation.active ? "Running" : operation.error ? "Failed" : "Completed";
+      heading.append(title, state);
+      const message = document.createElement("span");
+      message.className = "activity-item-message";
+      message.textContent = operation.message;
+      item.append(heading, message);
+      if (operation.active && Number.isFinite(operation.percentage)) {
+        const progressRow = document.createElement("span");
+        progressRow.className = "activity-item-progress";
+        const progress = document.createElement("progress");
+        progress.max = 100;
+        progress.value = Math.max(0, Math.min(100, operation.percentage));
+        const percentage = document.createElement("span");
+        percentage.textContent = Math.round(progress.value) + "%";
+        progressRow.append(progress, percentage);
+        item.append(progressRow);
+      }
+      item.addEventListener("click", () => {
+        closeActivityDrawer({restoreFocus: false});
+        operationFeedback.showOperation(operation.id);
+      });
+      list.append(item);
+    }
+  }
+
+  function openActivityDrawer() {
+    closeQueueDrawer({restoreFocus: false});
+    closeMonitoringDrawer({restoreFocus: false});
+    closeChatConfigDrawer({restoreFocus: false});
+    renderOperationActivity();
+    byId("activity-drawer").hidden = false;
+    byId("activity-backdrop").hidden = false;
+    byId("topbar-activity").setAttribute("aria-expanded", "true");
+    byId("activity-close").focus();
+  }
+
+  function closeActivityDrawer({ restoreFocus = true } = {}) {
+    byId("activity-drawer").hidden = true;
+    byId("activity-backdrop").hidden = true;
+    byId("topbar-activity").setAttribute("aria-expanded", "false");
+    if (restoreFocus) byId("topbar-activity").focus();
   }
 
   async function streamRetriedAssistantAttempt(button, requestId) {
@@ -8515,6 +8601,17 @@
   byId("queue-toggle").addEventListener("click", () => {
     if (byId("queue-drawer").hidden) openQueueDrawer();
     else closeQueueDrawer();
+  });
+  byId("topbar-activity").addEventListener("click", () => {
+    if (byId("activity-drawer").hidden) openActivityDrawer();
+    else closeActivityDrawer();
+  });
+  byId("activity-close").addEventListener("click", () => closeActivityDrawer());
+  byId("activity-backdrop").addEventListener("click", () => closeActivityDrawer());
+  operationFeedback.subscribe(renderOperationActivity);
+  renderOperationActivity();
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && !byId("activity-drawer").hidden) closeActivityDrawer();
   });
   byId("queue-close").addEventListener("click", () => closeQueueDrawer());
   byId("queue-backdrop").addEventListener("click", () => closeQueueDrawer());
