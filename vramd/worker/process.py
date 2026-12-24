@@ -792,7 +792,7 @@ class WorkerProcess:
             payload.pop("canonical_history_source", None)
             if isinstance(payload, dict) else None
         )
-        if canonical_history_source is not None:
+        if self._message_summary_strategy_enabled and canonical_history_source is not None:
             if session_store is None or not isinstance(turn_id, str):
                 raise WorkerProcessError(
                     "Canonical history summary source requires a managed Context Worker session."
