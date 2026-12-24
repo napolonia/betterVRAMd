@@ -63,6 +63,13 @@ class WorkerProcess:
         self._message_summary_strategy_enabled = bool(
             getattr(config, "context_message_summaries_enabled", False)
         )
+        self._message_summary_aggregation_enabled = bool(
+            getattr(config, "context_message_summary_aggregation_enabled", False)
+        )
+        if self._message_summary_aggregation_enabled and not self._message_summary_strategy_enabled:
+            raise ValueError(
+                "Message-summary aggregation requires per-message summaries to be enabled."
+            )
         configured_context_mode = getattr(config, "context_management_mode", "fail_closed")
         if self._message_summary_strategy_enabled and configured_context_mode != "managed":
             raise ValueError("Per-message Context summaries require managed Context mode.")
@@ -91,6 +98,7 @@ class WorkerProcess:
                     summary_persistence=summary_persistence,
                     summary_generator=self._generate_context_summary,
                     message_summaries_enabled=self._message_summary_strategy_enabled,
+                    message_summary_aggregation_enabled=self._message_summary_aggregation_enabled,
                     summarization_enabled=False,
                 )
                 context_event_handler = self._context_session_store.handle_event
