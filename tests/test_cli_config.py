@@ -291,3 +291,27 @@ def test_config_set_equals_syntax_is_normalized():
     assert _normalize_config_set_equals(
         ["config", "set", "api.enabled", "=", "false", "--persist"]
     ) == ["config", "set", "api.enabled", "false", "--persist"]
+
+
+def test_config_set_accepts_toml_style_name_for_message_summary_aggregation(monkeypatch, capsys):
+    import vramd.cli.config as cli_config
+
+    saved = {}
+    monkeypatch.setattr(
+        cli_config,
+        "save_user_config_overrides",
+        lambda updates: saved.update(updates) or {
+            "settings": updates,
+            "path": "/tmp/overrides.json",
+        },
+    )
+    args = create_parser().parse_args([
+        "config", "set", "context.message_summary_aggregation_enabled",
+        "true", "--persist", "--json",
+    ])
+
+    assert handle_set(args) == 0
+    assert saved == {"context_message_summary_aggregation_enabled": True}
+    assert json.loads(capsys.readouterr().out)["saved"][
+        "context_message_summary_aggregation_enabled"
+    ] is True
