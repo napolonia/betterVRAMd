@@ -170,6 +170,61 @@ def test_worker_does_not_split_or_retry_actual_h5_message_after_input_budget_err
     assert database.get_message_summary("user-h5", "a" * 64) is None
 
 
+@pytest.mark.parametrize(
+    ("assistant_text", "required_prompt_text", "summary_text"),
+    [
+        (
+            "H5-CACHE-REUSE-COMPLETE",
+            "Preserve exact short answers and completion strings verbatim.",
+            "CONTEXT\\n- H5-CACHE-REUSE-COMPLETE",
+        ),
+        (
+            "The story is titled The Whispering Willow.",
+            "Preserve titles, named entities, quoted wording, and exact identifiers.",
+            "CONTEXT\\n- The story is titled The Whispering Willow.",
+        ),
+    ],
+)
+def test_worker_assistant_summary_prompt_preserves_short_answers_and_titles(
+    monkeypatch, assistant_text, required_prompt_text, summary_text
+):
+    config = SimpleNamespace(
+        context_message_summaries_enabled=True,
+        context_management_mode="managed",
+        context_safety_margin_percent=5.0,
+        context_history_retention="maximum",
+        context_protected_recent_turns=0,
+        context_size=4096,
+    )
+    worker = WorkerProcess(
+        config,
+        context_database_provider=lambda: MessageSummaryDatabase(),
+    )
+    captured = {}
+
+    def generate(messages, **kwargs):
+        captured["prompt"] = messages[1]["content"]
+        captured["kwargs"] = kwargs
+        return InferenceResult(text=summary_text)
+
+    monkeypatch.setattr(worker, "_generate_context_summary", generate)
+    result = worker._summarize_conversation_message(
+        message_id="assistant-message",
+        role="assistant",
+        source_fingerprint="a" * 64,
+        content=assistant_text,
+        max_tokens=512,
+        request_tag=78,
+    )
+
+    prompt = captured["prompt"]
+    assert "Summarize this single message" in prompt
+    assert "Summarize only what the assistant actually said" in prompt
+    assert required_prompt_text in prompt
+    assert assistant_text in prompt
+    assert result == summary_text.split("\\n", 1)[1].removeprefix("- ")
+
+
 def test_worker_continues_when_optional_message_summary_cannot_be_generated(monkeypatch):
     database = MessageSummaryDatabase()
     config = SimpleNamespace(
