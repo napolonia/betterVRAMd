@@ -49,12 +49,14 @@ class ManagedContextSessionStore:
         protected_recent_turns: int = 0,
         summary_persistence: Any | None = None,
         summary_generator: Any | None = None,
+        message_summaries_enabled: bool = False,
     ) -> None:
         self._lock = threading.RLock()
         self._sessions: dict[str, dict[str, Any]] = {}
         self._canonical_history_sources: dict[str, dict[str, Any]] = {}
         self._summary_persistence = summary_persistence
         self._summary_generator = summary_generator
+        self._message_summaries_enabled = bool(message_summaries_enabled)
         self._policy = {
             "safety_margin_percent": safety_margin_percent,
             "history_retention": history_retention,
@@ -181,6 +183,8 @@ class ManagedContextSessionStore:
                 "Worker-pinned canonical history source has no matching native manifest."
             )
 
+        original_candidate_messages = copy.deepcopy(messages)
+        original_candidate_provenance = copy.deepcopy(provenance)
         active_tool_result_sources = (
             copy.deepcopy(current.get("active_tool_result_sources", {}))
             if current is not None else {}
@@ -188,6 +192,44 @@ class ManagedContextSessionStore:
         active_tool_result_sources.update(
             self._collect_active_tool_result_sources(messages, provenance, turn_id)
         )
+
+        if self._message_summaries_enabled:
+            if self._summary_persistence is None:
+                raise ContextSessionError(
+                    "Per-message summary strategy is enabled but summary storage is unavailable."
+                )
+            messages = copy.deepcopy(messages)
+            provenance = copy.deepcopy(provenance)
+            for index, (message, source) in enumerate(zip(messages, provenance)):
+                if (
+                    not isinstance(message, Mapping)
+                    or message.get("role") not in {"user", "assistant"}
+                    or not isinstance(source, Mapping)
+                    or source.get("kind") != "canonical_history"
+                    or source.get("selection_kind") == "current_user"
+                    or source.get("component") == "persisted_tool_protocol"
+                ):
+                    continue
+                message_id = source.get("message_id")
+                source_fingerprint = source.get("source_fingerprint")
+                if not isinstance(message_id, str) or not isinstance(source_fingerprint, str):
+                    raise ContextSessionError(
+                        "Historical message summary provenance is incomplete."
+                    )
+                summary = self._summary_persistence.load_message_summary(
+                    message_id, source_fingerprint
+                )
+                if not isinstance(summary, str) or not summary.strip():
+                    raise ContextSessionError(
+                        f"Historical message {message_id} has no valid stored summary."
+                    )
+                messages[index] = copy.deepcopy(dict(message))
+                messages[index]["content"] = summary
+                provenance[index] = {
+                    **dict(source),
+                    "kind": "message_summary",
+                    "original_kind": "canonical_history",
+                }
 
         snapshot = {
             "model_turn_request_id": model_turn_request_id,
@@ -222,10 +264,14 @@ class ManagedContextSessionStore:
             "messages": copy.deepcopy(messages),
             "provenance": copy.deepcopy(provenance),
             "original_messages": copy.deepcopy(
-                current["original_messages"] if current is not None else messages
+                current["original_messages"] if current is not None else original_candidate_messages
             ),
             "original_provenance": copy.deepcopy(
-                current["original_provenance"] if current is not None else provenance
+                current["original_provenance"] if current is not None else original_candidate_provenance
+            ),
+            "message_summary_trim_attempted_stage_sequences": (
+                copy.deepcopy(current.get("message_summary_trim_attempted_stage_sequences", []))
+                if current is not None else []
             ),
             "summary_lookup_attempted": (
                 current.get("summary_lookup_attempted", False)
@@ -367,6 +413,72 @@ class ManagedContextSessionStore:
                     session["summary_lookup_attempted"], session["summary_generation_attempted"],
                     session["summary_applied"],
                 )
+                if self._message_summaries_enabled:
+                    if measurements["model_position_count"] <= usable_budget:
+                        return {"decision": "accept"}
+                    attempted_stages = set(
+                        session.get("message_summary_trim_attempted_stage_sequences", [])
+                    )
+                    stage_sequence = session["stage_sequence"]
+                    if stage_sequence not in attempted_stages:
+                        oldest_index = next(
+                            (
+                                index for index, source in enumerate(session["provenance"])
+                                if isinstance(source, Mapping)
+                                and source.get("kind") == "message_summary"
+                            ),
+                            None,
+                        )
+                        if oldest_index is not None:
+                            target_source = session["provenance"][oldest_index]
+                            target_message_id = target_source.get("message_id")
+                            remove_indices = {
+                                index for index, source in enumerate(session["provenance"])
+                                if index == oldest_index
+                                or (
+                                    isinstance(source, Mapping)
+                                    and source.get("message_id") == target_message_id
+                                    and source.get("component") == "persisted_tool_protocol"
+                                )
+                            }
+                            revised_messages = [
+                                message for index, message in enumerate(session["messages"])
+                                if index not in remove_indices
+                            ]
+                            revised_provenance = [
+                                source for index, source in enumerate(session["provenance"])
+                                if index not in remove_indices
+                            ]
+                            session["message_summary_trim_attempted_stage_sequences"] = sorted(
+                                attempted_stages | {stage_sequence}
+                            )
+                            self.replace_candidate(
+                                turn_id,
+                                stage_id=session["stage_id"],
+                                stage_sequence=stage_sequence,
+                                current_revision=session["candidate_revision"],
+                                messages=revised_messages,
+                                provenance=revised_provenance,
+                            )
+                            logger.warning(
+                                "[CONTEXT_TRACE] phase=message_summary_trim_oldest request=%s turn=%s stage=%s sequence=%s removed_message=%s remaining_summaries=%s",
+                                model_turn_request_id, turn_id, session["stage_id"],
+                                stage_sequence, target_message_id,
+                                sum(
+                                    1 for source in revised_provenance
+                                    if isinstance(source, Mapping)
+                                    and source.get("kind") == "message_summary"
+                                ),
+                            )
+                            return {
+                                "decision": "revise",
+                                "messages": copy.deepcopy(revised_messages),
+                                "provenance": copy.deepcopy(revised_provenance),
+                            }
+                    return self._budget_exceeded(
+                        session, measurements, usable_budget, safety_margin
+                    )
+
                 canonical_source_available = (
                     isinstance(session.get("canonical_history_source_manifest"), Mapping)
                     and isinstance(session.get("canonical_history_source_messages"), list)
