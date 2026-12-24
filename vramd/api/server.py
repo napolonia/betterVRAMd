@@ -10714,7 +10714,7 @@ class BetterVRAMdAPI:
                     client_message_id=f"assistant-request-{request_id}",
                     generation_metadata=generation_metadata,
                 )
-            message_summary = getattr(result, "message_summary", None)
+            message_summary = getattr(request, "assistant_message_summary", None)
             if (
                 status == "completed"
                 and isinstance(message_summary, str)
