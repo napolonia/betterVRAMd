@@ -1122,3 +1122,18 @@ test("Thinking control and every Chat submission path require verified per-reque
   assert.match(app, /const thinkingEnabled = supportsPerRequestThinking\(selectedCapabilities\)/);
   assert.match(app, /if \(retryThinkingToggle && !retryThinkingToggle\.disabled\) \{\s*retryPayload\.thinking = retryThinkingToggle\.checked/);
 });
+
+test("Summary controls inspect persisted per-message summaries without generating aggregate summaries", () => {
+  assert.match(html, /id="chat-summary-open"[^>]*>Summaries<\/button>/);
+  assert.match(html, /id="context-summary-content"/);
+  assert.doesNotMatch(html, /id="context-summary-generate"/);
+  assert.match(app, /\/message-summaries/);
+  assert.match(app, /renderContextMessageSummaries\(result\.data\)/);
+  assert.match(app, /status-saved/);
+  assert.match(app, /status-missing/);
+  assert.match(app, /status-stale/);
+  assert.match(app, /does not track whether a saved summary was selected for a particular inference/);
+  assert.match(apiServer, /\/message-summaries/);
+  assert.match(css, /\.context-message-summary-card/);
+});
+
