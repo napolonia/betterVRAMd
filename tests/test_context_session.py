@@ -455,7 +455,8 @@ def test_managed_session_retains_detached_candidate_and_pinned_request_context()
 
     event["messages"][0]["content"] = "mutated by caller"
     snapshot = store.get_session("turn-1")
-    assert snapshot["messages"][0]["content"] == "request for turn-1"
+    assert snapshot["messages"][0]["content"] == "Follow the request instructions."
+    assert snapshot["messages"][1]["content"] == "request for turn-1"
     assert snapshot["model_turn_request_id"] == 41
     assert snapshot["source_manifest"]["messages"][0]["message_id"] == "source-turn-1"
     assert snapshot["instructions"]["messages"][0]["role"] == "system"
@@ -664,7 +665,25 @@ def test_cached_historical_summary_replaces_only_its_verified_prefix_before_comp
     assert continued["original_messages"] == messages
     assert continued["original_provenance"] == provenance
     assert continued["messages"] == continuation_messages
-    assert continued["provenance"] == continuation_provenance
+    assert continued["provenance"] == second_compaction["provenance"] + [
+        {
+            "kind": "active_turn_addition",
+            "origin": "native_tool_call",
+            "turn_id": "turn-1",
+            "message_index": len(second_compaction["messages"]),
+            "role": "assistant",
+            "tool_call_ids": ["continuation-call"],
+        },
+        {
+            "kind": "active_turn_addition",
+            "origin": "native_tool_result",
+            "turn_id": "turn-1",
+            "status": "completed",
+            "message_index": len(second_compaction["messages"]) + 1,
+            "role": "tool",
+            "tool_call_ids": ["continuation-call"],
+        },
+    ]
     assert continued["summary_lookup_attempted"] is True
     assert continued["summary_generation_attempted"] is True
     assert continued["summary_applied"] is True
