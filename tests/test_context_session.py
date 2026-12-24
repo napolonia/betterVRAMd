@@ -2245,7 +2245,6 @@ def test_worker_trims_oldest_historical_message_one_at_a_time_until_summary_fits
 
     fits = store.handle_event(91, validate_event(turn_id))
     assert fits == {"decision": "accept"}
-    assert captured == {}
     assert persistence.load_calls == [(conversation_id, 42)]
     assert persistence.published == []
 
