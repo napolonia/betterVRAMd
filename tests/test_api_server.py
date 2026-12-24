@@ -2081,6 +2081,7 @@ def test_static_web_assets_are_served_with_security_headers(api_server):
         assert 'src="/assets/composer-editor.bundle.js" defer' in html
         assert 'src="/assets/message-actions.js" defer' in html
         assert 'src="/assets/confirmation-dialog.js" defer' in html
+        assert 'src="/assets/operation-feedback.js" defer' in html
         assert "<script>" not in html
         assert "Content-Security-Policy" in response.headers
         assert response.headers["X-Content-Type-Options"] == "nosniff"
@@ -2269,6 +2270,16 @@ def test_confirmation_dialog_helper_asset_is_served(api_server):
         assert "betterVRAMdConfirmation" in source
         assert "function createConfirmationDialog" in source
         assert 'event.key === "Escape"' in source
+
+
+def test_operation_feedback_helper_asset_is_served(api_server):
+    base = api_server[2]
+    with urllib.request.urlopen(base + "/assets/operation-feedback.js", timeout=3) as response:
+        source = response.read().decode("utf-8")
+        assert response.status == 200
+        assert "betterVRAMdOperationFeedback" in source
+        assert "function createOperationFeedback" in source
+        assert "function update(id, nextMessage, percentage = null)" in source
 
 
 def test_streaming_helper_asset_is_served(api_server):
