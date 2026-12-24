@@ -1469,19 +1469,29 @@
   async function setToolboxPluginRuntime(pluginId, start, button = null) {
     const pluginName = toolboxPluginRows.find((plugin) => plugin.id === pluginId)?.manifest?.plugin?.name || pluginId;
     const action = start ? "Starting" : "Stopping";
-    const status = byId("toolbox-plugin-status");
-    if (status) status.textContent = action + " " + pluginName + "…";
+    const operationId = beginOperationFeedback(
+      (start ? "Start " : "Stop ") + pluginName,
+      action + " plugin runtime…"
+    );
     if (button) {
       button.disabled = true;
       button.textContent = action + "…";
     }
-    notice(action + " " + pluginName + "…");
     try {
       await api("/v1/plugins/" + encodeURIComponent(pluginId) + (start ? "/start" : "/stop"), {method: "POST", body: "{}"});
       await refreshToolboxManage();
+      completeOperationFeedback(
+        operationId,
+        pluginName + (start ? " started successfully." : " stopped successfully.")
+      );
     } catch (error) {
-      notice("Plugin runtime action failed: " + formatError(error));
+      failOperationFeedback(operationId, error);
       await refreshToolboxManage();
+    } finally {
+      if (button) {
+        button.disabled = false;
+        button.textContent = start ? "Start" : "Stop";
+      }
     }
   }
 
@@ -1489,13 +1499,15 @@
     const file = input.files?.[0];
     if (!file) return;
     input.disabled = true;
+    const operationId = beginOperationFeedback("Update plugin", "Preparing " + file.name + "…");
     try {
       const package_base64 = await readPluginPackageBase64(file);
+      updateOperationFeedback(operationId, "Applying the plugin package update…");
       await api("/v1/plugins/" + encodeURIComponent(pluginId) + "/package", {method: "PUT", body: JSON.stringify({package_base64})});
-      notice("Plugin package updated.");
       await refreshToolboxManage();
+      completeOperationFeedback(operationId, "Plugin package updated.");
     } catch (error) {
-      notice("Plugin update failed: " + formatError(error));
+      failOperationFeedback(operationId, error);
     } finally {
       input.value = "";
       input.disabled = false;
@@ -1515,15 +1527,19 @@
     );
     if (!choice) return;
     const dataPolicy = choice === "clear" ? "delete" : "retain";
+    const operationId = beginOperationFeedback("Uninstall plugin", "Removing " + pluginId + "…");
     try {
       await api("/v1/plugins/" + encodeURIComponent(pluginId), {method: "DELETE", body: JSON.stringify({data_policy: dataPolicy})});
-      notice(dataPolicy === "delete"
-        ? "Plugin uninstalled. Configuration and credentials were scheduled for deletion."
-        : "Plugin uninstalled. Configuration and credentials were retained.");
       await refreshToolboxManage();
       await refreshChatToolSelector();
+      completeOperationFeedback(
+        operationId,
+        dataPolicy === "delete"
+          ? "Plugin uninstalled. Configuration and credentials were scheduled for deletion."
+          : "Plugin uninstalled. Configuration and credentials were retained."
+      );
     } catch (error) {
-      notice("Plugin uninstall failed: " + formatError(error));
+      failOperationFeedback(operationId, error);
     }
   }
 
