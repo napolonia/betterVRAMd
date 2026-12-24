@@ -2659,6 +2659,65 @@ class ConversationDatabase:
             return None
         return row["summary"]
 
+    def list_message_summaries(self, conversation_id: str) -> dict[str, Any]:
+        """List canonical user/assistant messages with their persisted summary state."""
+        with self._connection() as connection:
+            conversation = connection.execute(
+                "SELECT 1 FROM conversations WHERE id = ?",
+                (conversation_id,),
+            ).fetchone()
+            if conversation is None:
+                raise ConversationNotFoundError("Conversation not found.")
+            rows = connection.execute(
+                """
+                SELECT m.*, s.source_fingerprint AS summary_source_fingerprint,
+                       s.summary AS stored_summary, s.created_at AS summary_created_at,
+                       s.updated_at AS summary_updated_at
+                FROM messages AS m
+                LEFT JOIN conversation_message_summaries AS s
+                    ON s.message_id = m.id
+                WHERE m.conversation_id = ?
+                  AND m.is_backup = 0
+                  AND m.role IN ('user', 'assistant')
+                ORDER BY m.position ASC
+                """,
+                (conversation_id,),
+            ).fetchall()
+
+        messages: list[dict[str, Any]] = []
+        counts = {"saved": 0, "missing": 0, "stale": 0}
+        for row in rows:
+            message = self._message(row)
+            stored_summary = row["stored_summary"]
+            has_stored_summary = isinstance(stored_summary, str) and bool(stored_summary.strip())
+            current_fingerprint = _message_fingerprint(message)
+            is_current = (
+                has_stored_summary
+                and row["summary_source_fingerprint"] == current_fingerprint
+            )
+            status = "saved" if is_current else (
+                "stale" if row["summary_source_fingerprint"] is not None else "missing"
+            )
+            counts[status] += 1
+            messages.append({
+                "message_id": message["id"],
+                "position": message["position"],
+                "role": message["role"],
+                "created_at": message.get("created_at"),
+                "content": message.get("content"),
+                "summary": stored_summary if is_current else None,
+                "status": status,
+                "summary_created_at": row["summary_created_at"],
+                "summary_updated_at": row["summary_updated_at"],
+            })
+        return {
+            "messages": messages,
+            "total_count": len(messages),
+            "saved_count": counts["saved"],
+            "missing_count": counts["missing"],
+            "stale_count": counts["stale"],
+        }
+
     def publish_message_summary(
         self,
         message_id: str,
