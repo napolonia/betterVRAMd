@@ -498,7 +498,8 @@ class WorkerProcess:
             except Exception:
                 # A derived summary is an optimisation, not a prerequisite for
                 # answering a message that may fit the normal inference budget.
-                # Leave it uncached so a later request can backfill it.
+                # Do not backfill historical messages on later requests; the
+                # canonical message remains available for ordinary inference.
                 logger.warning(
                     "Could not create per-message summary for %s; it can be backfilled later.",
                     message_id,
@@ -881,7 +882,7 @@ class WorkerProcess:
                         )
                     except Exception:
                         logger.warning(
-                            "Could not create the final assistant message summary; it can be backfilled on the next turn.",
+                            "Could not create the final assistant message summary; the canonical assistant output remains available.",
                             exc_info=True,
                         )
                     else:
