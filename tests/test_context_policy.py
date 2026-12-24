@@ -456,7 +456,7 @@ def test_mandatory_content_over_budget_returns_typed_failure_with_numeric_diagno
     }
 
 
-def test_protected_recent_turns_cause_budget_failure_when_only_protected_history_remains():
+def test_protected_recent_turns_still_trim_old_messages_one_at_a_time():
     store = ManagedContextSessionStore(
         safety_margin_percent=5.0,
         history_retention="protect_recent",
@@ -465,9 +465,12 @@ def test_protected_recent_turns_cause_budget_failure_when_only_protected_history
     store.handle_event(41, prepare_event())
     first = store.handle_event(41, validation(model_positions=171))
     assert first["decision"] == "revise"
+    assert first["provenance"][1]["message_id"] == "assistant-1"
     second = store.handle_event(41, validation(model_positions=171, revision=1))
-    assert second["decision"] == "fail"
-    assert second["error"]["code"] == "context_budget_exceeded"
+    assert second["decision"] == "revise"
+    third = store.handle_event(41, validation(model_positions=171, revision=2))
+    assert third["decision"] == "fail"
+    assert third["error"]["code"] == "context_budget_exceeded"
 
 
 def test_invalid_measurement_returns_typed_failure_without_revision():
