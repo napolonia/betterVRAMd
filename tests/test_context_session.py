@@ -608,6 +608,7 @@ def test_context_pressure_trims_history_without_generating_summaries():
     assert snapshot["summary_generation_attempted"] is False
     assert snapshot["summary_applied"] is False
     assert snapshot["summary_generated"] is False
+    assert snapshot["active_tool_summary_attempted_call_ids"] == []
     assert snapshot["compacted_message_ids"] == [
         "old-user", "old-assistant", "recent-user", "recent-assistant",
     ]
