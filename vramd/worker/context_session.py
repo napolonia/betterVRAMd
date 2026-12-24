@@ -14,6 +14,10 @@ from collections.abc import Mapping
 from typing import Any
 
 from vramd.inference.base import InferenceCancelledError, InferenceContextBudgetError
+from vramd.context.message_summary_aggregation import (
+    build_aggregated_message_summary_context,
+    parse_message_summary,
+)
 from vramd.context.summarization import (
     ContextSummaryError,
     ContextSummarizer,
@@ -50,6 +54,7 @@ class ManagedContextSessionStore:
         summary_persistence: Any | None = None,
         summary_generator: Any | None = None,
         message_summaries_enabled: bool = False,
+        message_summary_aggregation_enabled: bool = False,
         summarization_enabled: bool = False,
     ) -> None:
         self._lock = threading.RLock()
@@ -58,6 +63,11 @@ class ManagedContextSessionStore:
         self._summary_persistence = summary_persistence
         self._summary_generator = summary_generator
         self._message_summaries_enabled = bool(message_summaries_enabled)
+        self._message_summary_aggregation_enabled = bool(message_summary_aggregation_enabled)
+        if self._message_summary_aggregation_enabled and not self._message_summaries_enabled:
+            raise ValueError(
+                "Message-summary aggregation requires per-message summaries to be enabled."
+            )
         # Historical and active-Tool summarization is dormant unless explicitly
         # enabled by a caller. The production Worker currently uses trimming only.
         self._summarization_enabled = bool(summarization_enabled)
@@ -117,6 +127,92 @@ class ManagedContextSessionStore:
         if event_type == "context_validate":
             return self._validate(model_turn_request_id, turn_id, event)
         raise ContextSessionError("Unsupported managed Context event type.")
+
+    @staticmethod
+    def _is_eligible_historical_message(message: Any, source: Any) -> bool:
+        return bool(
+            isinstance(message, Mapping)
+            and message.get("role") in {"user", "assistant"}
+            and isinstance(source, Mapping)
+            and source.get("kind") == "canonical_history"
+            and source.get("selection_kind") != "current_user"
+            and source.get("component") != "persisted_tool_protocol"
+        )
+
+    @staticmethod
+    def _aggregated_history_message(entries: list[dict[str, Any]]) -> tuple[dict[str, Any], dict[str, Any]]:
+        message = {
+            "role": "user",
+            "content": build_aggregated_message_summary_context(entries),
+        }
+        provenance = {
+            "kind": "aggregated_message_summaries",
+            "message_ids": [
+                entry["message_id"] for entry in entries
+                if isinstance(entry.get("message_id"), str)
+            ],
+            "position": entries[0].get("position", 0),
+            "selection_kind": "aggregated_historical_context",
+            "role": "user",
+        }
+        return message, provenance
+
+    @classmethod
+    def _insert_aggregated_history_context(
+        cls,
+        messages: list[dict[str, Any]],
+        provenance: list[dict[str, Any]],
+        entries: list[dict[str, Any]],
+    ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+        if not entries:
+            return copy.deepcopy(messages), copy.deepcopy(provenance)
+        aggregate_message, aggregate_provenance = cls._aggregated_history_message(entries)
+        revised_messages: list[dict[str, Any]] = []
+        revised_provenance: list[dict[str, Any]] = []
+        inserted = False
+        for message, source in zip(messages, provenance):
+            if cls._is_eligible_historical_message(message, source):
+                if not inserted:
+                    revised_messages.append(copy.deepcopy(aggregate_message))
+                    revised_provenance.append(copy.deepcopy(aggregate_provenance))
+                    inserted = True
+                continue
+            revised_messages.append(copy.deepcopy(dict(message)))
+            revised_provenance.append(copy.deepcopy(dict(source)))
+        if not inserted:
+            revised_messages.append(copy.deepcopy(aggregate_message))
+            revised_provenance.append(copy.deepcopy(aggregate_provenance))
+        return revised_messages, revised_provenance
+
+    @classmethod
+    def _replace_aggregated_history_context(
+        cls,
+        messages: list[dict[str, Any]],
+        provenance: list[dict[str, Any]],
+        entries: list[dict[str, Any]],
+    ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+        revised_messages: list[dict[str, Any]] = []
+        revised_provenance: list[dict[str, Any]] = []
+        aggregate_message, aggregate_provenance = (
+            cls._aggregated_history_message(entries) if entries else (None, None)
+        )
+        inserted = False
+        for message, source in zip(messages, provenance):
+            if (
+                isinstance(source, Mapping)
+                and source.get("kind") == "aggregated_message_summaries"
+            ):
+                if aggregate_message is not None and not inserted:
+                    revised_messages.append(copy.deepcopy(aggregate_message))
+                    revised_provenance.append(copy.deepcopy(aggregate_provenance))
+                    inserted = True
+                continue
+            revised_messages.append(copy.deepcopy(dict(message)))
+            revised_provenance.append(copy.deepcopy(dict(source)))
+        if aggregate_message is not None and not inserted:
+            revised_messages.insert(0, copy.deepcopy(aggregate_message))
+            revised_provenance.insert(0, copy.deepcopy(aggregate_provenance))
+        return revised_messages, revised_provenance
 
     def _prepare(
         self,
@@ -230,6 +326,15 @@ class ManagedContextSessionStore:
             current.get("per_message_summary_lookup_attempted", False)
             if current is not None else False
         )
+        per_message_aggregated_ids = (
+            copy.deepcopy(current.get("per_message_summary_aggregated_ids", []))
+            if current is not None else []
+        )
+        aggregated_history_entries = (
+            copy.deepcopy(current.get("aggregated_history_entries", []))
+            if current is not None else []
+        )
+        per_message_summaries: dict[str, dict[str, Any]] = {}
 
         if self._message_summaries_enabled:
             if self._summary_persistence is None:
@@ -266,6 +371,24 @@ class ManagedContextSessionStore:
                     if message_id not in per_message_missing_ids:
                         per_message_missing_ids.append(message_id)
                     continue
+                if self._message_summary_aggregation_enabled:
+                    try:
+                        parsed_summary = parse_message_summary(summary)
+                    except ValueError:
+                        if message_id not in per_message_missing_ids:
+                            per_message_missing_ids.append(message_id)
+                        logger.warning(
+                            "Stored per-message summary for %s could not be aggregated; "
+                            "representing it as unavailable.",
+                            message_id,
+                        )
+                        continue
+                    per_message_summaries[message_id] = parsed_summary
+                    if message_id not in per_message_hit_ids:
+                        per_message_hit_ids.append(message_id)
+                    if message_id not in per_message_aggregated_ids:
+                        per_message_aggregated_ids.append(message_id)
+                    continue
                 if message_id not in per_message_hit_ids:
                     per_message_hit_ids.append(message_id)
                 messages[index] = copy.deepcopy(dict(message))
@@ -277,6 +400,32 @@ class ManagedContextSessionStore:
                 }
                 if message_id not in per_message_substituted_ids:
                     per_message_substituted_ids.append(message_id)
+
+        if self._message_summary_aggregation_enabled and current is None:
+            entries = []
+            ordinal = 0
+            for message, source in zip(original_candidate_messages, original_candidate_provenance):
+                if not self._is_eligible_historical_message(message, source):
+                    continue
+                ordinal += 1
+                message_id = source.get("message_id")
+                parsed = per_message_summaries.get(message_id)
+                entries.append({
+                    "message_id": message_id,
+                    "position": source.get("position", ordinal - 1),
+                    "ordinal": ordinal,
+                    "context": (
+                        parsed["context"] if isinstance(parsed, Mapping)
+                        else "No summary available."
+                    ),
+                    "retain": list(parsed["retain"]) if isinstance(parsed, Mapping) else [],
+                    "open": list(parsed["open"]) if isinstance(parsed, Mapping) else [],
+                })
+            aggregated_history_entries = entries
+            if entries:
+                messages, provenance = self._insert_aggregated_history_context(
+                    messages, provenance, entries
+                )
 
         if per_message_lookup_attempted:
             logger.debug(
@@ -331,6 +480,9 @@ class ManagedContextSessionStore:
             "per_message_summary_hit_ids": per_message_hit_ids,
             "per_message_summary_missing_ids": per_message_missing_ids,
             "per_message_summary_substituted_ids": per_message_substituted_ids,
+            "per_message_summary_aggregated_ids": per_message_aggregated_ids,
+            "message_summary_aggregation_enabled": self._message_summary_aggregation_enabled,
+            "aggregated_history_entries": aggregated_history_entries,
             "message_summary_trim_attempted_stage_sequences": (
                 copy.deepcopy(current.get("message_summary_trim_attempted_stage_sequences", []))
                 if current is not None else []
@@ -516,11 +668,19 @@ class ManagedContextSessionStore:
                         and source.get("selection_kind") == "current_user"
                         and isinstance(source.get("message_id"), str)
                     ]
+                    aggregated_message_ids = [
+                        message_id
+                        for entry in session.get("aggregated_history_entries", [])
+                        if isinstance(entry, Mapping)
+                        for message_id in [entry.get("message_id")]
+                        if isinstance(message_id, str)
+                    ]
                     logger.debug(
-                        "[CONTEXT_TRACE] phase=inference_context_ready request=%s turn=%s stage=%s sequence=%s revision=%s summary_message_ids=%s canonical_history_message_ids=%s current_user_message_ids=%s",
+                        "[CONTEXT_TRACE] phase=inference_context_ready request=%s turn=%s stage=%s sequence=%s revision=%s summary_message_ids=%s aggregated_message_ids=%s canonical_history_message_ids=%s current_user_message_ids=%s",
                         model_turn_request_id, turn_id, session["stage_id"],
                         session["stage_sequence"], session["candidate_revision"],
                         ",".join(summary_message_ids),
+                        ",".join(aggregated_message_ids),
                         ",".join(canonical_message_ids),
                         ",".join(current_user_message_ids),
                     )
@@ -594,6 +754,46 @@ class ManagedContextSessionStore:
                     )
                     return {
                         "decision": "accept",
+                    }
+
+                if (
+                    self._message_summary_aggregation_enabled
+                    and session.get("aggregated_history_entries")
+                ):
+                    entries = copy.deepcopy(session["aggregated_history_entries"])
+                    removed_entry = entries.pop(0)
+                    revised_messages, revised_provenance = self._replace_aggregated_history_context(
+                        session["messages"],
+                        session["provenance"],
+                        entries,
+                    )
+                    self.replace_candidate(
+                        turn_id,
+                        stage_id=session["stage_id"],
+                        stage_sequence=session["stage_sequence"],
+                        current_revision=session["candidate_revision"],
+                        messages=revised_messages,
+                        provenance=revised_provenance,
+                    )
+                    session["aggregated_history_entries"] = entries
+                    session["compacted_message_count"] += 1
+                    session["compacted_message_ids"].append(removed_entry["message_id"])
+                    logger.warning(
+                        "[CONTEXT_TRACE] phase=history_trim_oldest_message request=%s turn=%s stage=%s sequence=%s revision=%s removed_message=%s removed_representation=aggregated_message_summaries remaining_aggregated_message_ids=%s remaining_history_messages=%s",
+                        model_turn_request_id, turn_id, session["stage_id"],
+                        session["stage_sequence"], session["candidate_revision"],
+                        removed_entry["message_id"],
+                        ",".join(
+                            entry["message_id"] for entry in entries
+                            if isinstance(entry, Mapping)
+                            and isinstance(entry.get("message_id"), str)
+                        ),
+                        len(entries),
+                    )
+                    return {
+                        "decision": "revise",
+                        "messages": copy.deepcopy(revised_messages),
+                        "provenance": copy.deepcopy(revised_provenance),
                     }
 
                 # A summary that still leaves pressure grows by one complete
