@@ -9035,15 +9035,57 @@ class BetterVRAMdAPI:
                     )
                     if not name or "/" in name:
                         raise ApiRequestError(400, "Invalid model name.")
-                    if set(payload) != {"enabled"} or type(payload.get("enabled")) is not bool:
+                    allowed_startup_fields = {
+                        "enabled", "gpu", "context_size", "parallel_requests"
+                    }
+                    if (
+                        set(payload) - allowed_startup_fields
+                        or "enabled" not in payload
+                        or type(payload.get("enabled")) is not bool
+                    ):
                         raise ApiRequestError(
                             400,
-                            "Startup initialization updates require one boolean 'enabled' field.",
+                            "Startup initialization updates require a boolean 'enabled' field and optional GPU, context-size, and parallel-slot settings.",
+                        )
+                    startup_options = {
+                        key: payload[key]
+                        for key in ("gpu", "context_size", "parallel_requests")
+                        if key in payload
+                    }
+                    gpu_option = startup_options.get("gpu")
+                    if gpu_option is not None and not (
+                        isinstance(gpu_option, str) and gpu_option in {"auto", "off", "max"}
+                        or isinstance(gpu_option, (int, float))
+                        and not isinstance(gpu_option, bool)
+                        and 0 <= gpu_option <= 1
+                    ):
+                        raise ApiRequestError(
+                            400, "'gpu' must be auto, off, max, or a ratio from 0 to 1."
+                        )
+                    context_option = startup_options.get("context_size")
+                    if context_option is not None and (
+                        isinstance(context_option, bool)
+                        or not isinstance(context_option, int)
+                        or context_option < 512
+                    ):
+                        raise ApiRequestError(
+                            400, "'context_size' must be an integer of at least 512."
+                        )
+                    parallel_option = startup_options.get("parallel_requests")
+                    if parallel_option is not None and (
+                        isinstance(parallel_option, bool)
+                        or not isinstance(parallel_option, int)
+                        or parallel_option < 1
+                    ):
+                        raise ApiRequestError(
+                            400, "'parallel_requests' must be a positive integer."
                         )
                     result = self._manager_operation(
                         "model_startup_initialization_update_failed",
                         lambda: owner.manager.set_model_startup_initialization(
-                            name, payload["enabled"]
+                            name,
+                            payload["enabled"],
+                            startup_options if startup_options else None,
                         ),
                     )
                     return {"data": result}
