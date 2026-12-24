@@ -245,12 +245,12 @@ def test_worker_builds_compact_summary_prompt_for_actual_h5_sized_message(monkey
 
     def generate(messages, **kwargs):
         prompt = messages[1]["content"]
-        source = prompt.split("SOURCE MATERIAL:\\n", 1)[1]
+        source = prompt.split("SOURCE MATERIAL:\n", 1)[1]
         captured["prompt"] = prompt
         captured["source"] = source
         captured["kwargs"] = kwargs
         return InferenceResult(
-            text="CONTEXT\\n- H5-CACHE-REUSE-COMPLETE"
+            text="CONTEXT\n- H5-CACHE-REUSE-COMPLETE"
         )
 
     monkeypatch.setattr(worker, "_generate_context_summary", generate)
@@ -263,7 +263,7 @@ def test_worker_builds_compact_summary_prompt_for_actual_h5_sized_message(monkey
         request_tag=79,
     )
 
-    assert captured["source"].split("MESSAGE ROLE: user\\n\\n", 1)[1] == content
+    assert captured["source"].split("MESSAGE ROLE: user\n\n", 1)[1] == content
     assert len(captured["prompt"]) - len(captured["source"]) < 1200
     assert captured["kwargs"]["max_input_tokens"] == 3379
     assert captured["kwargs"]["max_tokens"] == 512
