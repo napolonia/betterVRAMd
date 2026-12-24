@@ -14,13 +14,15 @@
 
     const operations = new Map();
     let nextId = 0;
+    let updateSequence = 0;
     let visibleId = null;
 
     function selectedOperation() {
       const rows = [...operations.values()];
-      const active = rows.filter((item) => item.active && !item.dismissed).at(-1);
+      const active = rows.filter((item) => item.active && !item.dismissed)
+        .sort((left, right) => left.updatedSequence - right.updatedSequence).at(-1);
       if (active) return active;
-      const latest = rows.at(-1);
+      const latest = rows.sort((left, right) => left.updatedSequence - right.updatedSequence).at(-1);
       return latest && !latest.dismissed ? latest : null;
     }
 
@@ -61,6 +63,7 @@
         error: false,
         percentage: null,
         dismissed: false,
+        updatedSequence: ++updateSequence,
       });
       render();
       return id;
@@ -71,6 +74,7 @@
       if (!current || !current.active) return false;
       current.message = String(nextMessage || "Working…");
       current.percentage = Number.isFinite(percentage) ? percentage : null;
+      current.updatedSequence = ++updateSequence;
       render();
       return true;
     }
@@ -82,6 +86,7 @@
       current.active = false;
       current.error = Boolean(error);
       current.percentage = null;
+      current.updatedSequence = ++updateSequence;
       render();
       return true;
     }
@@ -104,6 +109,7 @@
         error: Boolean(error),
         percentage: null,
         dismissed: false,
+        updatedSequence: ++updateSequence,
       });
       render();
       return id;
