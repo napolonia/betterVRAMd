@@ -135,8 +135,6 @@ class ManagedContextSessionStore:
         candidate_revision = event.get("candidate_revision")
         if not isinstance(messages, list) or not isinstance(provenance, list):
             raise ContextSessionError("Managed Context preparation requires message and provenance arrays.")
-        if len(messages) != len(provenance):
-            raise ContextSessionError("Managed Context messages and provenance must be aligned.")
         if not isinstance(source_manifest, Mapping):
             raise ContextSessionError("Managed Context preparation requires a pinned source manifest.")
         if summary_source_manifest is not None and not isinstance(summary_source_manifest, Mapping):
@@ -162,6 +160,16 @@ class ManagedContextSessionStore:
         with self._lock:
             current = self._sessions.get(turn_id)
             canonical_history_source = self._canonical_history_sources.get(turn_id)
+
+        provenance = self._extend_active_turn_provenance(
+            messages,
+            provenance,
+            event.get("active_tool_results", []),
+            current,
+            turn_id,
+        )
+        if len(messages) != len(provenance):
+            raise ContextSessionError("Managed Context messages and provenance must be aligned.")
 
         logger.debug(
             "[CONTEXT_TRACE] phase=prepare_candidate request=%s turn=%s stage=%s sequence=%s revision=%s messages=%s canonical_messages=%s summary_coverage=%s prior_stages=%s",
@@ -808,6 +816,97 @@ class ManagedContextSessionStore:
                     },
                 }
 
+
+    @staticmethod
+    def _extend_active_turn_provenance(
+        messages: list[dict[str, Any]],
+        provenance: list[dict[str, Any]],
+        active_tool_results: Any,
+        current: Mapping[str, Any] | None,
+        turn_id: str,
+    ) -> list[dict[str, Any]]:
+        """Derive provenance for new Tool messages inside the Context Manager."""
+        if len(messages) == len(provenance):
+            return copy.deepcopy(provenance)
+        if current is None:
+            raise ContextSessionError(
+                "A first Context stage cannot contain untracked active-turn messages."
+            )
+
+        previous_messages = current.get("messages")
+        previous_provenance = current.get("provenance")
+        if (
+            not isinstance(previous_messages, list)
+            or not isinstance(previous_provenance, list)
+            or len(previous_messages) != len(previous_provenance)
+            or len(provenance) != len(previous_provenance)
+            or provenance != previous_provenance
+            or len(messages) < len(previous_messages)
+            or messages[:len(previous_messages)] != previous_messages
+        ):
+            raise ContextSessionError(
+                "Tool continuation messages do not extend the last Context Manager candidate."
+            )
+        if not isinstance(active_tool_results, list):
+            raise ContextSessionError("Active Tool outcomes must be supplied as an array.")
+
+        result_statuses: dict[str, str] = {}
+        for result in active_tool_results:
+            if not isinstance(result, Mapping):
+                raise ContextSessionError("An active Tool outcome is malformed.")
+            call_id = result.get("tool_call_id")
+            status = result.get("status")
+            if (
+                not isinstance(call_id, str) or not call_id
+                or status not in {"completed", "denied", "failed"}
+            ):
+                raise ContextSessionError("An active Tool outcome has invalid identity or status.")
+            result_statuses[call_id] = status
+
+        revised = copy.deepcopy(provenance)
+        for message_index in range(len(previous_messages), len(messages)):
+            message = messages[message_index]
+            if not isinstance(message, Mapping):
+                raise ContextSessionError("An active-turn message is malformed.")
+            role = message.get("role")
+            if role == "assistant" and isinstance(message.get("tool_calls"), list):
+                call_ids = []
+                for call in message["tool_calls"]:
+                    call_id = call.get("id") if isinstance(call, Mapping) else None
+                    if not isinstance(call_id, str) or not call_id:
+                        raise ContextSessionError("An active assistant Tool call has an invalid ID.")
+                    call_ids.append(call_id)
+                if not call_ids:
+                    raise ContextSessionError("An active assistant Tool-call message is empty.")
+                revised.append({
+                    "kind": "active_turn_addition",
+                    "origin": "native_tool_call",
+                    "turn_id": turn_id,
+                    "message_index": message_index,
+                    "role": "assistant",
+                    "tool_call_ids": call_ids,
+                })
+            elif role == "tool":
+                call_id = message.get("tool_call_id")
+                status = result_statuses.get(call_id)
+                if not isinstance(call_id, str) or not call_id or status is None:
+                    raise ContextSessionError(
+                        "An active Tool result has no matching Tool outcome metadata."
+                    )
+                revised.append({
+                    "kind": "active_turn_addition",
+                    "origin": "native_tool_result",
+                    "turn_id": turn_id,
+                    "status": status,
+                    "message_index": message_index,
+                    "role": "tool",
+                    "tool_call_ids": [call_id],
+                })
+            else:
+                raise ContextSessionError(
+                    "A Tool continuation contains an unsupported active-turn message."
+                )
+        return revised
 
     @staticmethod
     def _collect_active_tool_result_sources(
