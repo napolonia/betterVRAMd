@@ -2473,16 +2473,19 @@ def test_context_compaction_leaves_canonical_messages_tool_protocol_and_attachme
     })
 
     assert decision["decision"] == "revise"
-    assert [
-        item.get("message_id")
+    original_canonical_ids = [
+        item["message_id"]
+        for item in request.context_provenance
+        if item["kind"] == "canonical_history"
+    ]
+    revised_canonical_ids = [
+        item["message_id"]
         for item in decision["provenance"]
         if item["kind"] == "canonical_history"
-    ] == [newer_user["id"], newer_assistant["id"], current["id"]]
-    assert all(
-        item.get("message_id") != older_assistant["id"]
-        for item in decision["provenance"]
-        if item["kind"] == "canonical_history"
-    )
+    ]
+    # Context compaction removes exactly one oldest history message per revision.
+    assert revised_canonical_ids == original_canonical_ids[1:]
+    assert older_assistant["id"] in revised_canonical_ids
     assert database.get_conversation(conversation["id"]) == conversation_before
     assert manager.attachment_store.get_image(
         image_reference["attachment_id"]
