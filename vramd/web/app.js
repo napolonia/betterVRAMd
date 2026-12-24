@@ -44,11 +44,7 @@
   let contextSummaryLoadSequence = 0;
   let contextSummaryReturnFocus = null;
   let contextSummaryConversationId = null;
-  let contextSummaryGenerationConversationId = null;
-  let contextSummaryGenerationInProgress = false;
-  let contextSummaryElapsedTimer = null;
-  let contextSummaryGenerationStartedAt = null;
-  let conversationLoadPending = false;
+    let conversationLoadPending = false;
   let imageReadInProgress = false;
   let libraryReadInProgress = false;
   let chatRequestInProgress = false;
@@ -6231,10 +6227,10 @@
         rename.type = "button";
         rename.dataset.renameConversation = conversation.id;
         rename.setAttribute("aria-label", "Rename " + (conversation.title || "conversation"));
-        const summary = addText(actions, "button", "Summary", "conversation-action");
+        const summary = addText(actions, "button", "Summaries", "conversation-action");
         summary.type = "button";
         summary.dataset.summaryConversation = conversation.id;
-        summary.setAttribute("aria-label", "View summary for " + (conversation.title || "conversation"));
+        summary.setAttribute("aria-label", "View per-message summaries for " + (conversation.title || "conversation"));
         const remove = addText(actions, "button", "Delete", "conversation-action danger");
         remove.type = "button";
         remove.dataset.deleteConversation = conversation.id;
@@ -6256,295 +6252,114 @@
 
   async function openContextSummary(conversationId, trigger = null) {
     const sequence = ++contextSummaryLoadSequence;
-    const previousConversationId = contextSummaryConversationId;
     contextSummaryConversationId = conversationId;
-    if (previousConversationId !== conversationId) {
-      byId("context-summary-log")?.replaceChildren();
-      if (
-        contextSummaryGenerationInProgress
-        && contextSummaryGenerationConversationId !== conversationId
-      ) {
-        addText(
-          byId("context-summary-log"),
-          "p",
-          "A summary for another conversation is still running.",
-          "context-summary-log-empty"
-        );
-        byId("context-summary-elapsed").textContent = "Running elsewhere";
-      } else {
-        addText(
-          byId("context-summary-log"),
-          "p",
-          "Generate a summary to see the live Scheduler and model activity here.",
-          "context-summary-log-empty"
-        );
-        byId("context-summary-elapsed").textContent = "Idle";
-      }
-    }
     const modal = byId("context-summary-modal");
     const content = byId("context-summary-content");
     const row = conversationRows.find((item) => item.id === conversationId);
     contextSummaryReturnFocus = trigger || document.activeElement;
-    byId("context-summary-title").textContent = "Summary";
+    byId("context-summary-title").textContent = "Per-message summaries";
     byId("context-summary-subtitle").textContent = row?.title || "Conversation";
-    byId("context-summary-status").textContent = "Loading saved summary…";
+    byId("context-summary-status").textContent = "Loading saved message summaries…";
     content.replaceChildren();
     modal.hidden = false;
     modal.querySelector(".context-summary-dialog")?.focus();
 
     if (!conversationId) {
-      byId("context-summary-status").textContent = "No saved summary exists for this conversation yet.";
+      byId("context-summary-status").textContent =
+        "Save a message in this conversation before inspecting its summaries.";
       return;
     }
     try {
       const result = await api(
-        "/v1/conversations/" + encodeURIComponent(conversationId) + "/summary"
+        "/v1/conversations/" + encodeURIComponent(conversationId) + "/message-summaries"
       );
       if (sequence !== contextSummaryLoadSequence) return;
-      const summary = result.data;
-      if (!summary || typeof summary.summary !== "string" || !summary.summary.trim()) {
-        byId("context-summary-status").textContent = "No saved summary exists for this conversation yet.";
-        return;
-      }
-
-      renderContextSummaryArtifact(summary);
+      renderContextMessageSummaries(result.data);
     } catch (error) {
       if (sequence !== contextSummaryLoadSequence) return;
       byId("context-summary-status").textContent =
-        "Could not load the saved summary: " + formatError(error);
+        "Could not load per-message summaries: " + formatError(error);
     }
   }
 
-  function formatContextSummaryElapsed(seconds) {
-    const safeSeconds = Math.max(0, Math.floor(seconds));
-    const minutes = Math.floor(safeSeconds / 60);
-    const remainder = safeSeconds % 60;
-    return String(minutes).padStart(2, "0") + ":" + String(remainder).padStart(2, "0");
+  function formatSummarySourceContent(content) {
+    if (typeof content === "string") return content;
+    if (content && typeof content === "object") {
+      const parts = [];
+      if (typeof content.text === "string" && content.text) parts.push(content.text);
+      if (typeof content.reasoning_content === "string" && content.reasoning_content) {
+        parts.push("Reasoning:\\n" + content.reasoning_content);
+      }
+      if (parts.length) return parts.join("\\n\\n");
+      try {
+        return JSON.stringify(content, null, 2);
+      } catch {
+        return String(content);
+      }
+    }
+    return content == null ? "" : String(content);
   }
 
-  function appendContextSummaryLog(message, elapsedSeconds = null) {
-    const log = byId("context-summary-log");
-    if (!log) return;
-    if (log.querySelector(".context-summary-log-empty")) log.replaceChildren();
-    const prefix = Number.isFinite(elapsedSeconds)
-      ? "[" + formatContextSummaryElapsed(elapsedSeconds) + "] "
-      : "";
-    addText(log, "p", prefix + String(message || "Working…"));
-    log.scrollTop = log.scrollHeight;
-  }
-
-  function renderContextSummaryArtifact(summary) {
+  function renderContextMessageSummaries(result) {
     const content = byId("context-summary-content");
     content.replaceChildren();
-    if (!summary || typeof summary.summary !== "string" || !summary.summary.trim()) {
-      byId("context-summary-status").textContent =
-        "No saved summary exists for this conversation yet.";
+    const messages = Array.isArray(result?.messages) ? result.messages : [];
+    const saved = Number(result?.saved_count) || 0;
+    const missing = Number(result?.missing_count) || 0;
+    const stale = Number(result?.stale_count) || 0;
+    byId("context-summary-title").textContent = "Per-message summaries";
+    byId("context-summary-status").textContent =
+      saved + " saved · " + missing + " missing · " + stale + " stale · "
+      + (Number(result?.total_count) || messages.length) + " messages";
+
+    addText(
+      content,
+      "p",
+      "Read-only view of persisted summaries. Missing summaries have not been saved; stale summaries no longer match their canonical message. This view does not track whether a saved summary was selected for a particular inference.",
+      "context-message-summary-explainer"
+    );
+    if (!messages.length) {
+      addText(content, "p", "This conversation has no canonical user or assistant messages yet.", "context-summary-empty");
       return;
     }
-    byId("context-summary-title").textContent = "Conversation summary";
-    byId("context-summary-status").textContent =
-      "Saved historical summary · " + String(summary.covered_message_count || 0) + " source messages";
 
-    addText(content, "h3", "Context", "context-summary-section-title");
-    const body = addText(content, "div", summary.summary, "context-summary-body");
-    body.setAttribute("role", "document");
-    if (Array.isArray(summary.key_facts) && summary.key_facts.length) {
-      addText(content, "h3", "Retain", "context-summary-section-title");
-      const facts = addText(content, "ul", "", "context-summary-list");
-      for (const fact of summary.key_facts) {
-        if (typeof fact === "string" && fact.trim()) addText(facts, "li", fact);
-      }
-    }
-    if (Array.isArray(summary.uncertainties) && summary.uncertainties.length) {
-      addText(content, "h3", "Open", "context-summary-section-title");
-      const uncertainties = addText(content, "ul", "", "context-summary-list");
-      for (const item of summary.uncertainties) {
-        if (typeof item === "string" && item.trim()) addText(uncertainties, "li", item);
-      }
-    }
-
-    const usage = summary.usage;
-    if (!usage || typeof usage !== "object") return;
-    const footer = addText(content, "section", "", "context-summary-metrics");
-    addText(footer, "h3", "Summary generation", "context-summary-section-title");
-    if (Number.isInteger(usage.completion_tokens) && Number.isInteger(usage.max_output_tokens)) {
-      const generated = usage.completion_tokens;
-      const allowed = usage.max_output_tokens;
-      addText(
-        footer,
-        "strong",
-        generated.toLocaleString() + " / " + allowed.toLocaleString(),
-        "context-summary-generation-count"
+    for (const message of messages) {
+      const card = addText(content, "article", "", "context-message-summary-card");
+      const heading = addText(card, "div", "", "context-message-summary-heading");
+      const identity = addText(
+        heading,
+        "h3",
+        "#" + String((Number(message.position) || 0) + 1) + " · " + String(message.role || "message"),
+        "context-message-summary-identity"
       );
-      addText(footer, "p", "Generated output tokens / allowed output tokens", "context-summary-metrics-caption");
-      const meter = document.createElement("progress");
-      meter.className = "context-summary-token-meter";
-      meter.max = Math.max(1, allowed);
-      meter.value = Math.min(generated, allowed);
-      meter.setAttribute("aria-label", "Summary generation output token usage");
-      footer.appendChild(meter);
-    }
-    if (
-      usage.summary_token_scope === "complete_generated_text" &&
-      Number.isInteger(usage.history_tokens) &&
-      Number.isInteger(usage.summary_tokens)
-    ) {
-      const historyTokens = usage.history_tokens;
-      const summaryTokens = usage.summary_tokens;
-      addText(footer, "h3", "History vs summary size", "context-summary-section-title");
-      addText(footer, "p", "Original history text: " + historyTokens.toLocaleString() + " tokens", "context-summary-metric-line");
-      addText(footer, "p", "Complete generated summary (all sections): " + summaryTokens.toLocaleString() + " tokens", "context-summary-metric-line");
-      if (summaryTokens > 0 && historyTokens > 0) {
-        if (summaryTokens < historyTokens) {
-          const ratio = historyTokens / summaryTokens;
-          const reduction = (1 - summaryTokens / historyTokens) * 100;
-          addText(
-            footer,
-            "p",
-            "Compression: " + ratio.toFixed(1) + "× smaller · " + reduction.toFixed(1) + "% fewer tokens",
-            "context-summary-compression"
-          );
-        } else if (summaryTokens > historyTokens) {
-          const ratio = summaryTokens / historyTokens;
-          const expansion = (summaryTokens / historyTokens - 1) * 100;
-          addText(
-            footer,
-            "p",
-            "Expansion: " + ratio.toFixed(1) + "× larger · " + expansion.toFixed(1) + "% more tokens",
-            "context-summary-compression"
-          );
-        } else {
-          addText(footer, "p", "Same token count as the original history.", "context-summary-compression");
-        }
-      }
-      addText(footer, "p", "Counts use the selected model's tokenizer on the original history text and the complete generated summary, including every populated section. Image payloads, role markers, prompt instructions, and chat-template overhead are excluded.", "context-summary-metrics-caption");
-    }
-    if (Number.isInteger(usage.prompt_tokens) || Number.isInteger(usage.total_tokens)) {
-      const detail = [];
-      if (Number.isInteger(usage.prompt_tokens)) detail.push("prompt " + usage.prompt_tokens.toLocaleString());
-      if (Number.isInteger(usage.total_tokens)) detail.push("inference total " + usage.total_tokens.toLocaleString());
-      addText(footer, "p", "llama.cpp inference usage · " + detail.join(" · ") + " tokens", "context-summary-metrics-caption");
-    }
-  }
-
-  async function generateContextSummary() {
-    const conversationId = contextSummaryConversationId;
-    if (!conversationId || contextSummaryGenerationInProgress) return;
-    const button = byId("context-summary-generate");
-    contextSummaryLoadSequence += 1;
-    contextSummaryGenerationInProgress = true;
-    contextSummaryGenerationConversationId = conversationId;
-    contextSummaryGenerationStartedAt = Date.now();
-    button.disabled = true;
-    button.textContent = "Generating…";
-    byId("context-summary-status").textContent =
-      "Generating from canonical conversation history…";
-    byId("context-summary-log").replaceChildren();
-    appendContextSummaryLog("Manual summary generation requested.", 0);
-    byId("context-summary-elapsed").textContent = "00:00";
-    contextSummaryElapsedTimer = window.setInterval(() => {
-      if (contextSummaryGenerationStartedAt === null) return;
-      byId("context-summary-elapsed").textContent = formatContextSummaryElapsed(
-        (Date.now() - contextSummaryGenerationStartedAt) / 1000
+      identity.setAttribute("title", "Canonical conversation message");
+      const status = addText(
+        heading,
+        "span",
+        String(message.status || "missing"),
+        "context-message-summary-status status-" + String(message.status || "missing")
       );
-    }, 1000);
+      status.setAttribute("aria-label", "Summary status: " + String(message.status || "missing"));
 
-    try {
-      const selectedModel = byId("chat-model")?.value
-        || latestStatus?.active_model
-        || latestStatus?.default_model
-        || null;
-      const generationOptions = currentChatGenerationOptions();
-      const headers = {"Content-Type": "application/json"};
-      if (bearerToken) headers.Authorization = "Bearer " + bearerToken;
-      const response = await fetch(
-        "/v1/conversations/" + encodeURIComponent(conversationId) + "/summary/generate/stream",
-        {
-          method: "POST",
-          headers,
-          body: JSON.stringify({
-            ...(selectedModel ? {model: selectedModel} : {}),
-            max_tokens: generationOptions.max_tokens,
-          }),
-        }
-      );
-      const result = await window.betterVRAMdConsumeSSE(
-        response,
-        () => {},
-        (type, detail) => {
-          if (contextSummaryConversationId !== conversationId) return;
-          if (type === "progress" && detail && typeof detail === "object") {
-            appendContextSummaryLog(
-              detail.message || detail.stage || "Working…",
-              detail.elapsed_seconds
-            );
-          } else if (type === "request_started") {
-            appendContextSummaryLog("Scheduler started request " + String(detail) + ".");
-          }
-        },
-        (requestId) => {
-          if (contextSummaryConversationId === conversationId) {
-            appendContextSummaryLog("Queued with Scheduler as request " + String(requestId) + ".");
+      if (message.status === "saved" && typeof message.summary === "string" && message.summary.trim()) {
+        addText(card, "div", message.summary, "context-message-summary-body");
+        if (Number.isFinite(message.summary_updated_at)) {
+          const updated = new Date(message.summary_updated_at * 1000);
+          if (!Number.isNaN(updated.getTime())) {
+            addText(card, "p", "Saved " + updated.toLocaleString(), "context-message-summary-meta");
           }
         }
-      );
-      if (
-        result?.object !== "bettervramd.summary"
-        || result?.type !== "complete"
-        || !result.data
-      ) {
-        throw new Error("The summary stream ended without a completed summary artifact.");
+      } else if (message.status === "stale") {
+        addText(card, "p", "A summary record exists, but its source fingerprint no longer matches this message. It is not eligible for reuse.", "context-message-summary-empty");
+      } else {
+        addText(card, "p", "No per-message summary has been saved.", "context-message-summary-empty");
       }
-      if (contextSummaryConversationId === conversationId) {
-        renderContextSummaryArtifact(result.data);
-        appendContextSummaryLog(
-          "Summary generated, validated, and saved for "
-            + String(result.data.covered_message_count || 0)
-            + " canonical messages."
-        );
-      }
-    } catch (error) {
-      const message = formatError(error);
-      if (contextSummaryConversationId === conversationId) {
-        byId("context-summary-status").textContent =
-          "Summary generation failed: " + message;
-        appendContextSummaryLog("FAILED: " + message);
-      }
-    } finally {
-      const finishedForConversationId = contextSummaryGenerationConversationId;
-      if (contextSummaryElapsedTimer !== null) {
-        window.clearInterval(contextSummaryElapsedTimer);
-        contextSummaryElapsedTimer = null;
-      }
-      if (contextSummaryGenerationStartedAt !== null) {
-        byId("context-summary-elapsed").textContent = formatContextSummaryElapsed(
-          (Date.now() - contextSummaryGenerationStartedAt) / 1000
-        );
-      }
-      if (
-        contextSummaryConversationId
-        && contextSummaryConversationId !== finishedForConversationId
-      ) {
-        byId("context-summary-log").replaceChildren();
-        addText(
-          byId("context-summary-log"),
-          "p",
-          "Summary generation for another conversation finished. Reopen that conversation to inspect its saved summary.",
-          "context-summary-log-empty"
-        );
-        byId("context-summary-elapsed").textContent = "Finished elsewhere";
-      }
-      contextSummaryGenerationStartedAt = null;
-      contextSummaryGenerationConversationId = null;
-      contextSummaryGenerationInProgress = false;
-      button.disabled = false;
-      button.textContent = "Generate summary";
+
+      const source = addText(card, "details", "", "context-message-summary-source");
+      addText(source, "summary", "Show original message");
+      addText(source, "pre", formatSummarySourceContent(message.content));
     }
   }
-
-  byId("context-summary-generate").addEventListener("click", () => {
-    void generateContextSummary();
-  });
 
   byId("chat-summary-open").addEventListener("click", (event) => {
     void openContextSummary(activeConversationId, event.currentTarget);
