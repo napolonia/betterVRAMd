@@ -4,7 +4,7 @@
 
 **Branch:** `vmm-sleep-wake`
 
-**Architecture:** [Context Management Architecture (TEMP)](CONTEXT_MANAGEMENT_ARCHITECTURE_TEMP.md)  
+**Architecture:** [Context Management Architecture (TEMP)](CONTEXT_MANAGEMENT_ARCHITECTURE.md)  
 **Prior investigation/plan:** [Context Budgeting and History Compaction (TEMP)](CONTEXT_BUDGETING_TEMP.md)  
 **Native stage-gate foundation:** [P8.4.3 Native Stage Gate (TEMP)](CONTEXT_P8_4_3_NATIVE_STAGE_GATE_SLICE_TEMP.md)
 
