@@ -17,6 +17,7 @@
   <script src="/assets/composer-editor.bundle.js" defer></script>
   <script src="/assets/message-actions.js" defer></script>
   <script src="/assets/confirmation-dialog.js" defer></script>
+  <script src="/assets/operation-feedback.js" defer></script>
   <script src="/assets/app.js" defer></script>
 </head>
 <body>
@@ -798,6 +799,21 @@
         <div id="context-summary-content" class="context-summary-content"></div>
       </div>
     </section>
+
+    <aside id="operation-feedback" class="operation-feedback-popup" role="status" aria-live="polite" aria-atomic="true" hidden>
+      <div class="operation-feedback-card">
+        <div class="operation-feedback-heading">
+          <span class="eyebrow">OPERATION</span>
+          <strong id="operation-feedback-title">Working</strong>
+        </div>
+        <p id="operation-feedback-message">Working…</p>
+        <div class="operation-feedback-progress-row">
+          <progress id="operation-feedback-progress" max="100" hidden></progress>
+          <span id="operation-feedback-value" hidden></span>
+        </div>
+        <button id="operation-feedback-dismiss" class="button quiet compact-button" type="button" hidden>Dismiss</button>
+      </div>
+    </aside>
 
     <section id="confirmation-modal" class="settings-modal confirmation-modal" hidden>
       <div id="confirmation-dialog" class="settings-modal-dialog confirmation-modal-dialog" role="dialog" aria-modal="true" aria-labelledby="confirmation-title" aria-describedby="confirmation-message" tabindex="-1">
