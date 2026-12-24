@@ -90,3 +90,106 @@ def test_worker_prepares_summaries_for_selected_user_and_assistant_messages(monk
         request_tag=74,
     )
     assert len(generation_calls) == 2
+
+
+
+def test_worker_splits_large_message_summary_after_output_limit(monkeypatch):
+    database = MessageSummaryDatabase()
+    config = SimpleNamespace(
+        context_message_summaries_enabled=True,
+        context_management_mode="managed",
+        context_safety_margin_percent=5.0,
+        context_history_retention="maximum",
+        context_protected_recent_turns=0,
+        context_size=2048,
+    )
+    worker = WorkerProcess(config, context_database_provider=lambda: database)
+    generation_calls = []
+    content = "\\n".join(
+        f"Register {index:03d}: inventory {101000 + index}, "
+        f"material material-{index}, review date 2026-{(index % 12) + 1:02d}-07, "
+        f"custodian {80 + index}, dispatch {102000 + index}."
+        for index in range(1, 53)
+    )
+
+    def generate(messages, **kwargs):
+        prompt = messages[1]["content"]
+        source = prompt.split("SOURCE MATERIAL:\\n", 1)[1]
+        generation_calls.append((prompt, source, kwargs))
+        if len(source) > 700:
+            return InferenceResult(
+                text="CONTEXT\\n- Incomplete summary.",
+                finish_reason="length",
+            )
+        return InferenceResult(
+            text="CONTEXT\\n- The message records are represented.",
+            finish_reason="stop",
+        )
+
+    monkeypatch.setattr(worker, "_generate_context_summary", generate)
+    canonical_source = {
+        "manifest": {
+            "messages": [{"message_id": "user-h5", "fingerprint": "a" * 64}],
+            "dependencies": [],
+        },
+        "messages": [{"id": "user-h5", "role": "user", "content": content}],
+    }
+    selected_source = {
+        "messages": [{"message_id": "user-h5"}],
+        "dependencies": [],
+    }
+
+    worker._prepare_message_summaries(
+        canonical_source,
+        selected_source_manifest=selected_source,
+        request_tag=75,
+    )
+
+    saved = database.get_message_summary("user-h5", "a" * 64)
+    assert saved == "The message records are represented."
+    assert len(generation_calls) > 2
+    assert generation_calls[0][2]["max_tokens"] == 512
+    mapped_sources = [
+        source for prompt, source, _kwargs in generation_calls
+        if "This is one ordered segment of a larger chat." in prompt
+    ]
+    assert mapped_sources
+    assert any("Register 001:" in source for source in mapped_sources)
+    assert any("Register 052:" in source for source in mapped_sources)
+
+
+def test_worker_continues_when_optional_message_summary_cannot_be_generated(monkeypatch):
+    database = MessageSummaryDatabase()
+    config = SimpleNamespace(
+        context_message_summaries_enabled=True,
+        context_management_mode="managed",
+        context_safety_margin_percent=5.0,
+        context_history_retention="maximum",
+        context_protected_recent_turns=0,
+        context_size=2048,
+    )
+    worker = WorkerProcess(config, context_database_provider=lambda: database)
+
+    def fail_summary(**_kwargs):
+        raise RuntimeError("summary generation failed")
+
+    monkeypatch.setattr(worker, "_summarize_conversation_message", fail_summary)
+    canonical_source = {
+        "manifest": {
+            "messages": [{"message_id": "user-1", "fingerprint": "b" * 64}],
+            "dependencies": [],
+        },
+        "messages": [{"id": "user-1", "role": "user", "content": "A valid prompt."}],
+    }
+    selected_source = {
+        "messages": [{"message_id": "user-1"}],
+        "dependencies": [],
+    }
+
+    worker._prepare_message_summaries(
+        canonical_source,
+        selected_source_manifest=selected_source,
+        request_tag=76,
+    )
+
+    assert database.published == []

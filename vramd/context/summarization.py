@@ -616,8 +616,10 @@ class ContextSummarizer:
         require_compression: bool = True,
         map_first: bool = False,
         allow_map_reduce: bool = True,
+        source_type: str = "historical_chat",
+        purpose: str = "historical_chat",
     ) -> ContextSummaryArtifact:
-        """Summarize full chat history, optionally falling back to native-measured map/reduce.
+        """Summarize grouped source material, optionally using native-measured map/reduce.
 
         The initial whole-history attempt keeps the cheap path for small chats.
         When allow_map_reduce is false, any budget, compression, or output-limit
@@ -719,9 +721,9 @@ class ContextSummarizer:
             mode: str,
         ) -> ContextSummaryArtifact:
             return self.summarize(
-                source_type="historical_chat",
+                source_type=source_type,
                 source_identity=source_identity,
-                purpose="historical_chat",
+                purpose=purpose,
                 source_material=material,
                 context_capacity=context_capacity,
                 max_input_tokens=max_input_tokens,
@@ -872,9 +874,9 @@ class ContextSummarizer:
         try:
             report("summary_stuff", "Trying the complete canonical history in one measured summary request.")
             return self.summarize(
-                source_type="historical_chat",
+                source_type=source_type,
                 source_identity=source_identity,
-                purpose="historical_chat",
+                purpose=purpose,
                 source_material=flatten(groups),
                 context_capacity=context_capacity,
                 max_input_tokens=max_input_tokens,

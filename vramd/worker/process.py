@@ -13,7 +13,11 @@ from collections.abc import Mapping
 from pathlib import Path
 
 from vramd.core.config import VRAMdConfig
-from vramd.inference.base import BackendUnavailableError, InferenceTimeoutError
+from vramd.inference.base import (
+    BackendUnavailableError,
+    InferenceCancelledError,
+    InferenceTimeoutError,
+)
 from vramd.inference.llama_cpp import LlamaCppBackend
 from vramd.context.persistence import ContextSummaryPersistenceAdapter
 from vramd.context.summarization import ContextSummarizer
@@ -364,7 +368,10 @@ class WorkerProcess:
         request_tag: int | None,
     ) -> str:
         capacity = int(getattr(self.config, "context_size", 2048))
-        output_tokens = min(128, max(64, capacity // 16))
+        # Reserve enough output for a detailed message summary. Large messages
+        # are split using native-measured map/reduce when either the complete
+        # prompt or its first summary cannot fit.
+        output_tokens = min(1024, max(64, capacity // 4))
         input_tokens = capacity - output_tokens
 
         def generate(messages, **kwargs):
@@ -394,7 +401,12 @@ class WorkerProcess:
                 f"MESSAGE ROLE: {role}\n\n"
                 + json.dumps(source_content, ensure_ascii=False, sort_keys=True, default=str)
             )
-        artifact = ContextSummarizer(generate).summarize(
+        source_parts = (
+            source_material
+            if isinstance(source_material, list)
+            else [{"type": "text", "text": source_material}]
+        )
+        artifact = ContextSummarizer(generate).summarize_historical(
             source_type="conversation_message",
             source_identity={
                 "message_id": message_id,
@@ -402,10 +414,13 @@ class WorkerProcess:
                 "source_fingerprint": source_fingerprint,
             },
             purpose="conversation_message",
-            source_material=source_material,
+            source_groups=[source_parts],
             context_capacity=capacity,
             max_input_tokens=input_tokens,
             max_output_tokens=output_tokens,
+            require_compression=False,
+            map_first=False,
+            allow_map_reduce=True,
         )
         return self._format_message_summary(artifact)
 
@@ -461,13 +476,26 @@ class WorkerProcess:
                 raise WorkerProcessError("Per-message Context summary source identity is invalid.")
             if persistence.load_message_summary(message_id, fingerprint) is not None:
                 continue
-            summary = self._summarize_conversation_message(
-                message_id=message_id,
-                role=row["role"],
-                source_fingerprint=fingerprint,
-                content=row.get("content"),
-                request_tag=request_tag,
-            )
+            try:
+                summary = self._summarize_conversation_message(
+                    message_id=message_id,
+                    role=row["role"],
+                    source_fingerprint=fingerprint,
+                    content=row.get("content"),
+                    request_tag=request_tag,
+                )
+            except InferenceCancelledError:
+                raise
+            except Exception:
+                # A derived summary is an optimisation, not a prerequisite for
+                # answering a message that may fit the normal inference budget.
+                # Leave it uncached so a later request can backfill it.
+                logger.warning(
+                    "Could not create per-message summary for %s; it can be backfilled later.",
+                    message_id,
+                    exc_info=True,
+                )
+                continue
             if not persistence.publish_message_summary(
                 message_id,
                 summary,
