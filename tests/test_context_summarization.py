@@ -456,6 +456,41 @@ def test_summary_prompt_uses_plain_text_content_when_source_has_no_images():
     assert "[ASSISTANT]\nThe assistant answered." in content
 
 
+@pytest.mark.parametrize(
+    ("role", "expected_instruction", "unexpected_instruction"),
+    [
+        (
+            "user",
+            "Summarize the user's actual request",
+            "Summarize only what the assistant actually said",
+        ),
+        (
+            "assistant",
+            "Summarize only what the assistant actually said",
+            "Summarize the user's actual request",
+        ),
+    ],
+)
+def test_conversation_message_prompt_uses_role_specific_instructions(
+    role, expected_instruction, unexpected_instruction
+):
+    source = "The story is titled The Whispering Willow."
+    messages = build_summary_messages(
+        request_id="5" * 32,
+        source_type="conversation_message",
+        source_identity={"message_id": "message-1", "role": role},
+        purpose="conversation_message",
+        source_material=f"MESSAGE ROLE: {role}\\n\\n{source}",
+    )
+
+    prompt = messages[1]["content"]
+    assert "Summarize this single message" in prompt
+    assert expected_instruction in prompt
+    assert unexpected_instruction not in prompt
+    assert "Preserve titles, named entities" in prompt
+    assert source in prompt
+
+
 def test_summary_prompt_keeps_multimodal_source_parts_after_source_envelope():
     image_part = {
         "type": "image_file",
