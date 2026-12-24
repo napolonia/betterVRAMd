@@ -140,7 +140,9 @@ class ManagedContextSessionStore:
         )
 
     @staticmethod
-    def _aggregated_history_message(entries: list[dict[str, Any]]) -> tuple[dict[str, Any], dict[str, Any]]:
+    def _aggregated_history_message(
+        entries: list[dict[str, Any]],
+    ) -> tuple[dict[str, Any], dict[str, Any]]:
         message = {
             "role": "user",
             "content": build_aggregated_message_summary_context(entries),
@@ -398,8 +400,8 @@ class ManagedContextSessionStore:
                 summary = self._summary_persistence.load_message_summary(
                     message_id, source_fingerprint
                 )
-                # A per-message summary is an optional representation. If it is
-                # absent, retain the canonical message and its original provenance.
+                # A missing summary remains canonical in Strategy 1. Strategy 3
+                # records the gap in CONTEXT when it builds the aggregate below.
                 if not isinstance(summary, str) or not summary.strip():
                     if message_id not in per_message_missing_ids:
                         per_message_missing_ids.append(message_id)
