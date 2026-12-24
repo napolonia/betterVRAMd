@@ -3510,8 +3510,13 @@ class VRAMdManager:
                 model_info["is_default"] = model_name == default_model
                 model_record = self.model_registry.get(model_name)
                 model_info["startup_initialize"] = getattr(model_record, "startup_initialize", False) is True
-                model_info["startup_initialization_options"] = dict(
-                    getattr(model_record, "startup_initialization_options", {}) or {}
+                startup_options = getattr(
+                    model_record, "startup_initialization_options", {}
+                )
+                model_info["startup_initialization_options"] = (
+                    dict(startup_options)
+                    if isinstance(startup_options, Mapping)
+                    else {}
                 )
                 model_info["startup_initialization_status"] = dict(
                     getattr(self, "_startup_initialization_status", {}).get(model_name, {})
