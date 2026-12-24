@@ -87,6 +87,38 @@ def test_per_message_summaries_are_source_bound_and_do_not_change_messages(tmp_p
     assert restored["messages"][1]["content"] == "Original assistant answer"
 
 
+def test_list_message_summaries_reports_saved_missing_and_stale_entries(tmp_path: Path):
+    database = ConversationDatabase(tmp_path / "conversations.sqlite3")
+    conversation = database.create_conversation("Inspect message summaries")
+    saved = database.append_message(conversation["id"], "user", "Saved source")
+    missing = database.append_assistant_response(conversation["id"], "No summary yet")
+    stale = database.append_message(conversation["id"], "user", "Will be edited")
+
+    assert database.publish_message_summary(
+        saved["id"], "Persisted user summary.",
+        expected_source_fingerprint=_message_fingerprint(saved),
+    )
+    assert database.publish_message_summary(stale["id"], "Summary before edit.")
+    with sqlite3.connect(database.database_file) as connection:
+        connection.execute(
+            "UPDATE messages SET content_json = ? WHERE id = ?",
+            (json.dumps("Edited after summary"), stale["id"]),
+        )
+
+    result = database.list_message_summaries(conversation["id"])
+    assert result["total_count"] == 3
+    assert result["saved_count"] == 1
+    assert result["missing_count"] == 1
+    assert result["stale_count"] == 1
+    assert [item["status"] for item in result["messages"]] == [
+        "saved", "missing", "stale"
+    ]
+    assert result["messages"][0]["summary"] == "Persisted user summary."
+    assert result["messages"][1]["summary"] is None
+    assert result["messages"][2]["summary"] is None
+    assert result["messages"][2]["content"] == "Edited after summary"
+
+
 def test_conversation_and_messages_survive_database_reopen(tmp_path: Path):
     database_file = tmp_path / "conversations.sqlite3"
     first = ConversationDatabase(database_file)
