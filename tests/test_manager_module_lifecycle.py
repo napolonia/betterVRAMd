@@ -9,6 +9,7 @@ from unittest.mock import Mock, call
 
 import pytest
 
+from vramd.core.config import VRAMdConfig
 from vramd.core.manager import ManagerState, VRAMdManager
 from vramd.inference.base import InferenceCancelledError, InferenceResult
 from vramd.core.scheduler import InferenceRequest, RequestStatus
@@ -2070,6 +2071,7 @@ def test_model_startup_initialization_preference_updates_registry(manager):
 
 
 def test_model_startup_initialization_persists_advanced_options(manager):
+    manager.config = VRAMdConfig()
     options = {
         "gpu": 0.65,
         "context_size": 4096,
