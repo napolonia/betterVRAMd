@@ -16,7 +16,7 @@ Archived `docs/legacy/` material is historical only and is not an implementation
 
 ## Current implementation baseline
 
-**Latest automated regression baseline (user-run 2026-12-14, after `4dab5b8`):** full Python suite **1,249 passed in 146.07s**; full JavaScript suite **124/124 passed**; `node --check vramd/web/app.js` passed. These are software results, not P4 managed calibration or GPU acceptance.
+**Latest Python regression baseline (user-run 2026-12-24):** full Python suite **2,790 passed in 275.92s**. This run validates the P8 Context implementation alongside the existing Python regression suite. It is not a new full JavaScript-suite result, browser acceptance, or P4 GPU/hardware acceptance. The earlier JavaScript baseline remains historical.
 
 <!-- superseded historical baseline follows -->
 
@@ -189,19 +189,32 @@ The Library stores and manages TXT, Markdown, and PDF files. Automated/parser ev
 
 ## Priority 8 — Conversation context management and history compaction
 
-**Status: IN PROGRESS; initial Context foundation verified (2026-12-22).** P8.4.3 native stage preparation/validation and the initial managed per-stage budgeting/request-only oldest-first history-compaction path are implemented and user-verified as a foundation for the next Context design/implementation slices. This is not completion of the broader Context Management behavior. The P8.5 implementation and acceptance evidence are recorded in [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md), and the native/Worker protocol contract is documented in [worker-ipc.md](worker-ipc.md). The subsystem design remains in [Context Management Architecture (TEMP)](CONTEXT_MANAGEMENT_ARCHITECTURE_TEMP.md), with earlier investigation evidence in [Context Budgeting and History Compaction](CONTEXT_BUDGETING_TEMP.md).
+<badge color="success">COMPLETE — 2026-12-24</badge>
 
-P8.5 budgets every persistent native model-turn stage, including Tool continuations, and compacts only complete eligible historical exchanges from the inference request. Canonical Chat history remains authoritative and unchanged. Current-turn Tool calls and results are protected. If a large active Tool result makes the protected current turn exceed the usable budget, P8.5 returns `context_budget_exceeded` even after historical compaction. This is expected: active-turn summarization or Tool-result rewriting is not part of P8.5.
+P8 is implemented and user-verified. The delivered production strategy set is **Strategy 0 + Strategy 1 + Strategy 3**:
 
-Required scope:
+- **Strategy 0 — history-trim-oldest-retry:** managed native per-stage budget validation with request-only oldest-first reduction. Each ordinary trim revision removes one oldest eligible historical message and remeasures the complete candidate. When Strategy 3 is active, its oldest ephemeral aggregate entry is removed first if the aggregate itself is still over budget. Canonical conversation history is never modified.
+- **Strategy 1 — per-message summaries:** the incoming current user message may be summarized before inference; the final assistant response may be summarized after a completed inference. Each summary is persisted separately and validated against its canonical message fingerprint. Historical messages are not backfilled.
+- **Strategy 3 — deterministic aggregation:** valid historical per-message summaries are combined in application code into one temporary inference-context message with `CONTEXT`, `RETAIN`, and `OPEN` sections and chronological `#n` references. Missing summaries are marked in `CONTEXT`. The aggregate is not model-generated, persisted, or canonical; the latest user message remains separate and complete.
 
-1. **Initial inference:** inspect and verify whether accumulated conversation history is already budgeted correctly. Before the first inference, account for history, the current user message, system instructions, tool definitions/protocol, formatting/template overhead, multimodal content, and generation reservation. Preserve existing correct behavior and add coverage; implement any missing history compaction.
-2. **Tool pause/resume:** while producing one assistant turn, a Tool call pauses the pending response while Toolbox executes. When the result arrives, the Worker resumes that same assistant turn. Recalculate the complete context budget before every resumed inference, including accumulated Tool-call messages and results. Support multiple pause/result/resume cycles; this is not a new user turn.
-3. **Shared, model-compatible accounting:** run a common preflight before every model inference submission, including initial requests, Tool continuations, retries, edits, and regenerations. Count the fully formatted request with the model-compatible tokenizer/template and reserve the requested generation capacity plus any configured margin.
-4. **Safe request-only compaction:** remove oldest complete eligible turns first while preserving required instructions, the current user request, the active assistant/Tool exchange, and coherent Tool-call/result pairs. Keep persisted conversation history unchanged. Never silently truncate arbitrary structured Tool output.
-5. **Clear preflight failure:** if mandatory content cannot fit, stop before calling llama.cpp and return an actionable error rather than relying on a backend HTTP 400.
+**Strategy 2 — map/reduce** remains in the codebase but is disabled in the production Worker path. It is not part of the accepted P8 implementation.
 
-The current foundation provides deterministic request-only oldest-first compaction using the P8.4.3 native validation gate. The shipped template defaults to managed mode with the approved 5% safety margin and maximum-history retention; explicit `pass_through` compatibility remains available. Durable summaries, active-turn summarization, Tool-result reduction and other still-undesigned Context behaviors remain future design/implementation work. Keep Scheduler-owned automatic sleep/wake and the existing Manager/Worker ownership boundaries unchanged.
+The production Worker also disables the legacy historical-range and active-Tool-result summarization path. Oversized individual summary inputs receive one bounded attempt and are not chunked or retried. A missing summary does not block inference; the canonical message remains authoritative and Strategy 0 is the fallback when the inference candidate needs reduction.
+
+**Acceptance evidence (user-run 2026-12-24):**
+- Focused Context/Worker/configuration tests: **77 passed**.
+- Full Python suite: **2,790 passed in 275.92s**.
+- Live model testing confirmed that Strategies 1 + 3 + 0 work together, including persisted per-message summaries and temporary aggregation.
+
+The live tests identified future refinement opportunities in summary quality and inference presentation: repeated content, unhelpful `OPEN` entries, and unreliable model interpretation of `#n` references. These are deferred quality improvements, not P8 blockers. No claim is made that the current summary template is final or that the model always interprets the aggregate correctly.
+
+Implementation details and reconciliation evidence:
+- [P8.5 — Context Budgeting and Request-Only Compaction (TEMP)](CONTEXT_P8_5_BUDGETING_COMPACTION_SLICE_TEMP.md)
+- [P8.6 Context Summarization (TEMP)](CONTEXT_P8_6_SUMMARIZATION_SLICE_TEMP.md)
+- [Context Management Architecture (TEMP)](CONTEXT_MANAGEMENT_ARCHITECTURE_TEMP.md)
+- [Worker IPC contract](worker-ipc.md)
+
+P8 requires no further runtime implementation for closure. Retire the superseded TEMP execution/slice documents only after their verified facts have been reconciled into the permanent architecture and project status documentation.
 
 ## Deferred / out of current scope
 
