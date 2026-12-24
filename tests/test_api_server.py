@@ -5763,15 +5763,16 @@ def test_manual_summary_generation_uses_scheduler_request_and_persists_full_cano
     manager.lifecycle = SimpleNamespace(get_model_context_size=lambda name: 4096)
     api._worker_enabled = True
     captured = {}
+    summary_output_budgets = []
 
     def fake_run_queued_stream(**kwargs):
         captured.update(kwargs)
+        summary_output_budgets.append(kwargs["options"]["max_tokens"])
         assert kwargs["native_model_turn"] is False
         assert kwargs["options"]["native_model_turn"] is False
         assert kwargs["options"]["summary_generation"] is True
         assert kwargs["options"]["summary_context_capacity"] == 4096
         assert kwargs["options"]["summary_max_input_tokens"] == 3379
-        assert kwargs["options"]["max_tokens"] == 128
         request_id = 731
         kwargs["on_request_started"](request_id)
         kwargs["write_submitted"](request_id)
@@ -5825,6 +5826,10 @@ def test_manual_summary_generation_uses_scheduler_request_and_persists_full_cano
         "summary_token_scope": "complete_generated_text",
         "compression_percent": 97.5,
     }
+    # Map calls use the reduced intermediate budget; the final reduce
+    # call uses the requested 512-token output budget.
+    assert 128 in summary_output_budgets
+    assert 512 in summary_output_budgets
     assert captured["options"]["summary_generation"] is True
     assert "The archive is stored in Faro." in captured["options"]["summary_history_text"]
     assert "The archive location is Faro." in captured["options"]["summary_history_text"]
