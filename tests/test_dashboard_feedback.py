@@ -748,8 +748,8 @@ def test_reasoning_budget_policy_is_visible_and_incomplete_turns_are_recoverable
     assert "reasoning_answer_reserve_tokens" in app
     assert "reasoning_transition_reserve_tokens" in app
     assert "reasoning end markers" in app
-    assert "item.incomplete" in chat_context
-    assert "next.incomplete" in chat_context
+    assert "function appendFailedTurn(" in chat_context
+    assert "incomplete: true" in chat_context
     assert 'savedContent.status === "incomplete"' in app
     assert 'completion?.choices?.[0]?.delta?.incomplete === true' in app
     assert 'completion?.choices?.[0]?.message?.incomplete === true' in app
@@ -1073,7 +1073,7 @@ def test_submitted_pending_branch_prompt_is_not_left_queued_for_next_turn():
         Path(__file__).parents[1] / "vramd" / "web" / "app.js"
     ).read_text(encoding="utf-8")
     start = app.index("function setChatRequestComposerReady(request)")
-    end = app.index("\n  let chatOmittedMessageCount", start)
+    end = app.index("\n  let refreshInProgress", start)
     admission = app[start:end]
 
     admitted = admission.index("request.admitted = true;")
