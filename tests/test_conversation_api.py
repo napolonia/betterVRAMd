@@ -517,10 +517,7 @@ def test_branch_prompt_can_be_reused_by_streaming_without_duplicate_message(conv
         item["id"] for item in branch["messages"]
         if item["role"] in {"user", "assistant"}
     ][:-1]
-    assert [
-        entry["message_id"]
-        for entry in preflight_request.context_summary_source["messages"]
-    ] == expected_branch_history_ids
+    assert preflight_request.context_summary_source is None
     assert preflight_request.context_provenance[-1]["message_id"] == branch_prompt["id"]
 
     payload = {
@@ -2080,18 +2077,7 @@ def test_queued_context_refresh_applies_manual_image_override(conversation_api):
             conversation["id"]
         )["timeline_generation"]
     )
-    assert request.context_summary_source == database.build_canonical_history_summary_manifest(
-        conversation["id"],
-        request.canonical_history_source["manifest"],
-        current_client_message_id=current["client_message_id"],
-        expected_timeline_generation=request.context_source["timeline_generation"],
-    )
-    assert request.context_summary_source["source_kind"] == (
-        "canonical_history_snapshot_v1"
-    )
-    assert [
-        item["message_id"] for item in request.context_summary_source["messages"]
-    ] == [prior["id"], assistant["id"]]
+    assert request.context_summary_source is None
     assert len(request.context_provenance) == len(request.structured_messages)
     assert [item["message_id"] for item in request.context_provenance] == [
         prior["id"], assistant["id"], current["id"],
@@ -2103,13 +2089,13 @@ def test_queued_context_refresh_applies_manual_image_override(conversation_api):
 
 
 
-def test_queued_context_preparation_pins_summary_prefix_and_protects_recent_tail(
+def test_queued_context_preparation_pins_full_canonical_source_without_range_summary_prefix(
     conversation_api,
 ):
     manager, _ = conversation_api
     manager.config.context_message_summaries_enabled = True
     database = manager.conversation_database
-    conversation = database.create_conversation("Historical summary preparation")
+    conversation = database.create_conversation("Per-message summary source")
     historical_turns = []
     for index in range(3):
         user = database.append_message(
@@ -2128,7 +2114,7 @@ def test_queued_context_preparation_pins_summary_prefix_and_protects_recent_tail
     current = database.append_message(
         conversation["id"],
         "user",
-        "Current request must not enter the summary source.",
+        "Current request remains part of canonical history.",
         client_message_id="current-summary-request",
     )
 
@@ -2151,27 +2137,22 @@ def test_queued_context_preparation_pins_summary_prefix_and_protects_recent_tail
 
     api._prepare_queued_conversation_context(request)
 
-    expected_summary_ids = [
-        historical_turns[0][0]["id"],
-        historical_turns[0][1]["id"],
-    ]
+    expected_canonical_ids = [
+        message["id"]
+        for turn in historical_turns
+        for message in turn
+    ] + [current["id"]]
+    assert request.context_summary_source is None
     assert [
-        item["message_id"] for item in request.context_summary_source["messages"]
-    ] == expected_summary_ids
-    assert historical_turns[2][0]["id"] not in expected_summary_ids
-    assert historical_turns[2][1]["id"] not in expected_summary_ids
-    assert current["id"] not in expected_summary_ids
+        item["message_id"]
+        for item in request.canonical_history_source["manifest"]["messages"]
+    ] == expected_canonical_ids
+    assert [
+        item["id"] for item in request.canonical_history_source["messages"]
+    ] == expected_canonical_ids
     assert [
         item["message_id"] for item in request.context_provenance
-    ] == [
-        historical_turns[0][0]["id"],
-        historical_turns[0][1]["id"],
-        historical_turns[1][0]["id"],
-        historical_turns[1][1]["id"],
-        historical_turns[2][0]["id"],
-        historical_turns[2][1]["id"],
-        current["id"],
-    ]
+    ] == expected_canonical_ids
     assert len(request.context_provenance) == len(request.structured_messages)
 
 def test_queued_context_refresh_tracks_persisted_and_active_tool_provenance(
@@ -2825,9 +2806,7 @@ def test_edited_latest_prompt_can_be_submitted_with_fresh_retry_context(conversa
     }
     preflight_api._prepare_queued_conversation_context(preflight_request)
     assert preflight_request.context_source["messages"]
-    assert [entry["message_id"] for entry in preflight_request.context_summary_source["messages"]] == [
-        prior_user["id"], prior_assistant["id"],
-    ]
+    assert preflight_request.context_summary_source is None
     assert preflight_request.context_provenance[-1]["message_id"] == edited_prompt["id"]
 
 
@@ -3102,9 +3081,7 @@ def test_streaming_retry_attaches_before_queue_claim_and_persists_same_turn(tmp_
         api._prepare_queued_conversation_context(prepared)
         assert prepared.conversation_id == conversation["id"]
         assert prepared.context_source["messages"]
-        assert [entry["message_id"] for entry in prepared.context_summary_source["messages"]] == [
-            prior_user["id"], prior_assistant["id"],
-        ]
+        assert prepared.context_summary_source is None
         assert len(prepared.context_provenance) == len(prepared.structured_messages)
         assert prepared.context_provenance[-1]["message_id"] == user_message["id"]
         assert api._stream_subscribers[request.request_id] is events
