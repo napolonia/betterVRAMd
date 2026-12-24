@@ -225,6 +225,51 @@ def test_worker_assistant_summary_prompt_preserves_short_answers_and_titles(
     assert result == summary_text.split("\n", 1)[1].removeprefix("- ")
 
 
+def test_worker_builds_compact_summary_prompt_for_actual_h5_sized_message(monkeypatch):
+    config = SimpleNamespace(
+        context_message_summaries_enabled=True,
+        context_management_mode="managed",
+        context_safety_margin_percent=5.0,
+        context_history_retention="maximum",
+        context_protected_recent_turns=0,
+        context_size=4096,
+    )
+    worker = WorkerProcess(
+        config,
+        context_database_provider=lambda: MessageSummaryDatabase(),
+    )
+    content = (
+        Path(__file__).parent / "fixtures" / "h5_cache_reuse_message.txt"
+    ).read_text(encoding="utf-8")
+    captured = {}
+
+    def generate(messages, **kwargs):
+        prompt = messages[1]["content"]
+        source = prompt.split("SOURCE MATERIAL:\\n", 1)[1]
+        captured["prompt"] = prompt
+        captured["source"] = source
+        captured["kwargs"] = kwargs
+        return InferenceResult(
+            text="CONTEXT\\n- H5-CACHE-REUSE-COMPLETE"
+        )
+
+    monkeypatch.setattr(worker, "_generate_context_summary", generate)
+    summary = worker._summarize_conversation_message(
+        message_id="user-h5",
+        role="user",
+        source_fingerprint="a" * 64,
+        content=content,
+        max_tokens=512,
+        request_tag=79,
+    )
+
+    assert captured["source"].split("MESSAGE ROLE: user\\n\\n", 1)[1] == content
+    assert len(captured["prompt"]) - len(captured["source"]) < 1200
+    assert captured["kwargs"]["max_input_tokens"] == 3379
+    assert captured["kwargs"]["max_tokens"] == 512
+    assert summary == "H5-CACHE-REUSE-COMPLETE"
+
+
 def test_worker_continues_when_optional_message_summary_cannot_be_generated(monkeypatch):
     database = MessageSummaryDatabase()
     config = SimpleNamespace(
