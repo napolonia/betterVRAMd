@@ -498,6 +498,9 @@ def test_policy_settings_are_pinned_across_tool_continuation_stages():
         {"kind": "active_turn_addition", "message_index": 10, "role": "assistant"},
         {"kind": "active_turn_addition", "message_index": 11, "role": "tool"},
     ]
+    second["active_tool_results"] = [{
+        "tool_call_id": "call", "status": "completed",
+    }]
     store.handle_event(41, second)
     snapshot = store.get_session("turn-policy")
     assert snapshot["policy"]["safety_margin_percent"] == 5.0
