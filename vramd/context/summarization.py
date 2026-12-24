@@ -19,7 +19,7 @@ from vramd.inference.base import (
 
 
 SUMMARY_SCHEMA_VERSION = 1
-SUMMARY_SOURCE_TYPES = frozenset({"historical_chat", "active_tool_result"})
+SUMMARY_SOURCE_TYPES = frozenset({"historical_chat", "active_tool_result", "conversation_message"})
 _REQUEST_ID_RE = re.compile(r"[0-9a-f]{32}\Z")
 _MAX_SOURCE_IDENTITY_BYTES = 64 * 1024
 _MAX_SUMMARY_OUTPUT_BYTES = 64 * 1024
