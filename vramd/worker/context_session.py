@@ -199,7 +199,7 @@ class ManagedContextSessionStore:
                 )
         elif canonical_history_source is not None:
             raise ContextSessionError(
-                "Worker-pinned canonical history source has no matching native manifest."
+                "Worker-pinned canonical history source has no manifest."
             )
 
         original_candidate_messages = copy.deepcopy(messages)
