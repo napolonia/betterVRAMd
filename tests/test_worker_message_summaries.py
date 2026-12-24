@@ -23,7 +23,7 @@ class MessageSummaryDatabase:
         return True
 
 
-def test_worker_prepares_summaries_for_selected_user_and_assistant_messages(monkeypatch):
+def test_worker_prepares_only_the_current_user_message_summary(monkeypatch):
     database = MessageSummaryDatabase()
     config = SimpleNamespace(
         context_message_summaries_enabled=True,
@@ -47,6 +47,7 @@ def test_worker_prepares_summaries_for_selected_user_and_assistant_messages(monk
             "messages": [
                 {"message_id": "user-1", "fingerprint": "a" * 64},
                 {"message_id": "assistant-1", "fingerprint": "b" * 64},
+                {"message_id": "current-user", "fingerprint": "d" * 64},
                 {"message_id": "not-selected", "fingerprint": "c" * 64},
             ],
             "dependencies": [],
@@ -54,13 +55,24 @@ def test_worker_prepares_summaries_for_selected_user_and_assistant_messages(monk
         "messages": [
             {"id": "user-1", "role": "user", "content": "Original prompt."},
             {"id": "assistant-1", "role": "assistant", "content": "Original answer."},
+            {"id": "current-user", "role": "user", "content": "Incoming prompt."},
             {"id": "not-selected", "role": "user", "content": "Not selected."},
         ],
     }
     selected_source = {
         "messages": [
-            {"message_id": "user-1"},
-            {"message_id": "assistant-1"},
+            {
+                "message_id": "user-1", "role": "user",
+                "selection_kind": "eligible_historical_turn_member",
+            },
+            {
+                "message_id": "assistant-1", "role": "assistant",
+                "selection_kind": "eligible_historical_turn_member",
+            },
+            {
+                "message_id": "current-user", "role": "user",
+                "selection_kind": "current_user",
+            },
         ],
         "dependencies": [],
     }
@@ -71,14 +83,11 @@ def test_worker_prepares_summaries_for_selected_user_and_assistant_messages(monk
         request_tag=73,
     )
 
-    assert [item[0] for item in database.published] == [
-        "user-1", "assistant-1",
-    ]
-    assert len(generation_calls) == 2
-    assert database.get_message_summary("user-1", "a" * 64) == (
-        "A compact per-message summary."
-    )
-    assert database.get_message_summary("assistant-1", "b" * 64) == (
+    assert [item[0] for item in database.published] == ["current-user"]
+    assert len(generation_calls) == 1
+    assert database.get_message_summary("user-1", "a" * 64) is None
+    assert database.get_message_summary("assistant-1", "b" * 64) is None
+    assert database.get_message_summary("current-user", "d" * 64) == (
         "A compact per-message summary."
     )
     assert database.get_message_summary("not-selected", "c" * 64) is None
@@ -135,7 +144,10 @@ def test_worker_splits_large_message_summary_after_output_limit(monkeypatch):
         "messages": [{"id": "user-h5", "role": "user", "content": content}],
     }
     selected_source = {
-        "messages": [{"message_id": "user-h5"}],
+        "messages": [{
+            "message_id": "user-h5", "role": "user",
+            "selection_kind": "current_user",
+        }],
         "dependencies": [],
     }
 
@@ -182,7 +194,10 @@ def test_worker_continues_when_optional_message_summary_cannot_be_generated(monk
         "messages": [{"id": "user-1", "role": "user", "content": "A valid prompt."}],
     }
     selected_source = {
-        "messages": [{"message_id": "user-1"}],
+        "messages": [{
+            "message_id": "user-1", "role": "user",
+            "selection_kind": "current_user",
+        }],
         "dependencies": [],
     }
 
