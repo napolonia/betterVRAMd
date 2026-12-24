@@ -2256,9 +2256,10 @@ def test_worker_trims_oldest_historical_message_one_at_a_time_until_summary_fits
     assert pressure["decision"] == "revise"
     assert pressure["provenance"][2]["kind"] == "historical_summary"
     assert pressure["provenance"][2]["source_message_ids"] == ["old-assistant"]
-    assert pressure["messages"] == [
-        messages[0], messages[1], pressure["messages"][2], messages[3],
-    ]
+    assert pressure["messages"][:2] == messages[:2]
+    assert pressure["messages"][2]["role"] == "user"
+    assert "Historical conversation summary" in pressure["messages"][2]["content"]
+    assert pressure["messages"][3] == messages[3]
     assert [len(attempt["source_groups"]) for attempt in attempts] == [3, 2, 1]
     assert "system-row" in attempts[0]["source_groups"][0][0]["text"]
     assert "old-user" in attempts[1]["source_groups"][0][0]["text"]
