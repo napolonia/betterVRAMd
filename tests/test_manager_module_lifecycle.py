@@ -901,13 +901,15 @@ def test_list_models_marks_the_selected_default(manager):
     assert models == [
         {
             "name": "example", "state": "registered", "is_default": True,
-            "startup_initialize": False, "startup_initialization_status": {},
+            "startup_initialize": False, "startup_initialization_options": {},
+            "startup_initialization_status": {},
             "mmproj_compatibility": "none",
             "mmproj_compatibility_reasons": [],
         },
         {
             "name": "other", "state": "registered", "is_default": False,
-            "startup_initialize": False, "startup_initialization_status": {},
+            "startup_initialize": False, "startup_initialization_options": {},
+            "startup_initialization_status": {},
             "mmproj_compatibility": "none",
             "mmproj_compatibility_reasons": [],
         },
