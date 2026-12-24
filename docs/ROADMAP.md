@@ -146,7 +146,7 @@ No additional P5 validation task remains for the current build/configuration. Pr
 
 ## Priority 6 — Toolbox and plugin system
 
-**Status:** The plugin foundation, trusted Tool execution path, Worker-owned model-turn integration, and core Toolbox Manage/Settings surfaces are implemented. The tested native llama.cpp Worker path and revised Section E live acceptance campaign were user-accepted. P6's broader first-milestone scope is not complete; remaining work is explicitly tracked below and must not be inferred as delivered.
+**Status: PARTIALLY IMPLEMENTED; PAUSED DURING CONTEXT-MANAGEMENT WORK; NEXT TO RESUME.** The plugin foundation, trusted Tool execution path, Worker-owned model-turn integration, and core Toolbox Manage/Settings surfaces are implemented and user-accepted for the tested paths. P6 was not completed: work paused while Context Management limitations affected the intended Tool workflows. P8 is now closed and provides the improved context foundation, so P6 is the next phase to resume. This does not mean the remaining Toolbox capabilities have already been validated against P8; they must be revisited through the actual implementation and acceptance work.
 
 P6 is documented within the Toolbox architecture and its companion design and implementation records:
 
@@ -175,7 +175,7 @@ Implementation and acceptance evidence have been consolidated into the permanent
 - Additional integrated acceptance for MCP/non-MCP Integrations, initial Tools, cancellation, and VRAM-intensive Tool flows.
 - Model-specific native Tool-call compatibility remains a compatibility caveat; see [Toolbox Architecture](TOOLBOX/TOOLBOX_ARCHITECTURE.md#11-worker-owned-model-turn) and [Toolbox Implementation](TOOLBOX/TOOLBOX_IMPLEMENTATION.md#9-tests-and-acceptance-evidence).
 
-Work on the remaining scope should be taken from [Toolbox Next Tasks](TOOLBOX_NEXT_TASKS_TEMP.md) and implemented in bounded steps. Once accepted, update the permanent Toolbox documentation and remove the completed item from the backlog.
+**Resumption order:** Resume P6 now that P8 is complete. Reconcile the existing implementation and [Toolbox Next Tasks](TOOLBOX_NEXT_TASKS_TEMP.md) against current code, then continue in bounded implementation slices. P6-specific CLI Tool interaction parity remains part of the Toolbox backlog where required to deliver Toolbox functionality; it must not be confused with the broader later CLI update planned as P9. Once accepted, update the permanent Toolbox documentation and remove completed items from the backlog.
 
 ## Priority 7 — Library document capabilities
 
@@ -210,6 +210,10 @@ The live tests identified future refinement opportunities in summary quality and
 
 Implementation details and reconciliation evidence:
 Maintained subsystem documentation now lives in [docs/Context/](Context/README.md): design, architecture, native ↔ Worker IPC, implementation map, and validation evidence. Superseded P8 TEMP investigation/slice documents have been retired after their relevant implementation facts were reconciled. The earlier Tool-continuation test report is retained under [Context history](Context/history/P8_6_TOOL_CONTINUATION_TEST_RESULTS.md) with an explicit historical-status warning.
+
+## Priority 9 — CLI functionality update (planned after P6)
+
+P9 is a later phase, not the next phase. P3's original CLI parity and terminal acceptance scope is already closed. P9 will review the current CLI against capabilities added since that work, including the newer WebUI/backend functionality delivered during P6 and P8, and implement the appropriate CLI updates. Its exact scope must be established by auditing current CLI commands, backend APIs, and actual WebUI capabilities; no feature list or implementation commitment is assumed yet. P6-specific CLI Tool interaction needed to complete Toolbox remains tracked under P6 and is not deferred to P9.
 
 ## Deferred / out of current scope
 
