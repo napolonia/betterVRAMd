@@ -51,12 +51,10 @@
     }
 
     function selectedOperation() {
-      const rows = [...operations.values()];
-      const active = rows.filter((item) => item.active && !item.dismissed)
-        .sort((left, right) => left.updatedSequence - right.updatedSequence).at(-1);
-      if (active) return active;
-      return rows
-        .filter((item) => !item.active && !item.dismissed && item.updatedSequence > dismissedThrough)
+      return [...operations.values()]
+        .filter((item) => !item.dismissed && (
+          item.active || item.updatedSequence > dismissedThrough
+        ))
         .sort((left, right) => left.updatedSequence - right.updatedSequence).at(-1) || null;
     }
 
