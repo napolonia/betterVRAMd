@@ -112,7 +112,7 @@ A Tool-result continuation begins a new stage with a new stage ID and incremente
 
 In managed mode, the Worker-owned policy budgets each processed stage using native `model_position_count`, effective per-slot capacity, the stage's positive output-token limit, and the configured safety margin. When over budget, it removes one oldest eligible historical message (or its summary representation) per revision and lets native rerun the full route. Persisted Tool protocol components owned by a removed historical assistant message are removed with that message. Request instructions, the current user message, and all active-turn additions remain protected.
 
-Compaction changes only the inference candidate; it does not edit canonical conversation records. P8.5 does not summarize, truncate, or rewrite active-turn Tool results. If the protected current request and active Tool exchange still exceed the usable budget after eligible history is exhausted, the Worker returns `context_budget_exceeded` before task submission. This is an intentional scope boundary, not a reason to discard active Tool protocol.
+Compaction changes only the inference candidate; it does not edit canonical conversation records. The production Worker does not summarize, truncate, or rewrite active-turn Tool results. If the protected current request and active Tool exchange still exceed the usable budget after eligible history is exhausted, the Worker returns `context_budget_exceeded` before task submission. This is an intentional scope boundary, not a reason to discard active Tool protocol.
 
 ### Context event correlation
 
