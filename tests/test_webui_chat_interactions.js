@@ -470,7 +470,7 @@ test("Model registration uses shared asynchronous progress before reporting succ
   assert.match(operation, /modelRegistrationInProgress = true/);
   assert.match(operation, /beginOperationFeedback\(/);
   assert.match(operation, /updateOperationFeedback\(\s*operationId/);
-  assert.match(operation, /completeOperationFeedback\(operationId/);
+  assert.match(operation, /completeOperationFeedback\(\s*operationId/);
   assert.match(operation, /failOperationFeedback\(operationId, error\)/);
   assert.match(operation, /progress\.progress/);
   assert.match(operation, /manualSubmit\.disabled = true/);
