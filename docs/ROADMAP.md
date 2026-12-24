@@ -211,7 +211,7 @@ The live tests identified future refinement opportunities in summary quality and
 Implementation details and reconciliation evidence:
 - [P8.5 — Context Budgeting and Request-Only Compaction (TEMP)](CONTEXT_P8_5_BUDGETING_COMPACTION_SLICE_TEMP.md)
 - [P8.6 Context Summarization (TEMP)](CONTEXT_P8_6_SUMMARIZATION_SLICE_TEMP.md)
-- [Context Management Architecture (TEMP)](CONTEXT_MANAGEMENT_ARCHITECTURE.md)
+- [Context Management Architecture](CONTEXT_MANAGEMENT_ARCHITECTURE.md)
 - [Worker IPC contract](worker-ipc.md)
 
 P8 requires no further runtime implementation for closure. Retire the superseded TEMP execution/slice documents only after their verified facts have been reconciled into the permanent architecture and project status documentation.
