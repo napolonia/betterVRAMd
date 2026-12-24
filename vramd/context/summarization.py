@@ -203,8 +203,35 @@ def build_summary_messages(
         raise ContextSummaryError("Summary purpose must contain 1 to 512 characters.")
     if mode not in {"direct", "map", "reduce", "compact"}:
         raise ContextSummaryError("Summary prompt mode is unsupported.")
+    message_role = (
+        source_identity.get("role")
+        if source_type == "conversation_message"
+        else None
+    )
+    if message_role not in {None, "user", "assistant"}:
+        raise ContextSummaryError("Conversation message summary role is unsupported.")
+    if message_role == "assistant":
+        role_instruction = (
+            "The source is one assistant message. Summarize only what the assistant "
+            "actually said; do not infer the user's request or add missing conversation "
+            "context. Preserve exact short answers and completion strings verbatim. "
+            "Preserve titles, named entities, quoted wording, and exact identifiers."
+        )
+    elif message_role == "user":
+        role_instruction = (
+            "The source is one user message. Summarize the user's actual request and "
+            "its supplied facts, constraints, and questions. Preserve titles, named "
+            "entities, quoted wording, and exact identifiers."
+        )
+    else:
+        role_instruction = ""
+
     mode_instruction = {
-        "direct": "Compress this chat history into working memory for a small language model.",
+        "direct": (
+            "Summarize this single message into working memory for a small language model."
+            if source_type == "conversation_message"
+            else "Compress this chat history into working memory for a small language model."
+        ),
         "map": (
             "This is one ordered segment of a larger chat. Extract the useful facts "
             "from this segment only; do not assume it is the complete conversation."
@@ -225,6 +252,7 @@ def build_summary_messages(
     prefix = (
         f"Purpose: {purpose.strip()}\n\n"
         f"{mode_instruction} "
+        f"{role_instruction} "
         "Write a concise summary, not a rewrite or expansion. Aim for about one-third "
         "of the source length. Remove greetings, filler, repeated statements, and "
         "explanations that add no new information. Merge duplicates. Keep details "
