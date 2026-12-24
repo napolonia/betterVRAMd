@@ -24,8 +24,8 @@ from vramd.context.summarization import (
 )
 from vramd.worker.context_policy import (
     ContextPolicyInputError,
-    choose_oldest_removable_turn,
-    revised_candidate_without_turn,
+    choose_oldest_removable_message,
+    revised_candidate_without_message,
     usable_input_budget,
     validate_measurements,
 )
@@ -653,18 +653,18 @@ class ManagedContextSessionStore:
                 # oldest-first policy. Persistent conversations never silently
                 # discard canonical turns when summary generation fails.
                 if not canonical_source_available:
-                    removable_turn = choose_oldest_removable_turn(
+                    removable_message_id = choose_oldest_removable_message(
                         messages=session["messages"],
                         provenance=session["provenance"],
                         source_manifest=session["source_manifest"],
                         history_retention=policy["history_retention"],
                         protected_recent_turns=policy["protected_recent_turns"],
                     )
-                    if removable_turn is not None:
-                        revised_messages, revised_provenance = revised_candidate_without_turn(
+                    if removable_message_id is not None:
+                        revised_messages, revised_provenance = revised_candidate_without_message(
                             session["messages"],
                             session["provenance"],
-                            removable_turn,
+                            removable_message_id,
                         )
                         if (
                             len(revised_messages) >= len(session["messages"])
@@ -682,7 +682,7 @@ class ManagedContextSessionStore:
                             provenance=revised_provenance,
                         )
                         session["compacted_turn_count"] += 1
-                        session["compacted_message_ids"].extend(removable_turn)
+                        session["compacted_message_ids"].append(removable_message_id)
                         return {
                             "decision": "revise",
                             "messages": copy.deepcopy(revised_messages),
@@ -1560,7 +1560,7 @@ class ManagedContextSessionStore:
         for message_id in source_ids:
             message = source_by_id[message_id]
             role = message.get("role")
-            if role not in {"system", "developer", "user", "assistant"} or "content" not in message:
+            if not isinstance(role, str) or "content" not in message:
                 return None
             group: list[dict[str, Any]] = []
             if legacy_fixture_source:
