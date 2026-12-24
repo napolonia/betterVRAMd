@@ -513,10 +513,6 @@ def test_branch_prompt_can_be_reused_by_streaming_without_duplicate_message(conv
     }
     preflight_api._prepare_queued_conversation_context(preflight_request)
     assert preflight_request.context_source["messages"]
-    expected_branch_history_ids = [
-        item["id"] for item in branch["messages"]
-        if item["role"] in {"user", "assistant"}
-    ][:-1]
     assert preflight_request.context_summary_source is None
     assert preflight_request.context_provenance[-1]["message_id"] == branch_prompt["id"]
 
