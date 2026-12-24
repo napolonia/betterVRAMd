@@ -116,7 +116,7 @@ def test_worker_does_not_split_or_retry_large_message_summary_after_output_limit
     )
     worker = WorkerProcess(config, context_database_provider=lambda: database)
     generation_calls = []
-    content = "\\n".join(
+    content = "\n".join(
         f"Register {index:03d}: inventory {101000 + index}, "
         f"material material-{index}, review date 2026-{(index % 12) + 1:02d}-07, "
         f"custodian {80 + index}, dispatch {102000 + index}."
@@ -125,10 +125,10 @@ def test_worker_does_not_split_or_retry_large_message_summary_after_output_limit
 
     def generate(messages, **kwargs):
         prompt = messages[1]["content"]
-        source = prompt.split("SOURCE MATERIAL:\\n", 1)[1]
+        source = prompt.split("SOURCE MATERIAL:\n", 1)[1]
         generation_calls.append((prompt, source, kwargs))
         return InferenceResult(
-            text="CONTEXT\\n- Incomplete summary.",
+            text="CONTEXT\n- Incomplete summary.",
             finish_reason="length",
         )
 
@@ -210,7 +210,12 @@ def test_worker_initializes_message_summary_strategy_from_master_switch():
         context_protected_recent_turns=0,
         context_size=2048,
     )
-    disabled_worker = WorkerProcess(disabled_config)
+    disabled_worker = WorkerProcess(
+        disabled_config,
+        context_database_provider=lambda: pytest.fail(
+            "Disabled message summaries must not initialize summary persistence."
+        ),
+    )
     assert disabled_worker._message_summary_strategy_enabled is False
     assert disabled_worker._context_session_store._message_summaries_enabled is False
     assert disabled_worker._context_summary_persistence is None
