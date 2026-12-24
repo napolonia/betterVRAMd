@@ -114,7 +114,15 @@ function createHarness() {
   const trigger = new FakeElement();
   trigger.ownerDocument = doc;
   doc.activeElement = trigger;
-  return {doc, elements, trigger, api: createConfirmationDialog(doc)};
+  return {
+    doc,
+    elements,
+    trigger,
+    api: createConfirmationDialog(doc, {
+      setTimeout() { return {}; },
+      clearTimeout() {},
+    }),
+  };
 }
 
 test("OK confirms explicitly and focus returns to the invoking control", async () => {

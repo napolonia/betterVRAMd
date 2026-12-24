@@ -56,8 +56,6 @@
       <button id="queue-toggle" class="button small secondary queue-toggle" type="button"
         aria-controls="queue-drawer" aria-expanded="false"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg> Queue</button>
       <div class="topbar-actions" aria-label="Application actions">
-        <button id="topbar-activity" class="button small secondary topbar-action activity-toggle" type="button"
-          aria-controls="activity-drawer" aria-expanded="false" title="Open recent operation activity"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h3l2-7 4 14 2-7h5"/></svg> Activity <span id="activity-count" class="activity-count" hidden>0</span></button>
         <button id="topbar-monitor" class="button small secondary topbar-action" type="button"
           aria-controls="monitoring-drawer" aria-expanded="false" title="Open monitoring without leaving Chat"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V5m0 14h16M8 16v-4m4 4V8m4 8v-6m4 6V4"/></svg> Monitor</button>
         <button id="topbar-restart" class="button small secondary topbar-action" type="button"
@@ -169,21 +167,6 @@
           <p class="empty">No requests yet.</p>
         </div>
         <p class="muted compact queue-drawer-note">Showing active requests and the 10 most recent finished requests. Full request history remains in Monitoring.</p>
-      </aside>
-
-      <button id="activity-backdrop" class="queue-backdrop activity-backdrop" type="button" aria-label="Close activity" hidden></button>
-      <aside id="activity-drawer" class="queue-drawer activity-drawer" aria-label="Operation activity" aria-labelledby="activity-drawer-title" hidden>
-        <div class="queue-drawer-header">
-          <div><p class="eyebrow">THIS WEBUI SESSION</p><h2 id="activity-drawer-title">Activity</h2><p id="activity-summary" class="muted compact">No operations yet.</p></div>
-          <button id="activity-close" class="button quiet compact-button" type="button" aria-label="Close activity">Close</button>
-        </div>
-        <div class="queue-drawer-list-heading">
-          <strong>Recent operations</strong>
-          <span id="activity-entry-count" class="pill">0 items</span>
-        </div>
-        <div id="activity-list" class="activity-list" aria-live="polite">
-          <p class="empty">No operations yet.</p>
-        </div>
       </aside>
 
       <button id="chat-config-backdrop" class="queue-backdrop chat-config-backdrop" type="button" aria-label="Close chat configuration" hidden></button>
