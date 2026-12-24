@@ -176,12 +176,12 @@ def test_worker_does_not_split_or_retry_actual_h5_message_after_input_budget_err
         (
             "H5-CACHE-REUSE-COMPLETE",
             "Preserve exact short answers and completion strings verbatim.",
-            "CONTEXT\\n- H5-CACHE-REUSE-COMPLETE",
+            "CONTEXT\n- H5-CACHE-REUSE-COMPLETE",
         ),
         (
             "The story is titled The Whispering Willow.",
             "Preserve titles, named entities, quoted wording, and exact identifiers.",
-            "CONTEXT\\n- The story is titled The Whispering Willow.",
+            "CONTEXT\n- The story is titled The Whispering Willow.",
         ),
     ],
 )
@@ -222,7 +222,7 @@ def test_worker_assistant_summary_prompt_preserves_short_answers_and_titles(
     assert "Summarize only what the assistant actually said" in prompt
     assert required_prompt_text in prompt
     assert assistant_text in prompt
-    assert result == summary_text.split("\\n", 1)[1].removeprefix("- ")
+    assert result == summary_text.split("\n", 1)[1].removeprefix("- ")
 
 
 def test_worker_continues_when_optional_message_summary_cannot_be_generated(monkeypatch):
