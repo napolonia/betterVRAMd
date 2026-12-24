@@ -190,6 +190,32 @@ def test_historical_summarizer_uses_message_boundary_map_reduce_after_native_ove
     assert all(any(f"fact-{index}" in source for source in mapped_sources) for index in range(1, 5))
 
 
+def test_historical_summarizer_can_disable_map_reduce_fallback():
+    from vramd.inference.base import InferenceContextBudgetError
+
+    calls = []
+
+    def generate(messages, **_kwargs):
+        calls.append(messages)
+        raise InferenceContextBudgetError("measured overflow")
+
+    groups = [
+        [{"type": "text", "text": f"[CANONICAL USER MESSAGE id={index}]\\n" + ("detail " * 100)}]
+        for index in range(1, 4)
+    ]
+    with pytest.raises(InferenceContextBudgetError, match="measured overflow"):
+        ContextSummarizer(generate).summarize_historical(
+            source_identity=SOURCE_IDENTITY,
+            source_groups=groups,
+            context_capacity=2048,
+            max_input_tokens=1500,
+            max_output_tokens=256,
+            allow_map_reduce=False,
+        )
+
+    assert len(calls) == 1
+
+
 def test_historical_summarizer_maps_when_native_generation_does_not_compress_source():
     calls = []
 
