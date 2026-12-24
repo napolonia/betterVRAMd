@@ -368,9 +368,8 @@ class WorkerProcess:
         request_tag: int | None,
     ) -> str:
         capacity = int(getattr(self.config, "context_size", 2048))
-        # Reserve enough output for a detailed message summary. Large messages
-        # are split using native-measured map/reduce when either the complete
-        # prompt or its first summary cannot fit.
+        # Generate one bounded summary request for this one canonical message.
+        # If it cannot be summarized, the caller retains the original message.
         output_tokens = min(1024, max(64, capacity // 4))
         input_tokens = capacity - output_tokens
 
@@ -420,7 +419,7 @@ class WorkerProcess:
             max_output_tokens=output_tokens,
             require_compression=False,
             map_first=False,
-            allow_map_reduce=True,
+            allow_map_reduce=False,
         )
         return self._format_message_summary(artifact)
 
