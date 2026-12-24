@@ -7925,6 +7925,7 @@
     )) return;
     modelActionInProgress = true;
     modelStateChangeInProgress = true;
+    const operationId = beginOperationFeedback("Recover retained worker", "Stopping the retained worker and releasing remaining mappings…");
     button.disabled = true;
     button.textContent = "Recovering…";
     let actionError = "";
@@ -7940,10 +7941,10 @@
       await refresh();
       if (actionError) {
         renderModelLifecycleError(latestStatus.active_model, "recover", actionError);
-        notice(actionError);
+        failOperationFeedback(operationId, actionError);
       } else {
         byId("model-details").hidden = true;
-        notice("Retained worker cleanup completed.");
+        completeOperationFeedback(operationId, "Retained worker cleanup completed.");
       }
     }
   });
@@ -7967,6 +7968,10 @@
     })) return;
     modelActionInProgress = true;
     modelStateChangeInProgress = true;
+    const operationId = beginOperationFeedback(
+      "Unload all workers",
+      "Releasing retained workers and model mappings…"
+    );
     const button = byId("topbar-unload");
     button.disabled = true;
     button.textContent = "Unloading…";
@@ -7985,10 +7990,10 @@
       await refresh();
       if (actionError) {
         renderModelLifecycleError(latestStatus.active_model, "unload", actionError);
-        notice(actionError);
+        failOperationFeedback(operationId, actionError);
       } else {
         byId("model-details").hidden = true;
-        notice("All retained workers unloaded. Model registrations were preserved.");
+        completeOperationFeedback(operationId, "All retained workers unloaded. Model registrations were preserved.");
       }
     }
   });
@@ -7999,25 +8004,22 @@
     button.disabled = true;
     button.textContent = "Refreshing…";
     button.setAttribute("aria-busy", "true");
+    const operationId = beginOperationFeedback("Refresh model data", "Refreshing application, model, and worker data…");
     try {
       await refresh();
       const scanned = await scanModelDirectory(
         byId("model-discovery-directory").value.trim() || latestConfig?.model_directory || ""
       );
       if (!scanned) throw new Error(byId("discovery-summary").textContent || "Model directory scan failed.");
-      showModelOperationFeedback("Model registry and application data refreshed.");
+      completeOperationFeedback(operationId, "Model registry and application data refreshed.");
     } catch (error) {
-      showModelOperationFeedback(formatError(error), true);
+      failOperationFeedback(operationId, error);
     } finally {
       button.disabled = applicationShutdown || shutdownInProgress;
       button.textContent = applicationShutdown ? "Application closed" : "Refresh data";
       button.removeAttribute("aria-busy");
     }
   });
-  byId("model-operation-feedback-dismiss").addEventListener("click", () => {
-    byId("model-operation-feedback").hidden = true;
-  });
-
   byId("app-close").addEventListener("click", async () => {
     if (shutdownInProgress || applicationShutdown) return;
     if (!await window.betterVRAMdConfirmation.confirm(
@@ -8025,6 +8027,7 @@
       {title: "Close betterVRAMd", confirmLabel: "Close", tone: "danger"}
     )) return;
     const button = byId("app-close");
+    const operationId = beginOperationFeedback("Close betterVRAMd", "Stopping active requests and releasing managed model resources…");
     shutdownInProgress = true;
     button.disabled = true;
     button.textContent = "Closing…";
@@ -8041,13 +8044,14 @@
       byId("monitoring-refresh").disabled = true;
       byId("monitoring-refresh-status").textContent = "Application stopped. Start betterVRAMd to reconnect.";
       byId("monitoring-refresh-status").classList.remove("request-error");
+      completeOperationFeedback(operationId, "betterVRAMd has shut down.");
       notice("");
     } catch (error) {
       shutdownInProgress = false;
       button.disabled = false;
       button.textContent = "⏻ Exit";
       byId("connection-label").textContent = "API unavailable";
-      notice(error);
+      failOperationFeedback(operationId, error);
     }
   });
 
@@ -8260,15 +8264,14 @@
       {confirmLabel: "Unregister", tone: "danger"}
     )) return;
     button.disabled = true;
+    const operationId = beginOperationFeedback("Unregister model", "Removing " + name + " from the model registry…");
     try {
       await api("/v1/models/" + encodeURIComponent(name), {method: "DELETE"});
       await refresh();
       await scanModelDirectory(byId("model-discovery-directory").value.trim() || latestConfig?.model_directory || "");
-      showModelOperationFeedback("Model " + name + " unregistered.");
-      scrollMessageIntoView(byId("model-operation-feedback"));
+      completeOperationFeedback(operationId, "Model " + name + " unregistered.");
     } catch (error) {
-      showModelOperationFeedback(formatError(error), true);
-      scrollMessageIntoView(byId("model-operation-feedback"));
+      failOperationFeedback(operationId, error);
       button.disabled = false;
     }
   });
