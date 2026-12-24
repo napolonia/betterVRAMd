@@ -53,9 +53,7 @@ def prepare_event(
         "provenance": provenance if provenance is not None else [
             {"kind": "canonical_history", "message_id": f"source-{turn_id}", "position": 0}
         ],
-        "instructions": {"messages": [{"role": "system", "content": "system"}]},
         "request_config": {"generation": {"max_tokens": 64}, "tools": []},
-        "dependencies": {"items": []},
     }
 
 
