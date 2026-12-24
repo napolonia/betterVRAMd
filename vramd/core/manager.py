@@ -2260,6 +2260,11 @@ class VRAMdManager:
                     generation_tokens_per_second=generation_rate,
                     finish_reason=native_finish_reason,
                     context_diagnostics=context_diagnostics,
+                    message_summary=(
+                        native_response.get("assistant_message_summary")
+                        if isinstance(native_response.get("assistant_message_summary"), str)
+                        else None
+                    ),
                 )
                 if saw_tool_call:
                     self._tool_call_observed_models.add(request.model_name)
