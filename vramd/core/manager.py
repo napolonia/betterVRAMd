@@ -2251,6 +2251,11 @@ class VRAMdManager:
                 native_finish_reason = native_response.get("finish_reason")
                 if not isinstance(native_finish_reason, str):
                     native_finish_reason = None
+                assistant_message_summary = native_response.get("assistant_message_summary")
+                if isinstance(assistant_message_summary, str):
+                    # Keep this persistence-only metadata off InferenceResult so
+                    # request snapshots and public inference diagnostics stay unchanged.
+                    request.assistant_message_summary = assistant_message_summary
                 result = InferenceResult(
                     text=result_text,
                     prompt_tokens=prompt_tokens,
@@ -2260,11 +2265,6 @@ class VRAMdManager:
                     generation_tokens_per_second=generation_rate,
                     finish_reason=native_finish_reason,
                     context_diagnostics=context_diagnostics,
-                    message_summary=(
-                        native_response.get("assistant_message_summary")
-                        if isinstance(native_response.get("assistant_message_summary"), str)
-                        else None
-                    ),
                 )
                 if saw_tool_call:
                     self._tool_call_observed_models.add(request.model_name)
