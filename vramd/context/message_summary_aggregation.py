@@ -9,7 +9,7 @@ from typing import Any
 
 _SECTIONS = ("CONTEXT", "RETAIN", "OPEN")
 _SECTION_HEADINGS = frozenset(_SECTIONS)
-_BULLET_PREFIX = re.compile(r"^(?:[-*+]\\s+|\\d+\\.\\s+)")
+_BULLET_PREFIX = re.compile(r"^(?:[-*+]\s+|\d+\.\s+)")
 
 
 def parse_message_summary(summary: str) -> dict[str, Any]:
@@ -74,11 +74,15 @@ def build_aggregated_message_summary_context(
             values = entry.get(key, ())
             if not isinstance(values, Sequence) or isinstance(values, (str, bytes)):
                 raise ValueError(f"Aggregated {section} values must be a sequence.")
-            normalized = [" ".join(value.split()) for value in values if isinstance(value, str) and value.strip()]
+            normalized = [
+                " ".join(value.split())
+                for value in values
+                if isinstance(value, str) and value.strip()
+            ]
             if normalized:
                 sections[section].append(f"#{ordinal} {'; '.join(normalized)}")
 
-    return "\\n\\n".join(
-        f"{section}:\\n" + "\\n".join(sections[section])
+    return "\n\n".join(
+        f"{section}:\n" + "\n".join(sections[section])
         for section in _SECTIONS
     )
