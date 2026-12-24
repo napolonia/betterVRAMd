@@ -121,6 +121,15 @@ def test_gpu_budget_overcommit_is_a_session_only_runtime_setting(manager):
     assert manager.config.allow_gpu_overcommit is True
 
 
+
+def test_message_summary_strategy_is_opt_in_and_requires_worker_restart(manager):
+    assert manager.config.context_message_summaries_enabled is False
+
+    with pytest.raises(ValueError, match="not editable"):
+        manager.update_config({"context_message_summaries_enabled": True})
+
+    assert manager.config.context_message_summaries_enabled is False
+
 def test_sleep_before_unload_is_runtime_editable_and_propagated(manager):
     assert manager.config.sleep_before_unload is False
 
