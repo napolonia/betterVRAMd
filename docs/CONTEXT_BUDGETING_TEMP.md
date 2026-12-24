@@ -4,7 +4,7 @@
 
 **Branch:** `vmm-sleep-wake`
 
-**Architecture design:** [Context Management Architecture (TEMP)](CONTEXT_MANAGEMENT_ARCHITECTURE_TEMP.md) defines the proposed standalone subsystem, its responsibilities, context strategies, Tool-continuation invariants, summary lifecycle, and deferred design decisions. This document remains the focused budgeting/compaction implementation plan.
+**Architecture design:** [Context Management Architecture (TEMP)](CONTEXT_MANAGEMENT_ARCHITECTURE.md) defines the proposed standalone subsystem, its responsibilities, context strategies, Tool-continuation invariants, summary lifecycle, and deferred design decisions. This document remains the focused budgeting/compaction implementation plan.
 
 ## Problem
 
