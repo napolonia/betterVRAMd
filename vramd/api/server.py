@@ -4671,19 +4671,6 @@ class BetterVRAMdAPI:
         request.context_source["timeline_generation"] = conversation_snapshot[
             "timeline_generation"
         ]
-        if message_summaries_enabled:
-            request.context_summary_source = database.build_canonical_history_summary_manifest(
-                conversation_id,
-                canonical_history_manifest,
-                current_client_message_id=current_client_message_id,
-                expected_timeline_generation=conversation_snapshot["timeline_generation"],
-                protected_recent_turns=(
-                    getattr(self.config, "context_protected_recent_turns", 0)
-                    if getattr(self.config, "context_history_retention", "maximum") == "protect_recent"
-                    else 0
-                ),
-                user_group_count=1,
-            )
         canonical_entries = {
             entry["message_id"]: entry
             for entry in request.context_source["messages"]
