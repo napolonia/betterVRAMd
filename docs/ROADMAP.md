@@ -189,7 +189,7 @@ The Library stores and manages TXT, Markdown, and PDF files. Automated/parser ev
 
 ## Priority 8 — Conversation context management and history compaction
 
-<badge color="success">COMPLETE — 2026-12-24</badge>
+**Status: COMPLETE — 2026-12-24**
 
 P8 is implemented and user-verified. The delivered production strategy set is **Strategy 0 + Strategy 1 + Strategy 3**:
 
