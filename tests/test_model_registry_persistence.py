@@ -700,9 +700,20 @@ def test_startup_initialization_preference_is_persisted(tmp_path: Path):
     registered = registry.register(model_path)
     assert registered.startup_initialize is False
 
-    registry.set_startup_initialization("example", True)
+    registry.set_startup_initialization(
+        "example",
+        True,
+        {"gpu": 0.65, "context_size": 4096, "parallel_requests": 2},
+    )
     restored = ModelRegistry(tmp_path, manifest)
     assert restored.get("example").startup_initialize is True
+    assert restored.get("example").startup_initialization_options == {
+        "gpu": 0.65, "context_size": 4096, "parallel_requests": 2,
+    }
 
     restored.set_startup_initialization("example", False)
-    assert ModelRegistry(tmp_path, manifest).get("example").startup_initialize is False
+    disabled = ModelRegistry(tmp_path, manifest).get("example")
+    assert disabled.startup_initialize is False
+    assert disabled.startup_initialization_options == {
+        "gpu": 0.65, "context_size": 4096, "parallel_requests": 2,
+    }
