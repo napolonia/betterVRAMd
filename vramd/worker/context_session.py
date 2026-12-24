@@ -475,9 +475,15 @@ class ManagedContextSessionStore:
                                 "messages": copy.deepcopy(revised_messages),
                                 "provenance": copy.deepcopy(revised_provenance),
                             }
-                    return self._budget_exceeded(
+                    failure = self._budget_exceeded(
                         session, measurements, usable_budget, safety_margin
                     )
+                    failure["error"]["message"] = (
+                        "The summary-only context exceeds the usable model input budget; "
+                        "the one-oldest-summary fallback is exhausted or no historical "
+                        "message summary remains."
+                    )
+                    return failure
 
                 canonical_source_available = (
                     isinstance(session.get("canonical_history_source_manifest"), Mapping)
