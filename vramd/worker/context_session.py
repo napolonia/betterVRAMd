@@ -39,7 +39,7 @@ class ContextSessionError(RuntimeError):
 
 
 class ManagedContextSessionStore:
-    """Keep the current candidate and pinned source isolated by logical turn."""
+    """Keep candidate state per turn; summary paths require explicit opt-in."""
 
     def __init__(
         self,
@@ -537,8 +537,8 @@ class ManagedContextSessionStore:
                             "summary_source_manifest": copy.deepcopy(session["summary_source_manifest"]),
                         }
 
-                # Without a reusable summary, keep the complete candidate when
-                # it fits. Historical summary generation is pressure-driven.
+                # Keep the complete candidate when it fits. Optional historical
+                # summarization is considered only when explicitly enabled.
                 if measurements["model_position_count"] <= usable_budget:
                     logger.debug(
                         "[CONTEXT_TRACE] phase=decision request=%s turn=%s stage=%s sequence=%s revision=%s decision=accept positions=%s usable_budget=%s summary_applied=%s summary_generated=%s",
@@ -607,9 +607,8 @@ class ManagedContextSessionStore:
                                 "summary_source_manifest": copy.deepcopy(session["summary_source_manifest"]),
                             }
 
-                # The production path has an independently pinned canonical
-                # snapshot. Generate from that source before request-only pruning;
-                # the summary can cover canonical rows absent from inference selection.
+                # Optional historical summarization can use the independently pinned
+                # canonical snapshot, including rows absent from inference selection.
                 if (
                     self._summarization_enabled
                     and canonical_source_available
