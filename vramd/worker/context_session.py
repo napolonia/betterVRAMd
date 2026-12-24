@@ -238,10 +238,10 @@ class ManagedContextSessionStore:
                 summary = self._summary_persistence.load_message_summary(
                     message_id, source_fingerprint
                 )
+                # A per-message summary is an optional representation. If it is
+                # absent, retain the canonical message and its original provenance.
                 if not isinstance(summary, str) or not summary.strip():
-                    raise ContextSessionError(
-                        f"Historical message {message_id} has no valid stored summary."
-                    )
+                    continue
                 messages[index] = copy.deepcopy(dict(message))
                 messages[index]["content"] = summary
                 provenance[index] = {
@@ -441,75 +441,18 @@ class ManagedContextSessionStore:
                     session["summary_lookup_attempted"], session["summary_generation_attempted"],
                     session["summary_applied"],
                 )
-                if self._message_summaries_enabled:
-                    attempted_stages = set(
-                        session.get("message_summary_trim_attempted_stage_sequences", [])
+                if self._message_summaries_enabled and (
+                    measurements["model_position_count"] <= usable_budget
+                ):
+                    # Summary substitution is only an optimisation. A candidate
+                    # that fits must be accepted without trimming any history.
+                    logger.debug(
+                        "[CONTEXT_TRACE] phase=decision request=%s turn=%s stage=%s sequence=%s revision=%s decision=accept positions=%s usable_budget=%s summary_strategy=true",
+                        model_turn_request_id, turn_id, session["stage_id"],
+                        session["stage_sequence"], session["candidate_revision"],
+                        measurements["model_position_count"], usable_budget,
                     )
-                    stage_sequence = session["stage_sequence"]
-                    if stage_sequence not in attempted_stages:
-                        oldest_index = next(
-                            (
-                                index for index, source in enumerate(session["provenance"])
-                                if isinstance(source, Mapping)
-                                and source.get("kind") == "message_summary"
-                            ),
-                            None,
-                        )
-                        if oldest_index is not None:
-                            target_source = session["provenance"][oldest_index]
-                            target_message_id = target_source.get("message_id")
-                            remove_indices = {
-                                index for index, source in enumerate(session["provenance"])
-                                if index == oldest_index
-                                or (
-                                    isinstance(source, Mapping)
-                                    and source.get("message_id") == target_message_id
-                                    and source.get("component") == "persisted_tool_protocol"
-                                )
-                            }
-                            revised_messages = [
-                                message for index, message in enumerate(session["messages"])
-                                if index not in remove_indices
-                            ]
-                            revised_provenance = [
-                                source for index, source in enumerate(session["provenance"])
-                                if index not in remove_indices
-                            ]
-                            session["message_summary_trim_attempted_stage_sequences"] = sorted(
-                                attempted_stages | {stage_sequence}
-                            )
-                            self.replace_candidate(
-                                turn_id,
-                                stage_id=session["stage_id"],
-                                stage_sequence=stage_sequence,
-                                current_revision=session["candidate_revision"],
-                                messages=revised_messages,
-                                provenance=revised_provenance,
-                            )
-                            logger.warning(
-                                "[CONTEXT_TRACE] phase=message_summary_trim_oldest request=%s turn=%s stage=%s sequence=%s removed_message=%s remaining_summaries=%s",
-                                model_turn_request_id, turn_id, session["stage_id"],
-                                stage_sequence, target_message_id,
-                                sum(
-                                    1 for source in revised_provenance
-                                    if isinstance(source, Mapping)
-                                    and source.get("kind") == "message_summary"
-                                ),
-                            )
-                            return {
-                                "decision": "revise",
-                                "messages": copy.deepcopy(revised_messages),
-                                "provenance": copy.deepcopy(revised_provenance),
-                            }
-                    failure = self._budget_exceeded(
-                        session, measurements, usable_budget, safety_margin
-                    )
-                    failure["error"]["message"] = (
-                        "The summary-only context exceeds the usable model input budget; "
-                        "the one-oldest-summary fallback is exhausted or no historical "
-                        "message summary remains."
-                    )
-                    return failure
+                    return {"decision": "accept"}
 
                 canonical_source_available = (
                     isinstance(session.get("canonical_history_source_manifest"), Mapping)
