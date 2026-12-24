@@ -583,7 +583,10 @@ class ManagedContextSessionStore:
                                 messages=revised_messages,
                                 provenance=revised_provenance,
                             )
-                            session["summary_source_manifest"] = copy.deepcopy(expanded_manifest)
+                            # The generator may have trimmed the oldest source message
+                            # after a context-budget failure. Keep the manifest it actually
+                            # summarized; restoring expanded_manifest here would make the
+                            # candidate provenance disagree with its declared coverage.
                             session["summary_request_id"] = summary_request_id
                             session["summary_generated"] = True
                             self._record_summary_diagnostics(
@@ -1443,6 +1446,10 @@ class ManagedContextSessionStore:
                     failure_code="context_summary_candidate_rejected",
                 )
                 return None
+            # This is the manifest used for the successful generation attempt.
+            # In particular, it may differ from the requested manifest when the
+            # one-oldest-message budget retry removed its first source entry.
+            session["summary_source_manifest"] = copy.deepcopy(working_manifest)
             self._record_summary_diagnostics(
                 session,
                 "historical_chat",
