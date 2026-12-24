@@ -4,15 +4,26 @@
   function createConfirmationDialog(doc) {
     const overlay = doc.getElementById("confirmation-modal");
     const dialog = doc.getElementById("confirmation-dialog");
+    const eyebrow = doc.getElementById("confirmation-eyebrow");
     const title = doc.getElementById("confirmation-title");
     const message = doc.getElementById("confirmation-message");
     const input = doc.getElementById("confirmation-input");
     const cancelButton = doc.getElementById("confirmation-cancel");
     const confirmButton = doc.getElementById("confirmation-ok");
     const alternateButton = doc.getElementById("confirmation-alternate");
+    const progressRow = doc.getElementById("confirmation-progress-row");
+    const progress = doc.getElementById("confirmation-progress");
+    const progressValue = doc.getElementById("confirmation-progress-value");
     let pending = null;
+    const operations = new Map();
+    let nextOperationId = 0;
+    let updateSequence = 0;
+    let dismissedThrough = 0;
+    let visibleOperationId = null;
+    let statusSuppressed = false;
 
-    if (!overlay || !dialog || !title || !message || !input || !cancelButton || !confirmButton || !alternateButton) {
+    if (!overlay || !dialog || !eyebrow || !title || !message || !input || !cancelButton || !confirmButton || !alternateButton
+      || !progressRow || !progress || !progressValue) {
       throw new Error("The confirmation dialog markup is incomplete.");
     }
 
@@ -29,21 +40,101 @@
         .filter((element) => !element.hidden && element.getClientRects().length > 0);
     }
 
+    function pruneFinishedOperations() {
+      const finished = [...operations.values()]
+        .filter((item) => !item.active)
+        .sort((left, right) => left.updatedSequence - right.updatedSequence);
+      while (finished.length > 20) {
+        const oldest = finished.shift();
+        operations.delete(oldest.id);
+      }
+    }
+
+    function selectedOperation() {
+      const rows = [...operations.values()];
+      const active = rows.filter((item) => item.active && !item.dismissed)
+        .sort((left, right) => left.updatedSequence - right.updatedSequence).at(-1);
+      if (active) return active;
+      return rows
+        .filter((item) => !item.active && !item.dismissed && item.updatedSequence > dismissedThrough)
+        .sort((left, right) => left.updatedSequence - right.updatedSequence).at(-1) || null;
+    }
+
+    function restoreConfirmationPresentation() {
+      overlay.classList.remove("is-status");
+      dialog.setAttribute("role", "dialog");
+      dialog.setAttribute("aria-modal", "true");
+      dialog.setAttribute("aria-labelledby", "confirmation-title");
+      dialog.setAttribute("aria-describedby", "confirmation-message");
+      eyebrow.textContent = "CONFIRM ACTION";
+      cancelButton.hidden = false;
+      confirmButton.hidden = false;
+      alternateButton.hidden = true;
+      progressRow.hidden = true;
+      progress.hidden = true;
+      progress.removeAttribute("value");
+      progressValue.hidden = true;
+      progressValue.textContent = "";
+    }
+
+    function renderStatus() {
+      if (pending || statusSuppressed) return;
+      const current = selectedOperation();
+      if (!current) {
+        visibleOperationId = null;
+        overlay.hidden = true;
+        overlay.classList.remove("is-status");
+        return;
+      }
+      visibleOperationId = current.id;
+      overlay.hidden = false;
+      overlay.classList.add("is-status");
+      dialog.setAttribute("role", current.error ? "alert" : "status");
+      dialog.removeAttribute("aria-modal");
+      dialog.setAttribute("aria-labelledby", "confirmation-title");
+      dialog.setAttribute("aria-describedby", "confirmation-message");
+      eyebrow.textContent = "OPERATION";
+      title.textContent = current.title;
+      message.textContent = current.message;
+      input.hidden = true;
+      cancelButton.hidden = true;
+      alternateButton.hidden = true;
+      confirmButton.hidden = current.active;
+      confirmButton.textContent = "Dismiss";
+      confirmButton.classList.remove("danger");
+      progressRow.hidden = !current.active;
+      progress.hidden = !current.active;
+      if (current.active && Number.isFinite(current.percentage)) {
+        progress.value = Math.max(0, Math.min(100, current.percentage));
+        progressValue.textContent = Math.round(progress.value) + "%";
+        progressValue.hidden = false;
+      } else {
+        progress.removeAttribute("value");
+        progressValue.textContent = "";
+        progressValue.hidden = true;
+      }
+      dialog.setAttribute("aria-live", current.error ? "assertive" : "polite");
+    }
+
     function settle(result) {
       if (!pending) return;
       const current = pending;
       pending = null;
       overlay.hidden = true;
-      confirmButton.classList.remove("danger");
-      alternateButton.classList.remove("danger");
+      statusSuppressed = false;
+      restoreConfirmationPresentation();
       current.resolve(result);
       if (current.returnFocus?.isConnected) current.returnFocus.focus();
+      renderStatus();
     }
 
     function open(text, options, mode, initialValue = "") {
       if (pending) return Promise.resolve(mode === "confirm" ? false : null);
 
+      statusSuppressed = true;
+      restoreConfirmationPresentation();
       const returnFocus = doc.activeElement;
+      eyebrow.textContent = "CONFIRM ACTION";
       title.textContent = options.title || (mode === "prompt" ? "Enter a value" : "Please confirm");
       message.textContent = String(text ?? "");
       cancelButton.textContent = options.cancelLabel || "Cancel";
@@ -65,8 +156,6 @@
           input,
         };
       });
-      // Destructive confirmations default to Cancel; text-entry dialogs focus
-      // the field so the user can edit the supplied value immediately.
       if (mode === "prompt") {
         input.focus();
         input.select?.();
@@ -92,16 +181,96 @@
       settle(pending?.mode === "prompt" || pending?.mode === "choose" ? null : false);
     }
 
+    function startOperation(operationTitle, initialMessage) {
+      const id = ++nextOperationId;
+      operations.set(id, {
+        id,
+        title: String(operationTitle || "Operation"),
+        message: String(initialMessage || "Working…"),
+        active: true,
+        error: false,
+        percentage: null,
+        dismissed: false,
+        updatedSequence: ++updateSequence,
+      });
+      pruneFinishedOperations();
+      renderStatus();
+      return id;
+    }
+
+    function updateOperation(id, nextMessage, percentage = null) {
+      const current = operations.get(id);
+      if (!current || !current.active) return false;
+      current.message = String(nextMessage || "Working…");
+      current.percentage = Number.isFinite(percentage) ? percentage : null;
+      current.updatedSequence = ++updateSequence;
+      renderStatus();
+      return true;
+    }
+
+    function finishOperation(id, finalMessage, error = false) {
+      const current = operations.get(id);
+      if (!current || !current.active) return false;
+      current.message = String(finalMessage || (error ? "Operation failed." : "Completed."));
+      current.active = false;
+      current.error = Boolean(error);
+      current.percentage = null;
+      current.updatedSequence = ++updateSequence;
+      pruneFinishedOperations();
+      renderStatus();
+      return true;
+    }
+
+    function completeOperation(id, finalMessage) {
+      return finishOperation(id, finalMessage, false);
+    }
+
+    function failOperation(id, finalMessage) {
+      return finishOperation(id, finalMessage, true);
+    }
+
+    function notify(notificationMessage, error = false) {
+      const id = ++nextOperationId;
+      operations.set(id, {
+        id,
+        title: error ? "Attention" : "Notification",
+        message: String(notificationMessage || ""),
+        active: false,
+        error: Boolean(error),
+        percentage: null,
+        dismissed: false,
+        updatedSequence: ++updateSequence,
+      });
+      pruneFinishedOperations();
+      renderStatus();
+      return id;
+    }
+
+    function dismissOperation(id = visibleOperationId) {
+      const current = operations.get(id);
+      if (!current || current.active) return false;
+      current.dismissed = true;
+      dismissedThrough = Math.max(dismissedThrough, current.updatedSequence);
+      for (const [operationId, item] of operations) {
+        if (!item.active && item.updatedSequence <= dismissedThrough) operations.delete(operationId);
+      }
+      renderStatus();
+      return true;
+    }
+
     cancelButton.addEventListener("click", cancel);
     confirmButton.addEventListener("click", () => {
-      if (!pending) return;
+      if (!pending) {
+        dismissOperation();
+        return;
+      }
       settle(pending.mode === "prompt" ? pending.input.value : pending.mode === "choose" ? "branch" : true);
     });
     alternateButton.addEventListener("click", () => {
       if (pending?.mode === "choose") settle("clear");
     });
     overlay.addEventListener("click", (event) => {
-      if (event.target === overlay) cancel();
+      if (event.target === overlay && pending) cancel();
     });
 
     doc.addEventListener("focusin", (event) => {
@@ -123,7 +292,6 @@
         dialog.focus();
         return;
       }
-
       const currentIndex = focusable.indexOf(doc.activeElement);
       const step = event.shiftKey ? -1 : 1;
       const nextIndex = currentIndex < 0
@@ -133,7 +301,17 @@
       focusable[nextIndex].focus();
     });
 
-    return {confirm, prompt, choose};
+    return {
+      confirm,
+      prompt,
+      choose,
+      startOperation,
+      updateOperation,
+      completeOperation,
+      failOperation,
+      notify,
+      dismissOperation,
+    };
   }
 
   if (typeof module !== "undefined" && module.exports) {
