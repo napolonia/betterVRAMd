@@ -1133,28 +1133,28 @@
   }
 
   let noticeDismissTimeout = null;
+  let noticeOperationId = null;
 
   function notice(message) {
-    const node = byId("notice");
     const text = message && typeof message === "object"
       ? formatError(message) : String(message || "");
-    node.textContent = text;
-    node.hidden = !text;
     if (noticeDismissTimeout !== null) {
       window.clearTimeout(noticeDismissTimeout);
       noticeDismissTimeout = null;
     }
+    if (noticeOperationId !== null) {
+      operationFeedback.dismiss(noticeOperationId);
+      noticeOperationId = null;
+    }
     if (!text) return;
 
-    // Keep operation feedback readable without allowing an old dismissal
-    // timer to hide a newer message.
     const isError = /failed|could not|cannot|error|denied/i.test(text);
     const duration = isError ? 12000 : 8000;
+    const operationId = operationFeedback.notify(text, isError);
+    noticeOperationId = operationId;
     noticeDismissTimeout = window.setTimeout(() => {
-      if (node.textContent === text) {
-        node.textContent = "";
-        node.hidden = true;
-      }
+      operationFeedback.dismiss(operationId);
+      if (noticeOperationId === operationId) noticeOperationId = null;
       noticeDismissTimeout = null;
     }, duration);
   }
