@@ -23,7 +23,7 @@ import threading
 import time
 from types import SimpleNamespace
 import uuid
-from dataclasses import fields, is_dataclass
+from dataclasses import asdict, fields, is_dataclass
 from enum import Enum
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
