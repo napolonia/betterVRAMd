@@ -1011,7 +1011,9 @@ def _conversation_content_for_inference(
 def _json_value(value: Any) -> Any:
     """Convert manager snapshots into JSON-safe values."""
     if is_dataclass(value):
-        return _json_value(asdict(value))
+        data = asdict(value)
+        data.pop("_assistant_message_summary", None)
+        return _json_value(data)
     if isinstance(value, dict):
         return {str(key): _json_value(item) for key, item in value.items()}
     if isinstance(value, (list, tuple)):
@@ -10714,7 +10716,7 @@ class BetterVRAMdAPI:
                     client_message_id=f"assistant-request-{request_id}",
                     generation_metadata=generation_metadata,
                 )
-            message_summary = getattr(request, "assistant_message_summary", None)
+            message_summary = getattr(request, "_assistant_message_summary", None)
             if (
                 status == "completed"
                 and isinstance(message_summary, str)
