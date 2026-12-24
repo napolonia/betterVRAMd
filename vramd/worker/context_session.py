@@ -413,9 +413,10 @@ class ManagedContextSessionStore:
                     session["summary_lookup_attempted"], session["summary_generation_attempted"],
                     session["summary_applied"],
                 )
+                if measurements["model_position_count"] <= usable_budget:
+                    return {"decision": "accept"}
+
                 if self._message_summaries_enabled:
-                    if measurements["model_position_count"] <= usable_budget:
-                        return {"decision": "accept"}
                     attempted_stages = set(
                         session.get("message_summary_trim_attempted_stage_sequences", [])
                     )
