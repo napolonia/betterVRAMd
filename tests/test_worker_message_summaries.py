@@ -1,5 +1,7 @@
 from types import SimpleNamespace
 
+import pytest
+
 from vramd.inference.base import InferenceResult
 from vramd.worker.process import WorkerProcess
 
