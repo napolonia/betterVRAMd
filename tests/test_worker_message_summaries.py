@@ -127,7 +127,7 @@ def test_worker_does_not_split_or_retry_actual_h5_message_after_input_budget_err
 
     def generate(messages, **kwargs):
         prompt = messages[1]["content"]
-        source = prompt.split("SOURCE MATERIAL:\\n", 1)[1]
+        source = prompt.split("SOURCE MATERIAL:\n", 1)[1]
         generation_calls.append((prompt, source, kwargs))
         # This is the failure recorded for the live H5 request: the full
         # rendered summary prompt, including its instructions, exceeds the
@@ -162,12 +162,13 @@ def test_worker_does_not_split_or_retry_actual_h5_message_after_input_budget_err
     assert len(generation_calls) == 1
     assert generation_calls[0][2]["max_tokens"] == 512
     assert generation_calls[0][2]["max_input_tokens"] == 3379
-    assert generation_calls[0][1].split("MESSAGE ROLE: user\\n\\n", 1)[1] == content
+    assert generation_calls[0][1].split("MESSAGE ROLE: user\n\n", 1)[1] == content
     assert content.count("Register ") == 52
     assert "Register 001:" in content
     assert "Register 052:" in content
     assert database.published == []
     assert database.get_message_summary("user-h5", "a" * 64) is None
+
 
 def test_worker_continues_when_optional_message_summary_cannot_be_generated(monkeypatch):
     database = MessageSummaryDatabase()
