@@ -145,9 +145,9 @@ Mandatory material is not a first-line compaction target. If mandatory material 
 
 ### 5.2 Recent verbatim material
 
-Recent completed conversation turns should normally remain in their original form, subject to the budget. The exact recent window may be adaptive and model/context dependent.
+The latest current user message remains in its original, complete form. Eligible historical messages may be represented by their valid per-message summaries and, when Strategy 3 is enabled, one temporary aggregate. The amount of historical context that survives is then governed by the usable budget and Strategy 0's oldest-first reduction.
 
-Verbatim retention is valuable for exact wording, references, code, identifiers, corrections, and details that summaries may lose.
+Verbatim retention remains valuable for exact wording, references, code, identifiers, corrections, and details that summaries may lose; the current implementation does not guarantee that all recent completed messages remain verbatim when aggregation is enabled.
 
 ### 5.3 Derived summaries
 
@@ -331,7 +331,7 @@ The read-only per-message summary viewer reports saved, missing, and stale persi
 
 ## 10. Failure and observability
 
-If summary generation fails, Context Management must fall back to request-only compaction of older eligible complete Chat turns. This changes only the inference representation; canonical database history remains untouched. It must then reprocess and revalidate the candidate.
+If per-message summary generation fails or a saved summary is missing/stale, canonical messages remain authoritative. If the prepared inference candidate exceeds budget, Context applies Strategy 0: remove the oldest entry from the temporary aggregate when present, then remove one oldest eligible historical message per revision, reprocessing and revalidating the candidate each time. This changes only the inference representation; canonical database history remains untouched.
 
 If mandatory content cannot fit after this safe compaction, Context Management must stop before calling the model backend and return a clear application-level error.
 
@@ -342,7 +342,7 @@ Diagnostics should make it possible to understand:
 - Which model/runtime context capacity was used.
 - Generation reserve and safety margin.
 - Input accounting before and after compaction.
-- Which turns or material were compacted or represented by summaries.
+- Which historical messages or aggregate entries were removed or represented by summaries.
 - Whether Tool definitions/results contributed materially to the budget.
 - Why preflight failed, if it failed.
 
@@ -523,7 +523,7 @@ The canonical active-chat source snapshot is pinned for the lifetime of the logi
 
 The logical provenance categories are:
 
-1. **Canonical active-chat history:** persisted messages reconstructed from the authoritative active Chat timeline, including the current persisted user message. Only older, complete eligible turns may be represented by durable summary context. The current user turn remains verbatim and is not summary-eligible until its assistant outcome is finalized and persisted.
+1. **Canonical active-chat history:** persisted messages reconstructed from the authoritative active Chat timeline, including the current persisted user message. Eligible historical user/assistant messages may be represented by their per-message summaries and the Strategy 3 aggregate. The incoming current user message remains verbatim and separate; it is not part of historical aggregation.
 2. **Request instructions:** system/developer messages supplied for the current inference request. They must be preserved and reapplied at every stage, but are not part of the durable Chat summary.
 3. **Active-turn additions:** assistant Tool-call messages, completed Tool results, and any other transient protocol material accumulated inside the native logical turn but not yet finalized into canonical persisted history. These must remain ordered and coherent across every stage and must not be compacted as ordinary old history.
 
@@ -557,11 +557,11 @@ A failed preparation must stop before inference submission and produce a request
 
 All preparation retries, progressive compaction attempts, and same-Worker summary inference belong to the lifetime of the already-awake Worker request. Context Management must not independently sleep or wake the model. On terminal preparation failure, request cleanup must release every in-flight/awake reference and pending native stage resource. Control then returns to the Scheduler's normal queue-aware lifecycle policy; when no further work is queued for that Worker, it must be allowed to sleep rather than being kept awake by the failed preparation.
 
-### 16.7 Contract boundary, not final wire schema
+### 16.7 Implemented contract and wire-schema reference
 
-This section defines the responsibilities and information that must cross the boundary. It does not finalize IPC command names, JSON field names, exact stage-state serialization, retry protocol, SQL schema, or compaction policy.
+The logical responsibilities in this section are implemented. The current IPC command names, JSON fields, correlation tuple, stage state, reply behavior, cancellation, and shutdown handling are documented in `docs/worker-ipc.md`. This architecture records the ownership and validation boundary; it is not a second wire-schema specification.
 
-The first implementation slice should turn this logical contract into explicit Python and C++ types and state transitions only after the remaining feedback/rebuild questions are resolved. It must preserve the native Tool loop and the existing Manager/Scheduler/Worker/Toolbox ownership boundaries.
+The implementation preserves the native Tool loop and the existing Manager/Scheduler/Worker/Toolbox ownership boundaries.
 
 ## 17. Implemented validation feedback protocol
 
