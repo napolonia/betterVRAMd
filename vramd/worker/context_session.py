@@ -493,6 +493,37 @@ class ManagedContextSessionStore:
                 ):
                     # Summary substitution is only an optimisation. A candidate
                     # that fits must be accepted without trimming any history.
+                    summary_message_ids = [
+                        source.get("message_id")
+                        for source in session["provenance"]
+                        if isinstance(source, Mapping)
+                        and source.get("kind") == "message_summary"
+                        and isinstance(source.get("message_id"), str)
+                    ]
+                    canonical_message_ids = [
+                        source.get("message_id")
+                        for source in session["provenance"]
+                        if isinstance(source, Mapping)
+                        and source.get("kind") == "canonical_history"
+                        and isinstance(source.get("message_id"), str)
+                        and source.get("selection_kind") != "current_user"
+                    ]
+                    current_user_message_ids = [
+                        source.get("message_id")
+                        for source in session["provenance"]
+                        if isinstance(source, Mapping)
+                        and source.get("kind") == "canonical_history"
+                        and source.get("selection_kind") == "current_user"
+                        and isinstance(source.get("message_id"), str)
+                    ]
+                    logger.debug(
+                        "[CONTEXT_TRACE] phase=inference_context_ready request=%s turn=%s stage=%s sequence=%s revision=%s summary_message_ids=%s canonical_history_message_ids=%s current_user_message_ids=%s",
+                        model_turn_request_id, turn_id, session["stage_id"],
+                        session["stage_sequence"], session["candidate_revision"],
+                        ",".join(summary_message_ids),
+                        ",".join(canonical_message_ids),
+                        ",".join(current_user_message_ids),
+                    )
                     logger.debug(
                         "[CONTEXT_TRACE] phase=decision request=%s turn=%s stage=%s sequence=%s revision=%s decision=accept positions=%s usable_budget=%s summary_strategy=true",
                         model_turn_request_id, turn_id, session["stage_id"],
@@ -691,6 +722,15 @@ class ManagedContextSessionStore:
                     protected_recent_turns=policy["protected_recent_turns"],
                 )
                 if removable_message_id is not None:
+                    removed_representation = next(
+                        (
+                            source.get("kind")
+                            for source in session["provenance"]
+                            if isinstance(source, Mapping)
+                            and source.get("message_id") == removable_message_id
+                        ),
+                        "unknown",
+                    )
                     revised_messages, revised_provenance = revised_candidate_without_message(
                         session["messages"],
                         session["provenance"],
@@ -714,10 +754,17 @@ class ManagedContextSessionStore:
                     session["compacted_message_count"] += 1
                     session["compacted_message_ids"].append(removable_message_id)
                     logger.warning(
-                        "[CONTEXT_TRACE] phase=history_trim_oldest_message request=%s turn=%s stage=%s sequence=%s revision=%s removed_message=%s remaining_history_messages=%s",
+                        "[CONTEXT_TRACE] phase=history_trim_oldest_message request=%s turn=%s stage=%s sequence=%s revision=%s removed_message=%s removed_representation=%s remaining_summary_message_ids=%s remaining_history_messages=%s",
                         model_turn_request_id, turn_id, session["stage_id"],
                         session["stage_sequence"], session["candidate_revision"],
-                        removable_message_id,
+                        removable_message_id, removed_representation,
+                        ",".join(
+                            source.get("message_id")
+                            for source in revised_provenance
+                            if isinstance(source, Mapping)
+                            and source.get("kind") == "message_summary"
+                            and isinstance(source.get("message_id"), str)
+                        ),
                         sum(
                             1 for source in revised_provenance
                             if isinstance(source, Mapping)
