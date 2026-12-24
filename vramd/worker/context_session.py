@@ -309,9 +309,18 @@ class ManagedContextSessionStore:
                 current.get("summary_diagnostics", self._empty_summary_diagnostics())
                 if current is not None else self._empty_summary_diagnostics()
             ),
-            "instructions": copy.deepcopy(event.get("instructions", {})),
+            "instructions": {
+                "messages": [
+                    copy.deepcopy(dict(message))
+                    for message in messages
+                    if isinstance(message, Mapping)
+                    and message.get("role") in {"system", "developer"}
+                ]
+            },
             "request_config": copy.deepcopy(event.get("request_config", {})),
-            "dependencies": copy.deepcopy(event.get("dependencies", {})),
+            "dependencies": {
+                "items": copy.deepcopy(source_manifest.get("dependencies", []))
+            },
             "stage_id": stage_id,
             "stage_sequence": stage_sequence,
             "candidate_revision": 0,
