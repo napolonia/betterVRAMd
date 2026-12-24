@@ -1154,8 +1154,10 @@
     noticeOperationId = operationId;
     noticeDismissTimeout = window.setTimeout(() => {
       operationFeedback.dismiss(operationId);
-      if (noticeOperationId === operationId) noticeOperationId = null;
-      noticeDismissTimeout = null;
+      if (noticeOperationId === operationId) {
+        noticeOperationId = null;
+        noticeDismissTimeout = null;
+      }
     }, duration);
   }
 
