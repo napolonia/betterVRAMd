@@ -962,6 +962,34 @@ def test_queue_worker_completion_persists_assistant_message(conversation_api):
     ]
 
 
+def test_message_summaries_endpoint_lists_per_message_persistence(conversation_api):
+    manager, base = conversation_api
+    _, created = call(base, "/v1/conversations", method="POST", payload={})
+    conversation_id = created["data"]["id"]
+    user = manager.conversation_database.append_message(
+        conversation_id, "user", "Original prompt"
+    )
+    assistant = manager.conversation_database.append_assistant_response(
+        conversation_id, "Final answer"
+    )
+    assert manager.conversation_database.publish_message_summary(
+        user["id"], "Summary of the prompt.",
+        expected_source_fingerprint=_message_fingerprint(user),
+    )
+
+    status, response = call(
+        base,
+        f"/v1/conversations/{conversation_id}/message-summaries",
+    )
+    assert status == 200
+    assert response["data"]["total_count"] == 2
+    assert response["data"]["saved_count"] == 1
+    assert response["data"]["missing_count"] == 1
+    assert response["data"]["messages"][0]["summary"] == "Summary of the prompt."
+    assert response["data"]["messages"][1]["message_id"] == assistant["id"]
+    assert response["data"]["messages"][1]["status"] == "missing"
+
+
 def test_conversation_turn_resolves_explicit_library_document_and_persists_reference(conversation_api):
     manager, base = conversation_api
     _, created = call(base, "/v1/conversations", method="POST", payload={})
