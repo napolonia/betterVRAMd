@@ -1259,9 +1259,9 @@ class ManagedContextSessionStore:
                 map_first=False,
             )
             logger.debug(
-                "[CONTEXT_TRACE] phase=summary_inference_complete request=%s turn=%s stage=%s summary_tokens=%s history_tokens=%s",
+                "[CONTEXT_TRACE] phase=summary_inference_complete request=%s turn=%s stage=%s",
                 session.get("model_turn_request_id"), session.get("turn_id"),
-                session.get("stage_id"), artifact.summary_tokens, artifact.history_tokens,
+                session.get("stage_id"),
             )
             published = self.publish_persisted_summary(
                 session["conversation_id"],
