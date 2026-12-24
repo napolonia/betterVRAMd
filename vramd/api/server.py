@@ -10700,13 +10700,13 @@ class BetterVRAMdAPI:
                 }
                 if tool_protocol:
                     response_options["tool_protocol"] = tool_protocol
-                append_response(
+                assistant_message = append_response(
                     user_message["conversation_id"],
                     content,
                     **response_options,
                 )
             else:
-                database.append_message(
+                assistant_message = database.append_message(
                     user_message["conversation_id"],
                     "assistant",
                     content,
@@ -10714,6 +10714,23 @@ class BetterVRAMdAPI:
                     client_message_id=f"assistant-request-{request_id}",
                     generation_metadata=generation_metadata,
                 )
+            message_summary = getattr(result, "message_summary", None)
+            if (
+                status == "completed"
+                and isinstance(message_summary, str)
+                and isinstance(assistant_message, Mapping)
+                and isinstance(assistant_message.get("id"), str)
+            ):
+                try:
+                    database.publish_message_summary(
+                        assistant_message["id"], message_summary
+                    )
+                except Exception:
+                    logger.warning(
+                        "Could not persist assistant message summary for request %s.",
+                        request_id,
+                        exc_info=True,
+                    )
         except Exception:
             logger.exception(
                 "Could not persist conversation outcome for inference request %s",
