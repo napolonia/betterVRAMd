@@ -346,6 +346,9 @@ test("concurrent operation progress remains associated with its originating oper
   api.updateOperation(first, "Loading model weights…", 42);
   assert.equal(elements.get("confirmation-title").textContent, "Model load");
   api.completeOperation(second, "Plugin updated.");
+  assert.equal(elements.get("confirmation-title").textContent, "Plugin update");
+  assert.equal(elements.get("confirmation-message").textContent, "Plugin updated.");
+  api.updateOperation(first, "Finishing model load…", 88);
   assert.equal(elements.get("confirmation-title").textContent, "Model load");
   api.completeOperation(first, "Model ready.");
   assert.equal(elements.get("confirmation-message").textContent, "Model ready.");
