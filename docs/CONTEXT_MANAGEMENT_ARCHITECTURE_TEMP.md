@@ -1,6 +1,6 @@
 # Context Management Architecture (TEMP)
 
-**Status:** TEMP architecture under implementation reconciliation. Sections describing proposed behavior are not evidence of shipped behavior. The current implemented summary/compaction contract is recorded in Sections 5–6, 9, 15–19, and the current implementation decision section; older proposals that conflict with those sections are superseded.
+**Status:** SUPERSEDED historical TEMP draft. The reconciled, code-backed architecture is now [Context Management Architecture](CONTEXT_MANAGEMENT_ARCHITECTURE.md). This file is retained temporarily as a review trail and is not the active architecture specification.
 
 **Related implementation plan:** [Context Budgeting and History Compaction](CONTEXT_BUDGETING_TEMP.md)  
 **Roadmap:** Priority 8 — Conversation context management and history compaction (see [ROADMAP.md](ROADMAP.md)).  
