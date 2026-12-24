@@ -64,10 +64,12 @@ The current summary template is functional but not final. Live examples showed r
 
 ### Documentation
 
-- [P8.5 — Context Budgeting and Request-Only Compaction (TEMP)](CONTEXT_P8_5_BUDGETING_COMPACTION_SLICE_TEMP.md)
-- [P8.6 Context Summarization (TEMP)](CONTEXT_P8_6_SUMMARIZATION_SLICE_TEMP.md)
-- [Context Management Architecture](CONTEXT_MANAGEMENT_ARCHITECTURE.md)
-- [Worker IPC contract](worker-ipc.md)
+- [Context Manager documentation index](Context/README.md)
+- [Context Manager design](Context/DESIGN.md)
+- [Context Manager architecture](Context/ARCHITECTURE.md)
+- [Context Manager IPC](Context/IPC.md)
+- [Implementation map](Context/IMPLEMENTATION.md)
+- [Testing and acceptance](Context/TESTING.md)
 
 ## Backend startup preparation — IMPLEMENTED, USER-VALIDATED (2026-12-11)
 
