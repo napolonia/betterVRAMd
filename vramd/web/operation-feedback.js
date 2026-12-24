@@ -15,6 +15,7 @@
     const operations = new Map();
     let nextId = 0;
     let updateSequence = 0;
+    let dismissedThrough = 0;
     let visibleId = null;
 
     function selectedOperation() {
@@ -22,8 +23,10 @@
       const active = rows.filter((item) => item.active && !item.dismissed)
         .sort((left, right) => left.updatedSequence - right.updatedSequence).at(-1);
       if (active) return active;
-      const latest = rows.sort((left, right) => left.updatedSequence - right.updatedSequence).at(-1);
-      return latest && !latest.dismissed ? latest : null;
+      const latest = rows
+        .filter((item) => !item.active && !item.dismissed && item.updatedSequence > dismissedThrough)
+        .sort((left, right) => left.updatedSequence - right.updatedSequence).at(-1);
+      return latest || null;
     }
 
     function render() {
@@ -119,6 +122,10 @@
       const current = operations.get(id);
       if (!current || current.active) return false;
       current.dismissed = true;
+      dismissedThrough = Math.max(dismissedThrough, current.updatedSequence);
+      for (const [operationId, item] of operations) {
+        if (!item.active && item.updatedSequence <= dismissedThrough) operations.delete(operationId);
+      }
       render();
       return true;
     }
