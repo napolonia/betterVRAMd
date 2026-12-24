@@ -504,9 +504,8 @@ class WorkerIPCClient:
                             or not isinstance(data.get("source_manifest"), dict)
                             or not isinstance(data.get("messages"), list)
                             or not isinstance(data.get("provenance"), list)
-                            or not isinstance(data.get("instructions"), dict)
+                            or not isinstance(data.get("active_tool_results", []), list)
                             or not isinstance(data.get("request_config"), dict)
-                            or not isinstance(data.get("dependencies"), dict)
                         ):
                             raise WorkerIPCProtocolError("Worker context_prepare event has invalid preparation data.")
                     else:
