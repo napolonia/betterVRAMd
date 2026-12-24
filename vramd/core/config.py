@@ -83,6 +83,7 @@ class VRAMdConfig(BaseModel):
     context_safety_margin_percent: float = Field(default=5.0, ge=0.0, le=100.0, allow_inf_nan=False)
     context_history_retention: Literal["maximum", "protect_recent"] = "maximum"
     context_protected_recent_turns: int = Field(default=0, ge=0, le=1000)
+    context_message_summaries_enabled: bool = False
     
     # Owned llama.cpp worker
     worker_startup_timeout_seconds: int = Field(default=60, ge=1)
@@ -252,6 +253,7 @@ TOML_MAPPING = {
         "safety_margin_percent": "context_safety_margin_percent",
         "history_retention": "context_history_retention",
         "protected_recent_turns": "context_protected_recent_turns",
+        "message_summaries_enabled": "context_message_summaries_enabled",
     },
     "worker": {
         "use_separate_process": "use_separate_process",
@@ -546,6 +548,13 @@ def get_config_field_inventory() -> list[dict]:
             description = (
                 "Number of newest completed canonical exchanges protected when history "
                 "retention is protect_recent. Ignored by maximum. Changes require a Worker restart."
+            )
+        if name == "context_message_summaries_enabled":
+            description = (
+                "When enabled, persist one summary per user and assistant message and use "
+                "summaries only for historical chat context. The current user message remains "
+                "complete. Context overflow removes one oldest historical summary per stage. "
+                "Disabling restores the full-history context path. Changes require a Worker restart."
             )
         if name == "api_api_key_file":
             description = (
