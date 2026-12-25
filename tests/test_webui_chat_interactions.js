@@ -1263,6 +1263,7 @@ test("Models Manage and Registry each have independent live search filters", () 
   assert.match(manage, /const visibleModels = query[\s\S]*?models\.filter/);
   assert.match(manage, /for \(const model of models\)[\s\S]*?picker\.add\(option\)/);
   assert.match(manage, /for \(const model of visibleModels\)/);
+  assert.match(manage, /const advancedState = managedModelAdvancedState/);
   assert.match(css, /\.registered-model-search-label/);
   assert.match(css, /\.managed-model-search-label/);
 });
