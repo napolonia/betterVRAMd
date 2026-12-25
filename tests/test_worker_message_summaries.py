@@ -252,7 +252,7 @@ def test_worker_reports_role_specific_summary_progress(
 
     def generate(_messages, **kwargs):
         kwargs["on_progress"]("summary_model_generation", "Backend detail")
-        return InferenceResult(text="CONTEXT\\n- A concise summary.")
+        return InferenceResult(text="CONTEXT\n- A concise summary.")
 
     monkeypatch.setattr(worker, "_generate_context_summary", generate)
     worker._summarize_conversation_message(
