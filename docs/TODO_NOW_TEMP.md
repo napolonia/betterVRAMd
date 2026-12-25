@@ -49,3 +49,16 @@ Temporary next-session checklist. Implement remaining items in small slices, val
 
 ## 6. Requests
 - In Monitoring -> Requests -> first every time it auto-refreshes, selected text will unselect its annoying. Also each request should have a button for copy, this copy should include #id - model complete/fail phase ... information aswell as request details.
+
+
+## 7. Settings while models are loaded
+
+- Resource & VRAM and Models & Inference global settings must remain editable and saveable even while a model is loaded.
+- Distinguish saving persistent defaults from applying values to the current session. Persistent saves should always be allowed; current-session apply may remain unavailable when runtime state makes it unsafe.
+- Classify settings by when they take effect: immediately, on the next model load, or after application restart. Do not blanket-lock the settings form just because a worker is loaded.
+
+## 8. Models → Manage search
+
+- Add a search field above the Registered models list.
+- With an empty query, show every registered model. As the user types, filter the existing registered list by model name and useful identifying path fields.
+- Keep the existing registration and unregister actions attached to the filtered rows; this is a view filter, not a separate registration workflow.
