@@ -11,6 +11,7 @@ from vramd.inference.base import (
     InferenceContextBudgetError,
     InferenceRequestError,
     InferenceResult,
+    InferenceSummaryOutputLimitError,
     InferenceTimeoutError,
 )
 from vramd.inference.llama_cpp import LlamaCppBackend
@@ -165,6 +166,105 @@ def test_summary_raises_typed_error_for_measured_native_context_overflow():
     )
     client.request.assert_not_called()
 
+
+
+def test_backend_sends_one_original_message_to_dedicated_summary_ipc():
+    backend, client = make_backend()
+    client.request.return_value = {
+        "summary": {
+            "content": "A concise summary.",
+            "metrics": {
+                "source_tokens": 10,
+                "prompt_tokens": 25,
+                "target_tokens": 9,
+                "generated_tokens": 4,
+                "compression_ratio_percent": 40.0,
+                "prompt_processing_duration_ms": 10.0,
+                "generation_duration_ms": 100.0,
+                "timings": {"predicted_per_second": 40.0},
+                "completion_status": "complete",
+                "stop_reason": "eos",
+                "truncated": False,
+                "within_token_budget": True,
+            },
+        },
+    }
+
+    result = backend.generate_summary_message(
+        "The exact original message.",
+        request_tag=73,
+    )
+
+    assert result.text == "A concise summary."
+    assert result.prompt_tokens == 25
+    assert result.completion_tokens == 4
+    assert result.total_duration_seconds == 0.11
+    assert result.finish_reason == "eos"
+    assert result.generation_tokens_per_second == 40.0
+    assert result.history_tokens == 10
+    assert result.summary_tokens == 4
+    assert result.context_diagnostics["compression_ratio_percent"] == 40.0
+    client.request.assert_called_once_with(
+        "summary",
+        {"message": "The exact original message."},
+        timeout=17,
+        request_tag=73,
+    )
+
+
+def test_backend_maps_dedicated_summary_incomplete_error():
+    backend, client = make_backend()
+    client.request.side_effect = WorkerIPCRemoteError(
+        "Summary generation did not finish normally.",
+        code="summary_incomplete",
+        details={"metrics": {"stop_reason": "limit"}},
+    )
+
+    with pytest.raises(InferenceSummaryOutputLimitError, match="summary"):
+        backend.generate_summary_message("A message to summarize.")
+
+    client.request.assert_called_once_with(
+        "summary",
+        {"message": "A message to summarize."},
+        timeout=17,
+    )
+
+
+def test_backend_maps_dedicated_summary_context_overflow():
+    backend, client = make_backend()
+    client.request.side_effect = WorkerIPCRemoteError(
+        "The summary prompt exceeds available context.",
+        code="exceed_context_size_error",
+    )
+
+    with pytest.raises(InferenceContextBudgetError, match="exceeds available context"):
+        backend.generate_summary_message("A message to summarize.")
+
+
+def test_backend_rejects_dedicated_summary_without_complete_metrics():
+    backend, client = make_backend()
+    client.request.return_value = {
+        "summary": {
+            "content": "Possibly incomplete.",
+            "metrics": {
+                "source_tokens": 10,
+                "prompt_tokens": 25,
+                "target_tokens": 9,
+                "generated_tokens": 4,
+                "compression_ratio_percent": 40.0,
+                "prompt_processing_duration_ms": 10.0,
+                "generation_duration_ms": 100.0,
+                "timings": {"predicted_per_second": 40.0},
+                "completion_status": "incomplete",
+                "stop_reason": "limit",
+                "truncated": False,
+                "within_token_budget": True,
+            },
+        },
+    }
+
+    with pytest.raises(InferenceRequestError, match="did not confirm complete generation"):
+        backend.generate_summary_message("A message to summarize.")
 
 def test_context_reply_preserves_native_inactive_turn_error_code():
     backend, client = make_backend()
