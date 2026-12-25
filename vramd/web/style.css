@@ -2597,3 +2597,16 @@ footer { max-width: 1160px; margin: 0 auto; }
     width: calc(100vw - 24px);
   }
 }
+
+
+/* Advanced configuration is a nested Settings destination. Each group opens
+   its own focused settings view instead of stacking every group on one page. */
+.settings-advanced-submenu { display: grid; gap: 3px; padding: 3px 0 8px 18px; }
+.settings-advanced-submenu[hidden] { display: none !important; }
+.settings-advanced-subitem { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; padding: 8px 10px; border: 1px solid transparent; border-radius: 7px; color: #9eacbd; background: transparent; font-size: 10px; text-align: left; cursor: pointer; }
+.settings-advanced-subitem:hover { color: var(--text); background: #17212d; }
+.settings-advanced-subitem.is-active { color: var(--text); border-color: #354354; background: #17212d; }
+.settings-advanced-subitem small { color: var(--muted); font-size: 9px; }
+.config-advanced-group { display: grid; gap: 12px; }
+.config-advanced-group-heading { margin: 0; color: var(--text); font-size: 15px; }
+.config-advanced-group-content { display: grid; gap: 0; }
