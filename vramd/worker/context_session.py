@@ -774,21 +774,6 @@ class ManagedContextSessionStore:
                     )
                     return accept_decision
 
-                # A candidate that fits the original input budget needs no
-                # historical summary lookup or generation. Preserve the
-                # existing fast path; output clamping is only relevant when
-                # the prompt exceeds that budget.
-                if measurements["model_position_count"] <= usable_budget:
-                    logger.debug(
-                        "[CONTEXT_TRACE] phase=decision request=%s turn=%s stage=%s sequence=%s revision=%s decision=accept positions=%s usable_budget=%s requested_output=%s effective_output=%s safety_margin=%s",
-                        model_turn_request_id, turn_id, session["stage_id"],
-                        session["stage_sequence"], session["candidate_revision"],
-                        measurements["model_position_count"], usable_budget,
-                        measurements["output_token_limit"], effective_output_token_limit,
-                        safety_margin,
-                    )
-                    return accept_decision
-
                 canonical_source_available = (
                     isinstance(session.get("canonical_history_source_manifest"), Mapping)
                     and isinstance(session.get("canonical_history_source_messages"), list)
@@ -839,8 +824,20 @@ class ManagedContextSessionStore:
                             "summary_source_manifest": copy.deepcopy(session["summary_source_manifest"]),
                         }
 
-                # Keep the complete candidate when it fits. Optional historical
-                # summarization is considered only when explicitly enabled.
+                # A cache lookup is allowed when summarization is explicitly
+                # enabled, even if the full candidate fits. A cache hit above
+                # substitutes verified history; after a miss, keep a fitting
+                # candidate intact and skip summary generation.
+                if measurements["model_position_count"] <= usable_budget:
+                    logger.debug(
+                        "[CONTEXT_TRACE] phase=decision request=%s turn=%s stage=%s sequence=%s revision=%s decision=accept positions=%s usable_budget=%s requested_output=%s effective_output=%s safety_margin=%s",
+                        model_turn_request_id, turn_id, session["stage_id"],
+                        session["stage_sequence"], session["candidate_revision"],
+                        measurements["model_position_count"], usable_budget,
+                        measurements["output_token_limit"], effective_output_token_limit,
+                        safety_margin,
+                    )
+                    return accept_decision
 
                 if (
                     self._message_summary_aggregation_enabled
