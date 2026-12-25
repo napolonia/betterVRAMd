@@ -127,8 +127,9 @@ test("Toolbox Manage uses simple package rows with collapsible component auto-st
   assert.match(app, /alternateLabel: "Delete data"/);
   assert.match(app, /data_policy: dataPolicy/);
   assert.match(app, /function setToolboxPluginRuntime/);
-  assert.match(app, /status\.textContent = action \+ " " \+ pluginName \+ "…"/);
-  assert.match(app, /notice\(action \+ " " \+ pluginName \+ "…"/);
+  assert.match(app, /const operationId = beginOperationFeedback\(/);
+  assert.match(app, /completeOperationFeedback\(/);
+  assert.match(app, /failOperationFeedback\(/);
   assert.match(app, /button\.textContent = action \+ "…"/);
   assert.match(app, /runtime\.state === "running"/);
   assert.match(app, /runtimeButton\.disabled = runtime\.cleanup_pending \|\| transitioning \|\| plugin\.status !== "installed"/);
@@ -276,11 +277,11 @@ test("continuation rejection details are surfaced instead of hidden behind a gen
 });
 test("global notices remain visible long enough and stale timers cannot hide newer messages", () => {
   const start = app.indexOf("let noticeDismissTimeout = null;");
-  const end = app.indexOf("\n  function showModelOperationFeedback", start);
+  const end = app.indexOf("\n  async function registerModelWithProgress", start);
   assert.ok(start >= 0 && end > start, "notice implementation exists");
   const implementation = app.slice(start, end);
   assert.match(implementation, /window\.clearTimeout\(noticeDismissTimeout\)/);
   assert.match(implementation, /const duration = isError \? 12000 : 8000/);
-  assert.match(implementation, /if \(node\.textContent === text\)/);
+  assert.match(implementation, /if \(noticeOperationId === operationId\)/);
   assert.match(implementation, /noticeDismissTimeout = window\.setTimeout/);
 });
