@@ -6032,8 +6032,9 @@
       const maxTokens = Number(byId("chat-max-tokens").value);
       const temperature = Number(byId("chat-temperature").value);
       const topP = Number(byId("chat-top-p").value);
-      if (!Number.isInteger(maxTokens) || maxTokens < 1 || maxTokens >= chatContextSize) {
-        throw new Error("Max tokens must be a positive integer smaller than the configured context size (" + chatContextSize + ").");
+      const selectedContextSize = selectedChatContextSize();
+      if (!Number.isInteger(maxTokens) || maxTokens < 1 || maxTokens >= selectedContextSize) {
+        throw new Error("Max tokens must be a positive integer smaller than the configured context size (" + selectedContextSize + ").");
       }
       if (!Number.isFinite(temperature) || temperature < 0 || temperature > 2) {
         throw new Error("Temperature must be between 0 and 2.");
@@ -8926,8 +8927,9 @@
     const temperature = Number(byId("chat-temperature").value);
     const topP = Number(byId("chat-top-p").value);
     const priority = Number(byId("chat-priority").value);
-    if (!Number.isInteger(maxTokens) || maxTokens < 1 || maxTokens >= chatContextSize) {
-      notice("Max tokens must be a positive integer smaller than the configured context size (" + chatContextSize + ").");
+    const selectedContextSize = selectedChatContextSize();
+    if (!Number.isInteger(maxTokens) || maxTokens < 1 || maxTokens >= selectedContextSize) {
+      notice("Max tokens must be a positive integer smaller than the configured context size (" + selectedContextSize + ").");
       return;
     }
     if (!Number.isFinite(temperature) || temperature < 0 || temperature > 2) {
