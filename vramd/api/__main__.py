@@ -58,6 +58,10 @@ def main() -> int:
             if len(original_argv) > 1
             else [sys.executable, "-m", "vramd.api"]
         )
+        # SIG_IGN dispositions survive exec. Restore SIGINT's default OS
+        # disposition so the fresh Python interpreter reinstalls its normal
+        # KeyboardInterrupt handler for terminal Ctrl+C.
+        signal.signal(signal.SIGINT, signal.SIG_DFL)
         os.execv(sys.executable, restart_argv)
 
     return 0
