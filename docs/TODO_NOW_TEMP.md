@@ -38,7 +38,8 @@ Temporary next-session checklist. Implement remaining items in small slices, val
 - Restart closes new API admission, waits briefly for already-admitted API handlers to finish, and refuses the restart without changing runtime state if inference remains queued/running or model registration is still active.
 - On acceptance, the standalone entrypoint stops the API and Manager, then re-executes the original Python invocation with the same interpreter, arguments, working directory and environment. Cleanup failures prevent re-execution.
 - The browser keeps its current page, shows restart progress, polls `/health` until the new process is available, then refreshes application and top-bar state. A 90-second reconnect failure is surfaced without pretending restart succeeded.
-- Added API, entrypoint and WebUI regression tests. Validation is pending user-run tests and a real restart/reconnection check.
+- Added API, entrypoint and WebUI regression tests. User confirmed the restart/reconnection behaviour works.
+- Follow-up fix: restore the default `SIGINT` disposition immediately before `execv`. `SIG_IGN` survives process replacement, so without this the restarted process ignored terminal Ctrl+C. A regression assertion now checks the signal-handler sequence; this follow-up awaits the focused local entrypoint test.
 
 ## 4. Cooperative chat auto-scroll
 
