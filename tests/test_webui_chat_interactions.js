@@ -1039,6 +1039,10 @@ test("terminal live Tool activity refreshes the same card from the persisted eve
   const liveRenderer = app.slice(liveStart, liveEnd);
   assert.match(liveRenderer, /state !== "running"/);
   assert.match(liveRenderer, /refreshLiveToolEventFromConversation\(/);
+  const approvalStart = app.indexOf('const actions = addText(card, "div", "", "chat-tool-approval-actions")');
+  const approvalEnd = app.indexOf("\n    }\n    return node;", approvalStart);
+  const approvalRenderer = app.slice(approvalStart, approvalEnd);
+  assert.match(approvalRenderer, /await onDecision\([\s\S]*?button\.blur\(\);/);
   assert.match(app, /async function refreshLiveToolEventFromConversation\(/);
   assert.match(app, /response\.data\?\.tool_events \|\| \[\]/);
   assert.match(app, /renderConversationToolEvents\(area, \[event\]/);
