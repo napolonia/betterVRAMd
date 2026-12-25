@@ -6814,17 +6814,9 @@
   function formatSummarySourceContent(content) {
     if (typeof content === "string") return content;
     if (content && typeof content === "object") {
-      const parts = [];
-      if (typeof content.text === "string" && content.text) parts.push(content.text);
-      if (typeof content.reasoning_content === "string" && content.reasoning_content) {
-        parts.push("Reasoning:\\n" + content.reasoning_content);
-      }
-      if (parts.length) return parts.join("\\n\\n");
-      try {
-        return JSON.stringify(content, null, 2);
-      } catch {
-        return String(content);
-      }
+      if (typeof content.text === "string") return content.text;
+      if (typeof content.partial_text === "string") return content.partial_text;
+      return "";
     }
     return content == null ? "" : String(content);
   }
@@ -6992,11 +6984,9 @@
         }
         const savedContent = saved.content;
         let content = savedContent;
-        let thinking = "";
         let interruption = null;
         if (savedContent && typeof savedContent === "object" && !Array.isArray(savedContent)) {
           content = savedContent.text || savedContent.partial_text || "";
-          thinking = savedContent.reasoning_content || savedContent.thinking || "";
           if (savedContent.status === "failed" || savedContent.status === "cancelled") {
             interruption = savedContent.status;
             if (!(typeof content === "string" && content.trim())) {
@@ -7015,7 +7005,6 @@
         rendered.push({
           role: "assistant",
           content,
-          thinking,
           interruption,
           messageId: saved.id,
           requestId: saved.request_id ?? null,
@@ -7031,7 +7020,7 @@
           appendMessage(
             message.role,
             message.content,
-            message.thinking || "",
+            "",
             message.interruption || null,
             {
               targetArea: area,
@@ -7200,7 +7189,6 @@
             content,
             messageId: saved.id,
             sourceUserMessageId: previousUserMessageId,
-            ...(thinking ? {thinking} : {}),
             ...(incomplete ? {incomplete: true} : {}),
             requestId: saved.request_id ?? null,
             generationMetadata: saved.generation_metadata || null,
@@ -7212,7 +7200,6 @@
                 ? "The application restarted before this turn completed. You can continue this conversation."
                 : "The model ended without a final answer. You can continue this conversation."
               : content,
-            thinking,
             interruption,
             messageId: saved.id,
             sourceUserMessageId: previousUserMessageId,
