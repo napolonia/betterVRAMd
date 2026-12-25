@@ -13,11 +13,10 @@ Temporary next-session checklist. Implement in small slices, validate, then reco
 
 ## 1. Chat model configuration
 
-- Chat page > Configure > Model: present values as percentages where appropriate, with sliders (0–100%).
-- For maximum output tokens and thinking budget, show both the percentage and actual token count, calculated from the selected model's context size. Check existing budget semantics and reserved answer capacity before changing conversions.
-- Temperature and top-p: verify supported ranges and existing backend semantics before choosing slider bounds. User suggested 0–1 if appropriate. Add missing top-k control; verify its range and whether integer/disabled values need special handling rather than assuming it is 0–1.
-- Review confusing “Use global defaults” and “Save as global defaults” buttons. Settings must apply to the currently selected chat, not globally. Clarify explicit reset-to-default and any deliberate global-default action; do not silently change other chats or global settings.
-- Verify persistence and switching between chats, model changes, and token/percentage conversions.
+- Implementation updated: generation settings are stored separately by conversation and selected model in browser storage. New chats receive independent temporary settings; no global generation-default controls remain. The only action is Reset this chat and model.
+- Maximum response tokens now uses the selected retained Worker's actual configured context size from status first, then that model's startup context setting. The application-wide context is only the fallback when the selected model has no model-specific context value.
+- Thinking-budget limits continue to respect the answer and transition reserves. Temperature, top-p and top-k remain numeric controls with their supported ranges.
+- Validation is pending: user will run the targeted worker-pool and WebUI tests, then verify switching between two chats and two models, including a model with a different loaded context size.
 
 ## 2. Advanced configuration grouping
 
