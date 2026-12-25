@@ -103,6 +103,7 @@ class WorkerPool:
                     "state": worker.model_state,
                     "sleeping": worker.is_asleep,
                     "quarantined": worker.is_quarantined,
+                    "context_size": getattr(getattr(worker, "config", None), "context_size", None),
                 }
                 for name, worker in self._workers.items()
             }
