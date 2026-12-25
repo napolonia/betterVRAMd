@@ -1345,7 +1345,8 @@ test("System Terminal and Logs views expose live read-only console and managed f
   assert.match(selectionHandler, /hasActiveSelectionWithin\(output\)/);
   assert.match(selectionHandler, /detail\.classList\.add\("is-selection-paused"\)/);
   assert.match(selectionHandler, /if \(detail\?\.classList\.contains\("is-selection-paused"\)\)/);
-  assert.match(css, /\.system-console-detail\s*\{[^}]*font-size: 13px;[^}]*margin: 0 0 16px;/);
+  assert.match(css, /\.system-console-detail\s*\{[^}]*font-size: 13px;/);
+  assert.match(css, /\.system-console-detail\s*\{[^}]*margin: 0 0 16px;/);
   assert.match(css, /\.system-console-detail\.is-selection-paused\s*\{[^}]*font-size: 14px;/);
   assert.match(apiServer, /path == "\/v1\/system\/terminal"/);
   assert.match(apiServer, /def _read_managed_log_file/);
