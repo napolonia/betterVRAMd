@@ -2160,8 +2160,13 @@ def test_static_web_assets_are_served_with_security_headers(api_server):
         assert "deleteConversation" in script
         assert '"/" + action' in script
         assert "queue.worker_running" in script
-        assert 'id="chat-max-tokens"' in (Path(__file__).parents[1] / "vramd/web/index.html").read_text()
+        html = (Path(__file__).parents[1] / "vramd/web/index.html").read_text()
+        assert 'id="chat-max-tokens-percent"' in html
+        assert 'id="chat-reasoning-budget-percent"' in html
+        assert 'id="chat-top-k"' in html
+        assert 'type="number" min="0" max="2" step="0.01"' in html
         assert "top_p: topP" in script
+        assert 'top_k: Number(byId("chat-top-k").value)' in script
         assert 'id="chat-priority-wrap"' in (Path(__file__).parents[1] / "vramd/web/index.html").read_text()
         assert 'byId("chat-priority-wrap").hidden = true' in script
         assert 'id="chat-cancel"' not in (Path(__file__).parents[1] / "vramd/web/index.html").read_text()
