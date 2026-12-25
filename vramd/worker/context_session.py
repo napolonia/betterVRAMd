@@ -701,6 +701,14 @@ class ManagedContextSessionStore:
                 accept_decision: dict[str, Any] = {"decision": "accept"}
                 if effective_output_token_limit < measurements["output_token_limit"]:
                     accept_decision["effective_output_token_limit"] = effective_output_token_limit
+                # Keep policy decisions and diagnostics aligned with the output
+                # limit that native inference will actually apply.
+                if effective_output_token_limit > 0:
+                    usable_budget, safety_margin = usable_input_budget(
+                        slot_context_capacity=measurements["slot_context_capacity"],
+                        output_token_limit=effective_output_token_limit,
+                        safety_margin_percent=policy["safety_margin_percent"],
+                    )
                 session["last_measurements"] = copy.deepcopy(measurements)
                 session["last_budget"] = {
                     "usable_input_budget": usable_budget,
