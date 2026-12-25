@@ -212,6 +212,40 @@ def test_backend_sends_one_original_message_to_dedicated_summary_ipc():
     )
 
 
+def test_backend_treats_native_too_short_summary_as_original_text():
+    backend, client = make_backend()
+    client.request.side_effect = WorkerIPCRemoteError(
+        "The message is too short to produce a shorter summary.",
+        code="invalid_request",
+    )
+
+    result = backend.generate_summary_message("Hello")
+
+    assert isinstance(result, InferenceResult)
+    assert result.text == "Hello"
+    assert result.context_diagnostics == {
+        "summary_outcome": "source_too_short_passthrough",
+    }
+    client.request.assert_called_once_with(
+        "summary",
+        {"message": "Hello"},
+        timeout=17,
+    )
+
+
+def test_backend_does_not_treat_other_invalid_summary_requests_as_passthrough():
+    backend, client = make_backend()
+    client.request.side_effect = WorkerIPCRemoteError(
+        "Summary requires exactly one non-empty string field: message.",
+        code="invalid_request",
+    )
+
+    with pytest.raises(InferenceRequestError, match="exactly one non-empty string"):
+        backend.generate_summary_message("Hello")
+
+    client.request.assert_called_once()
+
+
 def test_backend_maps_dedicated_summary_incomplete_error():
     backend, client = make_backend()
     client.request.side_effect = WorkerIPCRemoteError(
