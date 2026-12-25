@@ -2680,6 +2680,21 @@ footer { max-width: 1160px; margin: 0 auto; }
 }
 .system-console-field select { min-width: 150px; }
 .logs-toolbar .system-console-field:first-child { flex: 1 1 260px; }
+.system-console-detail {
+  display: flex;
+  align-items: center;
+  width: fit-content;
+  max-width: 100%;
+  margin: 0 0 16px;
+  padding: 9px 12px;
+  border: 1px solid rgba(126, 145, 163, .24);
+  border-radius: 9px;
+  background: rgba(25, 36, 48, .72);
+  color: #c4d0dc;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.5;
+}
 .system-console-output {
   width: 100%;
   min-height: 420px;
@@ -2717,9 +2732,9 @@ footer { max-width: 1160px; margin: 0 auto; }
   border-radius: 9px;
   background: rgba(91, 135, 57, .16);
   color: #d7f6bd;
-  font-size: 12px;
-  font-weight: 650;
-  line-height: 1.45;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.5;
   box-shadow: 0 0 0 1px rgba(167, 243, 107, .06), 0 5px 18px rgba(0, 0, 0, .18);
 }
 .system-console-detail.is-selection-paused::before {
