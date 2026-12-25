@@ -491,6 +491,28 @@ class ConversationDatabase:
         return title
 
     @staticmethod
+    def _strip_private_reasoning(content: Any) -> Any:
+        """Remove internal reasoning channels before assistant content is persisted."""
+        private_fields = {
+            "reasoning_content",
+            "reasoning_text",
+            "reasoning",
+            "thinking",
+        }
+        if isinstance(content, dict):
+            return {
+                key: ConversationDatabase._strip_private_reasoning(value)
+                for key, value in content.items()
+                if key not in private_fields
+            }
+        if isinstance(content, list):
+            return [
+                ConversationDatabase._strip_private_reasoning(value)
+                for value in content
+            ]
+        return content
+
+    @staticmethod
     def _serialize_content(content: Any) -> str:
         if not isinstance(content, (str, list, dict)):
             raise TypeError("Message content must be text or a JSON object/array.")
@@ -1060,6 +1082,8 @@ class ConversationDatabase:
     ) -> dict[str, Any]:
         if not isinstance(role, str) or role not in self.MESSAGE_ROLES:
             raise ValueError("Unsupported conversation message role.")
+        if role == "assistant":
+            content = self._strip_private_reasoning(content)
         content_json = self._serialize_content(content)
         generation_options_json = self._serialize_generation_options(generation_options)
         generation_metadata_json = self._serialize_generation_metadata(generation_metadata)
