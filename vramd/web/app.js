@@ -316,6 +316,14 @@
   const THINKING_PREFERENCES_KEY = "betterVRAMd.chatThinkingPreferences.v1";
   const CHAT_GENERATION_SETTINGS_KEY = "betterVRAMd.chatGenerationSettings.v1";
   let generationSettingsModel = "";
+  let newChatGenerationSettingsScopeId = createNewChatGenerationSettingsScope();
+
+  function createNewChatGenerationSettingsScope() {
+    const id = typeof crypto !== "undefined" && crypto.randomUUID
+      ? crypto.randomUUID()
+      : Date.now().toString(36) + "-" + Math.random().toString(36).slice(2);
+    return "new-chat:" + id;
+  }
   const BUILTIN_CHAT_GENERATION_DEFAULTS = Object.freeze({
     max_tokens: 512,
     temperature: 0.7,
@@ -506,7 +514,7 @@
   }
 
   function chatGenerationSettingsScope(conversationId = activeConversationId) {
-    return conversationId || "new-chat";
+    return conversationId || newChatGenerationSettingsScopeId;
   }
 
   function loadChatGenerationSettings(conversationId, modelName) {
@@ -9473,6 +9481,7 @@
     renderImageContextPicker();
     activeConversationId = null;
     activeConversationTitle = null;
+    newChatGenerationSettingsScopeId = createNewChatGenerationSettingsScope();
     pendingNewChatToolOverrides.clear();
     newChatToolDefaultsPending = true;
     chatToolRows = [];
