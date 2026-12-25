@@ -202,9 +202,12 @@ class LlamaCppBackend(InferenceBackend):
                 raise InferenceCancelledError(
                     "Inference request was cancelled by the user."
                 ) from exc
-            raise InferenceRequestError(
+            wrapped = InferenceRequestError(
                 f"llama.cpp worker command '{command}' failed: {exc}"
-            ) from exc
+            )
+            wrapped.code = exc.code
+            wrapped.details = exc.details
+            raise wrapped from exc
         except WorkerIPCError as exc:
             raise BackendUnavailableError(
                 f"Could not communicate with the llama.cpp worker: {exc}"
@@ -745,6 +748,131 @@ class LlamaCppBackend(InferenceBackend):
             "The model Worker returned a complete summary response and measured original history and the complete generated summary with the loaded model tokenizer.",
         )
         return result
+
+    def generate_summary_message(
+        self,
+        message: str,
+        *,
+        request_tag: int | None = None,
+        on_progress: Callable[[str, str], None] | None = None,
+    ) -> InferenceResult:
+        """Summarize exactly one source message through llama.cpp's dedicated IPC command."""
+        if not isinstance(message, str) or not message.strip():
+            raise ValueError("Summary message must be a non-empty string.")
+        if not self.is_ready():
+            raise BackendUnavailableError("llama.cpp worker is not ready.")
+        if on_progress is not None and not callable(on_progress):
+            raise TypeError("on_progress must be callable.")
+
+        def report_progress(stage: str, detail: str) -> None:
+            if on_progress is not None:
+                on_progress(stage, detail)
+
+        report_progress(
+            "summary_preparing",
+            "Sending the original message to llama.cpp's dedicated summary operation.",
+        )
+        try:
+            response = self._request(
+                "summary",
+                {"message": message},
+                request_tag=request_tag,
+            )
+        except InferenceRequestError as exc:
+            if getattr(exc, "code", None) == "summary_incomplete":
+                raise InferenceSummaryOutputLimitError(str(exc)) from exc
+            if getattr(exc, "code", None) == "exceed_context_size_error":
+                raise InferenceContextBudgetError(str(exc)) from exc
+            raise
+
+        summary = response.get("summary")
+        if not isinstance(summary, Mapping):
+            raise InferenceRequestError(
+                "llama.cpp returned an invalid dedicated summary response."
+            )
+        text = summary.get("content")
+        metrics = summary.get("metrics")
+        if not isinstance(text, str) or not text.strip() or not isinstance(metrics, Mapping):
+            raise InferenceRequestError(
+                "llama.cpp returned an incomplete dedicated summary response."
+            )
+
+        def nonnegative_integer(name: str) -> int:
+            value = metrics.get(name)
+            if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+                raise InferenceRequestError(
+                    f"llama.cpp returned an invalid summary metric: {name}."
+                )
+            return value
+
+        source_tokens = nonnegative_integer("source_tokens")
+        prompt_tokens = nonnegative_integer("prompt_tokens")
+        target_tokens = nonnegative_integer("target_tokens")
+        generated_tokens = nonnegative_integer("generated_tokens")
+        prompt_ms = metrics.get("prompt_processing_duration_ms")
+        generation_ms = metrics.get("generation_duration_ms")
+        compression_ratio = metrics.get("compression_ratio_percent")
+        timings = metrics.get("timings")
+        if (
+            source_tokens < 2
+            or prompt_tokens < 1
+            or target_tokens < 1
+            or target_tokens >= source_tokens
+            or generated_tokens < 1
+            or generated_tokens > target_tokens
+            or generated_tokens >= source_tokens
+            or isinstance(prompt_ms, bool)
+            or not isinstance(prompt_ms, (int, float))
+            or not math.isfinite(prompt_ms)
+            or prompt_ms < 0
+            or isinstance(generation_ms, bool)
+            or not isinstance(generation_ms, (int, float))
+            or not math.isfinite(generation_ms)
+            or generation_ms < 0
+            or isinstance(compression_ratio, bool)
+            or not isinstance(compression_ratio, (int, float))
+            or not math.isfinite(compression_ratio)
+            or not isinstance(timings, Mapping)
+        ):
+            raise InferenceRequestError(
+                "llama.cpp returned inconsistent dedicated summary metrics."
+            )
+        expected_ratio = generated_tokens * 100.0 / source_tokens
+        if not math.isclose(compression_ratio, expected_ratio, rel_tol=1e-6, abs_tol=1e-6):
+            raise InferenceRequestError(
+                "llama.cpp returned an inconsistent summary compression ratio."
+            )
+        stop_reason = metrics.get("stop_reason")
+        predicted_rate = timings.get("predicted_per_second")
+        if (
+            metrics.get("completion_status") != "complete"
+            or metrics.get("truncated") is not False
+            or metrics.get("within_token_budget") is not True
+            or stop_reason not in {"eos", "word"}
+            or isinstance(predicted_rate, bool)
+            or not isinstance(predicted_rate, (int, float))
+            or not math.isfinite(predicted_rate)
+            or predicted_rate < 0
+        ):
+            raise InferenceRequestError(
+                "llama.cpp summary response did not confirm complete generation within budget."
+            )
+
+        report_progress(
+            "summary_model_response",
+            "llama.cpp returned a complete summary and validated generation metrics.",
+        )
+        return InferenceResult(
+            text=text.strip(),
+            prompt_tokens=prompt_tokens,
+            completion_tokens=generated_tokens,
+            total_duration_seconds=(float(prompt_ms) + float(generation_ms)) / 1000.0,
+            finish_reason=stop_reason,
+            generation_tokens_per_second=float(predicted_rate),
+            history_tokens=source_tokens,
+            summary_tokens=generated_tokens,
+            context_diagnostics=dict(metrics),
+        )
 
     def generate_messages(
         self,
