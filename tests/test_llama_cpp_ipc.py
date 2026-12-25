@@ -9,6 +9,7 @@ from vramd.inference.base import (
     BackendUnavailableError,
     InferenceCancelledError,
     InferenceContextBudgetError,
+    InferenceMinimumContextSizeError,
     InferenceRequestError,
     InferenceResult,
     InferenceSummaryOutputLimitError,
@@ -274,6 +275,25 @@ def test_backend_maps_dedicated_summary_context_overflow():
 
     with pytest.raises(InferenceContextBudgetError, match="exceeds available context"):
         backend.generate_summary_message("A message to summarize.")
+
+
+def test_backend_maps_dedicated_summary_minimum_context_error():
+    backend, client = make_backend()
+    client.request.side_effect = WorkerIPCRemoteError(
+        "The summary prompt and its output budget exceed the loaded model's available context capacity.",
+        code="min_context_size_error",
+    )
+
+    with pytest.raises(InferenceMinimumContextSizeError, match="available context capacity") as caught:
+        backend.generate_summary_message("A message to summarize.")
+
+    assert isinstance(caught.value, InferenceContextBudgetError)
+    assert caught.value.code == "minimum_context_size"
+    client.request.assert_called_once_with(
+        "summary",
+        {"message": "A message to summarize."},
+        timeout=17,
+    )
 
 
 def test_backend_rejects_dedicated_summary_without_complete_metrics():
