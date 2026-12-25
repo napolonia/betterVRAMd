@@ -66,11 +66,11 @@ Temporary next-session checklist. Implement remaining items in small slices, val
 
 ## 6. Monitoring → Requests
 
-<badge>IMPLEMENTED · VALIDATION PENDING</badge>
+<badge>IMPLEMENTED · CLOSED</badge>
 
 - Auto-refresh does not replace a request list while the user has an active text selection inside it, preventing selected text from being cleared. Refreshed request data is still merged; the list renders again on the next refresh after the selection is cleared.
 - Every request has a copy control. Copied text includes request ID, model, status, phase/failure phase, submission time, runtime, retry-attempt label, input, generation options, thinking budget, finish reason, token usage, Context diagnostics, thinking, output, errors, and phase/finish timestamps.
-- Existing theme-styled clipboard behavior is reused. Validation: `node --check vramd/web/app.js` passed and the targeted JavaScript suites passed (94/94). Browser confirmation of selection preservation and copied content is still pending.
+- Existing theme-styled clipboard behavior is reused. Validation: `node --check vramd/web/app.js` and the targeted JavaScript suites passed (94/94). User confirmed in the browser that selection remains intact during auto-refresh and copied content includes the expected request details.
 
 
 ## 7. Settings while models are loaded
