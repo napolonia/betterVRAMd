@@ -423,7 +423,7 @@ test("Settings success feedback clears only when the user changes category", () 
   const handler = app.slice(start, end);
   assert.match(handler, /setSettingsFeedback\("", "success"\)/);
   assert.match(app, /Session settings are active\. They have not been saved as persistent defaults\./);
-  assert.match(app, /Settings can be edited while the worker is unloaded and the queue is idle\./);
+  assert.match(app, /You can edit and save these global defaults at any time\. Applying changes to the current session requires the worker to be unloaded and the queue idle/);
   assert.doesNotMatch(app, /textContent = "Applied\."/);
   assert.doesNotMatch(app, /textContent = "Editing available\."/);
 });
