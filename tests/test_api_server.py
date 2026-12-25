@@ -3423,7 +3423,7 @@ def test_reasoning_only_persistent_turn_is_saved_as_incomplete(api_server):
 
     assert saved[0][0][1] == "assistant"
     assert saved[0][0][2]["status"] == "incomplete"
-    assert saved[0][0][2]["reasoning_content"] == "unfinished reasoning"
+    assert "reasoning_content" not in saved[0][0][2]
 
 
 def test_streaming_chat_submits_to_scheduler_and_relays_worker_events():
