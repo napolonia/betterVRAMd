@@ -402,7 +402,8 @@ test("Context Management policy fields are exposed in Advanced Settings", () => 
 });
 
 test("Advanced settings group headings have stronger visual hierarchy", () => {
-  assert.match(css, /\.config-advanced-group h3\s*\{[\s\S]*?font-size: 15px;[\s\S]*?font-weight: 750;/);
+  assert.match(css, /\.config-advanced-group > summary\s*\{[\s\S]*?padding: 12px 14px;[\s\S]*?font-size: 13px;[\s\S]*?font-weight: 750;[\s\S]*?cursor: pointer;/);
+  assert.match(css, /\.config-advanced-group\[open\] > summary::after/);
 });
 
 
