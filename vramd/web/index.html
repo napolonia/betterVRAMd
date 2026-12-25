@@ -723,17 +723,53 @@
     </section>
 
     <section id="view-terminal" class="view-panel" data-view-panel="terminal" hidden>
-      <section class="panel placeholder-panel system-inspection-panel">
-        <div class="section-heading"><div><p class="eyebrow">SYSTEM</p><h2>Terminal</h2></div><span class="pill">Not connected</span></div>
-        <p>Live backend console output is not available in the WebUI yet. betterVRAMd currently writes console logs to the process output, but the HTTP API does not expose a terminal stream.</p>
-        <p class="muted compact">A future implementation should use a bounded, read-only log stream. It must not provide arbitrary shell access or command execution through the browser.</p>
+      <section class="panel system-console-panel">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">SYSTEM</p>
+            <h2>Terminal</h2>
+            <p class="muted compact">Live, read-only application console output. This view does not execute shell commands.</p>
+          </div>
+          <span id="terminal-status" class="pill">Connecting…</span>
+        </div>
+        <div class="system-console-toolbar">
+          <button id="terminal-pause" class="button secondary" type="button">Pause</button>
+          <button id="terminal-clear" class="button quiet" type="button">Clear view</button>
+          <button id="terminal-latest" class="button quiet" type="button">↓ Latest</button>
+        </div>
+        <pre id="terminal-output" class="system-console-output" role="log" aria-live="off">Waiting for console output…</pre>
       </section>
     </section>
     <section id="view-logs" class="view-panel" data-view-panel="logs" hidden>
-      <section class="panel placeholder-panel system-inspection-panel">
-        <div class="section-heading"><div><p class="eyebrow">SYSTEM</p><h2>Log files</h2></div><span class="pill">Reader unavailable</span></div>
-        <p>File logging is already supported and writes rotating <code>vramd.log</code> files under the configured log directory. The HTTP API does not yet provide a safe log-list or log-tail endpoint.</p>
-        <p class="muted compact">A future reader should expose only betterVRAMd-managed log files, with bounded tailing and no arbitrary filesystem path access.</p>
+      <section class="panel system-console-panel">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">SYSTEM</p>
+            <h2>Log files</h2>
+            <p class="muted compact">Read-only tails of betterVRAMd-managed application and worker logs.</p>
+          </div>
+          <span id="logs-status" class="pill">Loading…</span>
+        </div>
+        <div class="system-console-toolbar logs-toolbar">
+          <label class="system-console-field" for="logs-file-select">
+            <span>Log file</span>
+            <select id="logs-file-select" aria-label="Select log file">
+              <option value="">Discovering log files…</option>
+            </select>
+          </label>
+          <label class="system-console-field" for="logs-line-count">
+            <span>Lines</span>
+            <select id="logs-line-count" aria-label="Number of log lines">
+              <option value="100">100</option>
+              <option value="250" selected>250</option>
+              <option value="500">500</option>
+              <option value="1000">1000</option>
+            </select>
+          </label>
+          <button id="logs-refresh" class="button secondary" type="button">Refresh</button>
+        </div>
+        <p id="logs-detail" class="muted compact" role="status" aria-live="polite">Discovering available log files…</p>
+        <pre id="logs-output" class="system-console-output" role="region" aria-label="Selected log file contents">Select a log file to view its latest entries.</pre>
       </section>
     </section>
     <section id="view-library" class="view-panel" data-view-panel="library" hidden>
