@@ -720,7 +720,9 @@ class ManagedContextSessionStore:
                     session["summary_lookup_attempted"], session["summary_generation_attempted"],
                     session["summary_applied"],
                 )
-                if self._message_summaries_enabled and effective_output_token_limit > 0:
+                if self._message_summaries_enabled and (
+                    measurements["model_position_count"] <= usable_budget
+                ):
                     # Summary substitution is only an optimisation. A candidate
                     # that fits must be accepted without trimming any history.
                     summary_message_ids = [
