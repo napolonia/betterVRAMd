@@ -8,6 +8,26 @@ import pytest
 from vramd.api import __main__ as api_main
 
 
+def test_startup_prints_application_banner_before_runtime_initialisation(monkeypatch, capsys):
+    config = SimpleNamespace(api_enabled=True, log_level="INFO", debug=False)
+    manager = Mock()
+    api = Mock()
+    api.address = ("127.0.0.1", 8080)
+    api.restart_requested = False
+    api.wait_for_shutdown.side_effect = KeyboardInterrupt
+
+    monkeypatch.setattr(api_main, "load_config", lambda: config)
+    monkeypatch.setattr(api_main, "VRAMdManager", lambda config: manager)
+    monkeypatch.setattr(api_main, "BetterVRAMdAPI", lambda manager, config: api)
+
+    assert api_main.main() == 0
+
+    output = capsys.readouterr().out
+    assert "betterVRAMd" in output
+    assert "Local Model Runtime Manager" in output
+    assert output.index("betterVRAMd") < output.index("API listening")
+
+
 def test_manager_cleanup_runs_when_api_shutdown_raises(monkeypatch):
     config = SimpleNamespace(api_enabled=True, log_level="INFO", debug=False)
     manager = Mock()
