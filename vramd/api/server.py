@@ -10716,16 +10716,12 @@ class BetterVRAMdAPI:
             if status == "completed" else None
         )
         if status == "completed":
-            content: Any = (
-                {"text": result_text, "reasoning_content": reasoning_text}
-                if reasoning_text else result_text
-            )
+            content: Any = result_text
         else:
             content = {
                 "status": status,
                 "error": error,
                 "partial_text": result_text,
-                "reasoning_content": reasoning_text,
             }
         try:
             database = turn["database"]
@@ -10804,7 +10800,6 @@ class BetterVRAMdAPI:
                     "status": "interrupted",
                     "error": "The application restarted before this turn completed.",
                     "partial_text": "",
-                    "reasoning_content": "",
                 },
                 request_id=request_id,
                 client_message_id=f"assistant-request-{request_id}",
@@ -10884,7 +10879,6 @@ class BetterVRAMdAPI:
             ):
                 return
             result_text = getattr(result, "text", "") if result is not None else ""
-            reasoning_text = getattr(result, "reasoning_text", "") if result is not None else ""
             error = getattr(request, "error", None)
             if status == "completed" and _is_incomplete_chat_result(result):
                 status = "incomplete"
@@ -10894,16 +10888,12 @@ class BetterVRAMdAPI:
                 if status == "completed" else None
             )
             if status == "completed":
-                content = (
-                    {"text": result_text, "reasoning_content": reasoning_text}
-                    if reasoning_text else result_text
-                )
+                content = result_text
             else:
                 content = {
                     "status": status,
                     "error": error,
                     "partial_text": result_text,
-                    "reasoning_content": reasoning_text,
                 }
             tool_protocol = (
                 list(request_context.get("completed_tool_protocol_messages", []))
