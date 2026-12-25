@@ -2115,6 +2115,11 @@ class VRAMdManager:
                         status = event.get("status")
                         if isinstance(status, str):
                             report_progress(status, status.replace("_", " ").capitalize())
+                    elif event_type == "progress":
+                        stage = event.get("stage")
+                        message = event.get("message")
+                        if isinstance(stage, str) and isinstance(message, str):
+                            report_progress(stage, message)
 
                 native_payload = {
                     "turn_id": turn_id,
@@ -2178,7 +2183,6 @@ class VRAMdManager:
                 native_response = run_model_turn(
                     native_payload,
                     on_event=relay_turn_event,
-                    on_progress=report_progress,
                     request_tag=request.request_id,
                 )
                 if not isinstance(native_response, Mapping):
