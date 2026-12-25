@@ -1254,6 +1254,8 @@ class BetterVRAMdAPI:
         self._active_requests = 0
         self._stopping = False
         self._shutdown_requested = threading.Event()
+        self._restart_requested = threading.Event()
+        self._restart_lock = threading.Lock()
         self._token = self._read_api_token()
 
     def _provider_ownership_snapshot(
@@ -4341,6 +4343,11 @@ class BetterVRAMdAPI:
         if not token:
             raise ValueError("The configured API key file is empty.")
         return token
+
+    @property
+    def restart_requested(self) -> bool:
+        """Whether the standalone entrypoint should replace this process."""
+        return self._restart_requested.is_set()
 
     def wait_for_shutdown(self) -> None:
         """Block the standalone service entrypoint until the UI requests exit."""
@@ -8135,6 +8142,58 @@ class BetterVRAMdAPI:
                         return {"data": {"revoked": revoked}}
                     except ActionAuthorizationError as exc:
                         raise ApiRequestError(400, str(exc), exc.code) from exc
+                if path == "/v1/app/restart":
+                    if payload:
+                        raise ApiRequestError(400, "Restart does not accept request options.")
+                    if not owner._restart_lock.acquire(blocking=False):
+                        raise ApiRequestError(409, "An application restart is already in progress.")
+
+                    restart_accepted = False
+                    try:
+                        # Close admission first, then let already-admitted API
+                        # handlers finish before inspecting the inference queue.
+                        with owner._request_condition:
+                            owner._stopping = True
+                            handlers_drained = owner._request_condition.wait_for(
+                                lambda: owner._active_requests <= 1,
+                                timeout=10.0,
+                            )
+                        if not handlers_drained:
+                            raise ApiRequestError(
+                                409,
+                                "Other application operations are still finishing. Wait for them and try restarting again.",
+                            )
+
+                        registration_thread = owner._model_registration_thread
+                        if registration_thread is not None and registration_thread.is_alive():
+                            raise ApiRequestError(
+                                409,
+                                "A model registration is still running. Wait for it to finish before restarting.",
+                            )
+
+                        queue_status = owner.manager.get_queue_status()
+                        queued = int(queue_status.get("queued", 0) or 0)
+                        running = int(queue_status.get("running", 0) or 0)
+                        if queued or running:
+                            raise ApiRequestError(
+                                409,
+                                "Inference requests are still queued or running. Let them finish before restarting.",
+                                details={"queued": queued, "running": running},
+                            )
+
+                        owner._restart_requested.set()
+                        owner._shutdown_requested.set()
+                        restart_accepted = True
+                        return {
+                            "status": "restarting",
+                            "message": "betterVRAMd is restarting cleanly.",
+                        }
+                    finally:
+                        if not restart_accepted:
+                            with owner._request_condition:
+                                owner._stopping = False
+                                owner._request_condition.notify_all()
+                            owner._restart_lock.release()
                 if path == "/v1/app/shutdown":
                     if payload:
                         raise ApiRequestError(400, "Shutdown does not accept request options.")
