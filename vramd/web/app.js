@@ -562,6 +562,7 @@
     const saved = loadChatGenerationSettings(conversationId, modelName);
     if (saved) {
       applyChatGenerationOptions(saved);
+      persistCurrentChatGenerationSettings(conversationId, modelName);
       setChatGenerationScopeStatus("Settings saved for this conversation and model.");
       return;
     }
