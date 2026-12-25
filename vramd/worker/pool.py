@@ -96,14 +96,23 @@ class WorkerPool:
     def status(self) -> dict[str, dict[str, object]]:
         """Return process/lifecycle diagnostics for each retained worker."""
         with self._lock:
-            return {
-                name: {
+            result = {}
+            for name, worker in self._workers.items():
+                context_size = getattr(
+                    getattr(worker, "config", None), "context_size", None
+                )
+                if (
+                    isinstance(context_size, bool)
+                    or not isinstance(context_size, int)
+                    or context_size < 512
+                ):
+                    context_size = None
+                result[name] = {
                     "running": worker.is_running,
                     "tracked": worker.process is not None,
                     "state": worker.model_state,
                     "sleeping": worker.is_asleep,
                     "quarantined": worker.is_quarantined,
-                    "context_size": getattr(getattr(worker, "config", None), "context_size", None),
+                    "context_size": context_size,
                 }
-                for name, worker in self._workers.items()
-            }
+            return result
