@@ -18,6 +18,23 @@ def scheduler():
     ))
 
 
+def test_scheduler_preserves_top_k_and_rejects_invalid_values(scheduler):
+    request = scheduler.submit(
+        model_name="reasoning",
+        messages=[{"role": "user", "content": "Question"}],
+        top_k=23,
+    )
+    assert request.top_k == 23
+
+    for value in (True, -1, 1.5, "20"):
+        with pytest.raises(ValueError, match="top_k must be a non-negative integer"):
+            scheduler.submit(
+                model_name="reasoning",
+                messages=[{"role": "user", "content": "Question"}],
+                top_k=value,
+            )
+
+
 def test_scheduler_preserves_explicit_thinking_mode(scheduler):
     request = scheduler.submit(
         model_name="reasoning",
