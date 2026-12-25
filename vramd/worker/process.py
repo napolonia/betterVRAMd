@@ -433,7 +433,7 @@ class WorkerProcess:
             if not summary_lines:
                 raise ValueError("Strategy 4 returned an empty summary.")
             artifact = validate_summary_output(
-                "CONTEXT\\n" + "\\n".join(summary_lines),
+                "CONTEXT\n" + "\n".join(summary_lines),
                 request_id=uuid.uuid4().hex,
                 source_type="conversation_message",
                 source_identity={
