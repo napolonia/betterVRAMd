@@ -305,6 +305,7 @@
   let advancedConfigValues = {};
   let selectedAdvancedConfigGroup = "";
   let registeredModelSearchQuery = "";
+  let managedModelSearchQuery = "";
   let latestStatus = {};
   let latestConfig = null;
   let latestQueue = null;
@@ -2701,6 +2702,15 @@
       supports_thinking_toggle: false,
     });
     if (previous === "bettervramd-demo") picker.value = previous;
+    for (const model of models) {
+      const name = model.name || "Unnamed model";
+      const registryState = model.state || model.model_state || model.residency || "registered";
+      const option = new Option(name, name);
+      option.dataset.modelLabel = name;
+      option.dataset.registryState = registryState;
+      option.dataset.registryQuarantined = String(model.worker_quarantined === true);
+      picker.add(option);
+    }
     if (!models.length) {
       for (const target of [loadBody]) {
         const row = target.insertRow();
@@ -2712,17 +2722,26 @@
       updateThinkingControl();
       return;
     }
-    for (const model of models) {
+    const query = managedModelSearchQuery.trim().toLocaleLowerCase();
+    const visibleModels = query
+      ? models.filter((model) => [model.name, model.filename, model.path, model.mmproj_path]
+        .some((value) => String(value || "").toLocaleLowerCase().includes(query)))
+      : models;
+    if (!visibleModels.length) {
+      const row = loadBody.insertRow();
+      const cell = row.insertCell();
+      cell.colSpan = 7;
+      cell.className = "empty";
+      cell.textContent = "No models match this search.";
+      updateThinkingControl(models);
+      return;
+    }
+    for (const model of visibleModels) {
       const name = model.name || "Unnamed model";
       const registryState = model.state || model.model_state || model.residency || "registered";
       const residency = modelResidency(name, registryState, model.worker_quarantined === true, status);
       const state = residency.state;
       const resident = residency.resident;
-      const option = new Option(name, name);
-      option.dataset.modelLabel = name;
-      option.dataset.registryState = registryState;
-      option.dataset.registryQuarantined = String(model.worker_quarantined === true);
-      picker.add(option);
       const row = loadBody.insertRow();
       row.dataset.modelName = name;
       row.dataset.registryState = registryState;
@@ -8528,6 +8547,10 @@
   byId("registered-model-search").addEventListener("input", (event) => {
     registeredModelSearchQuery = event.target.value;
     renderRegisteredModels(latestStatus.models || []);
+  });
+  byId("managed-model-search").addEventListener("input", (event) => {
+    managedModelSearchQuery = event.target.value;
+    renderModels(latestStatus.models || [], latestStatus);
   });
 
   byId("model-directory-browse").addEventListener("click", () => {
