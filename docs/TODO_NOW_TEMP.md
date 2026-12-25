@@ -90,8 +90,8 @@ Temporary next-session checklist. Implement remaining items in small slices, val
 
 ## 9. Menu current chat delete
 
-<badge>IMPLEMENTED · VALIDATION PENDING</badge>
+<badge>IMPLEMENTED · CLOSED</badge>
 
 - Individual chat deletion from the sidebar's Current and Recent lists now starts the shared custom operation popup after confirmation. It displays which conversation is being deleted and that saved image attachments are included.
 - The popup reports success when the DELETE request completes and reports the error if deletion fails. Existing active-chat, attachment-read, edit, request and branch-operation guards remain unchanged.
-- Added a focused WebUI source regression test for operation start, success, failure and preservation of the existing deletion flow. JavaScript syntax/test validation and browser confirmation remain pending.
+- Added a focused WebUI source regression test for operation start, success, failure and preservation of the existing deletion flow. `node --check vramd/web/app.js` and the targeted WebUI interaction suite passed (83/83). User confirmed in the browser that the popup displays progress and completion as intended.
