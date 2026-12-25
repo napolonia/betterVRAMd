@@ -82,6 +82,26 @@ def validate_event(
 
 
 
+def test_context_validation_reduces_output_reserve_before_trimming_history():
+    store = ManagedContextSessionStore()
+    store.handle_event(41, prepare_event())
+
+    event = validate_event(model_position_count=11)
+    event["output_token_limit"] = 4095
+
+    decision = store.handle_event(41, event)
+
+    assert decision == {
+        "decision": "accept",
+        "effective_output_token_limit": 1934,
+    }
+    snapshot = store.get_session("turn-1")
+    assert snapshot["messages"] == [
+        {"role": "user", "content": "request for turn-1"}
+    ]
+    assert snapshot["compacted_message_count"] == 0
+
+
 def test_tool_continuation_provenance_is_derived_by_context_manager():
     store = ManagedContextSessionStore()
     turn_id = "turn-tool-context"
