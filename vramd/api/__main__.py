@@ -1,7 +1,9 @@
 """Run the standalone betterVRAMd HTTP API service."""
 
 import logging
+import os
 import signal
+import sys
 import threading
 
 from vramd.api.server import BetterVRAMdAPI
@@ -23,6 +25,7 @@ def main() -> int:
     )
     manager = VRAMdManager(config)
     api = None
+    restart_requested = False
     try:
         api = BetterVRAMdAPI(manager, config)
         manager.start()
@@ -30,6 +33,7 @@ def main() -> int:
         host, port = api.address
         print(f"betterVRAMd API listening on http://{host}:{port}")
         api.wait_for_shutdown()
+        restart_requested = api.restart_requested
     except KeyboardInterrupt:
         return 0
     finally:
@@ -43,6 +47,20 @@ def main() -> int:
             # API teardown must never prevent the manager from releasing its
             # worker, model mappings and monitor resources.
             manager.stop()
+
+    if restart_requested:
+        # Re-execute the exact Python invocation so the same interpreter,
+        # module/script entrypoint, flags, working directory and environment
+        # are retained. The API and Manager have already completed shutdown.
+        original_argv = list(getattr(sys, "orig_argv", ()) or ())
+        restart_argv = (
+            [sys.executable, *original_argv[1:]]
+            if len(original_argv) > 1
+            else [sys.executable, "-m", "vramd.api"]
+        )
+        os.execv(sys.executable, restart_argv)
+
+    return 0
 
 
 if __name__ == "__main__":
