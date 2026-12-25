@@ -698,7 +698,7 @@ class ManagedContextSessionStore:
                     measurements["output_token_limit"],
                     available_output_budget,
                 ) if available_output_budget > 0 else 0
-                accept_decision = {"decision": "accept"}
+                accept_decision: dict[str, Any] = {"decision": "accept"}
                 if effective_output_token_limit < measurements["output_token_limit"]:
                     accept_decision["effective_output_token_limit"] = effective_output_token_limit
                 session["last_measurements"] = copy.deepcopy(measurements)
