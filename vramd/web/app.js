@@ -7156,12 +7156,10 @@
         } else {
           const savedContent = saved.content;
           let content = savedContent;
-          let thinking = "";
           let interruption = null;
           let incomplete = false;
           if (savedContent && typeof savedContent === "object" && !Array.isArray(savedContent)) {
             content = savedContent.text || savedContent.partial_text || "";
-            thinking = savedContent.reasoning_content || savedContent.thinking || "";
             if (savedContent.status === "failed" || savedContent.status === "cancelled") {
               interruption = savedContent.status;
               const hasPartialAnswer = typeof content === "string" && Boolean(content.trim());
