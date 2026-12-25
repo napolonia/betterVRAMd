@@ -103,10 +103,12 @@ def test_pool_status_reports_each_model():
     worker.is_running = True
     worker.is_asleep = True
     worker.model_state = "sleeping"
+    worker.config.context_size = 8192
     status = pool.status()
     assert status["alpha"]["running"] is True
     assert status["alpha"]["sleeping"] is True
     assert status["alpha"]["state"] == "sleeping"
+    assert status["alpha"]["context_size"] == 8192
 
 
 def test_execution_context_is_a_context_manager():
