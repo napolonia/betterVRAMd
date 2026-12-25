@@ -40,3 +40,6 @@ Temporary next-session checklist. Implement in small slices, validate, then reco
 
 ## 5. Summary
 - When summary is being done, should be reflected on the working knowledge, It only says Finalizing.
+
+## 6. Requests
+- In Monitoring -> Requests -> first every time it auto-refreshes, selected text will unselect its annoying. Also each request should have a button for copy, this copy should include #id - model complete/fail phase ... information aswell as request details.
