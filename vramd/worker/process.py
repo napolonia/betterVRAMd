@@ -814,9 +814,7 @@ class WorkerProcess:
             logger.exception("Could not verify Worker backend readiness")
             return False
 
-    def run_model_turn(
-        self, payload, *, on_event=None, on_progress=None, request_tag=None
-    ):
+    def run_model_turn(self, payload, *, on_event=None, request_tag=None):
         """Wake this model-owning Worker when needed, then dispatch its logical turn."""
         if self.is_running and self.is_asleep:
             self.wake_model()
@@ -844,6 +842,17 @@ class WorkerProcess:
             generation_settings.get("max_tokens")
             if isinstance(generation_settings, Mapping) else None
         )
+
+        def report_summary_progress(stage: str, message: str) -> None:
+            # Reuse the native turn event channel so progress follows the same
+            # request correlation and API stream as the parent chat turn.
+            if callable(on_event):
+                on_event({
+                    "type": "progress",
+                    "stage": stage,
+                    "message": message,
+                })
+
         if self._message_summary_strategy_enabled and canonical_history_source is not None:
             if session_store is None or not isinstance(turn_id, str):
                 raise WorkerProcessError(
@@ -866,7 +875,7 @@ class WorkerProcess:
                     selected_source_manifest=payload.get("context_source"),
                     max_tokens=summary_max_tokens,
                     request_tag=request_tag,
-                    on_progress=on_progress,
+                    on_progress=report_summary_progress,
                 )
             except BaseException:
                 session_store.discard_turn(turn_id)
@@ -938,7 +947,7 @@ class WorkerProcess:
                             content=final_content,
                             max_tokens=summary_max_tokens,
                             request_tag=request_tag,
-                            on_progress=on_progress,
+                            on_progress=report_summary_progress,
                         )
                     except Exception:
                         logger.warning(
