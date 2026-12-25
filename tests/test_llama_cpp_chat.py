@@ -683,6 +683,17 @@ def test_backend_rejects_invalid_reasoning_budgets(backend, value):
         )
 
 
+@pytest.mark.parametrize("value", [True, -1, 1.5, "20"])
+def test_backend_rejects_invalid_top_k_before_server_requests(backend, value):
+    with pytest.raises(ValueError, match="top_k must be a non-negative integer"):
+        backend.generate_messages(
+            [{"role": "user", "content": "Question"}],
+            top_k=value,
+        )
+
+    backend._post_json.assert_not_called()
+
+
 def test_backend_rejects_reasoning_budget_without_reasoning_channel(backend):
     with pytest.raises(InferenceRequestError, match="requires explicit reasoning-channel support"):
         backend.generate_messages(
