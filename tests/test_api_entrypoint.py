@@ -75,10 +75,14 @@ def test_restart_reexecutes_original_python_invocation_after_cleanup(monkeypatch
 
     api.stop.side_effect = lambda: events.append(("api_stop",))
     manager.stop.side_effect = lambda: events.append(("manager_stop",))
+    monkeypatch.setattr(
+        api_main.signal,
+        "signal",
+        lambda signum, handler: events.append(("signal", signum, handler)),
+    )
     monkeypatch.setattr(api_main, "load_config", lambda: config)
     monkeypatch.setattr(api_main, "VRAMdManager", lambda config: manager)
     monkeypatch.setattr(api_main, "BetterVRAMdAPI", lambda manager, config: api)
-    monkeypatch.setattr(api_main.signal, "signal", lambda *_args: None)
     monkeypatch.setattr(api_main.sys, "orig_argv", ["python", "-m", "vramd.api"], raising=False)
     monkeypatch.setattr(
         api_main.os,
@@ -88,8 +92,10 @@ def test_restart_reexecutes_original_python_invocation_after_cleanup(monkeypatch
 
     assert api_main.main() == 0
     assert events == [
+        ("signal", api_main.signal.SIGINT, api_main.signal.SIG_IGN),
         ("api_stop",),
         ("manager_stop",),
+        ("signal", api_main.signal.SIGINT, api_main.signal.SIG_DFL),
         ("execv", api_main.sys.executable, [api_main.sys.executable, "-m", "vramd.api"]),
     ]
 
