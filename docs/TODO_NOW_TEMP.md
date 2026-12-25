@@ -57,10 +57,12 @@ Temporary next-session checklist. Implement remaining items in small slices, val
 
 ## 5. Summary
 
+<badge>IMPLEMENTED · CLOSED</badge>
+
 - Progress forwarding is implemented for the optional per-message summary strategy. The Worker passes llama.cpp's existing `on_progress` stages through its native turn event channel, and Manager relays them into the parent request's progress stream.
 - Events are emitted only when the strategy actually invokes summary generation: disabled strategy, absent source, existing persisted-summary cache hit, or skipped assistant summary produce no false generation activity. Summary aggregation/compaction remains a separate strategy and does not claim model-generation progress.
 - Backend stages include preparing, measuring, measured budget, model generation and completed model response. No summary content is written to logs or progress events.
-- Validation pending user-run targeted tests and Working Knowledge UI check.
+- Validation: targeted Worker/Manager tests passed (68/68); the user confirmed the Working Knowledge UI shows the expected progress sequence and stays silent when summary generation is disabled or skipped.
 
 ## 6. Requests
 - In Monitoring -> Requests -> first every time it auto-refreshes, selected text will unselect its annoying. Also each request should have a button for copy, this copy should include #id - model complete/fail phase ... information aswell as request details.
