@@ -1339,7 +1339,14 @@ test("System Terminal and Logs views expose live read-only console and managed f
   assert.match(app, /refreshSelectedLog\(true\)/);
   assert.match(app, /is-selection-paused/);
   assert.match(app, /document\.addEventListener\("selectionchange"/);
-  assert.match(css, /\.system-console-detail\.is-selection-paused/);
+  const selectionHandlerStart = app.indexOf('document.addEventListener("selectionchange"');
+  const selectionHandlerEnd = app.indexOf('byId("logs-refresh").addEventListener', selectionHandlerStart);
+  const selectionHandler = app.slice(selectionHandlerStart, selectionHandlerEnd);
+  assert.match(selectionHandler, /hasActiveSelectionWithin\(output\)/);
+  assert.match(selectionHandler, /detail\.classList\.add\("is-selection-paused"\)/);
+  assert.match(selectionHandler, /if \(detail\?\.classList\.contains\("is-selection-paused"\)\)/);
+  assert.match(css, /\.system-console-detail\s*\{[^}]*font-size: 13px;[^}]*margin: 0 0 16px;/);
+  assert.match(css, /\.system-console-detail\.is-selection-paused\s*\{[^}]*font-size: 14px;/);
   assert.match(apiServer, /path == "\/v1\/system\/terminal"/);
   assert.match(apiServer, /def _read_managed_log_file/);
   assert.match(apiServer, /stat\.S_ISLNK/);
