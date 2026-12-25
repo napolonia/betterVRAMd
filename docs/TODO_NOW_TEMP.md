@@ -48,6 +48,7 @@ Temporary next-session checklist. Implement remaining items in small slices, val
 
 - The first implementation introduced a `.chat-messages-wrap` around the transcript for the floating “↓ Latest” control but did not make that wrapper participate in the chat panel's flex layout. The transcript therefore stopped owning the available scroll height and could extend behind the composer during inference.
 - Corrective CSS makes the wrapper the flexible, min-height-zero column containing the independently scrollable transcript. The composer remains a separate fixed-height flex item below it.
+- After a successful Tool approval decision, blur the now-disabled approval button so keyboard focus is not stranded on it while the answer resumes streaming.
 - New assistant messages and new Tool activity initially bring the chat to the latest content.
 - Streaming follows the latest content only while the user is already following. Scrolling upward disables automatic following, so token, Thinking and Tool activity updates do not pull the user away from earlier content.
 - A new Tool approval transition deliberately brings its decision controls into view once. Repeated updates to the same approval do not repeatedly steal scroll position.
