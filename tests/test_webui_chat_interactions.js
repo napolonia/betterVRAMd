@@ -1316,6 +1316,7 @@ test("Models Manage and Registry each have independent live search filters", () 
 test("System Terminal and Logs views expose live read-only console and managed file readers", () => {
   assert.match(html, /id="view-terminal"[^>]*data-view-panel="terminal"/);
   assert.match(html, /id="terminal-output"/);
+  assert.match(html, /id="terminal-detail"[^>]*class="muted compact system-console-detail"/);
   assert.match(html, /id="terminal-pause"/);
   assert.match(html, /id="view-logs"[^>]*data-view-panel="logs"/);
   assert.match(html, /id="logs-file-select"/);
@@ -1343,6 +1344,12 @@ test("System Terminal and Logs views expose live read-only console and managed f
   assert.match(app, /is-selection-paused/);
   assert.match(app, /document\.addEventListener\("selectionchange"/);
   const selectionHandlerStart = app.indexOf('document.addEventListener("selectionchange"');
+  const terminalSelectionHandlerStart = app.indexOf('if (activeViewName === "terminal")', selectionHandlerStart);
+  const terminalSelectionHandlerEnd = app.indexOf('if (activeViewName !== "logs") return;', terminalSelectionHandlerStart);
+  const terminalSelectionHandler = app.slice(terminalSelectionHandlerStart, terminalSelectionHandlerEnd);
+  assert.match(terminalSelectionHandler, /terminal-status.*Selection preserved/);
+  assert.match(terminalSelectionHandler, /terminal-detail/);
+  assert.match(terminalSelectionHandler, /appendTerminalEntries\(\)/);
   const selectionHandlerEnd = app.indexOf('byId("logs-refresh").addEventListener', selectionHandlerStart);
   const selectionHandler = app.slice(selectionHandlerStart, selectionHandlerEnd);
   assert.match(selectionHandler, /hasActiveSelectionWithin\(output\)/);
