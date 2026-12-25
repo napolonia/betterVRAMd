@@ -32,9 +32,13 @@ Temporary next-session checklist. Implement remaining items in small slices, val
 
 ## 3. Restart application
 
-- Make the existing Restart button actually restart the app.
-- Inspect current runtime ownership and startup/shutdown paths first; ensure restart is real, not just a page reload, and handle active operations and feedback appropriately.
-- Validate the app comes back and the UI reconnects.
+<badge>IMPLEMENTED · VALIDATION PENDING</badge>
+
+- Enabled the top-bar Restart action and added a dedicated `POST /v1/app/restart` endpoint.
+- Restart closes new API admission, waits briefly for already-admitted API handlers to finish, and refuses the restart without changing runtime state if inference remains queued/running or model registration is still active.
+- On acceptance, the standalone entrypoint stops the API and Manager, then re-executes the original Python invocation with the same interpreter, arguments, working directory and environment. Cleanup failures prevent re-execution.
+- The browser keeps its current page, shows restart progress, polls `/health` until the new process is available, then refreshes application and top-bar state. A 90-second reconnect failure is surfaced without pretending restart succeeded.
+- Added API, entrypoint and WebUI regression tests. Validation is pending user-run tests and a real restart/reconnection check.
 
 ## 4. Cooperative chat auto-scroll
 
