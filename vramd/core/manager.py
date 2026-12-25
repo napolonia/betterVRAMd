@@ -2178,6 +2178,7 @@ class VRAMdManager:
                 native_response = run_model_turn(
                     native_payload,
                     on_event=relay_turn_event,
+                    on_progress=report_progress,
                     request_tag=request.request_id,
                 )
                 if not isinstance(native_response, Mapping):
