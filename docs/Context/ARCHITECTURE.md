@@ -669,3 +669,19 @@ OPEN:
 If the complete aggregated candidate still exceeds the usable context budget, Strategy 0 removes exactly the oldest represented historical message from the aggregate, rebuilds the aggregate deterministically, and asks the native path to measure again. This repeats until the candidate fits or no eligible historical entries remain. The latest user message is never trimmed.
 
 The independent settings are \`context.message_summaries_enabled\` (Strategy 1) and \`context.message_summary_aggregation_enabled\` (Strategy 3). Strategy 3 cannot be enabled without Strategy 1.
+
+### Strategy 4: dedicated single-message summary IPC
+
+Strategy 4 is an opt-in generation-path switch for Strategy 1 per-message summaries. It does not change the summary lifecycle, source identity, artifact validation, persistence schema, or historical aggregation.
+
+- \`context.summary_strategy4_enabled\` defaults to \`false\`.
+- When disabled, the existing normal \`chat_completion\` summary-generation path is unchanged.
+- When enabled for a text-only user or assistant message, the Worker sends the original message text as the sole \`message\` field to llama.cpp's dedicated \`summary\` IPC command. It does not send the application-built summary prompt, conversation history, or app-side generation settings.
+- llama.cpp owns its summary prompt, tokenizer accounting, output budget, context check, and completion detection.
+- The plain-text response is adapted into the existing \`CONTEXT\` section and passed through the same Context summary artifact validation and persistence path. \`RETAIN\` and \`OPEN\` remain optional and empty when the dedicated response does not provide them.
+- Dedicated IPC metrics are retained in inference diagnostics and logged by the Worker; they do not alter the persisted per-message summary schema.
+- The dedicated command accepts one text message. Multimodal messages continue through the existing normal chat-completion summary path.
+- A failed, oversized, or incomplete Strategy 4 summary is treated as an optional summary failure. The canonical source message remains untouched and inference continues using the existing missing-summary behaviour.
+
+Strategy 4 selects how a single message is summarized; it is not a new history representation strategy and does not change Strategy 0, 1, 2, or 3 behaviour.
+
