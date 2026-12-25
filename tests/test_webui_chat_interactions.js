@@ -1311,3 +1311,23 @@ test("Models Manage and Registry each have independent live search filters", () 
   assert.match(css, /\.registered-model-search-label/);
   assert.match(css, /\.managed-model-search-label/);
 });
+
+
+test("System Terminal and Logs views expose live read-only console and managed file readers", () => {
+  assert.match(html, /id="view-terminal"[^>]*data-view-panel="terminal"/);
+  assert.match(html, /id="terminal-output"/);
+  assert.match(html, /id="terminal-pause"/);
+  assert.match(html, /id="view-logs"[^>]*data-view-panel="logs"/);
+  assert.match(html, /id="logs-file-select"/);
+  assert.match(html, /id="logs-output"/);
+  assert.doesNotMatch(html, /Not connected|Reader unavailable/);
+  assert.match(app, /\/v1\/system\/terminal\?after=/);
+  assert.match(app, /\/v1\/system\/logs/);
+  assert.match(app, /activeViewName === "terminal"/);
+  assert.match(app, /activeViewName === "logs"/);
+  assert.match(app, /hasActiveSelectionWithin\(output\)/);
+  assert.match(apiServer, /path === "\/v1\/system\/terminal"/);
+  assert.match(apiServer, /def _read_managed_log_file/);
+  assert.match(apiServer, /stat\.S_ISLNK/);
+  assert.match(css, /\.system-console-output/);
+});
