@@ -102,6 +102,8 @@ def test_context_validation_reduces_output_reserve_before_trimming_history():
     assert snapshot["compacted_message_count"] == 0
     assert snapshot["last_budget"]["requested_output_token_limit"] == 4095
     assert snapshot["last_budget"]["effective_output_token_limit"] == 1934
+    assert snapshot["last_budget"]["usable_input_budget"] == 11
+    assert snapshot["last_budget"]["safety_margin_tokens"] == 103
 
 
 def test_tool_continuation_provenance_is_derived_by_context_manager():
