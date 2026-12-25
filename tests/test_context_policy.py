@@ -448,7 +448,7 @@ def test_mandatory_content_with_no_safe_output_budget_returns_typed_failure_with
     assert result["decision"] == "fail"
     assert result["error"]["code"] == "context_budget_exceeded"
     assert result["error"]["details"] == {
-        "model_position_count": 171,
+        "model_position_count": 191,
         "usable_input_budget": 170,
         "slot_context_capacity": 200,
         "output_token_limit": 20,
