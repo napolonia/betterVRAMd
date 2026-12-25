@@ -56,7 +56,11 @@ Temporary next-session checklist. Implement remaining items in small slices, val
 - Added regression coverage for follow-state detection, manual-scroll pause, explicit resume, live Tool updates, one-time approval focus, and the transcript wrapper's flex/scroll layout. User confirmed scrolling works as intended, including after Tool approval clicks; the floating “↓ Latest” control is also confirmed as a useful addition.
 
 ## 5. Summary
-- When summary is being done, should be reflected on the working knowledge, It only says Finalizing.
+
+- Progress forwarding is implemented for the optional per-message summary strategy. The Worker passes llama.cpp's existing `on_progress` stages through its native turn event channel, and Manager relays them into the parent request's progress stream.
+- Events are emitted only when the strategy actually invokes summary generation: disabled strategy, absent source, existing persisted-summary cache hit, or skipped assistant summary produce no false generation activity. Summary aggregation/compaction remains a separate strategy and does not claim model-generation progress.
+- Backend stages include preparing, measuring, measured budget, model generation and completed model response. No summary content is written to logs or progress events.
+- Validation pending user-run targeted tests and Working Knowledge UI check.
 
 ## 6. Requests
 - In Monitoring -> Requests -> first every time it auto-refreshes, selected text will unselect its annoying. Also each request should have a button for copy, this copy should include #id - model complete/fail phase ... information aswell as request details.
