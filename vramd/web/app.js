@@ -4743,7 +4743,9 @@
       ]);
       if (applicationShutdown) return;
       if (statusResult.status === "fulfilled") {
+        const modelSnapshot = latestStatus.models;
         latestStatus = statusResult.value;
+        if (Array.isArray(modelSnapshot)) latestStatus.models = modelSnapshot;
         updateModelResidencyIndicators(latestStatus);
       }
       if (queueResult.status === "fulfilled") latestQueue = queueResult.value;
@@ -4810,7 +4812,11 @@
       });
 
       const [status, resources, budget, models, queue, requests, config] = values;
-      if (status !== null) latestStatus = status;
+      if (status !== null) {
+        const modelSnapshot = latestStatus.models;
+        latestStatus = status;
+        if (Array.isArray(modelSnapshot)) latestStatus.models = modelSnapshot;
+      }
       if (config !== null) latestConfig = config;
       if (queue !== null) latestQueue = queue;
       if (budget !== null) latestBudget = budget;
