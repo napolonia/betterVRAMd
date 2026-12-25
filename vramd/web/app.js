@@ -4113,6 +4113,7 @@
           }
         }
       }
+    }
     if (!container.childElementCount) {
       addText(container, "p", "No configuration settings are available.", "muted compact");
     }
