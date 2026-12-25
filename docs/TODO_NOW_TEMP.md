@@ -97,24 +97,54 @@ Temporary next-session checklist. Implement remaining items in small slices, val
 
 ## 10. Dedicated summary IPC
 
-### Agreed design
+<badge>IMPLEMENTED · VALIDATION PENDING</badge>
 
-- Implement the llama.cpp side first. Do not change betterVRAMd's Worker/backend integration in this first implementation stage; that integration follows once the llama.cpp operation and contract are implemented and tested.
-- This operation belongs inside the existing betterVRAMd inference pipeline: User message → Manager → Scheduler → model-attached Worker → llama.cpp → result back through the existing chain. Manager and Scheduler do not perform summary inference or introduce a separate execution path.
-- The model-attached Worker will eventually invoke the dedicated operation over the existing custom Worker-to-llama.cpp IPC transport. Do not add an HTTP network call or a second model-execution path.
-- The request payload from betterVRAMd to llama.cpp contains exactly one input field: `message`. It contains the single message to summarize, not chat history, reconstructed conversation context, prompt templates, generation settings or other app-side summary instructions.
-- Preserve the current Strategy 3 behavior exactly: **summary-1-message without history**. The summary operation must not retrieve, append, reconstruct or otherwise consume conversation history.
-- llama.cpp owns the summary task internally: summary instructions/template, model-appropriate input formatting, inference/generation settings, and the summary output structure. betterVRAMd should not need model-family-specific prompt knowledge.
-- Keep the summary operation purpose-specific, not a generic prompt/inference endpoint. It must not expose arbitrary prompt templates or generation parameters through the IPC request.
-- Model-specific formatting still needs to be handled. Investigate and use llama.cpp's existing model/chat-template facilities where appropriate to provide the model's required role markers, special tokens and formatting around the internally owned summary instructions. Do not assume the GGUF chat template can simply be ignored; if it is bypassed, an explicit supported-model formatting strategy is needed. Settle this against the actual llama.cpp implementation before coding.
-- The response contract should return the summary in a defined structured result owned by llama.cpp. Final field names and shape are to be specified alongside the command implementation, rather than treating illustrative examples as settled API.
+- The dedicated non-streaming `summary` command is part of the private Worker ↔ llama.cpp IPC protocol. Its request carries exactly one original text message; it does not accept chat history, app-side prompt templates, or arbitrary generation settings.
+- llama.cpp owns the summary task, model formatting, bounded generation, and structured result/metrics. Ordinary `chat_completion` remains unchanged.
+- betterVRAMd's backend exposes `generate_summary_message()`. The Worker can select this route for text-only per-message summaries when Strategy 4 is enabled, then adapts the result into the existing source-bound summary artifact and persistence path. Non-text sources retain the existing summary route.
+- The dedicated route remains inside the existing Manager → Scheduler → Worker → llama.cpp inference pipeline. It does not create a second model-execution path or use HTTP.
+- Regression coverage exists in `tests/test_llama_cpp_ipc.py` and `tests/test_worker_message_summaries.py`. The current branch also documents the command in `docs/Context/IPC.md`.
+- Remaining for this slice: run the focused backend/Worker tests locally and perform the agreed native IPC validation when the native branch is available. Do not treat authored tests as a passing result until the user runs them.
 
-### Implementation sequence
+## 11. Strat3 aggregation fallback for missing or invalid summaries
 
-1. Inspect the current llama.cpp IPC dispatcher, route/inference helpers, chat-template facilities and any existing summary-related changes on branch `bettervramd-vmm`.
-2. Define the dedicated summary IPC command and its narrow request/response contract.
-3. Implement a summary-specific handler that validates the single `message`, builds the internal summary input using the selected model's appropriate formatting, runs inference through llama.cpp's existing inference machinery, and returns the structured summary result.
-4. Keep ordinary `chat_completion` and the normal chat path unchanged.
-5. Add focused llama.cpp tests for command dispatch, request validation, single-message-only behavior, model-appropriate formatting, response structure, and error/cancellation behavior where supported.
-6. After the llama.cpp side is implemented and tested, update betterVRAMd's `LlamaCppBackend.generate_summary()` and Worker integration to call the dedicated operation. Preserve the existing summary-specific input/context budgeting, progress reporting, cancellation and result/error handling.
-7. Validate the end-to-end pipeline without changing the current Strategy 3 no-history semantics.
+<badge color="success">IMPLEMENTED · USER-TESTED</badge>
+
+- A valid saved per-message summary is used in the aggregate.
+- If a summary is missing or invalid, Strat3 uses that canonical message's original content instead.
+- The unavailable placeholder is used only when neither a usable summary nor non-empty original text is available.
+- Original-message fallback does not generate a replacement summary, modify canonical history, or change summary persistence. It contributes no synthetic `RETAIN` or `OPEN` entries.
+- Regression coverage verifies both missing-summary and invalid-summary fallback while preserving valid summaries for other messages.
+- User validation: `.venv/bin/python -m pytest tests/test_context_session.py -q` → **38 passed in 0.73s**.
+
+## 12. Summary output quality validation
+
+<badge>OPEN · NEXT CONTEXT TASK</badge>
+
+- Reject semantically unusable placeholder output such as `No content provided.` even when native generation completed normally and stayed within its token budget.
+- Keep this separate from technical completion, token-budget validation, and source-fingerprint validation. A normally terminated generation is not automatically a useful summary.
+- An unusable summary must not be published or treated as a valid cached summary. The canonical message remains authoritative, chat inference continues, and later aggregation falls back to original content.
+- Add focused regression tests for placeholder/empty-quality rejection and for preserving fail-open chat behavior. Keep the validator narrow; do not introduce broad subjective scoring or make summary generation a prerequisite for inference.
+
+## 13. Context documentation reconciliation
+
+<badge>OPEN</badge>
+
+- Update `docs/Context/ARCHITECTURE.md` and `docs/Context/TESTING.md` to describe the implemented Strat3 behavior accurately: missing/invalid summaries fall back to original message content when usable, rather than always becoming an unavailable placeholder.
+- Reconcile the docs with the current dedicated summary IPC / optional Strategy 4 code path without presenting it as a new context strategy or changing the accepted Strategy 0 + 1 + 3 production strategy set.
+- Keep the permanent architecture and testing records aligned with code and user-run evidence. Do not add unimplemented design decisions.
+
+## 14. Resume the Toolbox phase (P6)
+
+<badge>NEXT PROJECT PHASE · BACKLOG EXISTS</badge>
+
+- P8 Context Management is closed. P6 Toolbox work is the next planned phase to resume.
+- Reconcile the active `docs/TOOLBOX_NEXT_TASKS_TEMP.md` backlog against the current code, then implement one independently verifiable slice at a time.
+- The backlog already tracks Integration configuration/adapters, workspace-restricted read-only Files Tool, dependency/effective-policy explanation, operation cancellation and Force Quit, CLI Tool interaction parity, VRAM-intensive Tool coordination, Memory Tool, and platform enforcement/acceptance. Keep the detailed task definitions there rather than duplicating them in this handover.
+- P6-specific CLI Tool interaction remains part of P6. The broader P9 CLI capability review is planned after P6, not before it.
+
+## 15. Parked / deferred work
+
+- P7 Library/PDF browser acceptance remains deferred by the user's earlier decision. Do not schedule it unless the user reauthorizes it.
+- Summary expressiveness and inference-presentation refinements (for example repeated facts, weak `OPEN` entries, and unreliable model interpretation of `#n` references) remain quality refinements after the focused summary-output validation above.
+- Do not reopen Strategy 2 map/reduce or the broader deferred scopes listed in the permanent Context and project documents without an explicit reprioritization.
