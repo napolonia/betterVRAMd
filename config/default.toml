@@ -113,6 +113,9 @@ protected_recent_turns = 0
 message_summaries_enabled = false
 # Aggregate available historical per-message summaries into one inference context.
 message_summary_aggregation_enabled = false
+# Use llama.cpp dedicated single-message summary IPC for text-only per-message summaries.
+# When false, summaries continue through the existing normal chat-completion path.
+summary_strategy4_enabled = false
 
 # ============================================================
 # WORKER PROCESS
