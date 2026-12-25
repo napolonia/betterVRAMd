@@ -1248,10 +1248,21 @@ test("global resource and inference defaults remain editable and persistable whi
   assert.match(app, /byId\("config-persist-save"\)\.addEventListener\("click"/);
 });
 
-test("registered model management includes a live search filter", () => {
-  assert.match(html, /id="registered-model-search"/);
+test("Models Manage and Registry each have independent live search filters", () => {
+  assert.match(html, /id="model-load-view"[\s\S]*?id="managed-model-search"[\s\S]*?id="models-load-body"/);
+  assert.match(html, /id="model-registry-view"[\s\S]*?id="registered-model-search"/);
+  assert.match(app, /byId\("managed-model-search"\)\.addEventListener\("input"/);
+  assert.match(app, /managedModelSearchQuery\.trim\(\)/);
+  assert.match(app, /No models match this search/);
   assert.match(app, /byId\("registered-model-search"\)\.addEventListener\("input"/);
   assert.match(app, /registeredModelSearchQuery\.trim\(\)/);
   assert.match(app, /No registered models match this search/);
+  const start = app.indexOf("function renderModels(models, status = {})");
+  const end = app.indexOf("function supportsPerRequestThinking(", start);
+  const manage = app.slice(start, end);
+  assert.match(manage, /const visibleModels = query[\s\S]*?models\.filter/);
+  assert.match(manage, /for \(const model of models\)[\s\S]*?picker\.add\(option\)/);
+  assert.match(manage, /for \(const model of visibleModels\)/);
   assert.match(css, /\.registered-model-search-label/);
+  assert.match(css, /\.managed-model-search-label/);
 });
