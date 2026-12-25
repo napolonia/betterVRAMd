@@ -238,6 +238,7 @@ def test_native_turn_dispatch_uses_worker_replaced_during_model_preparation():
                 "max_tokens": request.max_tokens,
                 "temperature": request.temperature,
                 "top_p": request.top_p,
+                "top_k": request.top_k,
                 "reasoning_budget_tokens": request.reasoning_budget_tokens,
             },
         },
@@ -882,6 +883,7 @@ def test_manager_dispatches_native_model_turn_through_queued_worker_path():
         "max_tokens": 96,
         "temperature": 0.25,
         "top_p": 0.8,
+        "top_k": 40,
         "reasoning_budget_tokens": request.reasoning_budget_tokens,
     }
     assert received["request_tag"] == request.request_id
