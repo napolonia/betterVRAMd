@@ -92,6 +92,7 @@ def test_worker_context_summary_passes_parent_request_tag_to_backend():
         max_input_tokens=3500,
         max_tokens=512,
         request_tag=901,
+        on_progress=None,
     )
 
 
