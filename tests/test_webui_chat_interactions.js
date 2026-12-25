@@ -1162,7 +1162,9 @@ test("chat generation settings are isolated by conversation and selected model",
   assert.match(app, /CHAT_GENERATION_SETTINGS_KEY/);
   assert.match(app, /newChatGenerationSettingsScopeId = createNewChatGenerationSettingsScope\(\)/);
   assert.match(app, /stored\[scope\]\[modelName\]/);
-  assert.match(app, /restoreChatGenerationSettings\(conversationId,\s*generationSettingsModel/);
+  assert.match(app, /restoreChatGenerationSettings\(activeConversationId,\s*modelName\)/);
+  assert.match(app, /function restoreChatGenerationSettings\(conversationId, modelName/);
+  assert.match(app, /generationSettingsModel = modelName \|\| ""/);
   assert.match(app, /persistCurrentChatGenerationSettings\(conversationId,\s*generationSettingsModel/);
   assert.doesNotMatch(app, /CHAT_GENERATION_DEFAULTS_KEY|applyGlobalChatGenerationDefaults|saveCurrentChatGenerationDefaults/);
   assert.match(html, /Reset this chat and model/);
