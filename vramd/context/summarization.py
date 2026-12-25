@@ -137,11 +137,9 @@ def _parse_summary_sections(text: str) -> tuple[str, tuple[str, ...], tuple[str,
                 f"Generated Context summary contains an unsupported section heading: {line}."
             )
         if current is None:
-            if line.startswith(("- ", "* ")):
-                current = "CONTEXT"
-                sections.setdefault(current, [])
-            else:
-                raise ContextSummaryError("Generated Context summary must begin with CONTEXT.")
+            # Backward compatibility: unsectioned plain text is the CONTEXT summary.
+            current = "CONTEXT"
+            sections.setdefault(current, [])
         if current == "CONTEXT":
             normalized = " ".join(line.split()).casefold()
             if not any(" ".join(item.split()).casefold() == normalized for item in sections[current]):
