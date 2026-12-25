@@ -100,6 +100,8 @@ def test_context_validation_reduces_output_reserve_before_trimming_history():
         {"role": "user", "content": "request for turn-1"}
     ]
     assert snapshot["compacted_message_count"] == 0
+    assert snapshot["last_budget"]["requested_output_token_limit"] == 4095
+    assert snapshot["last_budget"]["effective_output_token_limit"] == 1934
 
 
 def test_tool_continuation_provenance_is_derived_by_context_manager():
@@ -1276,6 +1278,8 @@ def test_context_diagnostics_are_content_free_and_report_budget_and_compaction_c
             "media_position_count": None,
             "usable_input_budget": 1881,
             "safety_margin_tokens": 103,
+            "requested_output_token_limit": 64,
+            "effective_output_token_limit": 64,
         },
     }
     assert "message_id" not in repr(diagnostics)
