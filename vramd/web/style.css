@@ -2584,3 +2584,16 @@ footer { max-width: 1160px; margin: 0 auto; }
 .config-advanced-group { display: grid; gap: 12px; }
 .config-advanced-group-heading { margin: 0; color: var(--text); font-size: 15px; }
 .config-advanced-group-content { display: grid; gap: 0; }
+
+.settings-category-nav .settings-advanced-subitem {
+  padding: 8px 10px;
+  color: #9eacbd;
+  background: transparent;
+  font-size: 10px;
+  font-weight: 500;
+}
+.settings-category-nav .settings-advanced-subitem.is-active {
+  color: var(--text);
+  border-color: #354354;
+  background: #17212d;
+}
