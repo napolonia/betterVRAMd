@@ -684,6 +684,23 @@ class ManagedContextSessionStore:
                     output_token_limit=measurements["output_token_limit"],
                     safety_margin_percent=policy["safety_margin_percent"],
                 )
+                # Keep the complete candidate whenever at least one output
+                # position remains after the configured safety margin. The
+                # native route will apply this effective cap to the task before
+                # submission; history compaction is only needed when the prompt
+                # itself leaves no safe generation position.
+                available_output_budget = (
+                    measurements["slot_context_capacity"]
+                    - measurements["model_position_count"]
+                    - safety_margin
+                )
+                effective_output_token_limit = min(
+                    measurements["output_token_limit"],
+                    available_output_budget,
+                ) if available_output_budget > 0 else 0
+                accept_decision = {"decision": "accept"}
+                if effective_output_token_limit < measurements["output_token_limit"]:
+                    accept_decision["effective_output_token_limit"] = effective_output_token_limit
                 session["last_measurements"] = copy.deepcopy(measurements)
                 session["last_budget"] = {
                     "usable_input_budget": usable_budget,
@@ -701,9 +718,7 @@ class ManagedContextSessionStore:
                     session["summary_lookup_attempted"], session["summary_generation_attempted"],
                     session["summary_applied"],
                 )
-                if self._message_summaries_enabled and (
-                    measurements["model_position_count"] <= usable_budget
-                ):
+                if self._message_summaries_enabled and effective_output_token_limit > 0:
                     # Summary substitution is only an optimisation. A candidate
                     # that fits must be accepted without trimming any history.
                     summary_message_ids = [
@@ -746,12 +761,25 @@ class ManagedContextSessionStore:
                         ",".join(current_user_message_ids),
                     )
                     logger.debug(
-                        "[CONTEXT_TRACE] phase=decision request=%s turn=%s stage=%s sequence=%s revision=%s decision=accept positions=%s usable_budget=%s summary_strategy=true",
+                        "[CONTEXT_TRACE] phase=decision request=%s turn=%s stage=%s sequence=%s revision=%s decision=accept positions=%s usable_budget=%s requested_output=%s effective_output=%s safety_margin=%s summary_strategy=true",
                         model_turn_request_id, turn_id, session["stage_id"],
                         session["stage_sequence"], session["candidate_revision"],
                         measurements["model_position_count"], usable_budget,
+                        measurements["output_token_limit"], effective_output_token_limit,
+                        safety_margin,
                     )
-                    return {"decision": "accept"}
+                    return accept_decision
+
+                if effective_output_token_limit > 0:
+                    logger.debug(
+                        "[CONTEXT_TRACE] phase=decision request=%s turn=%s stage=%s sequence=%s revision=%s decision=accept positions=%s usable_budget=%s requested_output=%s effective_output=%s safety_margin=%s",
+                        model_turn_request_id, turn_id, session["stage_id"],
+                        session["stage_sequence"], session["candidate_revision"],
+                        measurements["model_position_count"], usable_budget,
+                        measurements["output_token_limit"], effective_output_token_limit,
+                        safety_margin,
+                    )
+                    return accept_decision
 
                 canonical_source_available = (
                     isinstance(session.get("canonical_history_source_manifest"), Mapping)
@@ -805,17 +833,6 @@ class ManagedContextSessionStore:
 
                 # Keep the complete candidate when it fits. Optional historical
                 # summarization is considered only when explicitly enabled.
-                if measurements["model_position_count"] <= usable_budget:
-                    logger.debug(
-                        "[CONTEXT_TRACE] phase=decision request=%s turn=%s stage=%s sequence=%s revision=%s decision=accept positions=%s usable_budget=%s summary_applied=%s summary_generated=%s",
-                        model_turn_request_id, turn_id, session["stage_id"],
-                        session["stage_sequence"], session["candidate_revision"],
-                        measurements["model_position_count"], usable_budget,
-                        session["summary_applied"], session["summary_generated"],
-                    )
-                    return {
-                        "decision": "accept",
-                    }
 
                 if (
                     self._message_summary_aggregation_enabled
