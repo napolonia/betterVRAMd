@@ -1105,7 +1105,7 @@ test("native live Tool approvals are presented in the active assistant turn", ()
   assert.ok(approvalHandler.includes("const resolvedEvent = resolved.tool_event"));
   assert.ok(approvalHandler.includes("renderConversationToolEvents(area, [resolvedEvent], {readOnly: true})"));
   assert.ok(!approvalHandler.includes('status.textContent = approval.decision === "deny"'));
-  assert.match(renderer, /if \(canDecide && !wasAwaitingApproval\)[\\s\\S]*?scrollChatToLatest\\(area\\)/);
+  assert.match(renderer, /if \(canDecide && !wasAwaitingApproval\)[\s\S]*?scrollChatToLatest\(area\)/);
   assert.ok(app.includes('const approvalActions = toolCard?.querySelector(".chat-tool-approval-actions")'));
 });
 
