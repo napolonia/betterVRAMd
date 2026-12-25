@@ -322,7 +322,7 @@ def test_worker_strategy4_keeps_multimodal_message_on_existing_chat_summary_path
 
     def legacy_generate(messages, **kwargs):
         captured["messages"] = messages
-        return InferenceResult(text="CONTEXT\\n- A multimodal summary.")
+        return InferenceResult(text="CONTEXT\n- A multimodal summary.")
 
     monkeypatch.setattr(worker, "_generate_context_summary", legacy_generate)
     summary = worker._summarize_conversation_message(
