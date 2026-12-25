@@ -912,8 +912,7 @@ footer { max-width: 1160px; margin: 0 auto; }
 .advanced-config-panel details { display: grid; gap: 12px; }
 .advanced-config-panel summary { cursor: pointer; color: var(--text); font-weight: 650; }
 .config-advanced-list { display: grid; gap: 18px; padding-top: 12px; }
-.config-advanced-group { display: grid; gap: 8px; }
-.config-advanced-group h3 { margin: 0; padding-bottom: 7px; border-bottom: 1px solid var(--line); color: #aab8c8; font-size: 11px; letter-spacing: .04em; }
+.config-advanced-group { display: grid; gap: 0; }
 .config-advanced-row { display: grid; grid-template-columns: minmax(180px, 1fr) minmax(140px, 1fr) auto; align-items: center; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--line); }
 .config-advanced-value { overflow-wrap: anywhere; color: var(--muted); font-size: 12px; }
 @media (max-width: 720px) {
@@ -1112,15 +1111,39 @@ footer { max-width: 1160px; margin: 0 auto; }
   background: rgba(49,23,27,.97);
 }
 .settings-save-feedback[hidden] { display: none !important; }
-.config-advanced-group { margin: 0 0 22px; padding: 0 0 5px; }
-.config-advanced-group h3 {
-  margin: 0 0 10px;
-  padding: 0 0 9px;
-  border-bottom: 1px solid rgba(167,243,107,.28);
+.config-advanced-group {
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: rgba(15, 23, 33, .42);
+}
+.config-advanced-group > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
   color: #d7e8ce;
-  font-size: 15px;
+  font-size: 13px;
   font-weight: 750;
   letter-spacing: .025em;
+  cursor: pointer;
+  list-style: none;
+}
+.config-advanced-group > summary::-webkit-details-marker { display: none; }
+.config-advanced-group > summary::after {
+  content: "+";
+  color: var(--muted);
+  font-size: 17px;
+  line-height: 1;
+}
+.config-advanced-group[open] > summary::after { content: "−"; }
+.config-advanced-group-content {
+  display: grid;
+  gap: 8px;
+  padding: 0 14px 12px;
 }
 .settings-modal-content > .panel { max-width: none; margin: 0 0 14px; }
 .settings-modal-content .settings-anchor { scroll-margin-top: 20px; }
