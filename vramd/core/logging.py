@@ -1,9 +1,64 @@
-"""Application-wide logging configuration."""
+"""Application-wide logging configuration and bounded console capture."""
 
+from collections import deque
+from datetime import datetime
 import logging
+import threading
 from logging.handlers import RotatingFileHandler
 
 from vramd.core.config import VRAMdConfig
+
+
+class ConsoleLogBufferHandler(logging.Handler):
+    """Keep a bounded, cursor-addressable copy of console log records."""
+
+    def __init__(self, capacity: int = 1000):
+        super().__init__()
+        self._entries = deque(maxlen=max(1, int(capacity)))
+        self._next_id = 0
+        self._lock = threading.Lock()
+
+    def emit(self, record: logging.LogRecord) -> None:
+        try:
+            entry = {
+                "timestamp": datetime.fromtimestamp(record.created).astimezone().isoformat(timespec="seconds"),
+                "level": record.levelname,
+                "logger": record.name,
+                "message": self.format(record),
+            }
+            with self._lock:
+                self._next_id += 1
+                entry["id"] = self._next_id
+                self._entries.append(entry)
+        except Exception:
+            self.handleError(record)
+
+    def clear(self) -> None:
+        with self._lock:
+            self._entries.clear()
+
+    def read_after(self, cursor: int = 0, *, limit: int = 250) -> dict:
+        cursor = max(0, int(cursor))
+        limit = max(1, min(1000, int(limit)))
+        with self._lock:
+            entries = list(self._entries)
+            oldest_id = entries[0]["id"] if entries else self._next_id + 1
+            dropped = max(0, oldest_id - cursor - 1) if cursor else 0
+            selected = [dict(item) for item in entries if item["id"] > cursor][:limit]
+            next_cursor = selected[-1]["id"] if selected else max(cursor, self._next_id if not entries else cursor)
+            return {
+                "entries": selected,
+                "next_cursor": next_cursor,
+                "dropped": dropped,
+            }
+
+
+_console_buffer = ConsoleLogBufferHandler()
+
+
+def get_console_log_buffer() -> ConsoleLogBufferHandler:
+    """Return the process-wide bounded console log buffer."""
+    return _console_buffer
 
 
 def configure_logging(config: VRAMdConfig) -> logging.Logger:
@@ -23,7 +78,15 @@ def configure_logging(config: VRAMdConfig) -> logging.Logger:
     for handler in tuple(logger.handlers):
         if getattr(handler, "_vramd_managed", False):
             logger.removeHandler(handler)
-            handler.close()
+            if handler is not _console_buffer:
+                handler.close()
+
+    _console_buffer.clear()
+    _console_buffer.setLevel(level)
+    _console_buffer.setFormatter(logging.Formatter(
+        "%(asctime)s %(levelname)s %(name)s: %(message)s",
+        datefmt="%Y-%m-%d %H:%M:%S",
+    ))
 
     logger.disabled = not config.logging_enabled
     if not config.logging_enabled:
@@ -41,6 +104,8 @@ def configure_logging(config: VRAMdConfig) -> logging.Logger:
         console.setFormatter(formatter)
         console._vramd_managed = True
         logger.addHandler(console)
+        _console_buffer._vramd_managed = True
+        logger.addHandler(_console_buffer)
 
     if config.file_logging:
         try:
