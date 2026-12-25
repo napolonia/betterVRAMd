@@ -67,7 +67,9 @@ Temporary next-session checklist. Implement remaining items in small slices, val
 
 ## 8. Models → Manage search
 
-<badge>IMPLEMENTED · CLOSED</badge>
+<badge>IMPLEMENTED · VALIDATION PENDING</badge>
 
-- Added a search field above the Registered models list. Empty query shows every registered model; typing filters the list by model name and identifying path fields. Existing registration and unregister actions remain attached to the filtered rows.
-- Validation: included in the user's 78/78 passing `tests/test_webui_chat_interactions.js` run.
+- The search field is in Models → Manage, directly above the operational model table. Empty query shows every registered model; typing filters the runtime-management rows by model name, filename, model path or projector path.
+- Filtering only changes the visible Manage rows. The full registered-model set remains available to the Chat model picker and model capability lookup. Existing row actions, lifecycle controls, Auto-Init settings and Advanced controls remain attached to each visible model.
+- Models → Registry retains its separate search field for the registration list. That is an additional feature, not the completion of this Manage item.
+- Awaiting the user's local JavaScript checks and browser verification.
