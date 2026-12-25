@@ -2166,6 +2166,9 @@ def test_static_web_assets_are_served_with_security_headers(api_server):
         assert 'id="chat-max-tokens-percent"' in html
         assert 'id="chat-reasoning-budget-percent"' in html
         assert 'id="chat-top-k"' in html
+        assert 'id="chat-reset-defaults"' in html
+        assert "Apply saved defaults to next request" in html
+        assert "Save current settings as global defaults" in html
         assert 'type="number" min="0" max="2" step="0.01"' in html
         assert "top_p: topP" in script
         assert 'top_k: Number(byId("chat-top-k").value)' in script
