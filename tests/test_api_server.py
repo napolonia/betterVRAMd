@@ -1009,8 +1009,12 @@ def test_invalid_completion_payload_returns_bad_request(api_server, path, payloa
         ("temperature", float("nan"), "finite non-negative"),
         ("temperature", 10 ** 1000, "finite non-negative"),
         ("temperature", -0.1, "finite non-negative"),
-        ("top_p", 0, "between 0 and 1"),
-        ("top_p", 1.1, "between 0 and 1"),
+        ("top_p", 0, "between 0.01 and 1"),
+        ("top_p", 0.001, "between 0.01 and 1"),
+        ("top_p", 1.1, "between 0.01 and 1"),
+        ("top_k", -1, "non-negative integer"),
+        ("top_k", True, "non-negative integer"),
+        ("top_k", 1.5, "non-negative integer"),
         ("timeout", 0, "positive finite"),
         ("force", "yes", "boolean"),
         ("stop", [""], "non-empty strings"),
@@ -1055,6 +1059,8 @@ def test_completion_generation_options_preserve_reasoning_budget():
     })
 
     assert options["reasoning_budget_tokens"] == 91
+    assert options["top_k"] == 40
+    assert api_server_module._generation_options({"top_k": 23})["top_k"] == 23
 
 
 def test_unknown_endpoint_returns_not_found(api_server):
