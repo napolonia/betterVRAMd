@@ -2957,6 +2957,7 @@
   }
 
   function updateThinkingControl(models = null) {
+    updateSamplingValueLabels();
     const picker = byId("chat-model");
     const records = models || Array.from(modelCapabilitiesByName, ([name, chat_capabilities]) => ({
       name, chat_capabilities,
@@ -8669,6 +8670,15 @@
     else if (!byId("queue-drawer").hidden) closeQueueDrawer();
   });
 
+  function updateSamplingValueLabels() {
+    ["chat-temperature", "chat-top-p"].forEach((id) => {
+      byId(id + "-value").textContent = byId(id).value;
+    });
+  }
+
+  ["chat-temperature", "chat-top-p"].forEach((id) => {
+    byId(id).addEventListener("input", updateSamplingValueLabels);
+  });
   byId("chat-model").addEventListener("change", updateThinkingControl);
   ["chat-max-tokens", "chat-temperature", "chat-top-p", "chat-priority", "chat-reasoning-budget"].forEach((id) => {
     byId(id).addEventListener("input", markChatGenerationOverride);
