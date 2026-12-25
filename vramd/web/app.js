@@ -8234,6 +8234,77 @@
       button.removeAttribute("aria-busy");
     }
   });
+  byId("topbar-restart").addEventListener("click", async () => {
+    if (shutdownInProgress || applicationShutdown) return;
+    if (!await window.betterVRAMdConfirmation.confirm(
+      "Restart betterVRAMd now? The restart is accepted only when the inference queue and model registration are idle. New operations will be paused while the application prepares to restart.",
+      {title: "Restart betterVRAMd", confirmLabel: "Restart", tone: "warning"}
+    )) return;
+
+    const button = byId("topbar-restart");
+    const operationId = beginOperationFeedback(
+      "Restart betterVRAMd",
+      "Pausing new operations and preparing a clean application restart…"
+    );
+    shutdownInProgress = true;
+    button.disabled = true;
+    button.textContent = "Restarting…";
+    byId("app-close").disabled = true;
+    byId("connection-label").textContent = "Restarting";
+
+    let restartAccepted = false;
+    try {
+      await api("/v1/app/restart", {
+        method: "POST",
+        body: JSON.stringify({}),
+      });
+      restartAccepted = true;
+      byId("app-state").textContent = "Restarting";
+      updateOperationFeedback(operationId, "Restart accepted. Waiting for betterVRAMd to come back online…");
+
+      const deadline = Date.now() + 90000;
+      let reconnected = false;
+      while (Date.now() < deadline) {
+        await new Promise((resolve) => window.setTimeout(resolve, 750));
+        try {
+          const response = await fetch("/health", {cache: "no-store"});
+          if (response.ok) {
+            reconnected = true;
+            break;
+          }
+        } catch {
+          // The API is expected to be unavailable while the process is replaced.
+        }
+      }
+      if (!reconnected) {
+        throw new Error(
+          "The restart was accepted, but the API did not become available within 90 seconds. Check the application process, then refresh this page."
+        );
+      }
+
+      applicationShutdown = false;
+      shutdownInProgress = false;
+      button.disabled = false;
+      button.textContent = "Restart";
+      byId("app-close").disabled = false;
+      document.title = "betterVRAMd";
+      setConnection(true, "API connected");
+      byId("app-state").textContent = "Running";
+      await refresh();
+      await refreshTopbar();
+      completeOperationFeedback(operationId, "betterVRAMd restarted and the dashboard reconnected.");
+    } catch (error) {
+      if (!restartAccepted) {
+        shutdownInProgress = false;
+        button.disabled = false;
+        button.textContent = "Restart";
+        byId("app-close").disabled = false;
+        setConnection(true, "API connected");
+      }
+      failOperationFeedback(operationId, error);
+    }
+  });
+
   byId("app-close").addEventListener("click", async () => {
     if (shutdownInProgress || applicationShutdown) return;
     if (!await window.betterVRAMdConfirmation.confirm(
