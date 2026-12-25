@@ -2695,6 +2695,7 @@ footer { max-width: 1160px; margin: 0 auto; }
   font-weight: 600;
   line-height: 1.5;
 }
+.system-console-detail[hidden] { display: none; }
 .system-console-output {
   width: 100%;
   min-height: 420px;
