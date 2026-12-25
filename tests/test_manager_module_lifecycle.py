@@ -553,7 +553,7 @@ def test_execute_request_prepares_then_generates_then_sleeps(manager):
             threads=4,
             force=False,
         ),
-        call.generate("hello", max_tokens=512, temperature=0.7, top_p=0.95, stop=None, timeout=None),
+        call.generate("hello", max_tokens=512, temperature=0.7, top_p=0.95, top_k=40, stop=None, timeout=None),
         call.sleep("example"),
     ]
     manager.scheduler.complete.assert_called_once_with(
@@ -860,6 +860,7 @@ def test_run_uses_persisted_default_when_model_is_omitted(manager):
         max_tokens=512,
         temperature=0.7,
         top_p=0.95,
+        top_k=40,
         stop=None,
         timeout=None,
         force=False,
