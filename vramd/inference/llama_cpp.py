@@ -976,6 +976,7 @@ class LlamaCppBackend(InferenceBackend):
                 max_tokens=max_tokens,
                 temperature=temperature,
                 top_p=top_p,
+                top_k=top_k,
                 stop=stop,
                 timeout=timeout,
                 thinking=thinking,
