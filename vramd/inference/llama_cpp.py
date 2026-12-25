@@ -785,7 +785,7 @@ class LlamaCppBackend(InferenceBackend):
             )
         except InferenceRequestError as exc:
             if (
-                getattr(exc, "code", None) == "invalid_request"
+                getattr(exc, "code", None) == "invalid_request_error"
                 and str(exc).endswith(_NATIVE_SUMMARY_TOO_SHORT_MESSAGE)
             ):
                 return InferenceResult(
