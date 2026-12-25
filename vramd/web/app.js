@@ -300,6 +300,8 @@
   const selectedRequestDetails = new Map();
   let configFieldInventory = null;
   let configFieldInventoryUnavailable = false;
+  let advancedConfigValues = {};
+  let selectedAdvancedConfigGroup = "";
   let latestStatus = {};
   let latestConfig = null;
   let latestQueue = null;
@@ -830,6 +832,12 @@
         setSettingsFeedback("", "success");
         selectSettingsCategory(selectedId);
       });
+    });
+    byId("settings-advanced-submenu").addEventListener("click", (event) => {
+      const button = event.target.closest("[data-settings-group]");
+      if (!button) return;
+      selectedAdvancedConfigGroup = button.dataset.settingsGroup;
+      renderAdvancedConfig(advancedConfigValues, configFieldInventory, selectedAdvancedConfigGroup);
     });
     document.querySelectorAll("[data-chat-config-tab]").forEach((button) => {
       button.addEventListener("click", () => selectChatConfigTab(button.dataset.chatConfigTab, true));
@@ -3332,6 +3340,11 @@
       panel.hidden = panel.dataset.settingsPanel !== selected;
     });
     byId("config-panel").hidden = !["settings-resources", "settings-inference"].includes(selected);
+    const advancedMenu = byId("settings-advanced-submenu");
+    if (advancedMenu) advancedMenu.hidden = selected !== "settings-advanced";
+    if (selected === "settings-advanced" && configFieldInventory && !selectedAdvancedConfigGroup) {
+      renderAdvancedConfig(advancedConfigValues, configFieldInventory);
+    }
   }
 
   function openSettingsModal() {
@@ -3932,13 +3945,12 @@
     return value;
   }
 
-  function renderAdvancedConfig(config, inventory) {
+  function renderAdvancedConfig(config, inventory, requestedGroup = selectedAdvancedConfigGroup) {
     const container = byId("config-advanced-list");
-    const openGroups = new Set(
-      [...container.querySelectorAll("details.config-advanced-group[open]")]
-        .map((section) => section.dataset.configGroup)
-    );
+    const submenu = byId("settings-advanced-submenu");
+    advancedConfigValues = config || {};
     container.replaceChildren();
+    submenu.replaceChildren();
     // Advanced is a specialist destination, not a second copy of the full
     // configuration inventory. Everyday GPU, memory, inference and API fields
     // are presented in their dedicated Settings categories.
@@ -3974,16 +3986,26 @@
       groups.get(field.group).push(field);
     }
     for (const [groupName, fields] of groups) {
-      const section = addText(container, "details", "", "config-advanced-group");
-      section.dataset.configGroup = groupName;
-      section.open = openGroups.has(groupName);
-      const count = fields.length;
-      addText(
-        section,
-        "summary",
-        groupName + " · " + count + (count === 1 ? " setting" : " settings"),
-        "config-advanced-group-summary"
-      );
+      const item = addText(submenu, "button", "", "settings-advanced-subitem");
+      item.type = "button";
+      item.dataset.settingsGroup = groupName;
+      item.classList.toggle("is-active", groupName === requestedGroup);
+      addText(item, "span", groupName);
+      addText(item, "small", String(fields.length));
+    }
+    selectedAdvancedConfigGroup = groups.has(requestedGroup)
+      ? requestedGroup : groups.keys().next().value || "";
+    submenu.querySelectorAll("[data-settings-group]").forEach((item) => {
+      const active = item.dataset.settingsGroup === selectedAdvancedConfigGroup;
+      item.classList.toggle("is-active", active);
+      if (active) item.setAttribute("aria-current", "location");
+      else item.removeAttribute("aria-current");
+    });
+    const fields = groups.get(selectedAdvancedConfigGroup) || [];
+    if (selectedAdvancedConfigGroup) {
+      const section = addText(container, "div", "", "config-advanced-group");
+      section.dataset.configGroup = selectedAdvancedConfigGroup;
+      addText(section, "h3", selectedAdvancedConfigGroup, "config-advanced-group-heading");
       const groupContent = addText(section, "div", "", "config-advanced-group-content");
       for (const field of fields) {
         const row = addText(groupContent, "div", "", "config-advanced-row");
@@ -4091,7 +4113,6 @@
           }
         }
       }
-    }
     if (!container.childElementCount) {
       addText(container, "p", "No configuration settings are available.", "muted compact");
     }
