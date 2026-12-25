@@ -2472,7 +2472,7 @@ def test_context_compaction_leaves_canonical_messages_tool_protocol_and_attachme
         "stage_sequence": 1,
         "candidate_revision": 0,
         "server_token_count": 900,
-        "model_position_count": 171,
+        "model_position_count": 191,
         "slot_context_capacity": 200,
         "output_token_limit": 20,
         "modality": "multimodal",
