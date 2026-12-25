@@ -1156,3 +1156,21 @@ test("Summary controls inspect persisted per-message summaries without generatin
   assert.match(css, /\.context-message-summary-card/);
 });
 
+
+
+test("chat generation settings are isolated by conversation and selected model", () => {
+  assert.match(app, /CHAT_GENERATION_SETTINGS_KEY/);
+  assert.match(app, /stored\[scope\]\[modelName\]/);
+  assert.match(app, /restoreChatGenerationSettings\(conversationId,\s*generationSettingsModel/);
+  assert.match(app, /persistCurrentChatGenerationSettings\(conversationId,\s*generationSettingsModel/);
+  assert.doesNotMatch(app, /CHAT_GENERATION_DEFAULTS_KEY|applyGlobalChatGenerationDefaults|saveCurrentChatGenerationDefaults/);
+  assert.match(html, /Reset this chat and model/);
+  assert.doesNotMatch(html, /Apply saved defaults|Save current settings as global defaults/);
+});
+
+test("chat maximum response token limit prefers the selected worker context", () => {
+  assert.match(app, /latestStatus\.workers\?\.\[selectedName\]\?\.context_size/);
+  assert.match(app, /latestStatus\.models = models\.data \|\| \[\]/);
+  assert.match(app, /selectedModel\?\.startup_initialization_options\?\.context_size/);
+  assert.match(lifecycle, /get_model_context_size/);
+});
