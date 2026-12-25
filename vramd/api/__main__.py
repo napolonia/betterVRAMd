@@ -23,6 +23,14 @@ def main() -> int:
         level=logging.DEBUG if config.debug else configured_level,
         format="%(asctime)s %(levelname)s %(name)s: %(message)s",
     )
+    print(
+        "\n"
+        "+------------------------------------------+\n"
+        "|               betterVRAMd                |\n"
+        "|        Local Model Runtime Manager       |\n"
+        "+------------------------------------------+",
+        flush=True,
+    )
     manager = VRAMdManager(config)
     api = None
     restart_requested = False
