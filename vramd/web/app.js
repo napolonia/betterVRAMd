@@ -1340,7 +1340,7 @@
   function appendTerminalEntries(entries, dropped = 0, forceScroll = false) {
     const output = byId("terminal-output");
     if (!output) return;
-    if (!force && hasActiveSelectionWithin(output)) {
+    if (!forceScroll && hasActiveSelectionWithin(output)) {
       terminalPendingEntries.push(...entries);
       terminalPendingDropped += dropped;
       return;
@@ -1408,7 +1408,7 @@
       output.textContent = "No managed log files are currently available.";
       return;
     }
-    if (hasActiveSelectionWithin(output)) {
+    if (!force && hasActiveSelectionWithin(output)) {
       byId("logs-status").textContent = "Selection preserved";
       const detail = byId("logs-detail");
       detail.textContent = "Refresh is waiting until the selected log text is no longer selected.";
