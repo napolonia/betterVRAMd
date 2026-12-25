@@ -360,7 +360,7 @@ def test_backend_rejects_dedicated_summary_without_complete_metrics():
             "metrics": {
                 "source_tokens": 10,
                 "prompt_tokens": 25,
-                "target_tokens": 9,
+                "target_tokens": 12,
                 "generated_tokens": 4,
                 "compression_ratio_percent": 40.0,
                 "prompt_processing_duration_ms": 10.0,
