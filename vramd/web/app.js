@@ -131,8 +131,10 @@
 
   function setChatComposerLocked(locked) {
     const ids = [
-      "chat-input", "chat-model", "chat-max-tokens", "chat-temperature",
-      "chat-top-p", "chat-priority", "chat-thinking", "send-button",
+      "chat-input", "chat-model", "chat-max-tokens", "chat-max-tokens-percent",
+      "chat-reasoning-budget", "chat-reasoning-budget-percent",
+      "chat-temperature", "chat-top-p", "chat-top-k", "chat-priority",
+      "chat-thinking", "send-button",
       "chat-image-input", "chat-file-input", "chat-library-select", "chat-library-add",
     ];
     for (const id of ids) {
@@ -317,6 +319,7 @@
     max_tokens: 512,
     temperature: 0.7,
     top_p: 0.95,
+    top_k: 40,
     priority: 0,
     reasoning_budget_tokens: 256,
   });
@@ -482,6 +485,7 @@
     const maxTokens = Number(value?.max_tokens);
     const temperature = Number(value?.temperature);
     const topP = Number(value?.top_p);
+    const topK = Number(value?.top_k);
     const priority = Number(value?.priority);
     const reasoningBudget = Number(value?.reasoning_budget_tokens);
     return {
@@ -489,8 +493,10 @@
         ? maxTokens : BUILTIN_CHAT_GENERATION_DEFAULTS.max_tokens,
       temperature: Number.isFinite(temperature) && temperature >= 0 && temperature <= 2
         ? temperature : BUILTIN_CHAT_GENERATION_DEFAULTS.temperature,
-      top_p: Number.isFinite(topP) && topP > 0 && topP <= 1
+      top_p: Number.isFinite(topP) && topP >= 0.01 && topP <= 1
         ? topP : BUILTIN_CHAT_GENERATION_DEFAULTS.top_p,
+      top_k: Number.isInteger(topK) && topK >= 0
+        ? topK : BUILTIN_CHAT_GENERATION_DEFAULTS.top_k,
       priority: [-1, 0, 1].includes(priority)
         ? priority : BUILTIN_CHAT_GENERATION_DEFAULTS.priority,
       reasoning_budget_tokens: Number.isInteger(reasoningBudget) && reasoningBudget >= 0
@@ -517,6 +523,7 @@
       max_tokens: Number(byId("chat-max-tokens").value),
       temperature: Number(byId("chat-temperature").value),
       top_p: Number(byId("chat-top-p").value),
+      top_k: Number(byId("chat-top-k").value),
       priority: Number(byId("chat-priority").value),
       reasoning_budget_tokens: Number(byId("chat-reasoning-budget").value),
     };
@@ -526,8 +533,11 @@
     if (!Number.isFinite(options.temperature) || options.temperature < 0 || options.temperature > 2) {
       throw new Error("Temperature must be between 0 and 2.");
     }
-    if (!Number.isFinite(options.top_p) || options.top_p <= 0 || options.top_p > 1) {
-      throw new Error("Top-p must be greater than 0 and no greater than 1.");
+    if (!Number.isFinite(options.top_p) || options.top_p < 0.01 || options.top_p > 1) {
+      throw new Error("Top-p must be between 0.01 and 1.");
+    }
+    if (!Number.isInteger(options.top_k) || options.top_k < 0) {
+      throw new Error("Top-k must be a non-negative whole number.");
     }
     if (![-1, 0, 1].includes(options.priority)) {
       throw new Error("Queue priority must be Low, Normal, or High.");
@@ -542,9 +552,12 @@
     const normalized = normalizeChatGenerationOptions(options);
     byId("chat-max-tokens").value = String(normalized.max_tokens);
     byId("chat-temperature").value = String(normalized.temperature);
-    byId("chat-top-p").value = String(normalized.top_p);
+    byId("chat-top-p").value = normalized.top_p.toFixed(2);
+    byId("chat-top-k").value = String(normalized.top_k);
     byId("chat-priority").value = String(normalized.priority);
     byId("chat-reasoning-budget").value = String(normalized.reasoning_budget_tokens);
+    updateTokenBudgetControls();
+    updateSamplingValueLabels(false);
   }
 
   function setChatGenerationScopeStatus(message) {
@@ -2957,7 +2970,8 @@
   }
 
   function updateThinkingControl(models = null) {
-    updateSamplingValueLabels();
+    updateTokenBudgetControls();
+    updateSamplingValueLabels(false);
     const picker = byId("chat-model");
     const records = models || Array.from(modelCapabilitiesByName, ([name, chat_capabilities]) => ({
       name, chat_capabilities,
@@ -5575,6 +5589,7 @@
       byId("chat-max-tokens").value = "512";
       byId("chat-temperature").value = "0.7";
       byId("chat-top-p").value = "0.95";
+      byId("chat-top-k").value = "40";
       byId("chat-reasoning-budget").value = "256";
       updateThinkingControl();
       return;
@@ -5592,7 +5607,10 @@
       byId("chat-temperature").value = String(options.temperature);
     }
     if (typeof options.top_p === "number") {
-      byId("chat-top-p").value = String(options.top_p);
+      byId("chat-top-p").value = options.top_p.toFixed(2);
+    }
+    if (Number.isInteger(options.top_k) && options.top_k >= 0) {
+      byId("chat-top-k").value = String(options.top_k);
     }
     if (Number.isInteger(options.reasoning_budget_tokens) && options.reasoning_budget_tokens >= 0) {
       byId("chat-reasoning-budget").value = String(options.reasoning_budget_tokens);
@@ -5792,6 +5810,7 @@
       max_tokens: maxTokens,
       temperature,
       top_p: topP,
+      top_k: Number(byId("chat-top-k").value),
       reasoning_budget_tokens: Number(byId("chat-reasoning-budget").value),
       ...(supportsThinking ? {thinking: byId("chat-thinking").checked} : {}),
     };
@@ -5992,6 +6011,7 @@
         max_tokens: maxTokens,
         temperature,
         top_p: topP,
+        top_k: Number(byId("chat-top-k").value),
         reasoning_budget_tokens: Number(byId("chat-reasoning-budget").value),
         ...(supportsPerRequestThinking(capabilities)
           ? {thinking: byId("chat-thinking").checked} : {}),
@@ -8670,19 +8690,78 @@
     else if (!byId("queue-drawer").hidden) closeQueueDrawer();
   });
 
-  function updateSamplingValueLabels() {
+  function reasoningBudgetTokenLimit() {
+    const maxTokens = Number(byId("chat-max-tokens").value);
+    if (!Number.isInteger(maxTokens) || maxTokens < 1) return 0;
+    const answerReserve = Math.max(1, number(latestConfig?.reasoning_answer_reserve_tokens ?? 128));
+    const transitionReserve = Math.max(0, number(latestConfig?.reasoning_transition_reserve_tokens ?? 8));
+    return Math.max(0, maxTokens - answerReserve - transitionReserve);
+  }
+
+  function updateTokenBudgetControls(changedControl = null) {
+    const maxTokenInput = byId("chat-max-tokens");
+    const maxTokenSlider = byId("chat-max-tokens-percent");
+    const outputLimit = Math.max(1, chatContextSize - 1);
+    maxTokenInput.max = String(outputLimit);
+    const maxValue = Number(maxTokenInput.value);
+    if (changedControl === "chat-max-tokens-percent") {
+      maxTokenInput.value = String(Math.max(1, Math.round(1 + (outputLimit - 1) * Number(maxTokenSlider.value) / 100)));
+    } else if (Number.isInteger(maxValue) && maxValue >= 1) {
+      maxTokenInput.value = String(Math.min(outputLimit, maxValue));
+      const resolved = Number(maxTokenInput.value);
+      maxTokenSlider.value = String(outputLimit <= 1 ? 100 : Math.round((resolved - 1) * 100 / (outputLimit - 1)));
+    } else {
+      maxTokenSlider.value = "0";
+    }
+
+    const reasoningInput = byId("chat-reasoning-budget");
+    const reasoningSlider = byId("chat-reasoning-budget-percent");
+    const reasoningLimit = reasoningBudgetTokenLimit();
+    reasoningInput.max = String(reasoningLimit);
+    const reasoningValue = Number(reasoningInput.value);
+    if (changedControl === "chat-reasoning-budget-percent") {
+      reasoningInput.value = String(Math.round(reasoningLimit * Number(reasoningSlider.value) / 100));
+    } else if (Number.isInteger(reasoningValue) && reasoningValue >= 0) {
+      reasoningInput.value = String(Math.min(reasoningLimit, reasoningValue));
+      const resolved = Number(reasoningInput.value);
+      reasoningSlider.value = String(reasoningLimit > 0 ? Math.round(resolved * 100 / reasoningLimit) : 0);
+    } else {
+      reasoningSlider.value = "0";
+    }
+  }
+
+  function updateSamplingValueLabels(formatValues = false) {
     ["chat-temperature", "chat-top-p"].forEach((id) => {
-      byId(id + "-value").textContent = byId(id).value;
+      const control = byId(id);
+      const value = Number(control.value);
+      if (Number.isFinite(value) && formatValues) control.value = value.toFixed(2);
     });
   }
 
+  ["chat-max-tokens-percent", "chat-reasoning-budget-percent"].forEach((id) => {
+    byId(id).addEventListener("input", () => {
+      updateTokenBudgetControls(id);
+      updateThinkingControl();
+      markChatGenerationOverride();
+    });
+  });
   ["chat-temperature", "chat-top-p"].forEach((id) => {
-    byId(id).addEventListener("input", updateSamplingValueLabels);
+    byId(id).addEventListener("input", () => updateSamplingValueLabels(false));
+    byId(id).addEventListener("change", () => updateSamplingValueLabels(true));
   });
   byId("chat-model").addEventListener("change", updateThinkingControl);
-  ["chat-max-tokens", "chat-temperature", "chat-top-p", "chat-priority", "chat-reasoning-budget"].forEach((id) => {
-    byId(id).addEventListener("input", markChatGenerationOverride);
-    byId(id).addEventListener("change", markChatGenerationOverride);
+  ["chat-max-tokens", "chat-reasoning-budget", "chat-temperature", "chat-top-p", "chat-top-k", "chat-priority"].forEach((id) => {
+    byId(id).addEventListener("input", () => {
+      if (id === "chat-max-tokens" || id === "chat-reasoning-budget") {
+        updateTokenBudgetControls(id);
+        updateThinkingControl();
+      }
+      markChatGenerationOverride();
+    });
+    byId(id).addEventListener("change", () => {
+      if (id === "chat-temperature" || id === "chat-top-p") updateSamplingValueLabels(true);
+      markChatGenerationOverride();
+    });
   });
   byId("chat-use-defaults").addEventListener("click", () => {
     applyGlobalChatGenerationDefaults();
@@ -8703,8 +8782,9 @@
     resizeChatInput();
     void queueChatDraftSave();
   });
-  byId("chat-max-tokens").addEventListener("input", updateThinkingControl);
-  byId("chat-reasoning-budget").addEventListener("input", updateThinkingControl);
+  updateTokenBudgetControls();
+  updateSamplingValueLabels(true);
+  updateThinkingControl();
   resizeChatInput();
 
   byId("chat-input").addEventListener("keydown", (event) => {
@@ -9014,6 +9094,7 @@
         max_tokens: maxTokens,
         temperature,
         top_p: topP,
+        top_k: Number(byId("chat-top-k").value),
         priority,
         reasoning_budget_tokens: Number(byId("chat-reasoning-budget").value),
       }, controller?.signal, (token) => {
