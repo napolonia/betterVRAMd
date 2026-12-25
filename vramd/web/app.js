@@ -3,6 +3,8 @@
 
   let bearerToken = "";
   let chatHistory = [];
+  let chatFollowEnabled = true;
+  const CHAT_FOLLOW_BOTTOM_THRESHOLD = 48;
   let modelCapabilitiesByName = new Map();
   let thinkingPreferences = {};
   const activeChatRequests = new Map();
@@ -3600,7 +3602,7 @@
     assistantNodes.node.classList.add("chat-attempt-panel");
     attemptFrame.appendChild(assistantNodes.node);
     renderAssistantAttemptSelectors(area);
-    assistantNodes.node.scrollIntoView({block: "nearest"});
+    scrollChatToLatest(area);
 
     const streamedMarkdownRenderer = window.betterVRAMdMarkdownRenderer
       ? window.betterVRAMdMarkdownRenderer.createStreamRenderer(assistantNodes.markdownNode)
@@ -5148,20 +5150,32 @@
     return node;
   }
 
-  function scrollChatRequestIntoView(area, assistantNode, requestId) {
+  function updateChatFollowState() {
+    const area = byId("chat-messages");
+    const button = byId("chat-follow-latest");
+    if (!area || !button) return;
+    const distanceFromBottom = area.scrollHeight - area.clientHeight - area.scrollTop;
+    chatFollowEnabled = distanceFromBottom <= CHAT_FOLLOW_BOTTOM_THRESHOLD;
+    button.hidden = chatFollowEnabled;
+  }
+
+  function scrollChatToLatest(area = byId("chat-messages")) {
     if (!area) return;
+    area.scrollTop = area.scrollHeight;
+    if (area === byId("chat-messages")) {
+      chatFollowEnabled = true;
+      byId("chat-follow-latest").hidden = true;
+    }
+  }
+
+  function scrollChatRequestIntoView(area, assistantNode, requestId) {
+    if (!area || area !== byId("chat-messages") || !chatFollowEnabled) return;
     const toolCard = requestId
       ? [...area.querySelectorAll(".chat-tool-event[data-request-id]")]
         .find((node) => node.dataset.requestId === String(requestId))
       : null;
-    const approvalActions = toolCard?.querySelector(".chat-tool-approval-actions");
-    const target = approvalActions || toolCard || assistantNode;
-    if (target?.isConnected) {
-      target.scrollIntoView({
-        behavior: "smooth",
-        block: toolCard ? "center" : "end",
-      });
-    }
+    const target = toolCard || assistantNode;
+    if (target?.isConnected) scrollChatToLatest(area);
   }
 
   function insertToolEventNode(area, node, ownerMessage, anchorNode = null, requestId = "") {
@@ -5200,6 +5214,7 @@
 
     const existing = [...area.querySelectorAll(".chat-tool-activity")]
       .find((item) => item.dataset.toolActivityId === activity.activity_id);
+    const wasAwaitingApproval = existing?.dataset.toolStatus === "awaiting_approval";
     const requestId = activity.request_id == null ? "" : String(activity.request_id);
     const eventId = typeof activity.tool_event_id === "string"
       ? activity.tool_event_id : activity.activity_id;
@@ -5235,6 +5250,7 @@
     if (!node) return;
     node.classList.add("chat-tool-activity");
     node.dataset.toolActivityId = activity.activity_id;
+    node.dataset.toolStatus = state;
     if (requestId) node.dataset.requestId = requestId;
     existing?.remove();
 
@@ -5243,11 +5259,12 @@
         .find((message) => message.dataset.requestId === requestId)
       : null;
     insertToolEventNode(area, node, ownerMessage, anchorNode, requestId);
-    if (canDecide) {
-      node.querySelector(".chat-tool-approval-actions")?.scrollIntoView({
-        behavior: "smooth",
-        block: "center",
-      });
+    if (canDecide && !wasAwaitingApproval) {
+      // A new approval decision needs attention even if the user was reading
+      // earlier content. Repeated updates to the same approval must not steal it.
+      scrollChatToLatest(area);
+    } else if (!existing && chatFollowEnabled) {
+      scrollChatToLatest(area);
     }
     if (
       state !== "running"
@@ -5313,15 +5330,17 @@
     ));
     for (const event of selected) {
       if (typeof event.id !== "string") continue;
-      for (const existing of area.querySelectorAll(".chat-tool-event")) {
-        if (existing.dataset.toolEventId === event.id) existing.remove();
-      }
+      const existing = [...area.querySelectorAll(".chat-tool-event")]
+        .find((item) => item.dataset.toolEventId === event.id);
+      const wasAwaitingApproval = existing?.dataset.toolStatus === "awaiting_approval";
+      existing?.remove();
       const node = renderToolEventNode(event, {
         approvalRequest: approvalRequests.get(event.id) || null,
         onDecision,
         readOnly,
       });
       if (!node) continue;
+      node.dataset.toolStatus = typeof event.status === "string" ? event.status : "";
       const requestId = event.request_id == null ? "" : String(event.request_id);
       if (requestId) node.dataset.requestId = requestId;
       const ownerMessage = requestId
@@ -5329,11 +5348,11 @@
           .find((message) => message.dataset.requestId === requestId)
         : null;
       insertToolEventNode(area, node, ownerMessage, null, requestId);
-      if (event.status === "awaiting_approval") {
-        node.querySelector(".chat-tool-approval-actions")?.scrollIntoView({
-          behavior: "smooth",
-          block: "center",
-        });
+      const hasApprovalActions = Boolean(node.querySelector(".chat-tool-approval-actions"));
+      if (event.status === "awaiting_approval" && hasApprovalActions && !wasAwaitingApproval) {
+        scrollChatToLatest(area);
+      } else if (!existing && chatFollowEnabled) {
+        scrollChatToLatest(area);
       }
     }
   }
@@ -5558,7 +5577,7 @@
       branchButton.dataset.branchAssistantMessage = actionMeta.messageId;
       branchButton.setAttribute("aria-label", "Create a new conversation from this answer");
     }
-    area.scrollTop = area.scrollHeight;
+    scrollChatToLatest(area);
     const messageView = {
       node,
       footer,
@@ -7477,6 +7496,10 @@
       notice(error);
     }
   });
+
+  byId("chat-messages").addEventListener("scroll", updateChatFollowState, {passive: true});
+  byId("chat-follow-latest").addEventListener("click", () => scrollChatToLatest());
+  updateChatFollowState();
 
   byId("chat-messages").addEventListener("click", async (event) => {
     const edit = event.target.closest("button[data-edit-message]");
@@ -9648,6 +9671,7 @@
     byId("chat-context-note").hidden = true;
     byId("chat-context-note").textContent = "";
     byId("chat-messages").replaceChildren();
+    scrollChatToLatest();
     addText(byId("chat-messages"), "div", "New conversation. Select a model, then send a message to begin.", "chat-empty");
     renderConversationHistory();
     notice("");
