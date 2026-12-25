@@ -628,7 +628,7 @@ class WorkerProcess:
                 )
             except InferenceCancelledError:
                 raise
-            except Exception:
+            except Exception as exc:
                 # A derived summary is an optimisation, not a prerequisite for
                 # answering a message that may fit the normal inference budget.
                 # Do not backfill historical messages on later requests; the
@@ -1044,9 +1044,11 @@ class WorkerProcess:
                             request_tag=request_tag,
                             on_progress=report_summary_progress,
                         )
-                    except Exception:
+                    except Exception as exc:
                         logger.warning(
-                            "Could not create the final assistant message summary; the canonical assistant output remains available.",
+                            "Could not create the final assistant message summary "
+                            "(summary diagnostics=%s); the canonical assistant output remains available.",
+                            getattr(exc, "details", None),
                             exc_info=True,
                         )
                     else:
