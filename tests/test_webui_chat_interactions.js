@@ -1320,6 +1320,7 @@ test("System Terminal and Logs views expose live read-only console and managed f
   assert.match(html, /id="view-logs"[^>]*data-view-panel="logs"/);
   assert.match(html, /id="logs-file-select"/);
   assert.match(html, /id="logs-output"/);
+  assert.match(html, /id="logs-detail"[^>]*class="muted compact system-console-detail"/);
   assert.doesNotMatch(html, /Not connected|Reader unavailable/);
   assert.match(app, /\/v1\/system\/terminal\?after=/);
   assert.match(app, /\/v1\/system\/logs/);
