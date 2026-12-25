@@ -87,6 +87,7 @@ def test_generate_messages_uses_native_template_and_counts_special_tokens(backen
         max_tokens=20,
         temperature=0.7,
         top_p=0.95,
+        top_k=40,
         stop=None,
         timeout=None,
         request_tag=None,
@@ -664,10 +665,12 @@ def test_reasoning_budget_is_forwarded_to_native_chat_completion(backend):
         thinking=True,
         reasoning_channel=True,
         reasoning_budget_tokens=7,
+        top_k=23,
     )
 
     payload = backend._request.call_args.args[1]
     assert payload["reasoning_budget_tokens"] == 7
+    assert payload["top_k"] == 23
 
 
 @pytest.mark.parametrize("value", [True, -1, 1.5, "12"])
