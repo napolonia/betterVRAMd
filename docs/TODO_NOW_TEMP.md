@@ -4,7 +4,7 @@
 
 - Work in `napolonia/betterVRAMd`, branch `vmm-sleep-wake`. Use the GitHub connector to inspect and implement changes directly in Git. Check the current branch head and relevant code before editing; do not assume existing behavior is correct.
 - No Desktop Commander needed. The user will run local tests and browser checks. Provide small, targeted test commands for the changed slice, wrapped in `{ ...; } | wl-copy` for easy pasting. Do not claim tests passed without results.
-- Work through the four items below in small, independently verifiable slices. Keep changes scoped; avoid unrelated refactors. Update documentation after validation and reconcile this temporary file when complete.
+- Work through the remaining items below in small, independently verifiable slices. Keep changes scoped; avoid unrelated refactors. Update documentation after validation and reconcile this temporary file when complete.
 - Read `docs/ARCHITECTURE.md` and `docs/ROADMAP.md` for core ownership and project direction; `docs/TOOLBOX/` for permanent Toolbox architecture, design and implementation; `docs/Context/` for context-management design; `docs/DEVELOPMENT_STATUS.md` for current implementation status; and `docs/FUTURE_IDEAS.md` for deferred or closed ideas. Check the relevant documents and actual code for each slice.
 - Preserve scheduler-owned automatic model sleep/wake, per-chat state isolation, and existing operation lifecycle behavior. For restart, inspect runtime ownership before changing it.
 
@@ -89,4 +89,9 @@ Temporary next-session checklist. Implement remaining items in small slices, val
 - Validation: user ran both focused Python regressions (2/2 passed) and the complete WebUI interaction file (80/80 passed).
 
 ## 9. Menu current chat delete
-- When delete action occurs, this also needs to be reported on the new custom popup, right now it just stops the page until its done, if you understand my meaning.
+
+<badge>IMPLEMENTED · VALIDATION PENDING</badge>
+
+- Individual chat deletion from the sidebar's Current and Recent lists now starts the shared custom operation popup after confirmation. It displays which conversation is being deleted and that saved image attachments are included.
+- The popup reports success when the DELETE request completes and reports the error if deletion fails. Existing active-chat, attachment-read, edit, request and branch-operation guards remain unchanged.
+- Added a focused WebUI source regression test for operation start, success, failure and preservation of the existing deletion flow. JavaScript syntax/test validation and browser confirmation remain pending.
