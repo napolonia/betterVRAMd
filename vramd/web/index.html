@@ -325,8 +325,11 @@
           <div class="chat-title-block"><p class="eyebrow">WORKSPACE</p><h2 id="chat-heading-title" aria-live="polite" aria-atomic="true">New Chat</h2><p class="chat-subtitle">A focused space for your local models.</p></div>
           <div class="chat-heading-actions"><button id="chat-config-open" class="button secondary compact-button chat-config-trigger" type="button" aria-controls="chat-config-drawer" aria-expanded="false"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7zM19 13.5l2 1.2-2 3.5-2.2-1a7.8 7.8 0 0 1-1.8 1l-.3 2.4h-4l-.3-2.4a7.8 7.8 0 0 1-1.8-1l-2.2 1-2-3.5 2-1.2a8 8 0 0 1 0-2.1l-2-1.2 2-3.5 2.2 1a7.8 7.8 0 0 1 1.8-1L10.7 4h4l.3 2.4a7.8 7.8 0 0 1 1.8 1l2.2-1 2 3.5-2 1.2a8 8 0 0 1 0 2.4z"/></svg> Configure</button></div>
         </div>
-        <div id="chat-messages" class="chat-messages" aria-live="polite">
-          <div class="chat-empty"><span class="chat-empty-mark"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M9 11.5A5.5 5.5 0 0 1 14.5 6h19a5.5 5.5 0 0 1 5.5 5.5v17a5.5 5.5 0 0 1-5.5 5.5H22l-9 7v-7.5a5.5 5.5 0 0 1-4-5zM16 18h16M16 25h11"/></svg></span><strong>Start a conversation</strong><span>Select a model, then send a message to begin.</span></div>
+        <div class="chat-messages-wrap">
+          <div id="chat-messages" class="chat-messages" aria-live="polite">
+            <div class="chat-empty"><span class="chat-empty-mark"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M9 11.5A5.5 5.5 0 0 1 14.5 6h19a5.5 5.5 0 0 1 5.5 5.5v17a5.5 5.5 0 0 1-5.5 5.5H22l-9 7v-7.5a5.5 5.5 0 0 1-4-5zM16 18h16M16 25h11"/></svg></span><strong>Start a conversation</strong><span>Select a model, then send a message to begin.</span></div>
+          </div>
+          <button id="chat-follow-latest" class="chat-follow-latest" type="button" hidden>↓ Latest</button>
         </div>
         <div class="chat-progress-row">
           <p id="chat-status" class="chat-progress" role="status" aria-live="polite" hidden></p>
