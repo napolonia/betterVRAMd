@@ -2083,12 +2083,18 @@ class VRAMdManager:
 
                 def relay_turn_event(event: dict) -> None:
                     nonlocal saw_tool_call, partial_reasoning
+                    event_type = event.get("type")
+                    if event_type == "progress":
+                        stage = event.get("stage")
+                        message = event.get("message")
+                        if isinstance(stage, str) and isinstance(message, str):
+                            report_progress(stage, message)
+                        return
                     # The IPC reader callback must remain a transport-only path.
                     # API callers enqueue this event for their own consumer;
                     # Toolbox work and approval handling never run here.
                     if on_turn_event is not None:
                         on_turn_event(dict(event))
-                    event_type = event.get("type")
                     if event_type in {"status", "tool_call"}:
                         logger.debug(
                             "[CHAT_TRACE request=%s turn=%s stage=worker_event] %s",
@@ -2115,12 +2121,7 @@ class VRAMdManager:
                         status = event.get("status")
                         if isinstance(status, str):
                             report_progress(status, status.replace("_", " ").capitalize())
-                    elif event_type == "progress":
-                        stage = event.get("stage")
-                        message = event.get("message")
-                        if isinstance(stage, str) and isinstance(message, str):
-                            report_progress(stage, message)
-
+ 
                 native_payload = {
                     "turn_id": turn_id,
                     "messages": copy.deepcopy(list(request.structured_messages or ())),
