@@ -234,6 +234,21 @@ def test_worker_assistant_summary_prompt_preserves_short_answers_and_titles(
     ],
 )
 
+
+def test_worker_rejects_strategy4_without_per_message_summaries():
+    config = SimpleNamespace(
+        context_message_summaries_enabled=False,
+        context_summary_strategy4_enabled=True,
+        context_management_mode="managed",
+        context_safety_margin_percent=5.0,
+        context_history_retention="maximum",
+        context_protected_recent_turns=0,
+        context_size=2048,
+    )
+
+    with pytest.raises(ValueError, match="requires per-message Context summaries"):
+        WorkerProcess(config)
+
 def test_worker_strategy4_sends_only_original_text_and_adapts_existing_artifact(monkeypatch):
     config = SimpleNamespace(
         context_message_summaries_enabled=True,
