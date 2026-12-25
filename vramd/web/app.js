@@ -7383,7 +7383,17 @@
           return;
         }
         if (!await window.betterVRAMdConfirmation.confirm("Delete this conversation and its saved image attachments?", {confirmLabel: "Delete", tone: "danger"})) return;
-        await api("/v1/conversations/" + encodeURIComponent(conversation.id), {method: "DELETE"});
+        const operationId = beginOperationFeedback(
+          "Delete conversation",
+          "Deleting " + (conversation.title || "New chat") + " and saved image attachments…"
+        );
+        try {
+          await api("/v1/conversations/" + encodeURIComponent(conversation.id), {method: "DELETE"});
+          completeOperationFeedback(operationId, "Conversation deleted.");
+        } catch (error) {
+          failOperationFeedback(operationId, error);
+          return;
+        }
         if (activeConversationId === conversation.id) resetCurrentChat();
         await refreshConversationHistory();
       }
