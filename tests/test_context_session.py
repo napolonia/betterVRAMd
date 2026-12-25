@@ -3068,7 +3068,7 @@ def test_message_summary_aggregation_builds_one_compact_history_context():
             "content": (
                 "CONTEXT:\n"
                 "#1 The user is developing betterVRAMd.\n"
-                "#2 No summary available.\n"
+                "#2 FULL HISTORICAL ASSISTANT MESSAGE TWO\n"
                 "#3 Testing inference with Qwen3-VL-4B.\n\n"
                 "RETAIN:\n"
                 "#1 Uses llama.cpp.\n\n"
@@ -3244,3 +3244,61 @@ def test_message_summary_aggregation_is_preserved_across_context_stages():
     assert store.get_session("turn-summary-aggregation-stages")[
         "aggregated_history_source_ids"
     ] == ["history-user", "history-assistant"]
+
+
+def test_message_summary_aggregation_falls_back_to_original_when_summary_is_invalid():
+    class MessageSummaryPersistence:
+        def load_message_summary(self, message_id, source_fingerprint):
+            if message_id == "history-user":
+                return "RETAIN: facts without a CONTEXT section"
+            return "A valid saved summary."
+
+    messages = [
+        {"role": "user", "content": "Original user message survives invalid summary."},
+        {"role": "assistant", "content": "Original assistant message."},
+        {"role": "user", "content": "Current user message."},
+    ]
+    provenance = [
+        {
+            "kind": "canonical_history", "message_id": message_id,
+            "source_fingerprint": fingerprint,
+            "selection_kind": selection_kind, "role": role, "position": position,
+        }
+        for message_id, fingerprint, selection_kind, role, position in (
+            ("history-user", "1" * 64, "eligible_historical_turn_member", "user", 0),
+            ("history-assistant", "2" * 64, "eligible_historical_turn_member", "assistant", 1),
+            ("current-user", "3" * 64, "current_user", "user", 2),
+        )
+    ]
+    source_manifest = {
+        "messages": [
+            {
+                "message_id": item["message_id"],
+                "position": item["position"],
+                "role": item["role"],
+                "selection_kind": item["selection_kind"],
+            }
+            for item in provenance
+        ],
+        "dependencies": [],
+    }
+    store = ManagedContextSessionStore(
+        summary_persistence=MessageSummaryPersistence(),
+        message_summaries_enabled=True,
+        message_summary_aggregation_enabled=True,
+    )
+
+    prepared = store.handle_event(97, prepare_event(
+        "turn-summary-aggregation-invalid",
+        messages=messages,
+        provenance=provenance,
+        source_manifest=source_manifest,
+    ))
+
+    aggregate = prepared["messages"][0]["content"]
+    assert "#1 Original user message survives invalid summary." in aggregate
+    assert "#1 No summary available." not in aggregate
+    assert "#2 A valid saved summary." in aggregate
+    snapshot = store.get_session("turn-summary-aggregation-invalid")
+    assert snapshot["per_message_summary_missing_ids"] == ["history-user"]
+    assert snapshot["per_message_summary_aggregated_ids"] == ["history-assistant"]
