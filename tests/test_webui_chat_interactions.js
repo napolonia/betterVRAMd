@@ -176,6 +176,21 @@ test("Current and Recent conversation rows share pin, delete, and selected-row a
   assert.match(css, /\.sidebar-recent-item\.is-active::before[\s\S]*?background: var\(--accent\)/);
 });
 
+test("Sidebar conversation deletion reports progress and completion in the custom operation popup", () => {
+  const start = app.indexOf("async function handleSidebarConversationAction(");
+  const end = app.indexOf("\\n  async function deleteAllCurrentConversations()", start);
+  assert.notEqual(start, -1);
+  assert.notEqual(end, -1);
+  const handler = app.slice(start, end);
+  assert.match(handler, /window\\.betterVRAMdConfirmation\\.confirm\\(/);
+  assert.match(handler, /beginOperationFeedback\\(\\s*"Delete conversation"/);
+  assert.match(handler, /Deleting " \\+ \\(conversation\\.title \\|\\| "New chat"\\)/);
+  assert.match(handler, /method: "DELETE"/);
+  assert.match(handler, /completeOperationFeedback\\(operationId, "Conversation deleted\\."\\)/);
+  assert.match(handler, /failOperationFeedback\\(operationId, error\\)/);
+  assert.match(handler, /if \\(activeConversationId === conversation\\.id\\) resetCurrentChat\\(\\)/);
+});
+
 
 test("request history Continue loads the linked saved conversation", () => {
   const start = app.indexOf('if (action === "continue")');
