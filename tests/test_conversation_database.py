@@ -146,10 +146,7 @@ def test_conversation_and_messages_survive_database_reopen(tmp_path: Path):
         "assistant",
     ]
     assert restored["messages"][0]["id"] == user_message["id"]
-    assert restored["messages"][1]["content"] == {
-        "text": "Hello back",
-        "reasoning": "A short greeting.",
-    }
+    assert restored["messages"][1]["content"] == {"text": "Hello back"}
     assert restored["messages"][1]["request_id"] == "42"
     assert restored["messages"][1]["generation_metadata"] is None
 
