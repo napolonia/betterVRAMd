@@ -4824,6 +4824,7 @@
         latestStatus.models = models.data || [];
         renderModels(models.data || [], latestStatus);
         renderRegisteredModels(models.data || []);
+        updateTokenBudgetControls();
       }
       if (requests !== null && !requestPageLoading) {
         requestRows = window.mergeRequestHistory(requestRows, requests.data || []);
