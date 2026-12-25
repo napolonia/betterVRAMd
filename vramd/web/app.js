@@ -551,7 +551,7 @@
   function applyChatGenerationOptions(options) {
     const normalized = normalizeChatGenerationOptions(options);
     byId("chat-max-tokens").value = String(normalized.max_tokens);
-    byId("chat-temperature").value = String(normalized.temperature);
+    byId("chat-temperature").value = normalized.temperature.toFixed(2);
     byId("chat-top-p").value = normalized.top_p.toFixed(2);
     byId("chat-top-k").value = String(normalized.top_k);
     byId("chat-priority").value = String(normalized.priority);
@@ -5604,7 +5604,7 @@
       byId("chat-max-tokens").value = String(options.max_tokens);
     }
     if (typeof options.temperature === "number") {
-      byId("chat-temperature").value = String(options.temperature);
+      byId("chat-temperature").value = options.temperature.toFixed(2);
     }
     if (typeof options.top_p === "number") {
       byId("chat-top-p").value = options.top_p.toFixed(2);
@@ -5755,10 +5755,10 @@
     const maxTokens = Number(byId("chat-max-tokens").value);
     const temperature = Number(byId("chat-temperature").value);
     const topP = Number(byId("chat-top-p").value);
-    if (!Number.isInteger(maxTokens) || maxTokens < 1 || maxTokens >= chatContextSize) {
+    if (!Number.isInteger(maxTokens) || maxTokens < 1 || maxTokens >= selectedChatContextSize()) {
       branchCreationInProgress = false;
       setBranchCreationControls(false);
-      notice("Max tokens must be a positive integer smaller than the configured context size (" + chatContextSize + ").");
+      notice("Max tokens must be a positive integer smaller than the configured context size (" + selectedChatContextSize() + ").");
       return;
     }
     if (!Number.isFinite(temperature) || temperature < 0 || temperature > 2) {
@@ -5767,10 +5767,10 @@
       notice("Temperature must be between 0 and 2.");
       return;
     }
-    if (!Number.isFinite(topP) || topP <= 0 || topP > 1) {
+    if (!Number.isFinite(topP) || topP < 0.01 || topP > 1) {
       branchCreationInProgress = false;
       setBranchCreationControls(false);
-      notice("Top-p must be greater than 0 and no greater than 1.");
+      notice("Top-p must be between 0.01 and 1.");
       return;
     }
     try {
@@ -8690,6 +8690,19 @@
     else if (!byId("queue-drawer").hidden) closeQueueDrawer();
   });
 
+  function selectedChatContextSize() {
+    const selectedName = byId("chat-model").value || latestStatus.active_model || latestStatus.default_model;
+    const selectedModel = Array.isArray(latestStatus.models)
+      ? latestStatus.models.find((model) => model?.name === selectedName)
+      : null;
+    const modelContext = Number(
+      selectedModel?.startup_initialization_options?.context_size
+      ?? selectedModel?.context_size
+    );
+    return Math.max(512, Number.isInteger(modelContext) && modelContext >= 512
+      ? modelContext : chatContextSize);
+  }
+
   function reasoningBudgetTokenLimit() {
     const maxTokens = Number(byId("chat-max-tokens").value);
     if (!Number.isInteger(maxTokens) || maxTokens < 1) return 0;
@@ -8701,7 +8714,7 @@
   function updateTokenBudgetControls(changedControl = null) {
     const maxTokenInput = byId("chat-max-tokens");
     const maxTokenSlider = byId("chat-max-tokens-percent");
-    const outputLimit = Math.max(1, chatContextSize - 1);
+    const outputLimit = Math.max(1, selectedChatContextSize() - 1);
     maxTokenInput.max = String(outputLimit);
     const maxValue = Number(maxTokenInput.value);
     if (changedControl === "chat-max-tokens-percent") {
