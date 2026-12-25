@@ -177,7 +177,7 @@ def test_backend_sends_one_original_message_to_dedicated_summary_ipc():
             "metrics": {
                 "source_tokens": 10,
                 "prompt_tokens": 25,
-                "target_tokens": 9,
+                "target_tokens": 12,
                 "generated_tokens": 4,
                 "compression_ratio_percent": 40.0,
                 "prompt_processing_duration_ms": 10.0,
@@ -211,6 +211,62 @@ def test_backend_sends_one_original_message_to_dedicated_summary_ipc():
         timeout=17,
         request_tag=73,
     )
+
+
+def test_backend_accepts_summary_equal_to_source_token_count():
+    backend, client = make_backend()
+    client.request.return_value = {
+        "summary": {
+            "content": "An equal-length result.",
+            "metrics": {
+                "source_tokens": 10,
+                "prompt_tokens": 25,
+                "target_tokens": 12,
+                "generated_tokens": 10,
+                "compression_ratio_percent": 100.0,
+                "prompt_processing_duration_ms": 10.0,
+                "generation_duration_ms": 100.0,
+                "timings": {"predicted_per_second": 40.0},
+                "completion_status": "complete",
+                "stop_reason": "eos",
+                "truncated": False,
+                "within_token_budget": True,
+            },
+        },
+    }
+
+    result = backend.generate_summary_message("The exact original message.")
+
+    assert result.text == "An equal-length result."
+    assert result.history_tokens == 10
+    assert result.summary_tokens == 10
+    assert result.context_diagnostics["compression_ratio_percent"] == 100.0
+
+
+def test_backend_rejects_summary_longer_than_source_token_count():
+    backend, client = make_backend()
+    client.request.return_value = {
+        "summary": {
+            "content": "An overlong result.",
+            "metrics": {
+                "source_tokens": 10,
+                "prompt_tokens": 25,
+                "target_tokens": 12,
+                "generated_tokens": 11,
+                "compression_ratio_percent": 110.0,
+                "prompt_processing_duration_ms": 10.0,
+                "generation_duration_ms": 100.0,
+                "timings": {"predicted_per_second": 40.0},
+                "completion_status": "complete",
+                "stop_reason": "eos",
+                "truncated": False,
+                "within_token_budget": True,
+            },
+        },
+    }
+
+    with pytest.raises(InferenceRequestError, match="inconsistent dedicated summary metrics"):
+        backend.generate_summary_message("The exact original message.")
 
 
 def test_backend_treats_native_too_short_summary_as_original_text():
