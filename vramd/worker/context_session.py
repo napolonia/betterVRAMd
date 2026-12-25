@@ -414,7 +414,7 @@ class ManagedContextSessionStore:
                             per_message_missing_ids.append(message_id)
                         logger.warning(
                             "Stored per-message summary for %s could not be aggregated; "
-                            "representing it as unavailable.",
+                            "falling back to the original message.",
                             message_id,
                         )
                         continue
@@ -445,13 +445,19 @@ class ManagedContextSessionStore:
                 ordinal += 1
                 message_id = source.get("message_id")
                 parsed = per_message_summaries.get(message_id)
+                original_content = message.get("content")
+                fallback_context = (
+                    original_content
+                    if isinstance(original_content, str) and original_content.strip()
+                    else "No summary available."
+                )
                 entries.append({
                     "message_id": message_id,
                     "position": source.get("position", ordinal - 1),
                     "ordinal": ordinal,
                     "context": (
                         parsed["context"] if isinstance(parsed, Mapping)
-                        else "No summary available."
+                        else fallback_context
                     ),
                     "retain": list(parsed["retain"]) if isinstance(parsed, Mapping) else [],
                     "open": list(parsed["open"]) if isinstance(parsed, Mapping) else [],
