@@ -261,7 +261,7 @@ def test_message_summary_master_switch_loads_persists_and_is_described(
 ):
     base = tmp_path / "default.toml"
     base.write_text(
-        '[context]\nmanagement_mode = "managed"\nmessage_summaries_enabled = true\n',
+        '[context]\nmanagement_mode = "managed"\nmessage_summaries_enabled = true\nsummary_strategy4_enabled = true\n',
         encoding="utf-8",
     )
     override = tmp_path / "user" / "config-overrides.json"
@@ -270,12 +270,18 @@ def test_message_summary_master_switch_loads_persists_and_is_described(
 
     loaded = load_config(base)
     assert loaded.context_message_summaries_enabled is True
+    assert loaded.context_summary_strategy4_enabled is True
 
     save_user_config_overrides(
-        {"context_message_summaries_enabled": False},
+        {
+            "context_message_summaries_enabled": False,
+            "context_summary_strategy4_enabled": False,
+        },
         override,
     )
-    assert load_config(base).context_message_summaries_enabled is False
+    reloaded = load_config(base)
+    assert reloaded.context_message_summaries_enabled is False
+    assert reloaded.context_summary_strategy4_enabled is False
 
     setting = {
         item["name"]: item
@@ -286,3 +292,13 @@ def test_message_summary_master_switch_loads_persists_and_is_described(
     assert setting["editable"] is False
     assert setting["disposition"] == "restart_required"
     assert "Disabling restores the full-history context path." in setting["description"]
+
+    strategy4 = {
+        item["name"]: item
+        for item in config_module.get_config_field_inventory()
+    }["context_summary_strategy4_enabled"]
+    assert strategy4["group"] == "Context Management"
+    assert strategy4["default"] is False
+    assert strategy4["editable"] is False
+    assert strategy4["disposition"] == "restart_required"
+    assert "dedicated summary IPC" in strategy4["description"]
