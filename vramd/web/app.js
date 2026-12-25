@@ -314,7 +314,8 @@
   let requestPageLoading = false;
   const requestPageSize = 50;
   const THINKING_PREFERENCES_KEY = "betterVRAMd.chatThinkingPreferences.v1";
-  const CHAT_GENERATION_DEFAULTS_KEY = "betterVRAMd.chatGenerationDefaults.v1";
+  const CHAT_GENERATION_SETTINGS_KEY = "betterVRAMd.chatGenerationSettings.v1";
+  let generationSettingsModel = "";
   const BUILTIN_CHAT_GENERATION_DEFAULTS = Object.freeze({
     max_tokens: 512,
     temperature: 0.7,
@@ -504,18 +505,65 @@
     };
   }
 
-  function loadChatGenerationDefaults() {
+  function chatGenerationSettingsScope(conversationId = activeConversationId) {
+    return conversationId || "new-chat";
+  }
+
+  function loadChatGenerationSettings(conversationId, modelName) {
+    if (!modelName) return null;
     try {
-      const raw = window.localStorage.getItem(CHAT_GENERATION_DEFAULTS_KEY);
-      return raw ? normalizeChatGenerationOptions(JSON.parse(raw)) : {...BUILTIN_CHAT_GENERATION_DEFAULTS};
+      const stored = JSON.parse(window.localStorage.getItem(CHAT_GENERATION_SETTINGS_KEY) || "{}");
+      const options = stored?.[chatGenerationSettingsScope(conversationId)]?.[modelName];
+      return options && typeof options === "object"
+        ? normalizeChatGenerationOptions(options) : null;
     } catch {
-      return {...BUILTIN_CHAT_GENERATION_DEFAULTS};
+      return null;
     }
   }
 
-  function hasSavedChatGenerationDefaults() {
-    try { return Boolean(window.localStorage.getItem(CHAT_GENERATION_DEFAULTS_KEY)); }
-    catch { return false; }
+  function saveChatGenerationSettings(options, conversationId, modelName) {
+    if (!modelName) return false;
+    try {
+      const stored = JSON.parse(window.localStorage.getItem(CHAT_GENERATION_SETTINGS_KEY) || "{}");
+      const scope = chatGenerationSettingsScope(conversationId);
+      stored[scope] = stored[scope] && typeof stored[scope] === "object"
+        ? stored[scope] : {};
+      stored[scope][modelName] = normalizeChatGenerationOptions(options);
+      window.localStorage.setItem(CHAT_GENERATION_SETTINGS_KEY, JSON.stringify(stored));
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  function persistCurrentChatGenerationSettings(
+    conversationId = activeConversationId,
+    modelName = generationSettingsModel || selectedChatModelName(),
+  ) {
+    try {
+      return saveChatGenerationSettings(
+        currentChatGenerationOptions(), conversationId, modelName
+      );
+    } catch {
+      return false;
+    }
+  }
+
+  function restoreChatGenerationSettings(conversationId, modelName, fallbackOptions = null) {
+    generationSettingsModel = modelName || "";
+    const saved = loadChatGenerationSettings(conversationId, modelName);
+    if (saved) {
+      applyChatGenerationOptions(saved);
+      setChatGenerationScopeStatus("Settings saved for this conversation and model.");
+      return;
+    }
+    if (fallbackOptions) {
+      applyChatGenerationOptions(fallbackOptions);
+    } else {
+      applyChatGenerationOptions(BUILTIN_CHAT_GENERATION_DEFAULTS);
+    }
+    persistCurrentChatGenerationSettings(conversationId, modelName);
+    setChatGenerationScopeStatus("Settings are saved separately for each conversation and model.");
   }
 
   function currentChatGenerationOptions() {
@@ -565,39 +613,11 @@
     if (status) status.textContent = message;
   }
 
-  function applyGlobalChatGenerationDefaults() {
-    applyChatGenerationOptions(loadChatGenerationDefaults());
-    setChatGenerationScopeStatus(hasSavedChatGenerationDefaults()
-      ? "Using saved global defaults from this browser."
-      : "Using built-in defaults. You can save your own global defaults in this browser.");
-  }
-
   function markChatGenerationOverride() {
+    persistCurrentChatGenerationSettings();
     setChatGenerationScopeStatus(activeConversationId
-      ? "Next-request override for this conversation. Global defaults are unchanged."
-      : "Next-request override for this new chat. Global defaults are unchanged.");
-  }
-
-  function saveCurrentChatGenerationDefaults() {
-    let options;
-    try {
-      options = currentChatGenerationOptions();
-    } catch (error) {
-      setChatGenerationScopeStatus(error.message);
-      return false;
-    }
-    try {
-      window.localStorage.setItem(CHAT_GENERATION_DEFAULTS_KEY, JSON.stringify(options));
-      setChatGenerationScopeStatus(
-        "Global defaults saved in this browser. Existing conversations keep their latest-turn settings."
-      );
-      return true;
-    } catch {
-      setChatGenerationScopeStatus(
-        "Could not save defaults in browser storage. Current request settings are still available."
-      );
-      return false;
-    }
+      ? "Settings saved for this conversation and selected model."
+      : "Settings saved for this new chat and selected model.");
   }
 
   function loadThinkingPreferences() {
@@ -743,7 +763,8 @@
       }
       activateView(state.view || "chat", state.anchor || null);
     });
-    applyGlobalChatGenerationDefaults();
+    generationSettingsModel = selectedChatModelName();
+    restoreChatGenerationSettings(null, generationSettingsModel);
     document.querySelectorAll("[data-nav-group-toggle]").forEach((button) => {
       button.addEventListener("click", () => {
         const expanded = button.getAttribute("aria-expanded") === "true";
@@ -4920,7 +4941,9 @@
       priority: request.priority,
       reasoning_budget_tokens: request.reasoning_budget_tokens,
     });
-    setChatGenerationScopeStatus("Restored from request history. Global defaults are unchanged.");
+    generationSettingsModel = selectedChatModelName();
+    persistCurrentChatGenerationSettings(null, generationSettingsModel);
+    setChatGenerationScopeStatus("Restored request settings for this model in a new chat.");
 
     const area = byId("chat-messages");
     area.replaceChildren();
@@ -6911,10 +6934,15 @@
       );
       if (latestUserMessage?.generationOptions) {
         restoreMessageGenerationOptions(latestUserMessage.generationOptions);
-        setChatGenerationScopeStatus("Using this conversation's most recently saved turn settings.");
       } else {
-        applyGlobalChatGenerationDefaults();
+        byId("chat-model").value = "";
       }
+      generationSettingsModel = selectedChatModelName();
+      restoreChatGenerationSettings(
+        conversationId,
+        generationSettingsModel,
+        latestUserMessage?.generationOptions || null,
+      );
       const lastMessage = messages[messages.length - 1];
       if (
         !allowEditSwitch
@@ -8690,8 +8718,14 @@
     else if (!byId("queue-drawer").hidden) closeQueueDrawer();
   });
 
+  function selectedChatModelName() {
+    return byId("chat-model").value || latestStatus.active_model || latestStatus.default_model || "";
+  }
+
   function selectedChatContextSize() {
-    const selectedName = byId("chat-model").value || latestStatus.active_model || latestStatus.default_model;
+    const selectedName = selectedChatModelName();
+    const workerContext = Number(latestStatus.workers?.[selectedName]?.context_size);
+    if (Number.isInteger(workerContext) && workerContext >= 512) return workerContext;
     const selectedModel = Array.isArray(latestStatus.models)
       ? latestStatus.models.find((model) => model?.name === selectedName)
       : null;
@@ -8762,7 +8796,12 @@
     byId(id).addEventListener("input", () => updateSamplingValueLabels(false));
     byId(id).addEventListener("change", () => updateSamplingValueLabels(true));
   });
-  byId("chat-model").addEventListener("change", updateThinkingControl);
+  byId("chat-model").addEventListener("change", () => {
+    const modelName = selectedChatModelName();
+    restoreChatGenerationSettings(activeConversationId, modelName);
+    updateTokenBudgetControls();
+    updateThinkingControl();
+  });
   ["chat-max-tokens", "chat-reasoning-budget", "chat-temperature", "chat-top-p", "chat-top-k", "chat-priority"].forEach((id) => {
     byId(id).addEventListener("input", () => {
       if (id === "chat-max-tokens" || id === "chat-reasoning-budget") {
@@ -8778,13 +8817,9 @@
   });
   byId("chat-reset-defaults").addEventListener("click", () => {
     applyChatGenerationOptions(BUILTIN_CHAT_GENERATION_DEFAULTS);
-    setChatGenerationScopeStatus("Using built-in defaults for the next request in this chat. Saved global defaults and other conversations are unchanged.");
+    persistCurrentChatGenerationSettings();
+    setChatGenerationScopeStatus("Built-in settings restored for this conversation and model.");
   });
-  byId("chat-use-defaults").addEventListener("click", () => {
-    applyGlobalChatGenerationDefaults();
-    setChatGenerationScopeStatus("Using saved global defaults for the next request in this chat. Other conversations and saved global defaults are unchanged.");
-  });
-  byId("chat-save-defaults").addEventListener("click", saveCurrentChatGenerationDefaults);
   byId("chat-thinking").addEventListener("change", () => {
     const selectedName = byId("chat-model").value || latestStatus.active_model || latestStatus.default_model;
     if (!selectedName) return;
@@ -8989,6 +9024,8 @@
       if (selectedModel && Array.from(byId("chat-model").options).some(
         (option) => option.value === selectedModel
       )) byId("chat-model").value = selectedModel;
+      generationSettingsModel = selectedModel || "";
+      persistCurrentChatGenerationSettings(conversationId, generationSettingsModel);
       const selectedCapabilities = modelCapabilitiesByName.get(selectedModel);
       const thinkingEnabled = supportsPerRequestThinking(selectedCapabilities)
         ? byId("chat-thinking").checked : undefined;
@@ -9448,11 +9485,12 @@
     byId("chat-input").value = "";
     chatDraftRestoreEpoch += 1;
     byId("chat-input").readOnly = false;
-    applyGlobalChatGenerationDefaults();
     // A new conversation should target the worker that is already resident,
     // including a retained worker that is currently sleeping. Do not carry
     // over a model selection from the conversation we just left.
     selectPreferredNewChatModel();
+    generationSettingsModel = selectedChatModelName();
+    restoreChatGenerationSettings(null, generationSettingsModel);
     updateThinkingControl();
     pendingImages = [];
     pendingLibraryDocs = [];
