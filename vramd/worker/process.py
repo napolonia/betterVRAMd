@@ -634,8 +634,10 @@ class WorkerProcess:
                 # Do not backfill historical messages on later requests; the
                 # canonical message remains available for ordinary inference.
                 logger.warning(
-                    "Could not create per-message summary for current user message %s.",
+                    "Could not create per-message summary for current user message %s "
+                    "(summary diagnostics=%s).",
                     message_id,
+                    getattr(exc, "details", None),
                     exc_info=True,
                 )
                 continue
