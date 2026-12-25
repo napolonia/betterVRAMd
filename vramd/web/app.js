@@ -9998,9 +9998,16 @@
     output.scrollTop = output.scrollHeight;
   });
   document.addEventListener("selectionchange", () => {
+    if (activeViewName !== "logs") return;
+    const output = byId("logs-output");
     const detail = byId("logs-detail");
-    if (activeViewName === "logs" && window.getSelection?.()?.isCollapsed
-      && detail?.classList.contains("is-selection-paused")) {
+    if (hasActiveSelectionWithin(output)) {
+      byId("logs-status").textContent = "Selection preserved";
+      detail.textContent = "Refresh is waiting until the selected log text is no longer selected.";
+      detail.classList.add("is-selection-paused");
+      return;
+    }
+    if (detail?.classList.contains("is-selection-paused")) {
       void refreshSelectedLog().catch((error) => {
         byId("logs-status").textContent = "Unavailable";
         detail.textContent = error.message || "Could not read the selected log file.";
