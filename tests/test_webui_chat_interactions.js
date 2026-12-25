@@ -1197,3 +1197,22 @@ test("advanced configuration groups appear as Settings submenus with one group s
   assert.match(css, /\.settings-advanced-submenu/);
   assert.match(css, /\.settings-advanced-subitem\.is-active/);
 });
+
+
+test("global resource and inference defaults remain editable and persistable while workers are loaded", () => {
+  const start = app.indexOf("function renderConfig(");
+  const end = app.indexOf("function projectorCompatibilityLabel(", start);
+  const renderer = app.slice(start, end);
+  assert.match(renderer, /byId\("config-save"\)\.disabled = locked/);
+  assert.doesNotMatch(renderer, /form\.querySelectorAll\("input, select, button"\)/);
+  assert.match(renderer, /save these global defaults at any time/);
+  assert.match(app, /byId\("config-persist-save"\)\.addEventListener\("click"/);
+});
+
+test("registered model management includes a live search filter", () => {
+  assert.match(html, /id="registered-model-search"/);
+  assert.match(app, /byId\("registered-model-search"\)\.addEventListener\("input"/);
+  assert.match(app, /registeredModelSearchQuery\.trim\(\)/);
+  assert.match(app, /No registered models match this search/);
+  assert.match(css, /\.registered-model-search-label/);
+});
