@@ -933,10 +933,7 @@ def test_queue_worker_completion_persists_assistant_message(conversation_api):
     api._persist_conversation_request(request)
     persisted = manager.conversation_database.get_conversation(conversation_id)
     assert [message["role"] for message in persisted["messages"]] == ["user", "assistant"]
-    assert persisted["messages"][1]["content"] == {
-        "text": "Hello!",
-        "reasoning_content": "Because it is a greeting.",
-    }
+    assert persisted["messages"][1]["content"] == "Hello!"
     assert persisted["messages"][1]["request_id"] == "101"
     assert persisted["messages"][1]["generation_metadata"] == {
         "version": 1,
@@ -1253,7 +1250,7 @@ def test_queue_worker_persists_failed_and_cancelled_turns(conversation_api, stat
     assert outcome["status"] == status_value
     assert outcome["error"] == error
     assert outcome["partial_text"] == "Partial answer"
-    assert outcome["reasoning_content"] == "Partial reasoning"
+    assert "reasoning_content" not in outcome
     assert persisted["messages"][1]["generation_metadata"] is None
 
 
