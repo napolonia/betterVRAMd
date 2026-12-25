@@ -188,6 +188,30 @@ test("request history Continue loads the linked saved conversation", () => {
   assert.match(handler, /restoreConversation\(request\)/);
 });
 
+test("request history refresh leaves an active text selection in place", () => {
+  const start = app.indexOf("function renderRequests(requests, listId = \"requests-list\", countId = \"queue-pill\")");
+  const end = app.indexOf("\n  function renderQueueDrawer(requests, queue)", start);
+  assert.notEqual(start, -1);
+  assert.notEqual(end, -1);
+  const renderer = app.slice(start, end);
+  assert.match(renderer, /window\.getSelection\?\.\(\)/);
+  assert.match(renderer, /!selection\.isCollapsed/);
+  assert.match(renderer, /list\.contains\(selection\.anchorNode\)/);
+  assert.match(renderer, /list\.contains\(selection\.focusNode\)/);
+  assert.ok(renderer.indexOf("selection.anchorNode") < renderer.indexOf("list.replaceChildren()"));
+});
+
+test("request rows provide a copy action with status, phase and complete request details", () => {
+  assert.match(app, /function requestCopyText\(request, attemptLabel = ""\)/);
+  assert.match(app, /" - " \+ String\(request\.status \|\| "unknown"\)/);
+  assert.match(app, /" - phase " \+ String\(phase\)/);
+  assert.match(app, /createCopyButton\([\s\S]*?Copy request details/);
+  assert.match(app, /requestCopyText\(request, attemptLabels\.get\(requestId\)/);
+  assert.match(app, /JSON\.stringify\(request\.result\.context_diagnostics, null, 2\)/);
+  assert.match(app, /"Output:\\n" \+ String\(request\.result\.text\)/);
+  assert.match(app, /"Error: " \+ request\.error/);
+});
+
 test("request details expose managed Context budgeting and compaction without stream events", () => {
   const start = app.indexOf("function renderRequests(requests, listId = \"requests-list\", countId = \"queue-pill\")");
   const end = app.indexOf("\n  function renderQueueDrawer(requests, queue)", start);
