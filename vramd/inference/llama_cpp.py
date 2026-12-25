@@ -780,7 +780,9 @@ class LlamaCppBackend(InferenceBackend):
             )
         except InferenceRequestError as exc:
             if getattr(exc, "code", None) == "summary_incomplete":
-                raise InferenceSummaryOutputLimitError(str(exc)) from exc
+                error = InferenceSummaryOutputLimitError(str(exc))
+                error.details = getattr(exc, "details", None)
+                raise error from exc
             if getattr(exc, "code", None) == "exceed_context_size_error":
                 raise InferenceContextBudgetError(str(exc)) from exc
             raise
