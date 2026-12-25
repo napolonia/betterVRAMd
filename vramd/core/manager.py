@@ -1140,6 +1140,7 @@ class VRAMdManager:
         max_tokens: int | None = None,
         temperature: float = 0.7,
         top_p: float = 0.95,
+        top_k: int = 40,
         stop: Sequence[str] | None = None,
         timeout: float | None = None,
         force: bool = False,
@@ -1193,6 +1194,7 @@ class VRAMdManager:
                 "max_tokens": max_tokens,
                 "temperature": temperature,
                 "top_p": top_p,
+                "top_k": top_k,
                 "stop": stop,
                 "timeout": timeout,
                 "force": force,
@@ -1979,6 +1981,7 @@ class VRAMdManager:
                 "max_tokens": request.max_tokens,
                 "temperature": request.temperature,
                 "top_p": request.top_p,
+                "top_k": request.top_k,
                 "stop": request.stop,
                 "timeout": request.timeout,
             }
@@ -2054,6 +2057,7 @@ class VRAMdManager:
                     "max_tokens": request.max_tokens,
                     "temperature": request.temperature,
                     "top_p": request.top_p,
+                    "top_k": request.top_k,
                 }
                 if request.stop is not None:
                     generation["stop"] = list(request.stop)
