@@ -1326,7 +1326,7 @@ test("System Terminal and Logs views expose live read-only console and managed f
   assert.match(app, /activeViewName === "terminal"/);
   assert.match(app, /activeViewName === "logs"/);
   assert.match(app, /hasActiveSelectionWithin\(output\)/);
-  assert.match(apiServer, /path === "\/v1\/system\/terminal"/);
+  assert.match(apiServer, /path == "\/v1\/system\/terminal"/);
   assert.match(apiServer, /def _read_managed_log_file/);
   assert.match(apiServer, /stat\.S_ISLNK/);
   assert.match(css, /\.system-console-output/);
