@@ -13,7 +13,7 @@ const styles = fs.readFileSync(path.join(root, "vramd/web/style.css"), "utf8");
 const streaming = fs.readFileSync(path.join(root, "vramd/web/streaming.js"), "utf8");
 
 test("Advanced Configuration includes the Plugins settings group", () => {
-  const renderStart = app.indexOf("function renderAdvancedConfig(config, inventory)");
+  const renderStart = app.indexOf("function renderAdvancedConfig(");
   const renderEnd = app.indexOf("async function refreshAdvancedConfigInventory()", renderStart);
   assert.ok(renderStart >= 0 && renderEnd > renderStart, "advanced config renderer exists");
   const renderer = app.slice(renderStart, renderEnd);
