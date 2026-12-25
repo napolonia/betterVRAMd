@@ -5999,7 +5999,6 @@ def test_terminal_api_returns_only_entries_after_the_requested_cursor(api_server
     _manager, _api, base = api_server
     buffer = api_server_module.get_console_log_buffer()
     buffer.clear()
-    buffer.setFormatter(logging.Formatter("%(message)s"))
     for number in range(1, 4):
         buffer.emit(logging.LogRecord(
             "vramd.test", logging.INFO, "test_api_server.py", 1,
