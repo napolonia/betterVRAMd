@@ -254,7 +254,7 @@ class WorkerIPCClient:
                     f"Worker IPC request {request_id} ({command}) timed out."
                 )
                 cancellation_sent = False
-                if command in {"completion", "chat_completion", "model_turn"}:
+                if command in {"completion", "chat_completion", "summary", "model_turn"}:
                     try:
                         cancellation_sent = self.cancel_request(request_id)
                     except WorkerIPCError:
