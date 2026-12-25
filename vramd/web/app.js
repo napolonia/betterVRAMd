@@ -8242,6 +8242,7 @@
     )) return;
 
     const button = byId("topbar-restart");
+    const restartButtonMarkup = button.innerHTML;
     const operationId = beginOperationFeedback(
       "Restart betterVRAMd",
       "Pausing new operations and preparing a clean application restart…"
@@ -8285,7 +8286,7 @@
       applicationShutdown = false;
       shutdownInProgress = false;
       button.disabled = false;
-      button.textContent = "Restart";
+      button.innerHTML = restartButtonMarkup;
       byId("app-close").disabled = false;
       document.title = "betterVRAMd";
       setConnection(true, "API connected");
@@ -8297,7 +8298,7 @@
       if (!restartAccepted) {
         shutdownInProgress = false;
         button.disabled = false;
-        button.textContent = "Restart";
+        button.innerHTML = restartButtonMarkup;
         byId("app-close").disabled = false;
         setConnection(true, "API connected");
       }
