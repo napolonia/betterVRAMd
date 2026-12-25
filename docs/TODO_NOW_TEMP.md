@@ -23,9 +23,12 @@ Temporary next-session checklist. Implement remaining items in small slices, val
 
 ## 2. Advanced configuration grouping
 
-- Settings menu > Advanced configuration: split the long flat list into meaningful subgroups, potentially collapsible.
-- Inspect actual settings before choosing groups. “Application / Paths” was illustrative, not a required taxonomy.
-- Preserve existing setting behavior and save/reset semantics.
+<badge>IMPLEMENTED · CLOSED</badge>
+
+- Settings > Advanced configuration is now divided into meaningful collapsible groups based on each setting's declared group.
+- Existing setting editors, save/reset behavior, and group expansion state across inventory refreshes are preserved.
+- Group headings use the native disclosure summary with a clear visual hierarchy and expanded/collapsed indicator.
+- Validation: `node --test tests/test_webui_chat_interactions.js` passed **76/76 tests**, including the new grouping regression test and the updated heading-style assertion.
 
 ## 3. Restart application
 
