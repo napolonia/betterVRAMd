@@ -225,6 +225,51 @@ def test_worker_assistant_summary_prompt_preserves_short_answers_and_titles(
     assert result == summary_text.split("\n", 1)[1].removeprefix("- ")
 
 
+
+@pytest.mark.parametrize(
+    ("role", "expected_stage", "expected_message"),
+    [
+        ("user", "user_message_summary", "Summarizing user message."),
+        ("assistant", "assistant_output_summary", "Summarizing assistant response."),
+    ],
+)
+def test_worker_reports_role_specific_summary_progress(
+    monkeypatch, role, expected_stage, expected_message
+):
+    config = SimpleNamespace(
+        context_message_summaries_enabled=True,
+        context_management_mode="managed",
+        context_safety_margin_percent=5.0,
+        context_history_retention="maximum",
+        context_protected_recent_turns=0,
+        context_size=2048,
+    )
+    worker = WorkerProcess(
+        config,
+        context_database_provider=lambda: MessageSummaryDatabase(),
+    )
+    events = []
+
+    def generate(_messages, **kwargs):
+        kwargs["on_progress"]("summary_model_generation", "Backend detail")
+        return InferenceResult(text="CONTEXT\\n- A concise summary.")
+
+    monkeypatch.setattr(worker, "_generate_context_summary", generate)
+    worker._summarize_conversation_message(
+        message_id=f"{role}-message",
+        role=role,
+        source_fingerprint="a" * 64,
+        content="A message to summarize.",
+        max_tokens=128,
+        request_tag=81,
+        on_progress=lambda stage, message: events.append((stage, message)),
+    )
+
+    assert events
+    assert all(stage == expected_stage for stage, _message in events)
+    assert all(message == expected_message for _stage, message in events)
+
+
 def test_worker_builds_compact_summary_prompt_for_actual_h5_sized_message(monkeypatch):
     config = SimpleNamespace(
         context_message_summaries_enabled=True,
