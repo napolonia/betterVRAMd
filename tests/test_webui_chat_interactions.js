@@ -1181,17 +1181,19 @@ test("chat maximum response token limit prefers the selected worker context", ()
   assert.match(manager, /model_info\["context_size"\] = effective_context_size/);
 });
 
-test("advanced configuration is grouped into collapsible sections", () => {
+test("advanced configuration groups appear as Settings submenus with one group shown at a time", () => {
   const start = app.indexOf("function renderAdvancedConfig(");
   const end = app.indexOf("\n  async function refreshAdvancedConfigInventory()", start);
   assert.notEqual(start, -1);
   assert.notEqual(end, -1);
   const renderer = app.slice(start, end);
-  assert.match(renderer, /details\.config-advanced-group\[open\]/);
-  assert.match(renderer, /addText\(container, "details"/);
-  assert.match(renderer, /addText\(\s*section,\s*"summary"/);
-  assert.match(renderer, /config-advanced-group-content/);
-  assert.match(renderer, /section\.open = openGroups\.has\(groupName\)/);
-  assert.match(css, /\.config-advanced-group > summary/);
-  assert.match(css, /\.config-advanced-group\[open\] > summary::after/);
+  assert.match(html, /id="settings-advanced-submenu"/);
+  assert.match(renderer, /settings-advanced-submenu/);
+  assert.match(renderer, /dataset\.settingsGroup = groupName/);
+  assert.match(renderer, /groups\.get\(selectedAdvancedConfigGroup\)/);
+  assert.match(renderer, /config-advanced-group-heading/);
+  assert.doesNotMatch(renderer, /addText\(container, "details"/);
+  assert.match(app, /renderAdvancedConfig\(advancedConfigValues, configFieldInventory, selectedAdvancedConfigGroup\)/);
+  assert.match(css, /\.settings-advanced-submenu/);
+  assert.match(css, /\.settings-advanced-subitem\.is-active/);
 });
