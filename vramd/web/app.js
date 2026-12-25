@@ -5155,6 +5155,10 @@
               decision,
               eventNode: node,
             });
+            // Do not leave keyboard focus on a now-disabled approval button.
+            // This lets keyboard scrolling return to the chat transcript after
+            // the user has made their decision.
+            button.blur();
           } catch (error) {
             actions.dataset.busy = "true";
             actions.querySelectorAll("button").forEach((item) => { item.disabled = true; });
