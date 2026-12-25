@@ -209,10 +209,17 @@
           <section id="chat-config-panel-model" class="chat-config-panel" role="tabpanel" aria-labelledby="chat-config-tab-model" data-chat-config-panel="model" hidden>
             <h3>Generation</h3>
             <div class="chat-generation-grid">
-              <label>Maximum response tokens<input id="chat-max-tokens" type="number" min="1" step="1" value="512"></label>
-              <label>Thinking / reasoning budget (tokens)<input id="chat-reasoning-budget" type="number" min="0" step="1" value="256"></label>
-              <label>Temperature <output id="chat-temperature-value" for="chat-temperature">0.7</output><input id="chat-temperature" type="range" min="0" max="2" step="any" value="0.7"></label>
-              <label>Top-p <output id="chat-top-p-value" for="chat-top-p">0.95</output><input id="chat-top-p" type="range" min="0.001" max="1" step="any" value="0.95"></label>
+              <div class="chat-budget-control">
+                <label for="chat-max-tokens">Maximum response tokens</label>
+                <div class="chat-budget-row"><span>0</span><input id="chat-max-tokens-percent" type="range" min="0" max="100" step="1" value="25" aria-label="Maximum response tokens percentage"><span>100%</span><input id="chat-max-tokens" type="number" min="1" step="1" value="512" aria-label="Maximum response token count"></div>
+              </div>
+              <div class="chat-budget-control">
+                <label for="chat-reasoning-budget">Thinking / reasoning budget (tokens)</label>
+                <div class="chat-budget-row"><span>0</span><input id="chat-reasoning-budget-percent" type="range" min="0" max="100" step="1" value="25" aria-label="Thinking budget percentage"><span>100%</span><input id="chat-reasoning-budget" type="number" min="0" step="1" value="256" aria-label="Thinking / reasoning token count"></div>
+              </div>
+              <label class="chat-sampling-control" for="chat-temperature">Temperature <small>Min 0 · Max 2</small><input id="chat-temperature" type="number" min="0" max="2" step="0.01" value="0.70"></label>
+              <label class="chat-sampling-control" for="chat-top-p">Top-p <small>Min 0.01 · Max 1</small><input id="chat-top-p" type="number" min="0.01" max="1" step="0.01" value="0.95"></label>
+              <label class="chat-sampling-control" for="chat-top-k">Top-k <small>Min 0 · Max unlimited</small><input id="chat-top-k" type="number" min="0" step="1" value="40"></label>
             </div>
             <div class="chat-config-default-actions">
               <button id="chat-use-defaults" class="button quiet compact-button" type="button">Use global defaults</button>
