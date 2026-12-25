@@ -44,13 +44,13 @@ Temporary next-session checklist. Implement remaining items in small slices, val
 
 ## 4. Cooperative chat auto-scroll
 
-<badge>NEXT · READY TO INVESTIGATE</badge>
+<badge>IMPLEMENTED · VALIDATION PENDING</badge>
 
-- Initially focus/scroll to a new assistant message or Tool call.
-- After initial focus, allow the user to scroll back freely. Streaming chunks, progress and Tool updates must not repeatedly steal scroll position.
-- New tool calls should focus again on that new tool call if they need Approval from user.
-- Resume following when the user returns to the bottom, or explicitly requests it; verify new messages and Tool calls do not override an intentional scroll-back.
-- Test streaming, Tool calls, manual scroll up/down and normal follow-at-bottom behavior.
+- New assistant messages and new Tool activity initially bring the chat to the latest content.
+- Streaming follows the latest content only while the user is already following. Scrolling upward disables automatic following, so token, Thinking and Tool activity updates do not pull the user away from earlier content.
+- A new Tool approval transition deliberately brings its decision controls into view once. Repeated updates to the same approval do not repeatedly steal scroll position.
+- Returning to the bottom automatically resumes following. Added a visible “↓ Latest” control while scrolled away, allowing the user to explicitly resume following.
+- Added regression coverage for follow-state detection, manual-scroll pause, explicit resume, live Tool updates and one-time approval focus. Awaiting the user's local test and browser validation.
 
 ## 5. Summary
 - When summary is being done, should be reflected on the working knowledge, It only says Finalizing.
