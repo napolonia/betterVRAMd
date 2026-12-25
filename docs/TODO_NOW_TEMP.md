@@ -76,3 +76,6 @@ Temporary next-session checklist. Implement remaining items in small slices, val
 - Filtering only changes the visible Manage rows. The full registered-model set remains available to the Chat model picker and model capability lookup. Existing row actions, lifecycle controls, Auto-Init settings and Advanced controls remain attached to each visible model.
 - Models → Registry retains its separate search field for the registration list. That is an additional feature, not the completion of this Manage item.
 - Validation: user ran both focused Python regressions (2/2 passed) and the complete WebUI interaction file (80/80 passed).
+
+## 9. Menu current chat delete
+- When delete action occurs, this also needs to be reported on the new custom popup, right now it just stops the page until its done, if you understand my meaning.
