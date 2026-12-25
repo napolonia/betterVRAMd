@@ -1112,38 +1112,12 @@ footer { max-width: 1160px; margin: 0 auto; }
 }
 .settings-save-feedback[hidden] { display: none !important; }
 .config-advanced-group {
-  margin: 0;
-  padding: 0;
-  overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: rgba(15, 23, 33, .42);
-}
-.config-advanced-group > summary {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
+  display: grid;
   gap: 12px;
-  padding: 12px 14px;
-  color: #d7e8ce;
-  font-size: 13px;
-  font-weight: 750;
-  letter-spacing: .025em;
-  cursor: pointer;
-  list-style: none;
 }
-.config-advanced-group > summary::-webkit-details-marker { display: none; }
-.config-advanced-group > summary::after {
-  content: "+";
-  color: var(--muted);
-  font-size: 17px;
-  line-height: 1;
-}
-.config-advanced-group[open] > summary::after { content: "−"; }
 .config-advanced-group-content {
   display: grid;
-  gap: 8px;
-  padding: 0 14px 12px;
+  gap: 0;
 }
 .settings-modal-content > .panel { max-width: none; margin: 0 0 14px; }
 .settings-modal-content .settings-anchor { scroll-margin-top: 20px; }
