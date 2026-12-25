@@ -10701,9 +10701,6 @@ class BetterVRAMdAPI:
             return
         request_id = turn.get("request_id")
         result_text = getattr(result, "text", "") if result is not None else ""
-        reasoning_text = (
-            getattr(result, "reasoning_text", "") if result is not None else ""
-        )
         if status == "completed" and _is_incomplete_chat_result(result):
             status = "incomplete"
             error = "Generation ended before a final answer was produced."
