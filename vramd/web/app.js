@@ -306,6 +306,7 @@
   let selectedAdvancedConfigGroup = "";
   let registeredModelSearchQuery = "";
   let managedModelSearchQuery = "";
+  const managedModelAdvancedState = new Map();
   let latestStatus = {};
   let latestConfig = null;
   let latestQueue = null;
@@ -2671,7 +2672,7 @@
       )
       && loadBody.contains(focusedAdvancedControl)
     ) return;
-    const advancedState = new Map();
+    const advancedState = managedModelAdvancedState;
     loadBody.querySelectorAll("tr").forEach((row) => {
       const name = row.dataset.modelName || row.cells[0]?.querySelector("span")?.textContent;
       const details = row.querySelector(".model-load-advanced");
