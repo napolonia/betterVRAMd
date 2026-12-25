@@ -2703,3 +2703,35 @@ footer { max-width: 1160px; margin: 0 auto; }
   .system-console-field, .system-console-field select { width: 100%; }
   .system-console-output { min-height: 320px; max-height: calc(100vh - 390px); }
 }
+
+
+.system-console-detail.is-selection-paused {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: fit-content;
+  max-width: 100%;
+  margin: 0 0 14px;
+  padding: 10px 13px;
+  border: 1px solid rgba(167, 243, 107, .42);
+  border-radius: 9px;
+  background: rgba(91, 135, 57, .16);
+  color: #d7f6bd;
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 1.45;
+  box-shadow: 0 0 0 1px rgba(167, 243, 107, .06), 0 5px 18px rgba(0, 0, 0, .18);
+}
+.system-console-detail.is-selection-paused::before {
+  content: "Ⅱ";
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 22px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: rgba(167, 243, 107, .18);
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 800;
+}
