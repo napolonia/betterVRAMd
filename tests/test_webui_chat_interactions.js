@@ -1179,3 +1179,18 @@ test("chat maximum response token limit prefers the selected worker context", ()
   assert.match(lifecycle, /get_model_context_size/);
   assert.match(manager, /model_info\["context_size"\] = effective_context_size/);
 });
+
+test("advanced configuration is grouped into collapsible sections", () => {
+  const start = app.indexOf("function renderAdvancedConfig(");
+  const end = app.indexOf("\\n  async function refreshAdvancedConfigInventory()", start);
+  assert.notEqual(start, -1);
+  assert.notEqual(end, -1);
+  const renderer = app.slice(start, end);
+  assert.match(renderer, /details\\.config-advanced-group\\[open\\]/);
+  assert.match(renderer, /addText\\(container, "details"/);
+  assert.match(renderer, /addText\\(\\s*section,\\s*"summary"/);
+  assert.match(renderer, /config-advanced-group-content/);
+  assert.match(renderer, /section\\.open = openGroups\\.has\\(groupName\\)/);
+  assert.match(css, /\\.config-advanced-group > summary/);
+  assert.match(css, /\\.config-advanced-group\\[open\\] > summary::after/);
+});
