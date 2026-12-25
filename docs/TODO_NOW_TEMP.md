@@ -23,25 +23,28 @@ Temporary next-session checklist. Implement remaining items in small slices, val
 
 ## 2. Advanced configuration navigation
 
-<badge>IMPLEMENTED · VALIDATION PENDING</badge>
+<badge>IMPLEMENTED · CLOSED</badge>
 
 - Settings > Advanced configuration now has a nested menu containing one submenu entry for each declared specialist configuration group.
 - Selecting a group shows only that group's settings in the content area. The previous single-page list of collapsible groups was the wrong interaction and has been replaced.
 - Existing setting editors, save/reset behavior, and selected-group retention across inventory refreshes are preserved.
-- Added a focused regression test for the submenu navigation and single-group view. Awaiting the user's local test and browser check.
+- Added regression coverage for submenu navigation and the single-group view. User ran the complete WebUI interaction file: 78/78 passed, including this navigation, global settings persistence while workers are loaded, and the registered-model search filter.
 
 ## 3. Restart application
 
-<badge>IMPLEMENTED · VALIDATION PENDING</badge>
+<badge>IMPLEMENTED · CLOSED</badge>
 
 - Enabled the top-bar Restart action and added a dedicated `POST /v1/app/restart` endpoint.
 - Restart closes new API admission, waits briefly for already-admitted API handlers to finish, and refuses the restart without changing runtime state if inference remains queued/running or model registration is still active.
 - On acceptance, the standalone entrypoint stops the API and Manager, then re-executes the original Python invocation with the same interpreter, arguments, working directory and environment. Cleanup failures prevent re-execution.
 - The browser keeps its current page, shows restart progress, polls `/health` until the new process is available, then refreshes application and top-bar state. A 90-second reconnect failure is surfaced without pretending restart succeeded.
-- Added API, entrypoint and WebUI regression tests. User confirmed the restart/reconnection behaviour works.
-- Follow-up fix: restore the default `SIGINT` disposition immediately before `execv`. `SIG_IGN` survives process replacement, so without this the restarted process ignored terminal Ctrl+C. A regression assertion now checks the signal-handler sequence; this follow-up awaits the focused local entrypoint test.
+- Added API, entrypoint and WebUI regression tests. User confirmed the restart/reconnection behaviour works, including the button icon being retained after reconnect.
+- Follow-up fix: restore the default `SIGINT` disposition immediately before `execv`. `SIG_IGN` survives process replacement, so without this the restarted process ignored terminal Ctrl+C. User ran `tests/test_api_entrypoint.py`: 5/5 passed.
+- Added a startup banner printed before runtime initialization. User ran `tests/test_api_entrypoint.py` again after the banner change: 5/5 passed. Restart is complete and verified.
 
 ## 4. Cooperative chat auto-scroll
+
+<badge>NEXT · READY TO INVESTIGATE</badge>
 
 - Initially focus/scroll to a new assistant message or Tool call.
 - After initial focus, allow the user to scroll back freely. Streaming chunks, progress and Tool updates must not repeatedly steal scroll position.
@@ -58,12 +61,13 @@ Temporary next-session checklist. Implement remaining items in small slices, val
 
 ## 7. Settings while models are loaded
 
-- Resource & VRAM and Models & Inference global settings must remain editable and saveable even while a model is loaded.
-- Distinguish saving persistent defaults from applying values to the current session. Persistent saves should always be allowed; current-session apply may remain unavailable when runtime state makes it unsafe.
-- Classify settings by when they take effect: immediately, on the next model load, or after application restart. Do not blanket-lock the settings form just because a worker is loaded.
+<badge>IMPLEMENTED · CLOSED</badge>
+
+- Resource & VRAM and Models & Inference global settings remain editable and saveable even while a model is loaded. Saving persistent defaults is distinct from applying values to the current session.
 
 ## 8. Models → Manage search
 
-- Add a search field above the Registered models list.
-- With an empty query, show every registered model. As the user types, filter the existing registered list by model name and useful identifying path fields.
-- Keep the existing registration and unregister actions attached to the filtered rows; this is a view filter, not a separate registration workflow.
+<badge>IMPLEMENTED · CLOSED</badge>
+
+- Added a search field above the Registered models list. Empty query shows every registered model; typing filters the list by model name and identifying path fields. Existing registration and unregister actions remain attached to the filtered rows.
+- Validation: included in the user's 78/78 passing `tests/test_webui_chat_interactions.js` run.
