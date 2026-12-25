@@ -3521,6 +3521,17 @@ class VRAMdManager:
                 model_info["is_default"] = model_name == default_model
                 model_record = self.model_registry.get(model_name)
                 model_info["startup_initialize"] = getattr(model_record, "startup_initialize", False) is True
+                context_size_getter = getattr(
+                    self.lifecycle, "get_model_context_size", None
+                )
+                if callable(context_size_getter):
+                    effective_context_size = context_size_getter(model_name)
+                    if (
+                        isinstance(effective_context_size, int)
+                        and not isinstance(effective_context_size, bool)
+                        and effective_context_size >= 512
+                    ):
+                        model_info["context_size"] = effective_context_size
                 startup_options = getattr(
                     model_record, "startup_initialization_options", {}
                 )
