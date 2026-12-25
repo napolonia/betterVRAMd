@@ -567,6 +567,13 @@ def get_config_field_inventory() -> list[dict]:
                 "the normal oldest-first history trimming policy. Disabling restores the "
                 "full-history context path. Changes require a Worker restart."
             )
+        if name == "context_summary_strategy4_enabled":
+            description = (
+                "When enabled, text-only per-message summaries use llama.cpp's dedicated "
+                "summary IPC command instead of the normal chat-completion summary path. "
+                "Requires per-message Context summaries to be enabled and a Worker restart. "
+                "When disabled, the existing chat-completion summary path remains unchanged."
+            )
         if name == "api_api_key_file":
             description = (
                 "Path to a local file containing the API bearer token. Only this path is "
