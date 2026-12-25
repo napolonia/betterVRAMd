@@ -5401,6 +5401,11 @@
     const area = byId("chat-messages");
     const button = byId("chat-follow-latest");
     if (!area || !button) return;
+    if (!area.querySelector(".chat-message")) {
+      chatFollowEnabled = true;
+      button.hidden = true;
+      return;
+    }
     const distanceFromBottom = area.scrollHeight - area.clientHeight - area.scrollTop;
     chatFollowEnabled = distanceFromBottom <= CHAT_FOLLOW_BOTTOM_THRESHOLD;
     button.hidden = chatFollowEnabled;
