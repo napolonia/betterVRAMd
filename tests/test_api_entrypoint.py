@@ -13,6 +13,7 @@ def test_manager_cleanup_runs_when_api_shutdown_raises(monkeypatch):
     manager = Mock()
     api = Mock()
     api.address = ("127.0.0.1", 8080)
+    api.restart_requested = False
     api.stop.side_effect = RuntimeError("API shutdown failed")
 
     monkeypatch.setattr(api_main, "load_config", lambda: config)
@@ -32,6 +33,7 @@ def test_repeated_sigint_is_ignored_before_api_and_manager_cleanup(monkeypatch):
     manager = Mock()
     api = Mock()
     api.address = ("127.0.0.1", 8080)
+    api.restart_requested = False
     events = []
 
     class InterruptingEvent:
@@ -61,3 +63,54 @@ def test_repeated_sigint_is_ignored_before_api_and_manager_cleanup(monkeypatch):
         ("api_stop",),
         ("manager_stop",),
     ]
+
+
+def test_restart_reexecutes_original_python_invocation_after_cleanup(monkeypatch):
+    config = SimpleNamespace(api_enabled=True, log_level="INFO", debug=False)
+    manager = Mock()
+    api = Mock()
+    api.address = ("127.0.0.1", 8080)
+    api.restart_requested = True
+    events = []
+
+    api.stop.side_effect = lambda: events.append(("api_stop",))
+    manager.stop.side_effect = lambda: events.append(("manager_stop",))
+    monkeypatch.setattr(api_main, "load_config", lambda: config)
+    monkeypatch.setattr(api_main, "VRAMdManager", lambda config: manager)
+    monkeypatch.setattr(api_main, "BetterVRAMdAPI", lambda manager, config: api)
+    monkeypatch.setattr(api_main.signal, "signal", lambda *_args: None)
+    monkeypatch.setattr(api_main.sys, "orig_argv", ["python", "-m", "vramd.api"], raising=False)
+    monkeypatch.setattr(
+        api_main.os,
+        "execv",
+        lambda executable, argv: events.append(("execv", executable, argv)),
+    )
+
+    assert api_main.main() == 0
+    assert events == [
+        ("api_stop",),
+        ("manager_stop",),
+        ("execv", api_main.sys.executable, [api_main.sys.executable, "-m", "vramd.api"]),
+    ]
+
+
+def test_restart_does_not_reexec_when_api_cleanup_fails(monkeypatch):
+    config = SimpleNamespace(api_enabled=True, log_level="INFO", debug=False)
+    manager = Mock()
+    api = Mock()
+    api.address = ("127.0.0.1", 8080)
+    api.restart_requested = True
+    api.stop.side_effect = RuntimeError("API shutdown failed")
+    execv = Mock()
+
+    monkeypatch.setattr(api_main, "load_config", lambda: config)
+    monkeypatch.setattr(api_main, "VRAMdManager", lambda config: manager)
+    monkeypatch.setattr(api_main, "BetterVRAMdAPI", lambda manager, config: api)
+    monkeypatch.setattr(api_main.signal, "signal", lambda *_args: None)
+    monkeypatch.setattr(api_main.os, "execv", execv)
+
+    with pytest.raises(RuntimeError, match="API shutdown failed"):
+        api_main.main()
+
+    execv.assert_not_called()
+    manager.stop.assert_called_once_with()
