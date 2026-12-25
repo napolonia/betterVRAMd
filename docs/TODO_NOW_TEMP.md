@@ -72,7 +72,6 @@ Temporary next-session checklist. Implement remaining items in small slices, val
 - Every request has a copy control. Copied text includes request ID, model, status, phase/failure phase, submission time, runtime, retry-attempt label, input, generation options, thinking budget, finish reason, token usage, Context diagnostics, thinking, output, errors, and phase/finish timestamps.
 - Existing theme-styled clipboard behavior is reused. Validation: `node --check vramd/web/app.js` and the targeted JavaScript suites passed (94/94). User confirmed in the browser that selection remains intact during auto-refresh and copied content includes the expected request details.
 
-
 ## 7. Settings while models are loaded
 
 <badge>IMPLEMENTED · CLOSED</badge>
@@ -95,3 +94,10 @@ Temporary next-session checklist. Implement remaining items in small slices, val
 - Individual chat deletion from the sidebar's Current and Recent lists now starts the shared custom operation popup after confirmation. It displays which conversation is being deleted and that saved image attachments are included.
 - The popup reports success when the DELETE request completes and reports the error if deletion fails. Existing active-chat, attachment-read, edit, request and branch-operation guards remain unchanged.
 - Added a focused WebUI source regression test for operation start, success, failure and preservation of the existing deletion flow. `node --check vramd/web/app.js` and the targeted WebUI interaction suite passed (83/83). User confirmed in the browser that the popup displays progress and completion as intended.
+
+## 10. Dedicated summary IPC
+
+- Add a dedicated summary-generation command to the custom llama.cpp IPC protocol, separate from the generic `chat_completion` command.
+- Wire betterVRAMd's `LlamaCppBackend.generate_summary()` to this summary-only IPC operation. Keep the existing summary-specific input/context budgeting, progress reporting, cancellation and result/error handling.
+- Preserve the current IPC transport and normal chat path. Do not introduce an HTTP network call or change ordinary chat generation as part of this slice.
+- Inspect the existing llama.cpp IPC dispatcher and summary-related changes first; define and test the command contract on both sides before switching the backend over.
