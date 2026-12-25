@@ -70,6 +70,10 @@ class WorkerProcess:
         self._summary_strategy4_enabled = bool(
             getattr(config, "context_summary_strategy4_enabled", False)
         )
+        if self._summary_strategy4_enabled and not self._message_summary_strategy_enabled:
+            raise ValueError(
+                "Strategy 4 requires per-message Context summaries to be enabled."
+            )
         if self._message_summary_aggregation_enabled and not self._message_summary_strategy_enabled:
             raise ValueError(
                 "Message-summary aggregation requires per-message summaries to be enabled."
