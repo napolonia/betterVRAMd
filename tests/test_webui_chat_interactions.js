@@ -1174,6 +1174,8 @@ test("chat generation settings are isolated by conversation and selected model",
 test("chat maximum response token limit prefers the selected worker context", () => {
   assert.match(app, /latestStatus\.workers\?\.\[selectedName\]\?\.context_size/);
   assert.match(app, /latestStatus\.models = models\.data \|\| \[\]/);
-  assert.match(app, /selectedModel\?\.startup_initialization_options\?\.context_size/);
+  assert.match(app, /selectedModel\?\.context_size/);
+  assert.match(app, /selectedModel\?\.context_size\s*\?\?\s*selectedModel\?\.startup_initialization_options\?\.context_size/);
   assert.match(lifecycle, /get_model_context_size/);
+  assert.match(manager, /model_info\["context_size"\] = effective_context_size/);
 });
