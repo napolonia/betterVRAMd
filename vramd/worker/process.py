@@ -940,6 +940,9 @@ class WorkerProcess:
                 )
                 if isinstance(final_content, str) and final_content.strip():
                     try:
+                        report_summary_progress(
+                            "assistant_summary", "Summarizing assistant response."
+                        )
                         assistant_summary = self._summarize_conversation_message(
                             message_id=f"pending-assistant-{request_tag}",
                             role="assistant",
