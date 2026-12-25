@@ -177,7 +177,9 @@ The effective context capacity is reported by the loaded native model/slot. For 
 
 `usable_input_budget = effective_context_capacity - output_token_limit - ceil(effective_context_capacity * safety_margin_percent / 100)`
 
-The current default safety margin is 5%. The output reserve is taken from the effective native generation settings for the current request, rather than a hard-coded fraction of context capacity. Summary-generation requests use the active chat's `max_tokens` as their output reserve and apply the same configured safety-margin calculation.
+The current default safety margin is 5%. The output reserve is taken from the native generation settings requested for the current request, rather than a hard-coded fraction of context capacity. Summary-generation requests use the active chat's `max_tokens` as their output reserve and apply the same configured safety-margin calculation.
+
+For managed inference, the requested output reserve is a ceiling, not a reason to discard otherwise usable history. After native measures the complete processed candidate, Context calculates `effective_output_token_limit = min(requested_output_token_limit, effective_context_capacity - model_position_count - safety_margin_tokens)`. If that result is positive, Context accepts the complete candidate and returns the effective limit; native applies it to the task's `n_predict` before submission. History compaction is needed only when the prompt itself leaves no safe generation position after the margin. The requested and effective output limits are both retained in request diagnostics.
 
 The native route formats and measures the complete candidate, including template overhead and modality processing. Context makes its accept/revise/fail decision using those native measurements; the native runtime independently enforces its hard context limit. Server token-list counts and multimodal model-position counts remain distinct metrics.
 
@@ -502,7 +504,7 @@ The responsibilities must remain distinct: llama.cpp reports authoritative proce
 
 ### 16.3.1 Implemented summary and trim decisions
 
-For each inference stage, the native route processes and measures the complete candidate before Context decides whether it fits the usable input budget.
+For each inference stage, the native route processes and measures the complete candidate before Context decides whether it fits. Context first reduces the effective output-token limit when the complete prompt can fit with at least one generation position after the safety margin. Native applies that accepted limit to the actual task before submission. Only when the prompt itself leaves no safe generation position does Context compact history.
 
 When the summary strategies are enabled, historical per-message summaries may be substituted and, when Strategy 3 is enabled, aggregated into one temporary context message. If the candidate remains over budget, Context removes the oldest aggregate entry and requests a fresh native measurement. Once the aggregate is exhausted, ordinary Strategy 0 history trimming removes the oldest eligible historical message and remeasures after each revision.
 
