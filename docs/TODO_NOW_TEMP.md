@@ -97,7 +97,24 @@ Temporary next-session checklist. Implement remaining items in small slices, val
 
 ## 10. Dedicated summary IPC
 
-- Add a dedicated summary-generation command to the custom llama.cpp IPC protocol, separate from the generic `chat_completion` command.
-- Wire betterVRAMd's `LlamaCppBackend.generate_summary()` to this summary-only IPC operation. Keep the existing summary-specific input/context budgeting, progress reporting, cancellation and result/error handling.
-- Preserve the current IPC transport and normal chat path. Do not introduce an HTTP network call or change ordinary chat generation as part of this slice.
-- Inspect the existing llama.cpp IPC dispatcher and summary-related changes first; define and test the command contract on both sides before switching the backend over.
+### Agreed design
+
+- Implement the llama.cpp side first. Do not change betterVRAMd's Worker/backend integration in this first implementation stage; that integration follows once the llama.cpp operation and contract are implemented and tested.
+- This operation belongs inside the existing betterVRAMd inference pipeline: User message → Manager → Scheduler → model-attached Worker → llama.cpp → result back through the existing chain. Manager and Scheduler do not perform summary inference or introduce a separate execution path.
+- The model-attached Worker will eventually invoke the dedicated operation over the existing custom Worker-to-llama.cpp IPC transport. Do not add an HTTP network call or a second model-execution path.
+- The request payload from betterVRAMd to llama.cpp contains exactly one input field: `message`. It contains the single message to summarize, not chat history, reconstructed conversation context, prompt templates, generation settings or other app-side summary instructions.
+- Preserve the current Strategy 3 behavior exactly: **summary-1-message without history**. The summary operation must not retrieve, append, reconstruct or otherwise consume conversation history.
+- llama.cpp owns the summary task internally: summary instructions/template, model-appropriate input formatting, inference/generation settings, and the summary output structure. betterVRAMd should not need model-family-specific prompt knowledge.
+- Keep the summary operation purpose-specific, not a generic prompt/inference endpoint. It must not expose arbitrary prompt templates or generation parameters through the IPC request.
+- Model-specific formatting still needs to be handled. Investigate and use llama.cpp's existing model/chat-template facilities where appropriate to provide the model's required role markers, special tokens and formatting around the internally owned summary instructions. Do not assume the GGUF chat template can simply be ignored; if it is bypassed, an explicit supported-model formatting strategy is needed. Settle this against the actual llama.cpp implementation before coding.
+- The response contract should return the summary in a defined structured result owned by llama.cpp. Final field names and shape are to be specified alongside the command implementation, rather than treating illustrative examples as settled API.
+
+### Implementation sequence
+
+1. Inspect the current llama.cpp IPC dispatcher, route/inference helpers, chat-template facilities and any existing summary-related changes on branch `bettervramd-vmm`.
+2. Define the dedicated summary IPC command and its narrow request/response contract.
+3. Implement a summary-specific handler that validates the single `message`, builds the internal summary input using the selected model's appropriate formatting, runs inference through llama.cpp's existing inference machinery, and returns the structured summary result.
+4. Keep ordinary `chat_completion` and the normal chat path unchanged.
+5. Add focused llama.cpp tests for command dispatch, request validation, single-message-only behavior, model-appropriate formatting, response structure, and error/cancellation behavior where supported.
+6. After the llama.cpp side is implemented and tested, update betterVRAMd's `LlamaCppBackend.generate_summary()` and Worker integration to call the dedicated operation. Preserve the existing summary-specific input/context budgeting, progress reporting, cancellation and result/error handling.
+7. Validate the end-to-end pipeline without changing the current Strategy 3 no-history semantics.
