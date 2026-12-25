@@ -41,6 +41,7 @@ class ConsoleLogBufferHandler(logging.Handler):
         cursor = max(0, int(cursor))
         limit = max(1, min(1000, int(limit)))
         with self._lock:
+            cursor = min(cursor, self._next_id)
             entries = list(self._entries)
             oldest_id = entries[0]["id"] if entries else self._next_id + 1
             if cursor == 0:
