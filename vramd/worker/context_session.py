@@ -774,17 +774,6 @@ class ManagedContextSessionStore:
                     )
                     return accept_decision
 
-                if effective_output_token_limit > 0:
-                    logger.debug(
-                        "[CONTEXT_TRACE] phase=decision request=%s turn=%s stage=%s sequence=%s revision=%s decision=accept positions=%s usable_budget=%s requested_output=%s effective_output=%s safety_margin=%s",
-                        model_turn_request_id, turn_id, session["stage_id"],
-                        session["stage_sequence"], session["candidate_revision"],
-                        measurements["model_position_count"], usable_budget,
-                        measurements["output_token_limit"], effective_output_token_limit,
-                        safety_margin,
-                    )
-                    return accept_decision
-
                 canonical_source_available = (
                     isinstance(session.get("canonical_history_source_manifest"), Mapping)
                     and isinstance(session.get("canonical_history_source_messages"), list)
@@ -992,6 +981,20 @@ class ManagedContextSessionStore:
                     return self._budget_exceeded(
                         session, measurements, usable_budget, safety_margin
                     )
+
+                # Preserve the opt-in summary/cache/trim strategy when the
+                # prompt exceeds the input budget. Dynamic output clamping is the
+                # fallback only after those existing context-management paths.
+                if effective_output_token_limit > 0:
+                    logger.debug(
+                        "[CONTEXT_TRACE] phase=decision request=%s turn=%s stage=%s sequence=%s revision=%s decision=accept positions=%s usable_budget=%s requested_output=%s effective_output=%s safety_margin=%s",
+                        model_turn_request_id, turn_id, session["stage_id"],
+                        session["stage_sequence"], session["candidate_revision"],
+                        measurements["model_position_count"], usable_budget,
+                        measurements["output_token_limit"], effective_output_token_limit,
+                        safety_margin,
+                    )
+                    return accept_decision
 
                 # The active trim strategy is deliberately message-granular.
                 # Apply it to canonical and legacy sessions alike, then let native
