@@ -381,25 +381,29 @@ class WorkerProcess:
         max_tokens: int,
         request_tag: int | None,
     ) -> str:
-        capacity = int(getattr(self.config, "context_size", 2048))
+        configured_context = int(getattr(self.config, "context_size", 2048))
+        parallel_slots = max(1, int(getattr(self.config, "worker_max_parallel_requests", 1)))
+        # llama.cpp divides the configured context across its parallel slots.
+        # Summary requests use the same per-slot capacity as ordinary turns.
+        capacity = max(1, configured_context // parallel_slots)
         if (
             isinstance(max_tokens, bool)
             or not isinstance(max_tokens, int)
             or max_tokens < 1
-            or max_tokens >= capacity
         ):
-            raise ValueError("Per-message summary generation requires the active chat max_tokens setting.")
-        # Match the active chat's output reserve and the managed inference
-        # safety-margin policy. The summary gets one attempt; oversized input
-        # remains canonical and is handled by ordinary inference trimming.
+            raise ValueError("Per-message summary generation requires a positive chat max_tokens setting.")
+        # A summary is a separate, bounded inference task. Do not reserve the
+        # entire parent chat output allowance for it: that allowance may be
+        # larger than a single parallel slot. Keep summary output bounded while
+        # preserving smaller user-selected limits.
+        output_tokens = min(max_tokens, 512, max(1, capacity - 1))
         input_tokens, _safety_margin = usable_input_budget(
             slot_context_capacity=capacity,
-            output_token_limit=max_tokens,
+            output_token_limit=output_tokens,
             safety_margin_percent=self.config.context_safety_margin_percent,
         )
         if input_tokens < 1:
-            raise ValueError("The active chat settings leave no input budget for a message summary.")
-        output_tokens = max_tokens
+            raise ValueError("The active slot settings leave no input budget for a message summary.")
 
         def generate(messages, **kwargs):
             kwargs["request_tag"] = request_tag
