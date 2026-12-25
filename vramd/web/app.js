@@ -674,6 +674,14 @@
   const VALID_VIEWS = new Set(["chat", "history", "models", "monitoring", "tools", "library", "terminal", "logs"]);
   let activeViewAnchor = null;
   let activeViewName = null;
+  let terminalCursor = 0;
+  let terminalPaused = false;
+  let terminalRefreshPromise = null;
+  let terminalOutputLines = [];
+  let terminalPendingEntries = [];
+  let terminalPendingDropped = 0;
+  let logsFiles = [];
+  let logsRefreshPromise = null;
   let chatComposerFocusedBeforeWindowBlur = false;
 
   // If the user was composing when they switched apps/tabs, restore that
@@ -742,6 +750,8 @@
       if (selectedToolboxView === "toolbox-manage") void refreshToolboxManage();
       if (selectedToolboxView === "toolbox-settings") void refreshToolboxSettings();
     }
+    if (selected === "terminal") void refreshTerminal(true);
+    if (selected === "logs") void refreshLogs(true);
     document.querySelectorAll("[data-view-target]").forEach((button) => {
       const buttonAnchor = button.dataset.viewAnchor || null;
       const active = button.dataset.viewTarget === selected && buttonAnchor === activeViewAnchor;
@@ -1319,6 +1329,139 @@
         : new Error(payload?.error?.message || ("HTTP " + response.status));
     }
     return payload;
+  }
+
+  function hasActiveSelectionWithin(element) {
+    const selection = window.getSelection?.();
+    if (!element || !selection || selection.isCollapsed) return false;
+    return element.contains(selection.anchorNode) || element.contains(selection.focusNode);
+  }
+
+  function appendTerminalEntries(entries, dropped = 0, forceScroll = false) {
+    const output = byId("terminal-output");
+    if (!output) return;
+    if (hasActiveSelectionWithin(output)) {
+      terminalPendingEntries.push(...entries);
+      terminalPendingDropped += dropped;
+      return;
+    }
+    const followLatest = forceScroll
+      || output.scrollHeight - output.scrollTop - output.clientHeight < 28;
+    const pending = [...terminalPendingEntries, ...entries];
+    const skipped = terminalPendingDropped + dropped;
+    if (skipped) terminalOutputLines.push("[Terminal buffer skipped " + skipped + " older entr" + (skipped === 1 ? "y" : "ies") + ".]");
+    for (const entry of pending) {
+      if (entry && typeof entry.message === "string") terminalOutputLines.push(entry.message);
+    }
+    terminalPendingEntries = [];
+    terminalPendingDropped = 0;
+    if (terminalOutputLines.length > 1200) {
+      terminalOutputLines = terminalOutputLines.slice(-1200);
+    }
+    output.textContent = terminalOutputLines.join("\n") || "No console output has been recorded yet.";
+    if (followLatest) output.scrollTop = output.scrollHeight;
+  }
+
+  async function refreshTerminal(reset = false) {
+    if (activeViewName !== "terminal" || terminalRefreshPromise) return terminalRefreshPromise;
+    terminalRefreshPromise = (async () => {
+      const after = reset ? 0 : terminalCursor;
+      const payload = await api("/v1/system/terminal?after=" + encodeURIComponent(after));
+      const data = payload?.data || {};
+      if (reset) {
+        terminalCursor = 0;
+        terminalOutputLines = [];
+        terminalPendingEntries = [];
+        terminalPendingDropped = 0;
+        byId("terminal-output").textContent = "";
+      }
+      terminalCursor = Number(data.next_cursor) || terminalCursor;
+      if (data.enabled === false) {
+        byId("terminal-status").textContent = "Console logging disabled";
+        if (!terminalOutputLines.length) {
+          byId("terminal-output").textContent = "Console logging is disabled in the application configuration.";
+        }
+        return;
+      }
+      byId("terminal-status").textContent = terminalPaused ? "Paused" : "Live";
+      appendTerminalEntries(
+        Array.isArray(data.entries) ? data.entries : [],
+        Number(data.dropped) || 0,
+        reset,
+      );
+    })().catch((error) => {
+      byId("terminal-status").textContent = "Unavailable";
+      if (!terminalOutputLines.length) {
+        byId("terminal-output").textContent = error.message || "Could not read the live console output.";
+      }
+    }).finally(() => {
+      terminalRefreshPromise = null;
+    });
+    return terminalRefreshPromise;
+  }
+
+  async function refreshSelectedLog() {
+    const select = byId("logs-file-select");
+    const output = byId("logs-output");
+    const name = select.value;
+    if (!name) {
+      output.textContent = "No managed log files are currently available.";
+      return;
+    }
+    if (hasActiveSelectionWithin(output)) {
+      byId("logs-status").textContent = "Selection preserved";
+      byId("logs-detail").textContent = "Refresh is waiting until the selected log text is no longer selected.";
+      return;
+    }
+    const lineCount = Math.max(1, Math.min(1000, Number(byId("logs-line-count").value) || 250));
+    const payload = await api("/v1/system/logs/" + encodeURIComponent(name) + "?lines=" + lineCount);
+    const data = payload?.data || {};
+    output.textContent = data.content || "This log file is currently empty.";
+    const updated = Number.isFinite(Number(data.modified_at))
+      ? new Date(Number(data.modified_at) * 1000).toLocaleString()
+      : "unknown";
+    byId("logs-detail").textContent = "Showing " + (data.line_count || 0)
+      + " lines · " + librarySize(data.size_bytes || 0)
+      + (data.truncated ? " · Earlier content omitted from this bounded tail." : "")
+      + " · Modified " + updated + ".";
+    byId("logs-status").textContent = "Updated";
+  }
+
+  async function refreshLogs(refreshFiles = false) {
+    if (activeViewName !== "logs" || logsRefreshPromise) return logsRefreshPromise;
+    logsRefreshPromise = (async () => {
+      if (refreshFiles || !logsFiles.length) {
+        const previous = byId("logs-file-select").value;
+        const payload = await api("/v1/system/logs");
+        logsFiles = Array.isArray(payload?.data?.files) ? payload.data.files : [];
+        const select = byId("logs-file-select");
+        select.replaceChildren();
+        for (const file of logsFiles) {
+          const option = document.createElement("option");
+          option.value = file.name;
+          option.textContent = file.name + " · " + librarySize(file.size_bytes || 0);
+          select.append(option);
+        }
+        if (logsFiles.some((file) => file.name === previous)) select.value = previous;
+        else if (logsFiles.length) select.value = logsFiles[0].name;
+      }
+      if (!logsFiles.length) {
+        byId("logs-status").textContent = "No files";
+        byId("logs-detail").textContent = "No managed log files were found in the configured log directory.";
+        byId("logs-output").textContent = "File logging may be disabled, or the application has not created a log file yet.";
+        return;
+      }
+      await refreshSelectedLog();
+    })().catch((error) => {
+      byId("logs-status").textContent = "Unavailable";
+      byId("logs-detail").textContent = error.message || "Could not retrieve the managed log files.";
+      if (!hasActiveSelectionWithin(byId("logs-output"))) {
+        byId("logs-output").textContent = "The selected log file could not be loaded.";
+      }
+    }).finally(() => {
+      logsRefreshPromise = null;
+    });
+    return logsRefreshPromise;
   }
 
   let toolboxPluginRows = [];
@@ -9835,6 +9978,31 @@
   });
 
   byId("monitoring-refresh").addEventListener("click", () => refresh(false, true));
+  byId("terminal-pause").addEventListener("click", () => {
+    terminalPaused = !terminalPaused;
+    byId("terminal-pause").textContent = terminalPaused ? "Resume" : "Pause";
+    byId("terminal-status").textContent = terminalPaused ? "Paused" : "Live";
+    if (!terminalPaused) void refreshTerminal();
+  });
+  byId("terminal-clear").addEventListener("click", () => {
+    terminalOutputLines = [];
+    terminalPendingEntries = [];
+    terminalPendingDropped = 0;
+    byId("terminal-output").textContent = "Console view cleared. New output will appear here.";
+  });
+  byId("terminal-latest").addEventListener("click", () => {
+    const output = byId("terminal-output");
+    output.scrollTop = output.scrollHeight;
+  });
+  byId("logs-refresh").addEventListener("click", () => void refreshLogs(true));
+  byId("logs-file-select").addEventListener("change", () => void refreshSelectedLog().catch((error) => {
+    byId("logs-status").textContent = "Unavailable";
+    byId("logs-detail").textContent = error.message || "Could not read the selected log file.";
+  }));
+  byId("logs-line-count").addEventListener("change", () => void refreshSelectedLog().catch((error) => {
+    byId("logs-status").textContent = "Unavailable";
+    byId("logs-detail").textContent = error.message || "Could not read the selected log file.";
+  }));
 
   window.addEventListener("bettervramd:code-copied", () => notice("Code block copied."));
   window.addEventListener("bettervramd:code-copy-failed", () => notice("Could not copy this code block. Check browser clipboard permissions."));
@@ -9850,5 +10018,15 @@
   }, 2000);
   window.setInterval(() => {
     if (!applicationShutdown && !shutdownInProgress) refresh();
+  }, 5000);
+  window.setInterval(() => {
+    if (!applicationShutdown && !shutdownInProgress && activeViewName === "terminal" && !terminalPaused) {
+      void refreshTerminal();
+    }
+  }, 1000);
+  window.setInterval(() => {
+    if (!applicationShutdown && !shutdownInProgress && activeViewName === "logs") {
+      void refreshLogs(true);
+    }
   }, 5000);
 })();
