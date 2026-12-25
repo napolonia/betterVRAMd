@@ -473,7 +473,7 @@ def test_settings_exposes_read_only_advanced_configuration_inventory():
     assert 'id="settings-advanced"' in html
     assert 'id="config-advanced-list"' in html
     assert '"/v1/config/schema"' in app
-    assert "function renderAdvancedConfig(config, inventory)" in app
+    assert "function renderAdvancedConfig(config, inventory, requestedGroup = selectedAdvancedConfigGroup)" in app
     assert 'field.disposition === "internal"' in app
     assert "field.persisted" in app
     assert 'field.editable' in app
