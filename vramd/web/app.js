@@ -302,6 +302,7 @@
   let configFieldInventoryUnavailable = false;
   let advancedConfigValues = {};
   let selectedAdvancedConfigGroup = "";
+  let registeredModelSearchQuery = "";
   let latestStatus = {};
   let latestConfig = null;
   let latestQueue = null;
@@ -4192,10 +4193,13 @@
       || workerState !== "unloaded" || queue.queued || queue.running
     );
     configLocked = locked;
-    for (const control of form.querySelectorAll("input, select, button")) control.disabled = locked;
+    // Global resource and inference values remain editable and can always be
+    // saved as persistent defaults. Applying them to the current session is a
+    // separate operation and may be unavailable while workers or requests exist.
+    byId("config-save").disabled = locked;
     byId("config-lock-note").textContent = locked
-      ? "Stop the worker, unload active and retained sleeping workers, release cached mappings, and clear queued/running requests before editing worker settings."
-       : "Settings can be edited while the worker is unloaded and the queue is idle.";
+      ? "You can edit and save these global defaults at any time. Applying changes to the current session requires the worker to be unloaded and the queue idle; restart or the next model load may be needed for some values."
+      : "You can apply changes to this session or save them as persistent defaults for future launches.";
   }
 
 
@@ -4241,11 +4245,20 @@
   function renderRegisteredModels(models) {
     const container = byId("registered-models");
     container.replaceChildren();
+    const query = registeredModelSearchQuery.trim().toLocaleLowerCase();
+    const visibleModels = query
+      ? models.filter((model) => [model.name, model.path, model.mmproj_path]
+        .some((value) => String(value || "").toLocaleLowerCase().includes(query)))
+      : models;
     if (!models.length) {
       addText(container, "p", "No models registered yet.", "muted compact");
       return;
     }
-    for (const model of models) {
+    if (!visibleModels.length) {
+      addText(container, "p", "No registered models match this search.", "muted compact");
+      return;
+    }
+    for (const model of visibleModels) {
       const row = addText(container, "div", "", "discovered-model");
       const details = addText(row, "div", "");
       addText(details, "strong", model.name || "Unnamed model");
@@ -8415,6 +8428,11 @@
       event.preventDefault();
       first.focus();
     }
+  });
+
+  byId("registered-model-search").addEventListener("input", (event) => {
+    registeredModelSearchQuery = event.target.value;
+    renderRegisteredModels(latestStatus.models || []);
   });
 
   byId("model-directory-browse").addEventListener("click", () => {
