@@ -49,6 +49,10 @@ from vramd.worker.ipc import (
 
 logger = logging.getLogger(__name__)
 
+_NATIVE_SUMMARY_TOO_SHORT_MESSAGE = (
+    "The message is too short to produce a shorter summary."
+)
+
 
 class LlamaCppBackend(InferenceBackend):
     """Command builder and private-IPC client for the owned llama.cpp worker."""
@@ -779,6 +783,16 @@ class LlamaCppBackend(InferenceBackend):
                 request_tag=request_tag,
             )
         except InferenceRequestError as exc:
+            if (
+                getattr(exc, "code", None) == "invalid_request"
+                and str(exc).endswith(_NATIVE_SUMMARY_TOO_SHORT_MESSAGE)
+            ):
+                return InferenceResult(
+                    text=message,
+                    context_diagnostics={
+                        "summary_outcome": "source_too_short_passthrough",
+                    },
+                )
             if getattr(exc, "code", None) == "summary_incomplete":
                 error = InferenceSummaryOutputLimitError(str(exc))
                 error.details = getattr(exc, "details", None)
