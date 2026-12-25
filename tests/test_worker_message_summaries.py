@@ -302,6 +302,10 @@ def test_worker_strategy4_sends_only_original_text_and_adapts_existing_artifact(
     assert summary == "A concise summary of the original message."
     assert events
     assert all(stage == "user_message_summary" for stage, _message in events)
+    assert all(
+        message == "Summarizing user message with Strategy 4 (llama.cpp)."
+        for _stage, message in events
+    )
 
 
 def test_worker_strategy4_keeps_multimodal_message_on_existing_chat_summary_path(monkeypatch):
