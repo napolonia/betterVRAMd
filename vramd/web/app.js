@@ -10000,6 +10000,24 @@
     output.scrollTop = output.scrollHeight;
   });
   document.addEventListener("selectionchange", () => {
+    if (activeViewName === "terminal") {
+      const output = byId("terminal-output");
+      const detail = byId("terminal-detail");
+      if (hasActiveSelectionWithin(output)) {
+        byId("terminal-status").textContent = "Selection preserved";
+        detail.textContent = "Refresh is waiting until the selected terminal text is no longer selected.";
+        detail.classList.add("is-selection-paused");
+        detail.hidden = false;
+        return;
+      }
+      if (detail?.classList.contains("is-selection-paused")) {
+        detail.classList.remove("is-selection-paused");
+        detail.hidden = true;
+        appendTerminalEntries();
+        byId("terminal-status").textContent = terminalPaused ? "Paused" : "Live";
+      }
+      return;
+    }
     if (activeViewName !== "logs") return;
     const output = byId("logs-output");
     const detail = byId("logs-detail");
