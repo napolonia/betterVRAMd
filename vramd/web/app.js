@@ -8776,9 +8776,13 @@
       markChatGenerationOverride();
     });
   });
+  byId("chat-reset-defaults").addEventListener("click", () => {
+    applyChatGenerationOptions(BUILTIN_CHAT_GENERATION_DEFAULTS);
+    setChatGenerationScopeStatus("Using built-in defaults for the next request in this chat. Saved global defaults and other conversations are unchanged.");
+  });
   byId("chat-use-defaults").addEventListener("click", () => {
     applyGlobalChatGenerationDefaults();
-    setChatGenerationScopeStatus("Using global defaults for the next request. This does not change saved conversation history.");
+    setChatGenerationScopeStatus("Using saved global defaults for the next request in this chat. Other conversations and saved global defaults are unchanged.");
   });
   byId("chat-save-defaults").addEventListener("click", saveCurrentChatGenerationDefaults);
   byId("chat-thinking").addEventListener("change", () => {
