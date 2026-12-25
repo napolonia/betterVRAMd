@@ -2356,7 +2356,7 @@ def test_markdown_renderer_and_vendor_assets_are_served(api_server):
 
 def test_static_web_shell_is_public_but_api_still_requires_auth(tmp_path):
     token_file = tmp_path / "api-key"
-    token_file.write_text("test-secret\\n", encoding="utf-8")
+    token_file.write_text("test-secret\n", encoding="utf-8")
     manager = FakeManager()
     manager.config.api_authentication = True
     manager.config.api_api_key_file = token_file
@@ -6022,10 +6022,10 @@ def test_managed_logs_api_lists_known_files_and_returns_a_bounded_tail(api_serve
     log_directory.mkdir()
     api.config.log_directory = log_directory
     api.config.log_backup_count = 2
-    (log_directory / "vramd.log").write_text("first\\nsecond\\nthird\\n", encoding="utf-8")
-    (log_directory / "llama-server.log").write_text("worker started\\n", encoding="utf-8")
-    (log_directory / "vramd.log.1").write_text("rotated\\n", encoding="utf-8")
-    (log_directory / "unmanaged.txt").write_text("not exposed\\n", encoding="utf-8")
+    (log_directory / "vramd.log").write_text("first\nsecond\nthird\n", encoding="utf-8")
+    (log_directory / "llama-server.log").write_text("worker started\n", encoding="utf-8")
+    (log_directory / "vramd.log.1").write_text("rotated\n", encoding="utf-8")
+    (log_directory / "unmanaged.txt").write_text("not exposed\n", encoding="utf-8")
 
     status, listing = request_json(base + "/v1/system/logs")
     assert status == 200
@@ -6035,7 +6035,7 @@ def test_managed_logs_api_lists_known_files_and_returns_a_bounded_tail(api_serve
 
     status, tail = request_json(base + "/v1/system/logs/vramd.log?lines=2")
     assert status == 200
-    assert tail["data"]["content"] == "second\\nthird"
+    assert tail["data"]["content"] == "second\nthird"
     assert tail["data"]["line_count"] == 2
 
     status, error = request_json(base + "/v1/system/logs/unmanaged.txt")
@@ -6048,7 +6048,7 @@ def test_managed_logs_api_does_not_follow_symlinked_log_files(api_server, tmp_pa
     log_directory = tmp_path / "managed-logs"
     log_directory.mkdir()
     outside = tmp_path / "outside.log"
-    outside.write_text("private content\\n", encoding="utf-8")
+    outside.write_text("private content\n", encoding="utf-8")
     api.config.log_directory = log_directory
     api.config.log_backup_count = 1
     (log_directory / "vramd.log.1").symlink_to(outside)
