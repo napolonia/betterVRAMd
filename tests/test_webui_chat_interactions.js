@@ -1160,6 +1160,7 @@ test("Summary controls inspect persisted per-message summaries without generatin
 
 test("chat generation settings are isolated by conversation and selected model", () => {
   assert.match(app, /CHAT_GENERATION_SETTINGS_KEY/);
+  assert.match(app, /newChatGenerationSettingsScopeId = createNewChatGenerationSettingsScope\(\)/);
   assert.match(app, /stored\[scope\]\[modelName\]/);
   assert.match(app, /restoreChatGenerationSettings\(conversationId,\s*generationSettingsModel/);
   assert.match(app, /persistCurrentChatGenerationSettings\(conversationId,\s*generationSettingsModel/);
