@@ -835,11 +835,10 @@ class LlamaCppBackend(InferenceBackend):
         if (
             source_tokens < 2
             or prompt_tokens < 1
-            or target_tokens < 1
-            or target_tokens >= source_tokens
+            or target_tokens != source_tokens + 2
             or generated_tokens < 1
             or generated_tokens > target_tokens
-            or generated_tokens >= source_tokens
+            or generated_tokens > source_tokens
             or isinstance(prompt_ms, bool)
             or not isinstance(prompt_ms, (int, float))
             or not math.isfinite(prompt_ms)
