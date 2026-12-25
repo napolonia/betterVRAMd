@@ -51,6 +51,15 @@ def test_chat_submission_assigns_budget_without_exceeding_answer_reserve(
     assert manager.scheduler.submit.call_args.kwargs["reasoning_budget_tokens"] == expected
 
 
+def test_chat_submission_forwards_top_k_to_scheduler(manager):
+    manager.submit_request(
+        model_name="demo",
+        messages=[{"role": "user", "content": "Question"}],
+        top_k=23,
+    )
+    assert manager.scheduler.submit.call_args.kwargs["top_k"] == 23
+
+
 def test_chat_submission_disables_budget_when_thinking_is_off(manager):
     manager.submit_request(
         model_name="demo",
