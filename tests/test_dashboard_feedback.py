@@ -18,8 +18,9 @@ def test_chat_composer_keeps_model_and_thinking_controls_in_toolbar_and_supports
     assert "function resizeChatInput()" in app
     assert 'byId("chat-input").addEventListener("input", () => {' in app
     input_handler_start = app.index('byId("chat-input").addEventListener("input", () => {')
-    input_handler_end = app.index('byId("chat-max-tokens").addEventListener', input_handler_start)
+    input_handler_end = app.index('byId("chat-input").addEventListener("keydown"', input_handler_start)
     assert "resizeChatInput();" in app[input_handler_start:input_handler_end]
+    assert "void queueChatDraftSave();" in app[input_handler_start:input_handler_end]
     assert "resizeChatInput();" in app
     assert 'input.style.height = "auto";' in app
     assert "input.scrollHeight" in app
@@ -1086,32 +1087,26 @@ def test_submitted_pending_branch_prompt_is_not_left_queued_for_next_turn():
     assert "pendingBranchTurn?.message?.clientMessageId === request.clientMessageId" in admission
 
 
-def test_chat_generation_defaults_are_distinct_from_conversation_turn_settings():
+def test_chat_generation_settings_are_scoped_to_conversation_and_model():
     root = Path(__file__).parents[1] / "vramd" / "web"
     html = (root / "index.html").read_text(encoding="utf-8")
     app = (root / "app.js").read_text(encoding="utf-8")
 
     assert 'id="chat-config-scope-status"' in html
-    assert 'id="chat-use-defaults"' in html
-    assert 'id="chat-save-defaults"' in html
-    assert "betterVRAMd.chatGenerationDefaults.v1" in app
-    assert "window.localStorage.getItem(CHAT_GENERATION_DEFAULTS_KEY)" in app
-    assert "window.localStorage.setItem(CHAT_GENERATION_DEFAULTS_KEY" in app
-    assert "applyGlobalChatGenerationDefaults();" in app
-    assert "Next-request override for this conversation." in app
-    assert "Using this conversation's most recently saved turn settings." in app
-    assert "Global defaults are unchanged." in app
+    assert 'id="chat-reset-defaults"' in html
+    assert "Reset this chat and model" in html
+    assert "betterVRAMd.chatGenerationSettings.v1" in app
+    assert "betterVRAMd.chatGenerationDefaults.v1" not in app
+    assert "stored[scope][modelName]" in app
+    assert "function chatGenerationSettingsScope(conversationId = activeConversationId)" in app
+    assert "function restoreChatGenerationSettings(conversationId, modelName" in app
+    assert "generationSettingsModel = modelName || \"\"" in app
+    assert "Settings are saved separately for each conversation and model." in app
     assert "Maximum response tokens must be a positive whole number." in app
+    assert "chat-reset-defaults" in app
 
-    reset_start = app.index("function resetCurrentChat()")
-    reset_end = app.index('byId("new-chat").addEventListener', reset_start)
-    assert "applyGlobalChatGenerationDefaults();" in app[reset_start:reset_end]
-
-    restore_start = app.index("async function loadSavedConversation(")
-    restore_end = app.index("\n  function ", restore_start + 10)
-    restore = app[restore_start:restore_end]
-    assert "latestUserMessage?.generationOptions" in restore
-    assert "restoreMessageGenerationOptions(latestUserMessage.generationOptions)" in restore
+    assert "Apply saved defaults to next request" not in html
+    assert "Save current settings as global defaults" not in html
 
 
 def test_monitoring_drawer_opens_over_current_view_and_discloses_missing_cpu_metric():
