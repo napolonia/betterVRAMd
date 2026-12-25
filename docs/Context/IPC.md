@@ -80,6 +80,7 @@ The version must be the integer 1, not a boolean or string. Response IDs must ma
 | props | Return cached model and chat-template properties, including reasoning-channel and thinking-toggle capabilities; safe while the worker sleeps. |
 | completion | Plain completion; supports stream=true. |
 | chat_completion | Structured chat completion; supports stream=true for text-only content. |
+| summary | Dedicated non-streaming summary of exactly one text message. Payload contains only message; success returns summary content and native token/timing metrics. |
 | model_turn | Worker-owned logical model turn, including sequential inference rounds and Tool-result waits. Emits correlated typed turn_event frames. |
 | tool_result | Deliver a correlated Toolbox outcome to a pending logical model turn. |
 | context_prepared | Return a prepared structured candidate and provenance, or a typed preparation failure, to a pending managed Context stage. |
