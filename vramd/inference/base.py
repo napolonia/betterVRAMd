@@ -28,6 +28,12 @@ class InferenceContextBudgetError(InferenceRequestError):
     code = "context_budget_exceeded"
 
 
+class InferenceMinimumContextSizeError(InferenceContextBudgetError):
+    """Raised when the model context is too small for the requested operation."""
+
+    code = "minimum_context_size"
+
+
 class InferenceSummaryOutputLimitError(InferenceRequestError):
     """Raised when summary generation is truncated by its output-token limit."""
 
