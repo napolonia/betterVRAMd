@@ -44,13 +44,15 @@ Temporary next-session checklist. Implement remaining items in small slices, val
 
 ## 4. Cooperative chat auto-scroll
 
-<badge>IMPLEMENTED · VALIDATION PENDING</badge>
+<badge>IN PROGRESS · REGRESSION FIX</badge>
 
+- The first implementation introduced a `.chat-messages-wrap` around the transcript for the floating “↓ Latest” control but did not make that wrapper participate in the chat panel's flex layout. The transcript therefore stopped owning the available scroll height and could extend behind the composer during inference.
+- Corrective CSS makes the wrapper the flexible, min-height-zero column containing the independently scrollable transcript. The composer remains a separate fixed-height flex item below it.
 - New assistant messages and new Tool activity initially bring the chat to the latest content.
 - Streaming follows the latest content only while the user is already following. Scrolling upward disables automatic following, so token, Thinking and Tool activity updates do not pull the user away from earlier content.
 - A new Tool approval transition deliberately brings its decision controls into view once. Repeated updates to the same approval do not repeatedly steal scroll position.
 - Returning to the bottom automatically resumes following. Added a visible “↓ Latest” control while scrolled away, allowing the user to explicitly resume following.
-- Added regression coverage for follow-state detection, manual-scroll pause, explicit resume, live Tool updates and one-time approval focus. Awaiting the user's local test and browser validation.
+- Added regression coverage for follow-state detection, manual-scroll pause, explicit resume, live Tool updates, one-time approval focus, and the transcript wrapper's flex/scroll layout. Awaiting the user's local test and browser validation.
 
 ## 5. Summary
 - When summary is being done, should be reflected on the working knowledge, It only says Finalizing.
@@ -67,9 +69,9 @@ Temporary next-session checklist. Implement remaining items in small slices, val
 
 ## 8. Models → Manage search
 
-<badge>IMPLEMENTED · VALIDATION PENDING</badge>
+<badge color="success">IMPLEMENTED · CLOSED</badge>
 
 - The search field is in Models → Manage, directly above the operational model table. Empty query shows every registered model; typing filters the runtime-management rows by model name, filename, model path or projector path.
 - Filtering only changes the visible Manage rows. The full registered-model set remains available to the Chat model picker and model capability lookup. Existing row actions, lifecycle controls, Auto-Init settings and Advanced controls remain attached to each visible model.
 - Models → Registry retains its separate search field for the registration list. That is an additional feature, not the completion of this Manage item.
-- Awaiting the user's local JavaScript checks and browser verification.
+- Validation: user ran both focused Python regressions (2/2 passed) and the complete WebUI interaction file (80/80 passed).
