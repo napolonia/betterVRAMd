@@ -226,15 +226,6 @@ def test_worker_assistant_summary_prompt_preserves_short_answers_and_titles(
 
 
 
-@pytest.mark.parametrize(
-    ("role", "expected_stage", "expected_message"),
-    [
-        ("user", "user_message_summary", "Summarizing user message."),
-        ("assistant", "assistant_output_summary", "Summarizing assistant response."),
-    ],
-)
-
-
 def test_worker_rejects_strategy4_without_per_message_summaries():
     config = SimpleNamespace(
         context_message_summaries_enabled=False,
@@ -366,6 +357,13 @@ def test_worker_strategy4_keeps_multimodal_message_on_existing_chat_summary_path
         for part in captured["messages"][1]["content"]
     )
 
+@pytest.mark.parametrize(
+    ("role", "expected_stage", "expected_message"),
+    [
+        ("user", "user_message_summary", "Summarizing user message."),
+        ("assistant", "assistant_output_summary", "Summarizing assistant response."),
+    ],
+)
 def test_worker_reports_role_specific_summary_progress(
     monkeypatch, role, expected_stage, expected_message
 ):
