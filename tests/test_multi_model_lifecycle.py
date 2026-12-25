@@ -75,6 +75,16 @@ def make_controller():
     return controller, created
 
 
+def test_model_context_size_prefers_the_retained_workers_actual_configuration():
+    controller, _ = make_controller()
+    worker = controller._worker_for("alpha")
+    worker.running = True
+    worker.config = SimpleNamespace(context_size=4096)
+    controller._model_context_size = {"alpha": 2048}
+
+    assert controller.get_model_context_size("alpha") == 4096
+
+
 def test_lifecycle_owns_distinct_stable_worker_per_model():
     controller, created = make_controller()
 
