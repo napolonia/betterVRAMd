@@ -35,6 +35,7 @@ from vramd.inference.base import (
     InferenceCancelledError,
     InferenceRequestError,
     InferenceContextBudgetError,
+    InferenceMinimumContextSizeError,
     InferenceSummaryOutputLimitError,
     InferenceResult,
     InferenceToolCall,
@@ -797,6 +798,8 @@ class LlamaCppBackend(InferenceBackend):
                 error = InferenceSummaryOutputLimitError(str(exc))
                 error.details = getattr(exc, "details", None)
                 raise error from exc
+            if getattr(exc, "code", None) == "min_context_size_error":
+                raise InferenceMinimumContextSizeError(str(exc)) from exc
             if getattr(exc, "code", None) == "exceed_context_size_error":
                 raise InferenceContextBudgetError(str(exc)) from exc
             raise
