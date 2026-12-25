@@ -326,6 +326,24 @@ def test_historical_map_reduce_recursively_reduces_when_final_output_limit_is_hi
 
 
 
+def test_summary_parser_treats_unsectioned_plain_text_as_context():
+    artifact = validate_summary_output(
+        "The Scheduler owns automatic sleep and wake decisions. "
+        "Only one model may be awake at a time.",
+        request_id="4" * 32,
+        source_type="historical_chat",
+        source_identity=SOURCE_IDENTITY,
+        purpose="historical_chat",
+    )
+
+    assert artifact.summary == (
+        "The Scheduler owns automatic sleep and wake decisions. "
+        "Only one model may be awake at a time."
+    )
+    assert artifact.key_facts == ()
+    assert artifact.uncertainties == ()
+
+
 def test_summary_parser_accepts_compact_bullets_when_small_model_omits_context_heading():
     artifact = validate_summary_output(
         "- Atlas migration remains active.\n- OCR-77 is unresolved.",
