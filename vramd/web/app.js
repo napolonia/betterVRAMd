@@ -3986,110 +3986,110 @@
       );
       const groupContent = addText(section, "div", "", "config-advanced-group-content");
       for (const field of fields) {
-      const row = addText(groupContent, "div", "", "config-advanced-row");
-      row.dataset.configField = field.name;
-      const copy = addText(row, "div", "", "setting-copy");
-      addText(copy, "strong", field.label);
-      addText(copy, "small", field.description);
-      const defaultValue = field.default === undefined
-        ? "not declared" : JSON.stringify(field.default);
-      const constraints = Object.entries(field.constraints || {})
-        .map(([key, value]) => key + ": " + (Array.isArray(value) ? value.join(", ") : value))
-        .join(" · ");
-      addText(copy, "small", "Default: " + defaultValue
-        + (constraints ? " · Valid: " + constraints : ""));
-      const raw = config[field.name];
-      const value = raw === undefined || raw === null
-        ? (raw === null ? "Not configured" : "Unavailable")
-        : (Array.isArray(raw) ? JSON.stringify(raw) : String(raw));
-      addText(copy, "small", "Current runtime: " + value);
-      if (field.persisted) {
-        const savedValue = field.persisted_value === null
-          ? "null" : (Array.isArray(field.persisted_value)
-            ? JSON.stringify(field.persisted_value) : String(field.persisted_value));
-        addText(copy, "small", "Saved override: " + savedValue
-          + " · Environment variables take precedence at launch.");
-      }
-
-      const disposition = field.disposition === "internal"
-        ? "Internal" : (field.editable ? "Session editable" : "Restart required");
-      addText(row, "span", disposition, "pill");
-
-      if (field.disposition !== "internal") {
-        const editor = createAdvancedConfigEditor(field, config);
-        row.append(editor);
-        const actions = addText(row, "div", "", "config-advanced-actions");
-        const saveButton = addText(actions, "button", "Save override", "button secondary compact-button");
-        saveButton.type = "button";
-        saveButton.title = "Validate and save this setting for future application launches.";
-        const status = addText(actions, "small", "", "config-advanced-status");
-        saveButton.addEventListener("click", async () => {
-          saveButton.disabled = true;
-          status.textContent = "Saving…";
-          setSettingsFeedback("Saving " + field.label + "…", "info");
-          const operationId = beginOperationFeedback(
-            "Save configuration override",
-            "Saving " + field.label + "…"
-          );
-          try {
-            const valueToSave = readAdvancedConfigEditor(field, editor, config);
-            await api("/v1/config/persist", {
-              method: "POST",
-              body: JSON.stringify({ settings: { [field.name]: valueToSave } }),
-            });
-            await refreshAdvancedConfigInventory();
-            const refreshedRow = [...container.querySelectorAll(".config-advanced-row")]
-              .find((item) => item.dataset.configField === field.name);
-            const refreshedStatus = refreshedRow?.querySelector(".config-advanced-status");
-            if (refreshedStatus) refreshedStatus.textContent = "Saved.";
-            byId("config-persist-status").textContent = "Saved. Restart betterVRAMd to apply.";
-            setSettingsFeedback("Saved " + field.label + ". Restart betterVRAMd to apply.", "success");
-            completeOperationFeedback(
-              operationId,
-              "Saved " + field.label + ". Restart betterVRAMd to apply."
-            );
-          } catch (error) {
-            status.textContent = "Save failed.";
-            byId("config-persist-status").textContent = "Save failed.";
-            setSettingsFeedback("Could not save " + field.label + ": " + (formatError(error) || String(error)), "error");
-            failOperationFeedback(operationId, error);
-          } finally {
-            saveButton.disabled = false;
-          }
-        });
+        const row = addText(groupContent, "div", "", "config-advanced-row");
+        row.dataset.configField = field.name;
+        const copy = addText(row, "div", "", "setting-copy");
+        addText(copy, "strong", field.label);
+        addText(copy, "small", field.description);
+        const defaultValue = field.default === undefined
+          ? "not declared" : JSON.stringify(field.default);
+        const constraints = Object.entries(field.constraints || {})
+          .map(([key, value]) => key + ": " + (Array.isArray(value) ? value.join(", ") : value))
+          .join(" · ");
+        addText(copy, "small", "Default: " + defaultValue
+          + (constraints ? " · Valid: " + constraints : ""));
+        const raw = config[field.name];
+        const value = raw === undefined || raw === null
+          ? (raw === null ? "Not configured" : "Unavailable")
+          : (Array.isArray(raw) ? JSON.stringify(raw) : String(raw));
+        addText(copy, "small", "Current runtime: " + value);
         if (field.persisted) {
-          const resetButton = addText(actions, "button", "Reset override", "button quiet compact-button");
-          resetButton.type = "button";
-          resetButton.title = "Remove this saved user override. The base TOML value will apply after restarting betterVRAMd.";
-          resetButton.addEventListener("click", async () => {
-            resetButton.disabled = true;
-            status.textContent = "Resetting…";
+          const savedValue = field.persisted_value === null
+            ? "null" : (Array.isArray(field.persisted_value)
+              ? JSON.stringify(field.persisted_value) : String(field.persisted_value));
+          addText(copy, "small", "Saved override: " + savedValue
+            + " · Environment variables take precedence at launch.");
+        }
+  
+        const disposition = field.disposition === "internal"
+          ? "Internal" : (field.editable ? "Session editable" : "Restart required");
+        addText(row, "span", disposition, "pill");
+  
+        if (field.disposition !== "internal") {
+          const editor = createAdvancedConfigEditor(field, config);
+          row.append(editor);
+          const actions = addText(row, "div", "", "config-advanced-actions");
+          const saveButton = addText(actions, "button", "Save override", "button secondary compact-button");
+          saveButton.type = "button";
+          saveButton.title = "Validate and save this setting for future application launches.";
+          const status = addText(actions, "small", "", "config-advanced-status");
+          saveButton.addEventListener("click", async () => {
+            saveButton.disabled = true;
+            status.textContent = "Saving…";
+            setSettingsFeedback("Saving " + field.label + "…", "info");
             const operationId = beginOperationFeedback(
-              "Reset configuration override",
-              "Removing the saved override for " + field.label + "…"
+              "Save configuration override",
+              "Saving " + field.label + "…"
             );
             try {
-              await api("/v1/config/persist/reset", {
+              const valueToSave = readAdvancedConfigEditor(field, editor, config);
+              await api("/v1/config/persist", {
                 method: "POST",
-                body: JSON.stringify({ settings: [field.name] }),
+                body: JSON.stringify({ settings: { [field.name]: valueToSave } }),
               });
               await refreshAdvancedConfigInventory();
-              byId("config-persist-status").textContent = "Saved override removed. The base configuration value will take effect after restarting betterVRAMd.";
-              setSettingsFeedback("Reset " + field.label + ". Restart betterVRAMd to apply the base value.", "success");
+              const refreshedRow = [...container.querySelectorAll(".config-advanced-row")]
+                .find((item) => item.dataset.configField === field.name);
+              const refreshedStatus = refreshedRow?.querySelector(".config-advanced-status");
+              if (refreshedStatus) refreshedStatus.textContent = "Saved.";
+              byId("config-persist-status").textContent = "Saved. Restart betterVRAMd to apply.";
+              setSettingsFeedback("Saved " + field.label + ". Restart betterVRAMd to apply.", "success");
               completeOperationFeedback(
                 operationId,
-                "Reset " + field.label + ". Restart betterVRAMd to apply the base value."
+                "Saved " + field.label + ". Restart betterVRAMd to apply."
               );
             } catch (error) {
-              status.textContent = "Reset failed.";
-              setSettingsFeedback("Could not reset " + field.label + ": " + (formatError(error) || "The saved override was not changed."), "error");
+              status.textContent = "Save failed.";
+              byId("config-persist-status").textContent = "Save failed.";
+              setSettingsFeedback("Could not save " + field.label + ": " + (formatError(error) || String(error)), "error");
               failOperationFeedback(operationId, error);
             } finally {
-              resetButton.disabled = false;
+              saveButton.disabled = false;
             }
           });
+          if (field.persisted) {
+            const resetButton = addText(actions, "button", "Reset override", "button quiet compact-button");
+            resetButton.type = "button";
+            resetButton.title = "Remove this saved user override. The base TOML value will apply after restarting betterVRAMd.";
+            resetButton.addEventListener("click", async () => {
+              resetButton.disabled = true;
+              status.textContent = "Resetting…";
+              const operationId = beginOperationFeedback(
+                "Reset configuration override",
+                "Removing the saved override for " + field.label + "…"
+              );
+              try {
+                await api("/v1/config/persist/reset", {
+                  method: "POST",
+                  body: JSON.stringify({ settings: [field.name] }),
+                });
+                await refreshAdvancedConfigInventory();
+                byId("config-persist-status").textContent = "Saved override removed. The base configuration value will take effect after restarting betterVRAMd.";
+                setSettingsFeedback("Reset " + field.label + ". Restart betterVRAMd to apply the base value.", "success");
+                completeOperationFeedback(
+                  operationId,
+                  "Reset " + field.label + ". Restart betterVRAMd to apply the base value."
+                );
+              } catch (error) {
+                status.textContent = "Reset failed.";
+                setSettingsFeedback("Could not reset " + field.label + ": " + (formatError(error) || "The saved override was not changed."), "error");
+                failOperationFeedback(operationId, error);
+              } finally {
+                resetButton.disabled = false;
+              }
+            });
+          }
         }
-      }
       }
     }
     if (!container.childElementCount) {
