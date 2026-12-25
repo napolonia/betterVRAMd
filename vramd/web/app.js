@@ -1410,7 +1410,9 @@
     }
     if (hasActiveSelectionWithin(output)) {
       byId("logs-status").textContent = "Selection preserved";
-      byId("logs-detail").textContent = "Refresh is waiting until the selected log text is no longer selected.";
+      const detail = byId("logs-detail");
+      detail.textContent = "Refresh is waiting until the selected log text is no longer selected.";
+      detail.classList.add("is-selection-paused");
       return;
     }
     const lineCount = Math.max(1, Math.min(1000, Number(byId("logs-line-count").value) || 250));
@@ -1420,6 +1422,7 @@
     const updated = Number.isFinite(Number(data.modified_at))
       ? new Date(Number(data.modified_at) * 1000).toLocaleString()
       : "unknown";
+    byId("logs-detail").classList.remove("is-selection-paused");
     byId("logs-detail").textContent = "Showing " + (data.line_count || 0)
       + " lines · " + librarySize(data.size_bytes || 0)
       + (data.truncated ? " · Earlier content omitted from this bounded tail." : "")
@@ -9994,7 +9997,18 @@
     const output = byId("terminal-output");
     output.scrollTop = output.scrollHeight;
   });
-  byId("logs-refresh").addEventListener("click", () => void refreshLogs(true));
+  document.addEventListener("selectionchange", () => {
+    const detail = byId("logs-detail");
+    if (activeViewName === "logs" && window.getSelection?.()?.isCollapsed
+      && detail?.classList.contains("is-selection-paused")) {
+      void refreshSelectedLog().catch((error) => {
+        byId("logs-status").textContent = "Unavailable";
+        detail.textContent = error.message || "Could not read the selected log file.";
+        detail.classList.remove("is-selection-paused");
+      });
+    }
+  });
+    byId("logs-refresh").addEventListener("click", () => void refreshLogs(true));
   byId("logs-file-select").addEventListener("change", () => void refreshSelectedLog().catch((error) => {
     byId("logs-status").textContent = "Unavailable";
     byId("logs-detail").textContent = error.message || "Could not read the selected log file.";
