@@ -8748,8 +8748,8 @@
       ? latestStatus.models.find((model) => model?.name === selectedName)
       : null;
     const modelContext = Number(
-      selectedModel?.startup_initialization_options?.context_size
-      ?? selectedModel?.context_size
+      selectedModel?.context_size
+      ?? selectedModel?.startup_initialization_options?.context_size
     );
     return Math.max(512, Number.isInteger(modelContext) && modelContext >= 512
       ? modelContext : chatContextSize);
