@@ -705,6 +705,8 @@ class ManagedContextSessionStore:
                 session["last_budget"] = {
                     "usable_input_budget": usable_budget,
                     "safety_margin_tokens": safety_margin,
+                    "requested_output_token_limit": measurements["output_token_limit"],
+                    "effective_output_token_limit": effective_output_token_limit,
                 }
                 logger.debug(
                     "[CONTEXT_TRACE] phase=validate_start request=%s turn=%s stage=%s sequence=%s revision=%s positions=%s server_tokens=%s capacity=%s output_limit=%s usable_budget=%s safety_margin=%s messages=%s summary_coverage=%s lookup_attempted=%s generation_attempted=%s summary_applied=%s",
