@@ -1326,6 +1326,17 @@ test("System Terminal and Logs views expose live read-only console and managed f
   assert.match(app, /activeViewName === "terminal"/);
   assert.match(app, /activeViewName === "logs"/);
   assert.match(app, /hasActiveSelectionWithin\(output\)/);
+  const terminalAppendStart = app.indexOf("function appendTerminalEntries(");
+  const terminalAppendEnd = app.indexOf("\\n  async function refreshTerminal", terminalAppendStart);
+  assert.notEqual(terminalAppendStart, -1);
+  assert.notEqual(terminalAppendEnd, -1);
+  assert.match(app.slice(terminalAppendStart, terminalAppendEnd), /if \(!forceScroll && hasActiveSelectionWithin\(output\)\)/);
+  const selectedLogStart = app.indexOf("async function refreshSelectedLog(");
+  const selectedLogEnd = app.indexOf("\\n  async function refreshLogs", selectedLogStart);
+  assert.notEqual(selectedLogStart, -1);
+  assert.notEqual(selectedLogEnd, -1);
+  assert.match(app.slice(selectedLogStart, selectedLogEnd), /if \(!force && hasActiveSelectionWithin\(output\)\)/);
+  assert.match(app, /refreshSelectedLog\(true\)/);
   assert.match(app, /is-selection-paused/);
   assert.match(app, /document\.addEventListener\("selectionchange"/);
   assert.match(css, /\.system-console-detail\.is-selection-paused/);
