@@ -175,6 +175,8 @@ def test_reasoning_budget_is_not_added_to_the_native_output_reservation():
     assert snapshot["last_budget"] == {
         "usable_input_budget": 170,
         "safety_margin_tokens": 10,
+        "requested_output_token_limit": 20,
+        "effective_output_token_limit": 20,
     }
 
 
@@ -262,7 +264,7 @@ def test_managed_session_revises_one_oldest_message_then_accepts_fresh_measureme
     event = prepare_event()
     store.handle_event(41, event)
 
-    revised = store.handle_event(41, validation(model_positions=171))
+    revised = store.handle_event(41, validation(model_positions=191))
     assert revised["decision"] == "revise"
     assert len(revised["messages"]) == len(revised["provenance"])
     assert [item.get("message_id") for item in revised["provenance"]
@@ -286,17 +288,17 @@ def test_compaction_repeats_one_history_message_per_native_validation_until_exha
     store = ManagedContextSessionStore(safety_margin_percent=5.0)
     store.handle_event(41, prepare_event())
 
-    first = store.handle_event(41, validation(model_positions=171))
+    first = store.handle_event(41, validation(model_positions=191))
     assert first["decision"] == "revise"
     assert first["provenance"][1]["message_id"] == "assistant-1"
-    second = store.handle_event(41, validation(model_positions=171, revision=1))
+    second = store.handle_event(41, validation(model_positions=191, revision=1))
     assert second["decision"] == "revise"
     assert [item.get("message_id") for item in second["provenance"]
             if item["kind"] == "canonical_history"] == [
         "user-2", "assistant-2", "current-user",
     ]
 
-    third = store.handle_event(41, validation(model_positions=171, revision=2))
+    third = store.handle_event(41, validation(model_positions=191, revision=2))
     assert third["decision"] == "revise"
     assert [item.get("message_id") for item in third["provenance"]
             if item["kind"] == "canonical_history"] == [
@@ -384,7 +386,7 @@ def test_canonical_production_session_trims_one_oldest_message_before_summary_fa
     store.handle_event(41, event)
 
     first = store.handle_event(41, {
-        **validation(model_positions=171),
+        **validation(model_positions=191),
         "turn_id": turn_id,
     })
     assert first["decision"] == "revise"
@@ -392,7 +394,7 @@ def test_canonical_production_session_trims_one_oldest_message_before_summary_fa
     assert first["messages"][1:] == event["messages"][2:]
 
     second = store.handle_event(41, {
-        **validation(model_positions=171, revision=1),
+        **validation(model_positions=191, revision=1),
         "turn_id": turn_id,
     })
     assert second["decision"] == "revise"
@@ -420,7 +422,7 @@ def test_exact_budget_boundary_accepts_without_revising_the_candidate():
     assert snapshot["provenance"] == event["provenance"]
 
 
-def test_mandatory_content_over_budget_returns_typed_failure_with_numeric_diagnostics():
+def test_mandatory_content_with_no_safe_output_budget_returns_typed_failure_with_numeric_diagnostics():
     store = ManagedContextSessionStore(safety_margin_percent=5.0)
     event = prepare_event()
     event["source_manifest"] = {
@@ -442,7 +444,7 @@ def test_mandatory_content_over_budget_returns_typed_failure_with_numeric_diagno
     ]
     store.handle_event(41, event)
 
-    result = store.handle_event(41, validation(model_positions=171))
+    result = store.handle_event(41, validation(model_positions=191))
     assert result["decision"] == "fail"
     assert result["error"]["code"] == "context_budget_exceeded"
     assert result["error"]["details"] == {
@@ -456,6 +458,23 @@ def test_mandatory_content_over_budget_returns_typed_failure_with_numeric_diagno
     }
 
 
+def test_output_reservation_is_reduced_before_history_is_trimmed():
+    store = ManagedContextSessionStore(safety_margin_percent=5.0)
+    store.handle_event(41, prepare_event())
+
+    accepted = store.handle_event(41, validation(model_positions=171))
+
+    assert accepted == {
+        "decision": "accept",
+        "effective_output_token_limit": 19,
+    }
+    snapshot = store.get_session("turn-policy")
+    assert snapshot["candidate_revision"] == 0
+    assert snapshot["compacted_message_ids"] == []
+    assert snapshot["last_budget"]["requested_output_token_limit"] == 20
+    assert snapshot["last_budget"]["effective_output_token_limit"] == 19
+
+
 def test_protected_recent_turns_still_trim_old_messages_one_at_a_time():
     store = ManagedContextSessionStore(
         safety_margin_percent=5.0,
@@ -463,12 +482,12 @@ def test_protected_recent_turns_still_trim_old_messages_one_at_a_time():
         protected_recent_turns=1,
     )
     store.handle_event(41, prepare_event())
-    first = store.handle_event(41, validation(model_positions=171))
+    first = store.handle_event(41, validation(model_positions=191))
     assert first["decision"] == "revise"
     assert first["provenance"][1]["message_id"] == "assistant-1"
-    second = store.handle_event(41, validation(model_positions=171, revision=1))
+    second = store.handle_event(41, validation(model_positions=191, revision=1))
     assert second["decision"] == "revise"
-    third = store.handle_event(41, validation(model_positions=171, revision=2))
+    third = store.handle_event(41, validation(model_positions=191, revision=2))
     assert third["decision"] == "fail"
     assert third["error"]["code"] == "context_budget_exceeded"
 
