@@ -454,3 +454,35 @@ def test_worker_bounds_summary_budget_to_parallel_slot_when_chat_limit_exceeds_i
     assert captured["max_tokens"] == 512
     assert captured["max_input_tokens"] == 1433
     assert result == "A compact summary."
+
+
+
+def test_worker_context_summary_progress_callback_reaches_backend():
+    config = SimpleNamespace(
+        context_message_summaries_enabled=False,
+        context_management_mode="managed",
+        context_safety_margin_percent=5.0,
+        context_history_retention="maximum",
+        context_protected_recent_turns=0,
+        context_size=2048,
+    )
+    worker = WorkerProcess(config)
+    events = []
+
+    class Backend:
+        def generate_summary(self, messages, **kwargs):
+            kwargs["on_progress"]("summary_model_generation", "Generating summary.")
+            return InferenceResult(text="CONTEXT\n- A compact summary.")
+
+    worker._backend = Backend()
+    result = worker._generate_context_summary(
+        [{"role": "user", "content": "Source material."}],
+        context_capacity=2048,
+        max_input_tokens=1500,
+        max_tokens=128,
+        request_tag=91,
+        on_progress=lambda stage, message: events.append((stage, message)),
+    )
+
+    assert result.text == "CONTEXT\n- A compact summary."
+    assert events == [("summary_model_generation", "Generating summary.")]
