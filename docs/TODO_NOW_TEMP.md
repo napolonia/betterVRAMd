@@ -21,14 +21,14 @@ Temporary next-session checklist. Implement remaining items in small slices, val
 - Dynamic output budgeting is runtime-validated: requested output is clamped to the actual parallel-slot capacity after measured prompt positions and the safety margin. Requested and effective limits are both retained in diagnostics. Summary generation uses the per-slot context budget and a bounded output allowance.
 - Validation: 145 focused tests passed. Runtime check with context 4096, parallelism 2, prompt positions 11 and requested max_tokens 4095 completed successfully with effective_output_token_limit 1934; assistant summary was generated and the retained worker returned to sleep.
 
-## 2. Advanced configuration grouping
+## 2. Advanced configuration navigation
 
-<badge>IMPLEMENTED · CLOSED</badge>
+<badge>IMPLEMENTED · VALIDATION PENDING</badge>
 
-- Settings > Advanced configuration is now divided into meaningful collapsible groups based on each setting's declared group.
-- Existing setting editors, save/reset behavior, and group expansion state across inventory refreshes are preserved.
-- Group headings use the native disclosure summary with a clear visual hierarchy and expanded/collapsed indicator.
-- Validation: `node --test tests/test_webui_chat_interactions.js` passed **76/76 tests**, including the new grouping regression test and the updated heading-style assertion.
+- Settings > Advanced configuration now has a nested menu containing one submenu entry for each declared specialist configuration group.
+- Selecting a group shows only that group's settings in the content area. The previous single-page list of collapsible groups was the wrong interaction and has been replaced.
+- Existing setting editors, save/reset behavior, and selected-group retention across inventory refreshes are preserved.
+- Added a focused regression test for the submenu navigation and single-group view. Awaiting the user's local test and browser check.
 
 ## 3. Restart application
 
