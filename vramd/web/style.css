@@ -1673,6 +1673,14 @@ footer { max-width: 1160px; margin: 0 auto; }
   max-height: calc(100dvh - 150px);
   overflow: hidden;
 }
+/* The follow-latest control wraps the transcript. Keep the wrapper in the
+   panel's flex layout so the transcript owns the available scroll height. */
+.chat-messages-wrap {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
 .chat-messages {
   display: flex;
   flex: 1 1 auto;
