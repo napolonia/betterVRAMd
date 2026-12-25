@@ -9,6 +9,7 @@ import signal
 import socket
 import subprocess
 import time
+import uuid
 from collections.abc import Mapping
 from pathlib import Path
 
@@ -20,7 +21,7 @@ from vramd.inference.base import (
 )
 from vramd.inference.llama_cpp import LlamaCppBackend
 from vramd.context.persistence import ContextSummaryPersistenceAdapter
-from vramd.context.summarization import ContextSummarizer
+from vramd.context.summarization import ContextSummarizer, validate_summary_output
 from vramd.worker.ipc import WorkerIPCClient
 from vramd.worker.context_executor import (
     ContextEventExecutor,
@@ -65,6 +66,9 @@ class WorkerProcess:
         )
         self._message_summary_aggregation_enabled = bool(
             getattr(config, "context_message_summary_aggregation_enabled", False)
+        )
+        self._summary_strategy4_enabled = bool(
+            getattr(config, "context_summary_strategy4_enabled", False)
         )
         if self._message_summary_aggregation_enabled and not self._message_summary_strategy_enabled:
             raise ValueError(
@@ -384,6 +388,76 @@ class WorkerProcess:
         request_tag: int | None,
         on_progress=None,
     ) -> str:
+        if role == "assistant" and isinstance(content, Mapping):
+            source_content = content.get("text", content.get("partial_text", ""))
+        else:
+            source_content = content
+
+        if self._summary_strategy4_enabled and isinstance(source_content, str):
+            backend = self._backend
+            if backend is None:
+                raise BackendUnavailableError(
+                    "The selected Worker backend is unavailable for Strategy 4 summarization."
+                )
+            progress_stage = (
+                "assistant_output_summary" if role == "assistant"
+                else "user_message_summary"
+            )
+            if on_progress is not None:
+                on_progress(
+                    progress_stage,
+                    "Summarizing assistant response."
+                    if role == "assistant"
+                    else "Summarizing user message.",
+                )
+            result = backend.generate_summary_message(
+                source_content,
+                request_tag=request_tag,
+                on_progress=(
+                    lambda _stage, _message: on_progress(
+                        progress_stage,
+                        "Summarizing assistant response."
+                        if role == "assistant"
+                        else "Summarizing user message.",
+                    )
+                ) if on_progress is not None else None,
+            )
+            summary_lines = []
+            for raw_line in result.text.splitlines():
+                line = raw_line.strip()
+                if not line:
+                    continue
+                if line.startswith(("- ", "* ", "+ ")):
+                    line = line[2:].strip()
+                summary_lines.append(f"- {line}")
+            if not summary_lines:
+                raise ValueError("Strategy 4 returned an empty summary.")
+            artifact = validate_summary_output(
+                "CONTEXT\\n" + "\\n".join(summary_lines),
+                request_id=uuid.uuid4().hex,
+                source_type="conversation_message",
+                source_identity={
+                    "message_id": message_id,
+                    "role": role,
+                    "source_fingerprint": source_fingerprint,
+                },
+                purpose="conversation_message",
+            )
+            if isinstance(result.context_diagnostics, Mapping):
+                logger.info(
+                    "[SUMMARY_TRACE] strategy=4 message_id=%s metrics=%s",
+                    message_id,
+                    json.dumps(dict(result.context_diagnostics), sort_keys=True),
+                )
+            return self._format_message_summary(artifact)
+
+        if self._summary_strategy4_enabled and not isinstance(source_content, str):
+            logger.debug(
+                "[SUMMARY_TRACE] strategy=4 fallback=normal_chat_completion "
+                "message_id=%s reason=non_text_source",
+                message_id,
+            )
+
         configured_context = int(getattr(self.config, "context_size", 2048))
         parallel_slots = max(1, int(getattr(self.config, "worker_max_parallel_requests", 1)))
         # llama.cpp divides the configured context across its parallel slots.
