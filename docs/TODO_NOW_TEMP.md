@@ -64,8 +64,13 @@ Temporary next-session checklist. Implement remaining items in small slices, val
 - Backend stages include preparing, measuring, measured budget, model generation and completed model response. No summary content is written to logs or progress events.
 - Validation: targeted Worker/Manager tests passed (68/68); the user confirmed the Working Knowledge UI shows the expected progress sequence and stays silent when summary generation is disabled or skipped.
 
-## 6. Requests
-- In Monitoring -> Requests -> first every time it auto-refreshes, selected text will unselect its annoying. Also each request should have a button for copy, this copy should include #id - model complete/fail phase ... information aswell as request details.
+## 6. Monitoring → Requests
+
+<badge>IMPLEMENTED · VALIDATION PENDING</badge>
+
+- Auto-refresh does not replace a request list while the user has an active text selection inside it, preventing selected text from being cleared. Refreshed request data is still merged; the list renders again on the next refresh after the selection is cleared.
+- Every request has a copy control. Copied text includes request ID, model, status, phase/failure phase, submission time, runtime, retry-attempt label, input, generation options, thinking budget, finish reason, token usage, Context diagnostics, thinking, output, errors, and phase/finish timestamps.
+- Existing theme-styled clipboard behavior is reused. Validation pending user-run targeted JavaScript tests and browser confirmation of selection preservation and copied content.
 
 
 ## 7. Settings while models are loaded
