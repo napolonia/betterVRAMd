@@ -417,3 +417,40 @@ def test_worker_passes_aggregation_switch_to_managed_context_store():
     assert worker._message_summary_aggregation_enabled is True
     assert worker._context_session_store._message_summaries_enabled is True
     assert worker._context_session_store._message_summary_aggregation_enabled is True
+
+
+
+def test_worker_bounds_summary_budget_to_parallel_slot_when_chat_limit_exceeds_it(monkeypatch):
+    config = SimpleNamespace(
+        context_message_summaries_enabled=True,
+        context_management_mode="managed",
+        context_safety_margin_percent=5.0,
+        context_history_retention="maximum",
+        context_protected_recent_turns=0,
+        context_size=4096,
+        worker_max_parallel_requests=2,
+    )
+    worker = WorkerProcess(
+        config,
+        context_database_provider=lambda: MessageSummaryDatabase(),
+    )
+    captured = {}
+
+    def generate(_messages, **kwargs):
+        captured.update(kwargs)
+        return InferenceResult(text="CONTEXT\n- A compact summary.")
+
+    monkeypatch.setattr(worker, "_generate_context_summary", generate)
+    result = worker._summarize_conversation_message(
+        message_id="current-user",
+        role="user",
+        source_fingerprint="a" * 64,
+        content="Hello",
+        max_tokens=4095,
+        request_tag=80,
+    )
+
+    assert captured["context_capacity"] == 2048
+    assert captured["max_tokens"] == 512
+    assert captured["max_input_tokens"] == 1433
+    assert result == "A compact summary."
