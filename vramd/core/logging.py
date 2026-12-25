@@ -43,8 +43,13 @@ class ConsoleLogBufferHandler(logging.Handler):
         with self._lock:
             entries = list(self._entries)
             oldest_id = entries[0]["id"] if entries else self._next_id + 1
-            dropped = max(0, oldest_id - cursor - 1) if cursor else 0
-            selected = [dict(item) for item in entries if item["id"] > cursor][:limit]
+            if cursor == 0:
+                selected_source = entries[-limit:]
+                dropped = max(0, len(entries) - len(selected_source))
+            else:
+                dropped = max(0, oldest_id - cursor - 1)
+                selected_source = [item for item in entries if item["id"] > cursor][:limit]
+            selected = [dict(item) for item in selected_source]
             next_cursor = selected[-1]["id"] if selected else max(cursor, self._next_id if not entries else cursor)
             return {
                 "entries": selected,
