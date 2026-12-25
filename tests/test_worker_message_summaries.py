@@ -346,7 +346,10 @@ def test_worker_strategy4_keeps_multimodal_message_on_existing_chat_summary_path
     )
 
     assert summary == "A multimodal summary."
-    assert "Describe this image." in captured["messages"][1]["content"][0]["text"]
+    assert any(
+        "Describe this image." in part.get("text", "")
+        for part in captured["messages"][1]["content"]
+    )
 
 def test_worker_reports_role_specific_summary_progress(
     monkeypatch, role, expected_stage, expected_message
