@@ -1020,12 +1020,13 @@ test("new Tool calls follow the stream, while approval transitions refocus only 
   const live = app.slice(liveStart, liveEnd);
   assert.match(live, /const wasAwaitingApproval = existing\?\.dataset\.toolStatus === "awaiting_approval"/);
   assert.match(live, /if \(canDecide && !wasAwaitingApproval\)\s*\{[\s\S]*?scrollChatToLatest\(area\)/);
-  assert.match(live, /else if \(!existing && chatFollowEnabled\)\s*\{[\s\S]*?scrollChatToLatest\(area\)/);
+  assert.match(live, /else if \(chatFollowEnabled\)\s*\{[\s\S]*?scrollChatToLatest\(area\)/);
   const persistedStart = app.indexOf("function renderConversationToolEvents(");
   const persistedEnd = app.indexOf("\n  async function handleToolApprovalDecision", persistedStart);
   const persisted = app.slice(persistedStart, persistedEnd);
   assert.match(persisted, /wasAwaitingApproval/);
   assert.match(persisted, /hasApprovalActions && !wasAwaitingApproval/);
+  assert.match(persisted, /else if \(chatFollowEnabled\)/);
 });
 
 test("terminal live Tool activity refreshes the same card from the persisted event immediately", () => {
