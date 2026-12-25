@@ -233,6 +233,121 @@ def test_worker_assistant_summary_prompt_preserves_short_answers_and_titles(
         ("assistant", "assistant_output_summary", "Summarizing assistant response."),
     ],
 )
+
+def test_worker_strategy4_sends_only_original_text_and_adapts_existing_artifact(monkeypatch):
+    config = SimpleNamespace(
+        context_message_summaries_enabled=True,
+        context_summary_strategy4_enabled=True,
+        context_management_mode="managed",
+        context_safety_margin_percent=5.0,
+        context_history_retention="maximum",
+        context_protected_recent_turns=0,
+        context_size=4096,
+    )
+    worker = WorkerProcess(
+        config,
+        context_database_provider=lambda: MessageSummaryDatabase(),
+    )
+    captured = {}
+
+    class Backend:
+        def generate_summary_message(self, message, **kwargs):
+            captured["message"] = message
+            captured["kwargs"] = kwargs
+            kwargs["on_progress"]("summary_model_generation", "Backend detail")
+            return InferenceResult(
+                text="A concise summary of the original message.",
+                prompt_tokens=128,
+                completion_tokens=12,
+                total_duration_seconds=1.5,
+                finish_reason="eos",
+                generation_tokens_per_second=8.0,
+                history_tokens=80,
+                summary_tokens=12,
+                context_diagnostics={
+                    "source_tokens": 80,
+                    "generated_tokens": 12,
+                    "completion_status": "complete",
+                },
+            )
+
+    worker._backend = Backend()
+    monkeypatch.setattr(
+        worker,
+        "_generate_context_summary",
+        lambda *_args, **_kwargs: pytest.fail(
+            "Strategy 4 must not use the normal chat-completion summary path."
+        ),
+    )
+    events = []
+    summary = worker._summarize_conversation_message(
+        message_id="current-user",
+        role="user",
+        source_fingerprint="a" * 64,
+        content="Exact original message, without app-generated prompt text.",
+        max_tokens=256,
+        request_tag=91,
+        on_progress=lambda stage, message: events.append((stage, message)),
+    )
+
+    assert captured["message"] == "Exact original message, without app-generated prompt text."
+    assert set(captured["kwargs"]) == {"request_tag", "on_progress"}
+    assert captured["kwargs"]["request_tag"] == 91
+    assert summary == "A concise summary of the original message."
+    assert events
+    assert all(stage == "user_message_summary" for stage, _message in events)
+
+
+def test_worker_strategy4_keeps_multimodal_message_on_existing_chat_summary_path(monkeypatch):
+    config = SimpleNamespace(
+        context_message_summaries_enabled=True,
+        context_summary_strategy4_enabled=True,
+        context_management_mode="managed",
+        context_safety_margin_percent=5.0,
+        context_history_retention="maximum",
+        context_protected_recent_turns=0,
+        context_size=4096,
+    )
+    worker = WorkerProcess(
+        config,
+        context_database_provider=lambda: MessageSummaryDatabase(),
+    )
+
+    class Backend:
+        def generate_summary_message(self, *_args, **_kwargs):
+            pytest.fail("The text-only summary IPC must not receive multimodal content.")
+
+    worker._backend = Backend()
+    captured = {}
+
+    def legacy_generate(messages, **kwargs):
+        captured["messages"] = messages
+        return InferenceResult(text="CONTEXT\\n- A multimodal summary.")
+
+    monkeypatch.setattr(worker, "_generate_context_summary", legacy_generate)
+    summary = worker._summarize_conversation_message(
+        message_id="image-user",
+        role="user",
+        source_fingerprint="b" * 64,
+        content=[
+            {"type": "text", "text": "Describe this image."},
+            {
+                "type": "image_file",
+                "path": "/tmp/source.png",
+                "mime_type": "image/png",
+                "size_bytes": 68,
+                "sha256": "c" * 64,
+                "width": 1,
+                "height": 1,
+            },
+        ],
+        max_tokens=256,
+        request_tag=92,
+    )
+
+    assert summary == "A multimodal summary."
+    assert "Describe this image." in captured["messages"][1]["content"][0]["text"]
+
 def test_worker_reports_role_specific_summary_progress(
     monkeypatch, role, expected_stage, expected_message
 ):
