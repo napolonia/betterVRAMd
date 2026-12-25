@@ -466,9 +466,13 @@ def _generation_options(
     top_p = payload.get("top_p", 0.95)
     if (
         not _is_finite_number(top_p)
-        or not 0 < top_p <= 1
+        or not 0.01 <= top_p <= 1
     ):
-        raise ApiRequestError(400, "'top_p' must be a finite number between 0 and 1.")
+        raise ApiRequestError(400, "'top_p' must be a finite number between 0.01 and 1.")
+
+    top_k = payload.get("top_k", 40)
+    if isinstance(top_k, bool) or not isinstance(top_k, int) or top_k < 0:
+        raise ApiRequestError(400, "'top_k' must be a non-negative integer.")
 
     timeout = payload.get("timeout")
     if timeout is not None and (
@@ -506,6 +510,7 @@ def _generation_options(
         "max_tokens": max_tokens,
         "temperature": float(temperature),
         "top_p": float(top_p),
+        "top_k": top_k,
         "stop": stop,
         "timeout": timeout,
         "force": force,
