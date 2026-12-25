@@ -753,6 +753,7 @@ class LlamaCppBackend(InferenceBackend):
         max_tokens: int = 512,
         temperature: float = 0.7,
         top_p: float = 0.95,
+        top_k: int = 40,
         stop: Sequence[str] | None = None,
         timeout: float | None = None,
         thinking: bool | None = None,
@@ -783,6 +784,8 @@ class LlamaCppBackend(InferenceBackend):
             or reasoning_budget_tokens < 0
         ):
             raise ValueError("reasoning_budget_tokens must be a non-negative integer or None.")
+        if isinstance(top_k, bool) or not isinstance(top_k, int) or top_k < 0:
+            raise ValueError("top_k must be a non-negative integer.")
         if reasoning_budget_tokens is not None and not reasoning_channel:
             raise InferenceRequestError(
                 "A reasoning budget requires explicit reasoning-channel support."
@@ -1114,6 +1117,7 @@ class LlamaCppBackend(InferenceBackend):
                         max_tokens=max_tokens,
                         temperature=temperature,
                         top_p=top_p,
+                        top_k=top_k,
                         stop=stop,
                         timeout=timeout,
                         on_token=on_token,
@@ -1127,6 +1131,7 @@ class LlamaCppBackend(InferenceBackend):
                     "max_tokens": max_tokens,
                     "temperature": temperature,
                     "top_p": top_p,
+                    "top_k": top_k,
                     "stop": stop,
                     "timeout": timeout,
                     "request_tag": request_tag,
@@ -1179,6 +1184,7 @@ class LlamaCppBackend(InferenceBackend):
         tools: Sequence[Mapping[str, object]] | None = None,
         tool_call_protocol: str | None = None,
         tool_protocol_adapter: OpenAIChatCompletionsAdapter | None = None,
+        top_k: int = 40,
     ) -> InferenceResult:
         """Use llama.cpp's native chat-completion and selected Tool protocol adapter."""
         payload = {
@@ -1186,6 +1192,7 @@ class LlamaCppBackend(InferenceBackend):
             "max_tokens": max_tokens,
             "temperature": temperature,
             "top_p": top_p,
+            "top_k": top_k,
             "stream": on_token is not None or on_event is not None,
         }
         if payload["stream"]:
@@ -1484,6 +1491,7 @@ class LlamaCppBackend(InferenceBackend):
         max_tokens: int,
         temperature: float,
         top_p: float,
+        top_k: int = 40,
         stop: Sequence[str] | None,
         timeout: float | None,
         thinking: bool | None,
@@ -1572,6 +1580,7 @@ class LlamaCppBackend(InferenceBackend):
             max_tokens=max_tokens,
             temperature=temperature,
             top_p=top_p,
+            top_k=top_k,
             stop=stop,
             timeout=timeout,
             on_token=on_token if on_event is not None else None,
@@ -1593,6 +1602,7 @@ class LlamaCppBackend(InferenceBackend):
         max_tokens: int = 512,
         temperature: float = 0.7,
         top_p: float = 0.95,
+        top_k: int = 40,
         stop: Sequence[str] | None = None,
         timeout: float | None = None,
         on_token: Callable[[str], None] | None = None,
@@ -1623,6 +1633,8 @@ class LlamaCppBackend(InferenceBackend):
             or not 0 < top_p <= 1
         ):
             raise ValueError("top_p must be finite and in the range (0, 1].")
+        if isinstance(top_k, bool) or not isinstance(top_k, int) or top_k < 0:
+            raise ValueError("top_k must be a non-negative integer.")
         if timeout is not None and (
             not isinstance(timeout, (int, float))
             or isinstance(timeout, bool)
@@ -1644,6 +1656,7 @@ class LlamaCppBackend(InferenceBackend):
             "n_predict": max_tokens,
             "temperature": temperature,
             "top_p": top_p,
+            "top_k": top_k,
             "stream": on_token is not None,
         }
         if stop:
