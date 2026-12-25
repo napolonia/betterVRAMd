@@ -4821,6 +4821,7 @@
         renderBudget(latestBudget, latestConfig);
       }
       if (models !== null) {
+        latestStatus.models = models.data || [];
         renderModels(models.data || [], latestStatus);
         renderRegisteredModels(models.data || []);
       }
