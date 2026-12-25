@@ -1041,6 +1041,7 @@ def test_saved_continuation_options_accept_unset_thinking_preference():
         "max_tokens": 64,
         "temperature": 0.7,
         "top_p": 0.95,
+        "top_k": 23,
         "stop": None,
         "timeout": None,
         "force": False,
@@ -1051,6 +1052,7 @@ def test_saved_continuation_options_accept_unset_thinking_preference():
     assert options["max_tokens"] == 64
     assert options["thinking"] is None
     assert options["reasoning_budget_tokens"] == 73
+    assert options["top_k"] == 23
 
 
 def test_completion_generation_options_preserve_reasoning_budget():
