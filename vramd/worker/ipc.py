@@ -610,6 +610,8 @@ class WorkerIPCClient:
             text = error.get("message")
             code = error.get("code")
             details = error.get("details")
+            if not isinstance(details, Mapping) and isinstance(error.get("metrics"), Mapping):
+                details = {"metrics": error["metrics"]}
             pending.error = WorkerIPCRemoteError(
                 text if isinstance(text, str) and text else "Worker operation failed.",
                 code=code if isinstance(code, str) else None,
