@@ -1048,7 +1048,7 @@ test("chat auto-follow pauses on manual scroll and can be explicitly resumed", (
   assert.match(css, /\.chat-messages\s*\{[^}]*min-height: 0;[^}]*overflow-y: auto;/);
   assert.match(app, /function updateChatFollowState\(\)/);
   const followStart = app.indexOf("function updateChatFollowState()");
-  const followEnd = app.indexOf("\\n  function scrollChatToLatest", followStart);
+  const followEnd = app.indexOf("\n  function scrollChatToLatest", followStart);
   const followState = app.slice(followStart, followEnd);
   assert.match(followState, /if \(!area\.querySelector\("\.chat-message"\)\)\s*\{\s*chatFollowEnabled = true;\s*button\.hidden = true;\s*return;/);
   assert.match(followState, /distanceFromBottom <= CHAT_FOLLOW_BOTTOM_THRESHOLD/);
