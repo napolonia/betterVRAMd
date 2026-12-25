@@ -51,6 +51,7 @@ class InferenceRequest:
     max_tokens: int = 512
     temperature: float = 0.7
     top_p: float = 0.95
+    top_k: int = 40
     stop: tuple[str, ...] | None = None
     timeout: float | None = None
     thinking: bool | None = None
@@ -112,6 +113,7 @@ class InferenceScheduler:
         max_tokens: int = 512,
         temperature: float = 0.7,
         top_p: float = 0.95,
+        top_k: int = 40,
         stop: Sequence[str] | None = None,
         timeout: float | None = None,
         messages: Sequence[Mapping[str, Any]] | None = None,
@@ -163,6 +165,8 @@ class InferenceScheduler:
                 )
             if summary_generation and summary_history_text is not None and not isinstance(summary_history_text, str):
                 raise TypeError("summary_history_text must be a string or None.")
+            if isinstance(top_k, bool) or not isinstance(top_k, int) or top_k < 0:
+                raise ValueError("top_k must be a non-negative integer.")
             if thinking is not None and type(thinking) is not bool:
                 raise TypeError("thinking must be a boolean or None.")
             if thinking is not None and messages is None:
@@ -419,6 +423,7 @@ class InferenceScheduler:
                 max_tokens=max_tokens,
                 temperature=temperature,
                 top_p=top_p,
+                top_k=top_k,
                 stop=stop,
                 timeout=timeout,
                 thinking=thinking,
