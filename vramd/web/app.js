@@ -5263,7 +5263,7 @@
       // A new approval decision needs attention even if the user was reading
       // earlier content. Repeated updates to the same approval must not steal it.
       scrollChatToLatest(area);
-    } else if (!existing && chatFollowEnabled) {
+    } else if (chatFollowEnabled) {
       scrollChatToLatest(area);
     }
     if (
@@ -5351,7 +5351,7 @@
       const hasApprovalActions = Boolean(node.querySelector(".chat-tool-approval-actions"));
       if (event.status === "awaiting_approval" && hasApprovalActions && !wasAwaitingApproval) {
         scrollChatToLatest(area);
-      } else if (!existing && chatFollowEnabled) {
+      } else if (chatFollowEnabled) {
         scrollChatToLatest(area);
       }
     }
