@@ -222,10 +222,11 @@
               <label class="chat-sampling-control" for="chat-top-k">Top-k <small>Min 0 · Max unlimited</small><input id="chat-top-k" type="number" min="0" step="1" value="40"></label>
             </div>
             <div class="chat-config-default-actions">
-              <button id="chat-use-defaults" class="button quiet compact-button" type="button">Use global defaults</button>
-              <button id="chat-save-defaults" class="button secondary compact-button" type="button">Save as global defaults</button>
+              <button id="chat-reset-defaults" class="button quiet compact-button" type="button">Reset to built-in defaults</button>
+              <button id="chat-use-defaults" class="button quiet compact-button" type="button">Apply saved defaults to next request</button>
+              <button id="chat-save-defaults" class="button secondary compact-button" type="button">Save current settings as global defaults</button>
             </div>
-            <p class="muted compact">Global defaults are stored in this browser. Existing conversations restore their most recently used turn settings. The selected model remains in the composer.</p>
+            <p class="muted compact">Reset and Apply affect the next request in this chat only. Saving changes the browser-wide defaults for future chats. Existing conversations restore their latest turn settings.</p>
           </section>
           <section id="chat-config-panel-tools" class="chat-config-panel" role="tabpanel" aria-labelledby="chat-config-tab-tools" data-chat-config-panel="tools" hidden>
             <h3>Tools for this chat</h3>
