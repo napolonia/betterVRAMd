@@ -1001,11 +1001,31 @@ test("saved Tool events render as collapsed, text-only activity in chat and Hist
   assert.match(css, /\.chat-tool-event-json\s*\{[^}]*max-height: 220px;/);
 });
 
-test("streaming keeps the active Tool card in view instead of scrolling past it", () => {
-  assert.ok(app.includes("function scrollChatRequestIntoView("));
-  assert.ok(app.includes('querySelectorAll(".chat-tool-event[data-request-id]")'));
-  assert.ok(app.includes("scrollChatRequestIntoView(area, assistantNodes.node, request.requestId)"));
-  assert.ok(app.includes('block: toolCard ? "center" : "end"'));
+test("chat auto-follow pauses on manual scroll and can be explicitly resumed", () => {
+  assert.match(html, /class="chat-messages-wrap"/);
+  assert.match(html, /id="chat-follow-latest"[^>]*hidden>↓ Latest/);
+  assert.match(css, /\.chat-follow-latest\s*\{[^}]*position: absolute/);
+  assert.match(app, /function updateChatFollowState\(\)/);
+  assert.match(app, /distanceFromBottom <= CHAT_FOLLOW_BOTTOM_THRESHOLD/);
+  assert.match(app, /function scrollChatToLatest\(/);
+  assert.match(app, /addEventListener\("scroll", updateChatFollowState/);
+  assert.match(app, /addEventListener\("click", \(\) => scrollChatToLatest\(\)\)/);
+  assert.match(app, /if \(!area \|\| area !== byId\("chat-messages"\) \|\| !chatFollowEnabled\) return;/);
+  assert.match(app, /scrollChatRequestIntoView\(area, assistantNodes\.node, request\.requestId\)/);
+});
+
+test("new Tool calls follow the stream, while approval transitions refocus only once", () => {
+  const liveStart = app.indexOf("function renderLiveToolActivity(");
+  const liveEnd = app.indexOf("\n  async function refreshLiveToolEventFromConversation", liveStart);
+  const live = app.slice(liveStart, liveEnd);
+  assert.match(live, /const wasAwaitingApproval = existing\?\.dataset\.toolStatus === "awaiting_approval"/);
+  assert.match(live, /if \(canDecide && !wasAwaitingApproval\)\s*\{[\s\S]*?scrollChatToLatest\(area\)/);
+  assert.match(live, /else if \(!existing && chatFollowEnabled\)\s*\{[\s\S]*?scrollChatToLatest\(area\)/);
+  const persistedStart = app.indexOf("function renderConversationToolEvents(");
+  const persistedEnd = app.indexOf("\n  async function handleToolApprovalDecision", persistedStart);
+  const persisted = app.slice(persistedStart, persistedEnd);
+  assert.match(persisted, /wasAwaitingApproval/);
+  assert.match(persisted, /hasApprovalActions && !wasAwaitingApproval/);
 });
 
 test("terminal live Tool activity refreshes the same card from the persisted event immediately", () => {
