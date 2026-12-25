@@ -5993,3 +5993,69 @@ def test_manual_summary_generation_uses_scheduler_request_and_persists_full_cano
         first["id"], second["id"], irregular["id"], unanswered["id"]
     ]
     assert len(database.get_conversation(conversation["id"])["messages"]) == 4
+
+
+def test_terminal_api_returns_only_entries_after_the_requested_cursor(api_server):
+    _manager, _api, base = api_server
+    buffer = api_server_module.get_console_log_buffer()
+    buffer.clear()
+    buffer.setFormatter(logging.Formatter("%(message)s"))
+    for number in range(1, 4):
+        buffer.emit(logging.LogRecord(
+            "vramd.test", logging.INFO, "test_api_server.py", 1,
+            "terminal line %d", (number,), None,
+        ))
+
+    status, payload = request_json(base + "/v1/system/terminal?after=1")
+
+    assert status == 200
+    assert [entry["message"] for entry in payload["data"]["entries"]] == [
+        "terminal line 2", "terminal line 3",
+    ]
+    assert payload["data"]["next_cursor"] == 3
+    assert payload["data"]["enabled"] is True
+
+
+def test_managed_logs_api_lists_known_files_and_returns_a_bounded_tail(api_server, tmp_path):
+    _manager, api, base = api_server
+    log_directory = tmp_path / "managed-logs"
+    log_directory.mkdir()
+    api.config.log_directory = log_directory
+    api.config.log_backup_count = 2
+    (log_directory / "vramd.log").write_text("first\\nsecond\\nthird\\n", encoding="utf-8")
+    (log_directory / "llama-server.log").write_text("worker started\\n", encoding="utf-8")
+    (log_directory / "vramd.log.1").write_text("rotated\\n", encoding="utf-8")
+    (log_directory / "unmanaged.txt").write_text("not exposed\\n", encoding="utf-8")
+
+    status, listing = request_json(base + "/v1/system/logs")
+    assert status == 200
+    assert {item["name"] for item in listing["data"]["files"]} == {
+        "vramd.log", "llama-server.log", "vramd.log.1",
+    }
+
+    status, tail = request_json(base + "/v1/system/logs/vramd.log?lines=2")
+    assert status == 200
+    assert tail["data"]["content"] == "second\\nthird"
+    assert tail["data"]["line_count"] == 2
+
+    status, error = request_json(base + "/v1/system/logs/unmanaged.txt")
+    assert status == 404
+    assert "not found" in error["error"]["message"].lower()
+
+
+def test_managed_logs_api_does_not_follow_symlinked_log_files(api_server, tmp_path):
+    _manager, api, base = api_server
+    log_directory = tmp_path / "managed-logs"
+    log_directory.mkdir()
+    outside = tmp_path / "outside.log"
+    outside.write_text("private content\\n", encoding="utf-8")
+    api.config.log_directory = log_directory
+    api.config.log_backup_count = 1
+    (log_directory / "vramd.log.1").symlink_to(outside)
+
+    status, listing = request_json(base + "/v1/system/logs")
+    assert status == 200
+    assert listing["data"]["files"] == []
+
+    status, error = request_json(base + "/v1/system/logs/vramd.log.1")
+    assert status == 404
