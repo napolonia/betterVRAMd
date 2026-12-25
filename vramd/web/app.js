@@ -3150,8 +3150,66 @@
     }
   }
 
+  function requestCopyText(request, attemptLabel = "") {
+    const phase = request.status === "failed" ? request.failure_phase : request.phase;
+    const input = request.prompt || (Array.isArray(request.messages)
+      ? [...request.messages].reverse().find((message) => Array.isArray(message) && message[0] === "user")?.[1]
+      : "");
+    const lines = [
+      "#" + request.request_id + " - " + (request.model_name || "model")
+        + " - " + String(request.status || "unknown")
+        + (phase ? " - phase " + String(phase).replaceAll("_", " ") : ""),
+      "Submitted: " + formatTimestamp(request.created_at),
+    ];
+    if (attemptLabel) lines.push(attemptLabel + " - same conversation turn");
+    if (request.started_at) {
+      const finished = request.finished_at || Date.now() / 1000;
+      lines.push("Runtime: " + Math.max(0, finished - request.started_at).toFixed(2) + " s");
+    }
+    if (input) lines.push("Input:\n" + String(input));
+    lines.push(
+      "Options: " + number(request.max_tokens) + " max tokens"
+        + " - temperature " + number(request.temperature)
+        + " - top-p " + number(request.top_p)
+        + " - priority " + number(request.priority)
+    );
+    if (request.reasoning_budget_tokens !== null && request.reasoning_budget_tokens !== undefined) {
+      lines.push("Thinking budget: " + number(request.reasoning_budget_tokens) + " tokens");
+    }
+    if (request.result?.finish_reason) lines.push("Finish reason: " + String(request.result.finish_reason));
+    if (request.result && typeof request.result.text === "string" && !request.result.text.trim()) {
+      const hasReasoning = typeof request.result.reasoning_text === "string" && request.result.reasoning_text.trim();
+      lines.push("Outcome: incomplete - " + (hasReasoning
+        ? "reasoning ended without a final answer"
+        : "no final answer text was produced"));
+    }
+    if (request.result && (
+      request.result.prompt_tokens !== null && request.result.prompt_tokens !== undefined
+      || request.result.completion_tokens !== null && request.result.completion_tokens !== undefined
+    )) {
+      lines.push("Usage: " + (request.result.prompt_tokens == null ? "unavailable" : number(request.result.prompt_tokens))
+        + " prompt - " + (request.result.completion_tokens == null
+          ? "unavailable" : number(request.result.completion_tokens)) + " generated tokens");
+    }
+    if (request.result?.context_diagnostics) {
+      lines.push("Context diagnostics:\n" + JSON.stringify(request.result.context_diagnostics, null, 2));
+    }
+    if (request.result?.reasoning_text) lines.push("Thinking:\n" + String(request.result.reasoning_text));
+    if (request.result?.text) lines.push("Output:\n" + String(request.result.text));
+    if (request.error) lines.push("Error: " + request.error);
+    if (request.cleanup_error) lines.push("Cleanup error: " + request.cleanup_error);
+    if (request.phase_updated_at) lines.push("Last phase update: " + formatTimestamp(request.phase_updated_at));
+    if (request.finished_at) lines.push("Finished: " + formatTimestamp(request.finished_at));
+    return lines.join("\n\n");
+  }
+
   function renderRequests(requests, listId = "requests-list", countId = "queue-pill") {
     const list = byId(listId);
+    const selection = window.getSelection?.();
+    if (
+      selection && !selection.isCollapsed
+      && (list.contains(selection.anchorNode) || list.contains(selection.focusNode))
+    ) return;
     list.replaceChildren();
     byId(countId).textContent = listId === "requests-list" && requests.length < requestTotal
       ? requests.length + " shown · " + requestTotal + " total"
@@ -3184,6 +3242,15 @@
       const header = addText(item, "div", "", "request-header");
       const info = addText(header, "div", "", "request-info");
       addText(info, "strong", "#" + request.request_id + " · " + (request.model_name || "model"));
+      const copyButton = window.betterVRAMdMessageActions?.createCopyButton(
+        () => requestCopyText(request, attemptLabels.get(requestId) || ""),
+        {
+          onCopied: () => notice("Request details copied."),
+          onError: () => notice("Could not copy request details. Check browser clipboard permissions."),
+        },
+        "Copy request details"
+      );
+      if (copyButton) header.appendChild(copyButton);
       addText(info, "span", String(request.status || "unknown"), "request-status " + String(request.status || "unknown"));
       const phase = request.status === "failed" ? request.failure_phase : request.phase;
       if (phase) addText(info, "small", "Phase: " + String(phase).replaceAll("_", " "));
