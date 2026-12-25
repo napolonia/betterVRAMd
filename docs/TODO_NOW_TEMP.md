@@ -38,3 +38,6 @@ Temporary next-session checklist. Implement in small slices, validate, then reco
 - New tool calls should focus again on that new tool call if they need Approval from user.
 - Resume following when the user returns to the bottom, or explicitly requests it; verify new messages and Tool calls do not override an intentional scroll-back.
 - Test streaming, Tool calls, manual scroll up/down and normal follow-at-bottom behavior.
+
+## 5. Summary
+- When summary is being done, should be reflected on the working knowledge, It only says Finalizing.
