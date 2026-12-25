@@ -1416,9 +1416,11 @@
       return;
     }
     const lineCount = Math.max(1, Math.min(1000, Number(byId("logs-line-count").value) || 250));
+    const wasAtBottom = output.scrollHeight - output.scrollTop - output.clientHeight <= 24;
     const payload = await api("/v1/system/logs/" + encodeURIComponent(name) + "?lines=" + lineCount);
     const data = payload?.data || {};
     output.textContent = data.content || "This log file is currently empty.";
+    if (force || wasAtBottom) output.scrollTop = output.scrollHeight;
     const updated = Number.isFinite(Number(data.modified_at))
       ? new Date(Number(data.modified_at) * 1000).toLocaleString()
       : "unknown";
