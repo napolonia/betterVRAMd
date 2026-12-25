@@ -344,6 +344,48 @@ def test_application_shutdown_endpoint_rejects_options(api_server):
     assert not api._shutdown_requested.is_set()
 
 
+def test_application_restart_endpoint_requests_clean_restart_when_idle(api_server):
+    _, api, base = api_server
+
+    status, payload = request_json(
+        base + "/v1/app/restart", method="POST", payload={}
+    )
+
+    assert status == 200
+    assert payload["status"] == "restarting"
+    assert api.restart_requested
+    assert api._shutdown_requested.is_set()
+    assert api._stopping
+
+
+def test_application_restart_rejects_pending_inference_without_stopping(api_server):
+    manager, api, base = api_server
+    manager.get_queue_status = lambda: {"queued": 1, "running": 0}
+
+    status, payload = request_json(
+        base + "/v1/app/restart", method="POST", payload={}
+    )
+
+    assert status == 409
+    assert "queued or running" in payload["error"]["message"]
+    assert not api.restart_requested
+    assert not api._shutdown_requested.is_set()
+    assert not api._stopping
+
+
+def test_application_restart_rejects_request_options(api_server):
+    _, api, base = api_server
+
+    status, payload = request_json(
+        base + "/v1/app/restart", method="POST", payload={"force": True}
+    )
+
+    assert status == 400
+    assert "does not accept" in payload["error"]["message"]
+    assert not api.restart_requested
+    assert not api._shutdown_requested.is_set()
+
+
 def test_health_and_status_endpoints(api_server):
     manager, api, base = api_server
 
