@@ -220,9 +220,10 @@ def test_backend_maps_dedicated_summary_incomplete_error():
         details={"metrics": {"stop_reason": "limit"}},
     )
 
-    with pytest.raises(InferenceSummaryOutputLimitError, match="summary"):
+    with pytest.raises(InferenceSummaryOutputLimitError, match="summary") as caught:
         backend.generate_summary_message("A message to summarize.")
 
+    assert caught.value.details == {"metrics": {"stop_reason": "limit"}}
     client.request.assert_called_once_with(
         "summary",
         {"message": "A message to summarize."},
