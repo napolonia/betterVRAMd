@@ -401,9 +401,9 @@ test("Context Management policy fields are exposed in Advanced Settings", () => 
   assert.match(app, /api\("\/v1\/config\/persist"/);
 });
 
-test("Advanced settings group headings have stronger visual hierarchy", () => {
-  assert.match(css, /\.config-advanced-group > summary\s*\{[\s\S]*?padding: 12px 14px;[\s\S]*?font-size: 13px;[\s\S]*?font-weight: 750;[\s\S]*?cursor: pointer;/);
-  assert.match(css, /\.config-advanced-group\[open\] > summary::after/);
+test("Advanced configuration group view has a clear heading hierarchy", () => {
+  assert.match(css, /\.config-advanced-group-heading\s*\{[^}]*font-size: 15px;/);
+  assert.match(css, /\.config-advanced-group-content\s*\{[^}]*display: grid;/);
 });
 
 
