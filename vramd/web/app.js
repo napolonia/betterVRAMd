@@ -3934,6 +3934,10 @@
 
   function renderAdvancedConfig(config, inventory) {
     const container = byId("config-advanced-list");
+    const openGroups = new Set(
+      [...container.querySelectorAll("details.config-advanced-group[open]")]
+        .map((section) => section.dataset.configGroup)
+    );
     container.replaceChildren();
     // Advanced is a specialist destination, not a second copy of the full
     // configuration inventory. Everyday GPU, memory, inference and API fields
@@ -3966,13 +3970,23 @@
     }
     const groups = new Map();
     for (const field of advancedInventory) {
-      if (!groups.has(field.group)) {
-        const section = addText(container, "section", "", "config-advanced-group");
-        addText(section, "h3", field.group);
-        groups.set(field.group, section);
-      }
-      const section = groups.get(field.group);
-      const row = addText(section, "div", "", "config-advanced-row");
+      if (!groups.has(field.group)) groups.set(field.group, []);
+      groups.get(field.group).push(field);
+    }
+    for (const [groupName, fields] of groups) {
+      const section = addText(container, "details", "", "config-advanced-group");
+      section.dataset.configGroup = groupName;
+      section.open = openGroups.has(groupName);
+      const count = fields.length;
+      addText(
+        section,
+        "summary",
+        groupName + " · " + count + (count === 1 ? " setting" : " settings"),
+        "config-advanced-group-summary"
+      );
+      const groupContent = addText(section, "div", "", "config-advanced-group-content");
+      for (const field of fields) {
+      const row = addText(groupContent, "div", "", "config-advanced-row");
       row.dataset.configField = field.name;
       const copy = addText(row, "div", "", "setting-copy");
       addText(copy, "strong", field.label);
@@ -4075,6 +4089,7 @@
             }
           });
         }
+      }
       }
     }
     if (!container.childElementCount) {
