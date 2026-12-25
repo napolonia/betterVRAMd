@@ -336,6 +336,7 @@ class WorkerProcess:
         max_input_tokens: int,
         max_tokens: int,
         request_tag: int | None = None,
+        on_progress=None,
     ):
         """Run bounded summary inference as part of its parent Worker request."""
         backend = self._backend
@@ -349,6 +350,7 @@ class WorkerProcess:
             max_input_tokens=max_input_tokens,
             max_tokens=max_tokens,
             request_tag=request_tag,
+            on_progress=on_progress,
         )
 
     @staticmethod
@@ -380,6 +382,7 @@ class WorkerProcess:
         content,
         max_tokens: int,
         request_tag: int | None,
+        on_progress=None,
     ) -> str:
         configured_context = int(getattr(self.config, "context_size", 2048))
         parallel_slots = max(1, int(getattr(self.config, "worker_max_parallel_requests", 1)))
@@ -407,6 +410,8 @@ class WorkerProcess:
 
         def generate(messages, **kwargs):
             kwargs["request_tag"] = request_tag
+            if on_progress is not None:
+                kwargs["on_progress"] = on_progress
             return self._generate_context_summary(messages, **kwargs)
 
         if role == "assistant" and isinstance(content, Mapping):
@@ -462,6 +467,7 @@ class WorkerProcess:
         selected_source_manifest=None,
         max_tokens: int,
         request_tag: int | None,
+        on_progress=None,
     ) -> None:
         """Summarize only the incoming current user message before inference."""
         if not self._message_summary_strategy_enabled:
@@ -525,6 +531,7 @@ class WorkerProcess:
                     content=row.get("content"),
                     max_tokens=max_tokens,
                     request_tag=request_tag,
+                    on_progress=on_progress,
                 )
             except InferenceCancelledError:
                 raise
@@ -807,7 +814,9 @@ class WorkerProcess:
             logger.exception("Could not verify Worker backend readiness")
             return False
 
-    def run_model_turn(self, payload, *, on_event=None, request_tag=None):
+    def run_model_turn(
+        self, payload, *, on_event=None, on_progress=None, request_tag=None
+    ):
         """Wake this model-owning Worker when needed, then dispatch its logical turn."""
         if self.is_running and self.is_asleep:
             self.wake_model()
@@ -857,6 +866,7 @@ class WorkerProcess:
                     selected_source_manifest=payload.get("context_source"),
                     max_tokens=summary_max_tokens,
                     request_tag=request_tag,
+                    on_progress=on_progress,
                 )
             except BaseException:
                 session_store.discard_turn(turn_id)
@@ -928,6 +938,7 @@ class WorkerProcess:
                             content=final_content,
                             max_tokens=summary_max_tokens,
                             request_tag=request_tag,
+                            on_progress=on_progress,
                         )
                     except Exception:
                         logger.warning(
