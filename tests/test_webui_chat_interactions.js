@@ -1338,6 +1338,8 @@ test("System Terminal and Logs views expose live read-only console and managed f
   assert.notEqual(selectedLogEnd, -1);
   assert.match(app.slice(selectedLogStart, selectedLogEnd), /if \(!force && hasActiveSelectionWithin\(output\)\)/);
   assert.match(app, /refreshSelectedLog\(true\)/);
+  assert.match(app, /const wasAtBottom = output\.scrollHeight - output\.scrollTop - output\.clientHeight <= 24/);
+  assert.match(app, /if \(force \|\| wasAtBottom\) output\.scrollTop = output\.scrollHeight/);
   assert.match(app, /is-selection-paused/);
   assert.match(app, /document\.addEventListener\("selectionchange"/);
   const selectionHandlerStart = app.indexOf('document.addEventListener("selectionchange"');
