@@ -417,6 +417,21 @@ test("Rename conversation uses the accessible custom text-entry dialog", () => {
   assert.match(helper, /if \(title === null\) return false/);
 });
 
+test("application restart requests a clean backend restart and waits for API reconnection", () => {
+  assert.doesNotMatch(html, /id="topbar-restart"[^>]*disabled/);
+  const start = app.indexOf('byId("topbar-restart").addEventListener("click"');
+  const end = app.indexOf('byId("app-close").addEventListener("click"', start);
+  assert.notEqual(start, -1);
+  assert.notEqual(end, -1);
+  const handler = app.slice(start, end);
+  assert.match(handler, /api\("\/v1\/app\/restart"/);
+  assert.match(handler, /fetch\("\/health"/);
+  assert.match(handler, /applicationShutdown = false/);
+  assert.match(handler, /await refresh\(\)/);
+  assert.match(handler, /await refreshTopbar\(\)/);
+  assert.match(handler, /did not become available within 90 seconds/);
+});
+
 test("Settings success feedback clears only when the user changes category", () => {
   const start = app.indexOf('document.querySelectorAll("[data-settings-anchor]").forEach((button) => {');
   const end = app.indexOf('document.querySelectorAll("[data-chat-config-tab]")', start);
