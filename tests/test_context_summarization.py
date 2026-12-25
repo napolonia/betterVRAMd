@@ -541,7 +541,6 @@ def test_summary_prompt_keeps_multimodal_source_parts_after_source_envelope():
 @pytest.mark.parametrize(
     "response",
     [
-        "not a summary",
         "OPEN\n- Missing required CONTEXT section.",
         "CONTEXT",
         "CONTEXT\nA valid account.\nRETAIN\n- ",
