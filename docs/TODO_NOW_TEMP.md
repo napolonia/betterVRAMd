@@ -9,14 +9,17 @@
 - Preserve scheduler-owned automatic model sleep/wake, per-chat state isolation, and existing operation lifecycle behavior. For restart, inspect runtime ownership before changing it.
 
 
-Temporary next-session checklist. Implement in small slices, validate, then reconcile or remove this file. No implementation requested yet.
+Temporary next-session checklist. Implement remaining items in small slices, validate, then reconcile or remove this file.
 
 ## 1. Chat model configuration
 
-- Implementation updated: generation settings are stored separately by conversation and selected model in browser storage. New chats receive independent temporary settings; no global generation-default controls remain. The only action is Reset this chat and model.
-- Maximum response tokens now uses the selected retained Worker's actual configured context size from status first, then that model's startup context setting. The application-wide context is only the fallback when the selected model has no model-specific context value.
+<badge>IMPLEMENTED · CLOSED</badge>
+
+- Generation settings are stored separately by conversation and selected model in browser storage. New chats receive independent temporary settings; no global generation-default controls remain. The only action is Reset this chat and model.
+- Maximum response tokens uses the selected retained Worker's actual configured context size from status first, then that model's startup context setting. The application-wide context is only the fallback when the selected model has no model-specific context value.
 - Thinking-budget limits continue to respect the answer and transition reserves. Temperature, top-p and top-k remain numeric controls with their supported ranges.
-- Validation is pending: user will run the targeted worker-pool and WebUI tests, then verify switching between two chats and two models, including a model with a different loaded context size.
+- Dynamic output budgeting is runtime-validated: requested output is clamped to the actual parallel-slot capacity after measured prompt positions and the safety margin. Requested and effective limits are both retained in diagnostics. Summary generation uses the per-slot context budget and a bounded output allowance.
+- Validation: 145 focused tests passed. Runtime check with context 4096, parallelism 2, prompt positions 11 and requested max_tokens 4095 completed successfully with effective_output_token_limit 1934; assistant summary was generated and the retained worker returned to sleep.
 
 ## 2. Advanced configuration grouping
 
