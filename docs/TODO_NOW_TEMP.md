@@ -44,7 +44,7 @@ Temporary next-session checklist. Implement remaining items in small slices, val
 
 ## 4. Cooperative chat auto-scroll
 
-<badge>IN PROGRESS · REGRESSION FIX</badge>
+<badge>IMPLEMENTED · CLOSED</badge>
 
 - The first implementation introduced a `.chat-messages-wrap` around the transcript for the floating “↓ Latest” control but did not make that wrapper participate in the chat panel's flex layout. The transcript therefore stopped owning the available scroll height and could extend behind the composer during inference.
 - Corrective CSS makes the wrapper the flexible, min-height-zero column containing the independently scrollable transcript. The composer remains a separate fixed-height flex item below it.
@@ -53,7 +53,7 @@ Temporary next-session checklist. Implement remaining items in small slices, val
 - Streaming follows the latest content only while the user is already following. Scrolling upward disables automatic following, so token, Thinking and Tool activity updates do not pull the user away from earlier content.
 - A new Tool approval transition deliberately brings its decision controls into view once. Repeated updates to the same approval do not repeatedly steal scroll position.
 - Returning to the bottom automatically resumes following. Added a visible “↓ Latest” control while scrolled away, allowing the user to explicitly resume following.
-- Added regression coverage for follow-state detection, manual-scroll pause, explicit resume, live Tool updates, one-time approval focus, and the transcript wrapper's flex/scroll layout. Awaiting the user's local test and browser validation.
+- Added regression coverage for follow-state detection, manual-scroll pause, explicit resume, live Tool updates, one-time approval focus, and the transcript wrapper's flex/scroll layout. User confirmed scrolling works as intended, including after Tool approval clicks; the floating “↓ Latest” control is also confirmed as a useful addition.
 
 ## 5. Summary
 - When summary is being done, should be reflected on the working knowledge, It only says Finalizing.
