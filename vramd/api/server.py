@@ -37,6 +37,7 @@ from vramd.core.config import (
     reset_user_config_overrides,
 )
 from vramd.core.manager import VRAMdManager
+from vramd.core.logging import get_console_log_buffer
 from vramd.context.source_manifest import build_context_source_snapshot
 from vramd.context.summarization import (
     ContextSummarizer,
@@ -1257,6 +1258,90 @@ class BetterVRAMdAPI:
         self._restart_requested = threading.Event()
         self._restart_lock = threading.Lock()
         self._token = self._read_api_token()
+
+    def _managed_log_directory(self) -> Path | None:
+        """Return the configured log directory when it is an accessible directory."""
+        configured = getattr(self.config, "log_directory", None)
+        if configured is None:
+            return None
+        try:
+            root = Path(configured).expanduser().resolve()
+            return root if root.is_dir() else None
+        except (OSError, RuntimeError, TypeError, ValueError):
+            return None
+
+    def _managed_log_names(self) -> list[str]:
+        """List only the known application-managed log filenames."""
+        backup_count = getattr(self.config, "log_backup_count", 3)
+        try:
+            backup_count = max(0, min(20, int(backup_count)))
+        except (TypeError, ValueError):
+            backup_count = 3
+        names = ["vramd.log", "llama-server.log"]
+        names.extend(f"vramd.log.{index}" for index in range(1, backup_count + 1))
+        return names
+
+    def _managed_log_file_info(self, name: str) -> dict[str, Any] | None:
+        """Resolve a known log file without accepting arbitrary paths or symlinks."""
+        if name not in self._managed_log_names():
+            return None
+        root = self._managed_log_directory()
+        if root is None:
+            return None
+        candidate = root / name
+        try:
+            info = candidate.lstat()
+            if stat.S_ISLNK(info.st_mode) or not stat.S_ISREG(info.st_mode):
+                return None
+            resolved = candidate.resolve(strict=True)
+            if resolved.parent != root:
+                return None
+        except (OSError, RuntimeError):
+            return None
+        return {
+            "name": name,
+            "size_bytes": info.st_size,
+            "modified_at": info.st_mtime,
+        }
+
+    def _list_managed_log_files(self) -> list[dict[str, Any]]:
+        """Return metadata for existing application and worker log files."""
+        return [
+            info
+            for name in self._managed_log_names()
+            if (info := self._managed_log_file_info(name)) is not None
+        ]
+
+    def _read_managed_log_file(self, name: str, *, line_limit: int) -> dict[str, Any]:
+        """Read a bounded tail from one known application-managed log file."""
+        info = self._managed_log_file_info(name)
+        if info is None:
+            raise ApiRequestError(404, "Managed log file not found.")
+        max_bytes = 512 * 1024
+        try:
+            root = self._managed_log_directory()
+            if root is None:
+                raise OSError("Configured log directory is unavailable.")
+            with (root / name).open("rb") as stream:
+                stream.seek(max(0, info["size_bytes"] - max_bytes))
+                raw = stream.read(max_bytes)
+        except OSError as exc:
+            logger.exception("Could not read managed log file %s", name)
+            raise ApiRequestError(500, "Unable to read the selected log file.", "log_read_failed") from exc
+        byte_truncated = info["size_bytes"] > max_bytes
+        if byte_truncated and b"\n" in raw:
+            raw = raw.split(b"\n", 1)[1]
+        decoded_lines = raw.decode("utf-8", errors="replace").splitlines()
+        truncated = byte_truncated or len(decoded_lines) > line_limit
+        selected_lines = decoded_lines[-line_limit:]
+        return {
+            "name": name,
+            "content": "\n".join(selected_lines),
+            "line_count": len(selected_lines),
+            "truncated": truncated,
+            "size_bytes": info["size_bytes"],
+            "modified_at": info["modified_at"],
+        }
 
     def _provider_ownership_snapshot(
         self, state: dict[str, Any], *, target_plugin_id: str | None = None
@@ -7480,6 +7565,22 @@ class BetterVRAMdAPI:
                     ) from exc
 
             def _get(self, path: str, query: str = "") -> Any:
+                if path == "/v1/system/terminal":
+                    cursor = _query_integer(query, "after", 0, 0)
+                    snapshot = get_console_log_buffer().read_after(cursor, limit=250)
+                    snapshot["enabled"] = bool(
+                        getattr(owner.config, "logging_enabled", True)
+                        and getattr(owner.config, "console_logging", True)
+                    )
+                    return {"data": snapshot}
+                if path == "/v1/system/logs":
+                    return {"data": {"files": owner._list_managed_log_files()}}
+                if path.startswith("/v1/system/logs/"):
+                    name = unquote(path[len("/v1/system/logs/"):])
+                    if not name or "/" in name or "\\" in name:
+                        raise ApiRequestError(400, "Invalid managed log filename.")
+                    line_limit = _query_integer(query, "lines", 250, 1, 1000)
+                    return {"data": owner._read_managed_log_file(name, line_limit=line_limit)}
                 if path.startswith("/v1/library/") and path.endswith("/extract"):
                     file_id = unquote(path[len("/v1/library/"):-len("/extract")].rstrip("/"))
                     if not file_id or "/" in file_id:
