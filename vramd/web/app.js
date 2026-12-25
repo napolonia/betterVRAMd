@@ -1340,7 +1340,7 @@
   function appendTerminalEntries(entries, dropped = 0, forceScroll = false) {
     const output = byId("terminal-output");
     if (!output) return;
-    if (hasActiveSelectionWithin(output)) {
+    if (!force && hasActiveSelectionWithin(output)) {
       terminalPendingEntries.push(...entries);
       terminalPendingDropped += dropped;
       return;
@@ -1400,7 +1400,7 @@
     return terminalRefreshPromise;
   }
 
-  async function refreshSelectedLog() {
+  async function refreshSelectedLog(force = false) {
     const select = byId("logs-file-select");
     const output = byId("logs-output");
     const name = select.value;
@@ -10009,7 +10009,7 @@
     }
   });
     byId("logs-refresh").addEventListener("click", () => void refreshLogs(true));
-  byId("logs-file-select").addEventListener("change", () => void refreshSelectedLog().catch((error) => {
+  byId("logs-file-select").addEventListener("change", () => void refreshSelectedLog(true).catch((error) => {
     byId("logs-status").textContent = "Unavailable";
     byId("logs-detail").textContent = error.message || "Could not read the selected log file.";
   }));
