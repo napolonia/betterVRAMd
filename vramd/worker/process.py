@@ -408,10 +408,25 @@ class WorkerProcess:
         if input_tokens < 1:
             raise ValueError("The active slot settings leave no input budget for a message summary.")
 
+        progress_stage = (
+            "assistant_output_summary" if role == "assistant"
+            else "user_message_summary"
+        )
+
         def generate(messages, **kwargs):
             kwargs["request_tag"] = request_tag
             if on_progress is not None:
-                kwargs["on_progress"] = on_progress
+                def report_summary_progress(stage, message):
+                    # Keep the parent chat status tied to the semantic operation.
+                    # The backend's internal preparation/generation sub-stages
+                    # must not overwrite whether this is the user or assistant summary.
+                    on_progress(
+                        progress_stage,
+                        "Summarizing assistant response."
+                        if role == "assistant"
+                        else "Summarizing user message.",
+                    )
+                kwargs["on_progress"] = report_summary_progress
             return self._generate_context_summary(messages, **kwargs)
 
         if role == "assistant" and isinstance(content, Mapping):
@@ -940,9 +955,6 @@ class WorkerProcess:
                 )
                 if isinstance(final_content, str) and final_content.strip():
                     try:
-                        report_summary_progress(
-                            "assistant_summary", "Summarizing assistant response."
-                        )
                         assistant_summary = self._summarize_conversation_message(
                             message_id=f"pending-assistant-{request_tag}",
                             role="assistant",
