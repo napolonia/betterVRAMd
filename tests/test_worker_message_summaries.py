@@ -370,17 +370,24 @@ def test_worker_assistant_summary_uses_active_chat_max_tokens(monkeypatch):
 
     def summarize(**kwargs):
         captured.update(kwargs)
+        kwargs["on_progress"]("summary_model_generation", "Generating assistant summary.")
         return "Assistant response summary."
 
     monkeypatch.setattr(worker, "_summarize_conversation_message", summarize)
+    progress_events = []
     result = worker.run_model_turn(
         {"turn_id": "turn-77", "generation": {"max_tokens": 777}},
-        on_event=lambda _event: None,
+        on_event=progress_events.append,
         request_tag=77,
     )
 
     assert captured["max_tokens"] == 777
     assert result["assistant_message_summary"] == "Assistant response summary."
+    assert progress_events == [{
+        "type": "progress",
+        "stage": "summary_model_generation",
+        "message": "Generating assistant summary.",
+    }]
 
 
 def test_worker_requires_per_message_summaries_for_aggregation():
