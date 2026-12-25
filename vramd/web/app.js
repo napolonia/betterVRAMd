@@ -120,6 +120,7 @@
       starting_worker: "Starting model worker…",
       loading_model: "Loading model…",
       waking_model: "Waking model…",
+      assistant_summary: "Summarizing assistant response…",
       summary_preparing: "Preparing summary…",
       summary_measuring: "Measuring summary input…",
       summary_measured: "Summary input measured…",
