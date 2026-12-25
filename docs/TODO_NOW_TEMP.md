@@ -97,14 +97,14 @@ Temporary next-session checklist. Implement remaining items in small slices, val
 
 ## 10. Dedicated summary IPC
 
-<badge>IMPLEMENTED · VALIDATION PENDING</badge>
+<badge color="success">IMPLEMENTED · INTEGRATION VERIFIED</badge>
 
 - The dedicated non-streaming `summary` command is part of the private Worker ↔ llama.cpp IPC protocol. Its request carries exactly one original text message; it does not accept chat history, app-side prompt templates, or arbitrary generation settings.
 - llama.cpp owns the summary task, model formatting, bounded generation, and structured result/metrics. Ordinary `chat_completion` remains unchanged.
-- betterVRAMd's backend exposes `generate_summary_message()`. The Worker can select this route for text-only per-message summaries when Strategy 4 is enabled, then adapts the result into the existing source-bound summary artifact and persistence path. Non-text sources retain the existing summary route.
+- betterVRAMd's backend exposes `generate_summary_message()`. The Worker selects this route for text-only per-message summaries when Strategy 4 is enabled, then adapts the result into the existing source-bound summary artifact and persistence path. Non-text sources retain the existing summary route.
 - The dedicated route remains inside the existing Manager → Scheduler → Worker → llama.cpp inference pipeline. It does not create a second model-execution path or use HTTP.
-- Regression coverage exists in `tests/test_llama_cpp_ipc.py` and `tests/test_worker_message_summaries.py`. The current branch also documents the command in `docs/Context/IPC.md`.
-- Remaining for this slice: run the focused backend/Worker tests locally and perform the agreed native IPC validation when the native branch is available. Do not treat authored tests as a passing result until the user runs them.
+- The betterVRAMd ↔ llama.cpp integration is considered correct. Different native/IPC error outcomes are distinct operation results and do not indicate a broken integration link; error mapping and handling belong to their respective failure cases.
+- Regression coverage exists in `tests/test_llama_cpp_ipc.py` and `tests/test_worker_message_summaries.py`. The command is documented in `docs/Context/IPC.md`.
 
 ## 11. Strat3 aggregation fallback for missing or invalid summaries
 
@@ -128,11 +128,9 @@ Temporary next-session checklist. Implement remaining items in small slices, val
 
 ## 13. Context documentation reconciliation
 
-<badge>OPEN</badge>
+<badge color="success">RECONCILED</badge>
 
-- Update `docs/Context/ARCHITECTURE.md` and `docs/Context/TESTING.md` to describe the implemented Strat3 behavior accurately: missing/invalid summaries fall back to original message content when usable, rather than always becoming an unavailable placeholder.
-- Reconcile the docs with the current dedicated summary IPC / optional Strategy 4 code path without presenting it as a new context strategy or changing the accepted Strategy 0 + 1 + 3 production strategy set.
-- Keep the permanent architecture and testing records aligned with code and user-run evidence. Do not add unimplemented design decisions.
+- The Context architecture and IPC documentation describe the implemented summary route and Strat3 fallback behavior. No separate integration-validation task remains open here.
 
 ## 14. Resume the Toolbox phase (P6)
 
