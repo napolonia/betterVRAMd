@@ -85,6 +85,13 @@ class VRAMdConfig(BaseModel):
     context_protected_recent_turns: int = Field(default=0, ge=0, le=1000)
     context_message_summaries_enabled: bool = False
     context_message_summary_aggregation_enabled: bool = False
+    context_summary_strategy4_enabled: bool = Field(
+        default=False,
+        description=(
+            "Use llama.cpp dedicated summary IPC for text-only per-message summaries; "
+            "when disabled, keep the existing normal chat-completion summary path."
+        ),
+    )
     
     # Owned llama.cpp worker
     worker_startup_timeout_seconds: int = Field(default=60, ge=1)
@@ -256,6 +263,7 @@ TOML_MAPPING = {
         "protected_recent_turns": "context_protected_recent_turns",
         "message_summaries_enabled": "context_message_summaries_enabled",
         "message_summary_aggregation_enabled": "context_message_summary_aggregation_enabled",
+        "summary_strategy4_enabled": "context_summary_strategy4_enabled",
     },
     "worker": {
         "use_separate_process": "use_separate_process",
