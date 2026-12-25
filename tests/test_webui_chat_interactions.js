@@ -430,6 +430,9 @@ test("application restart requests a clean backend restart and waits for API rec
   assert.match(handler, /await refresh\(\)/);
   assert.match(handler, /await refreshTopbar\(\)/);
   assert.match(handler, /did not become available within 90 seconds/);
+  assert.match(handler, /const restartButtonMarkup = button\.innerHTML/);
+  assert.match(handler, /button\.innerHTML = restartButtonMarkup/g);
+  assert.doesNotMatch(handler, /button\.textContent = "Restart"/);
 });
 
 test("Settings success feedback clears only when the user changes category", () => {
