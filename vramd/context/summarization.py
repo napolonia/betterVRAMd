@@ -153,6 +153,8 @@ def _parse_summary_sections(text: str) -> tuple[str, tuple[str, ...], tuple[str,
             # Backward compatibility: unsectioned plain text is the CONTEXT summary.
             current = "CONTEXT"
             sections.setdefault(current, [])
+        if line.startswith(("- ", "* ", "+ ")):
+            line = line[2:].strip()
         if current == "CONTEXT":
             normalized = " ".join(line.split()).casefold()
             if not any(" ".join(item.split()).casefold() == normalized for item in sections[current]):
@@ -160,8 +162,6 @@ def _parse_summary_sections(text: str) -> tuple[str, tuple[str, ...], tuple[str,
         else:
             if line in {"-", "*"}:
                 raise ContextSummaryError(f"Generated Context summary has an empty {current} entry.")
-            if line.startswith(("- ", "* ", "+ ")):
-                line = line[2:].strip()
             if line.lower() in {"none", "none.", "n/a", "n/a.", "na", "not applicable"}:
                 continue
             if not line:
