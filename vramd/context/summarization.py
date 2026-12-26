@@ -124,18 +124,31 @@ def _parse_summary_sections(text: str) -> tuple[str, tuple[str, ...], tuple[str,
         line = raw_line.strip()
         if not line:
             continue
-        heading_text = line.rstrip(":").strip().upper()
-        heading = _SUMMARY_SECTION_ALIASES.get(heading_text, heading_text)
-        if heading in {"CONTEXT", "RETAIN", "OPEN"}:
+
+        inline_heading = re.match(r"^(CONTEXT|RETAIN|OPEN)\\s*:\\s*(.*)$", line, re.IGNORECASE)
+        if inline_heading:
+            heading = inline_heading.group(1).upper()
             if current is None and heading != "CONTEXT":
                 raise ContextSummaryError("Generated Context summary must begin with CONTEXT.")
             sections.setdefault(heading, [])
             current = heading
-            continue
-        if re.fullmatch(r"[A-Z][A-Z _-]{1,31}", line):
-            raise ContextSummaryError(
-                f"Generated Context summary contains an unsupported section heading: {line}."
-            )
+            line = inline_heading.group(2).strip()
+            if not line:
+                continue
+        else:
+            heading_text = line.rstrip(":").strip().upper()
+            heading = _SUMMARY_SECTION_ALIASES.get(heading_text, heading_text)
+            if heading in {"CONTEXT", "RETAIN", "OPEN"}:
+                if current is None and heading != "CONTEXT":
+                    raise ContextSummaryError("Generated Context summary must begin with CONTEXT.")
+                sections.setdefault(heading, [])
+                current = heading
+                continue
+            if re.fullmatch(r"[A-Z][A-Z _-]{1,31}", line):
+                raise ContextSummaryError(
+                    f"Generated Context summary contains an unsupported section heading: {line}."
+                )
+
         if current is None:
             # Backward compatibility: unsectioned plain text is the CONTEXT summary.
             current = "CONTEXT"
@@ -147,7 +160,7 @@ def _parse_summary_sections(text: str) -> tuple[str, tuple[str, ...], tuple[str,
         else:
             if line in {"-", "*"}:
                 raise ContextSummaryError(f"Generated Context summary has an empty {current} entry.")
-            if line.startswith(("- ", "* ")):
+            if line.startswith(("- ", "* ", "+ ")):
                 line = line[2:].strip()
             if line.lower() in {"none", "none.", "n/a", "n/a.", "na", "not applicable"}:
                 continue
@@ -160,10 +173,7 @@ def _parse_summary_sections(text: str) -> tuple[str, tuple[str, ...], tuple[str,
         raise ContextSummaryError("Generated Context summary has no CONTEXT section.")
     if not sections["CONTEXT"][0]:
         raise ContextSummaryError("Generated Context summary CONTEXT section is empty.")
-    if len(sections["CONTEXT"]) > 1:
-        context = "\n".join(sections["CONTEXT"])
-    else:
-        context = sections["CONTEXT"][0]
+    context = "\n".join(sections["CONTEXT"]).strip()
     facts = tuple(sections.get("RETAIN", ()))
     uncertainties = tuple(sections.get("OPEN", ()))
     if len(facts) > _MAX_FACTS or len(uncertainties) > _MAX_UNCERTAINTIES:
@@ -173,7 +183,7 @@ def _parse_summary_sections(text: str) -> tuple[str, tuple[str, ...], tuple[str,
             raise ContextSummaryError(f"Generated Context summary contains an invalid {label} entry.")
     if len(context) > _MAX_SUMMARY_OUTPUT_BYTES:
         raise ContextSummaryError("Generated Context summary CONTEXT section is too large.")
-    return context.strip(), facts, uncertainties
+    return context, facts, uncertainties
 
 
 def build_summary_messages(
