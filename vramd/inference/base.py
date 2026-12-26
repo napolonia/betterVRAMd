@@ -35,9 +35,26 @@ class InferenceMinimumContextSizeError(InferenceContextBudgetError):
 
 
 class InferenceSummaryOutputLimitError(InferenceRequestError):
-    """Raised when summary generation is truncated by its output-token limit."""
+    """Raised when generated summary text fails the output-token acceptance limit."""
 
     code = "context_summary_output_limit"
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        generated_text: str | None = None,
+        metrics: Mapping[str, Any] | None = None,
+        details: Mapping[str, Any] | None = None,
+    ) -> None:
+        super().__init__(message)
+        self.generated_text = generated_text
+        self.metrics = dict(metrics) if isinstance(metrics, Mapping) else None
+        self.details = dict(details) if isinstance(details, Mapping) else None
+        # This exception represents completed inference whose output was
+        # rejected, not a failure to run inference.
+        self.generation_status = "generated"
+        self.acceptance_status = "rejected"
 
 
 class InferenceCancelledError(InferenceBackendError):
