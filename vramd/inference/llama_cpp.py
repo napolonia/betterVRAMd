@@ -795,8 +795,15 @@ class LlamaCppBackend(InferenceBackend):
                     },
                 )
             if getattr(exc, "code", None) == "summary_incomplete":
+                details = getattr(exc, "details", None)
+                logger.debug(
+                    "[SUMMARY_TRACE] strategy=4 incomplete generated_content=%r details=%s",
+                    details.get("generated_content") if isinstance(details, Mapping) else None,
+                    json.dumps(dict(details), ensure_ascii=False, sort_keys=True, default=str)
+                    if isinstance(details, Mapping) else "unavailable",
+                )
                 error = InferenceSummaryOutputLimitError(str(exc))
-                error.details = getattr(exc, "details", None)
+                error.details = details
                 raise error from exc
             if getattr(exc, "code", None) == "min_context_size_error":
                 raise InferenceMinimumContextSizeError(str(exc)) from exc
