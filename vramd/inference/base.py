@@ -35,7 +35,7 @@ class InferenceMinimumContextSizeError(InferenceContextBudgetError):
 
 
 class InferenceSummaryOutputLimitError(InferenceRequestError):
-    """Raised when generated summary text fails the output-token acceptance limit."""
+    """Raised when output-limit generation cannot provide a result for evaluation."""
 
     code = "context_summary_output_limit"
 
@@ -54,7 +54,7 @@ class InferenceSummaryOutputLimitError(InferenceRequestError):
         # This exception represents completed inference whose output was
         # rejected, not a failure to run inference.
         self.generation_status = "generated"
-        self.acceptance_status = "rejected"
+        self.acceptance_status = "not_evaluated"
 
 
 class InferenceCancelledError(InferenceBackendError):
