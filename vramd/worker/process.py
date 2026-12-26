@@ -381,6 +381,10 @@ class WorkerProcess:
             seen = set()
             for value in values:
                 detail = compact(value)
+                # Section separators provide the boundary, so terminal periods
+                # on individual retained details are redundant.
+                if detail.endswith("."):
+                    detail = detail[:-1]
                 normalized = detail.casefold()
                 if not detail or normalized in seen or normalized == summary.casefold():
                     continue
