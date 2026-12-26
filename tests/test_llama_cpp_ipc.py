@@ -243,7 +243,7 @@ def test_backend_accepts_summary_equal_to_source_token_count():
     assert result.context_diagnostics["compression_ratio_percent"] == 100.0
 
 
-def test_backend_rejects_summary_longer_than_source_token_count():
+def test_backend_reports_summary_longer_than_source_for_context_management():
     backend, client = make_backend()
     client.request.return_value = {
         "summary": {
@@ -265,8 +265,12 @@ def test_backend_rejects_summary_longer_than_source_token_count():
         },
     }
 
-    with pytest.raises(InferenceRequestError, match="inconsistent dedicated summary metrics"):
-        backend.generate_summary_message("The exact original message.")
+    result = backend.generate_summary_message("The exact original message.")
+
+    assert result.text == "An overlong result."
+    assert result.history_tokens == 10
+    assert result.summary_tokens == 11
+    assert result.context_diagnostics["compression_ratio_percent"] == 110.0
 
 
 def test_backend_treats_native_too_short_summary_as_original_text():
@@ -303,40 +307,35 @@ def test_backend_does_not_treat_other_invalid_summary_requests_as_passthrough():
     client.request.assert_called_once()
 
 
-def test_backend_maps_dedicated_summary_incomplete_error():
+def test_backend_returns_dedicated_summary_incomplete_result_for_context_management():
     backend, client = make_backend()
     client.request.side_effect = WorkerIPCRemoteError(
         "Summary generation did not finish normally.",
         code="summary_incomplete",
         details={
             "metrics": {
+                "source_tokens": 10,
+                "prompt_tokens": 25,
+                "target_tokens": 12,
+                "generated_tokens": 8,
+                "compression_ratio_percent": 80.0,
                 "completion_status": "incomplete",
                 "stop_reason": "limit",
-                "generated_tokens": 8,
+                "truncated": True,
+                "within_token_budget": False,
             },
             "generated_content": "CONTEXT: The generated partial summary.",
         },
     )
 
-    with pytest.raises(InferenceSummaryOutputLimitError, match="summary") as caught:
-        backend.generate_summary_message("A message to summarize.")
+    result = backend.generate_summary_message("A message to summarize.")
 
-    assert caught.value.details == {
-        "metrics": {
-            "completion_status": "incomplete",
-            "stop_reason": "limit",
-            "generated_tokens": 8,
-        },
-        "generated_content": "CONTEXT: The generated partial summary.",
-    }
-    assert caught.value.generated_text == "CONTEXT: The generated partial summary."
-    assert caught.value.metrics == {
-        "completion_status": "incomplete",
-        "stop_reason": "limit",
-        "generated_tokens": 8,
-    }
-    assert caught.value.generation_status == "generated"
-    assert caught.value.acceptance_status == "rejected"
+    assert isinstance(result, InferenceResult)
+    assert result.text == "CONTEXT: The generated partial summary."
+    assert result.history_tokens == 10
+    assert result.summary_tokens == 8
+    assert result.finish_reason == "limit"
+    assert result.context_diagnostics["completion_status"] == "incomplete"
     client.request.assert_called_once_with(
         "summary",
         {"message": "A message to summarize."},
