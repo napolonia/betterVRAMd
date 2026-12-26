@@ -3,7 +3,11 @@ from types import SimpleNamespace
 
 import pytest
 
-from vramd.inference.base import InferenceContextBudgetError, InferenceResult
+from vramd.inference.base import (
+    InferenceContextBudgetError,
+    InferenceResult,
+    InferenceSummaryOutputLimitError,
+)
 from vramd.worker.process import WorkerProcess
 
 
@@ -710,3 +714,66 @@ def test_worker_context_summary_progress_callback_reaches_backend():
 
     assert result.text == "CONTEXT\n- A compact summary."
     assert events == [("summary_model_generation", "Generating summary.")]
+
+
+def test_worker_keeps_rejected_summary_diagnostic_but_continues_with_canonical_message(caplog):
+    database = MessageSummaryDatabase()
+    config = SimpleNamespace(
+        context_message_summaries_enabled=True,
+        context_summary_strategy4_enabled=True,
+        context_management_mode="managed",
+        context_safety_margin_percent=5.0,
+        context_history_retention="maximum",
+        context_protected_recent_turns=0,
+        context_size=4096,
+    )
+    worker = WorkerProcess(config, context_database_provider=lambda: database)
+
+    class Backend:
+        def generate_summary_message(self, _message, **_kwargs):
+            raise InferenceSummaryOutputLimitError(
+                "Summary generation did not finish within its output token budget.",
+                generated_text="CONTEXT: A partial generated summary.",
+                metrics={
+                    "completion_status": "incomplete",
+                    "stop_reason": "limit",
+                    "generated_tokens": 8,
+                },
+                details={"generated_content": "CONTEXT: A partial generated summary."},
+            )
+
+    worker._backend = Backend()
+    canonical_source = {
+        "manifest": {
+            "messages": [{"message_id": "current-user", "fingerprint": "a" * 64}],
+            "dependencies": [],
+        },
+        "messages": [{
+            "id": "current-user",
+            "role": "user",
+            "content": "The original user message remains authoritative.",
+        }],
+    }
+    selected_source = {
+        "messages": [{
+            "message_id": "current-user",
+            "role": "user",
+            "selection_kind": "current_user",
+        }],
+        "dependencies": [],
+    }
+
+    # The rejected summary is handled locally. The method returns normally so
+    # run_model_turn can dispatch the untouched canonical user message.
+    worker._prepare_message_summaries(
+        canonical_source,
+        selected_source_manifest=selected_source,
+        max_tokens=256,
+        request_tag=92,
+    )
+
+    assert database.published == []
+    assert database.get_message_summary("current-user", "a" * 64) is None
+    assert "generated but rejected" in caplog.text
+    assert "CONTEXT: A partial generated summary." in caplog.text
+    assert "Continuing with the canonical message." in caplog.text
