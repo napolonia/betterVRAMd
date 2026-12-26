@@ -145,10 +145,14 @@ def _parse_summary_sections(text: str) -> tuple[str, tuple[str, ...], tuple[str,
                 current = heading
                 continue
             if re.fullmatch(r"[A-Z][A-Z _-]{1,31}", line):
-                raise ContextSummaryError(
-                    f"Generated Context summary contains an unsupported section heading: {line}."
-                )
+                # Ignore unsupported sections and their content until the next
+                # recognized heading. Model-generated trailing metadata (for
+                # example LENGTH) must not invalidate an otherwise useful summary.
+                current = "IGNORE"
+                continue
 
+        if current == "IGNORE":
+            continue
         if current is None:
             # Backward compatibility: unsectioned plain text is the CONTEXT summary.
             current = "CONTEXT"
@@ -162,7 +166,10 @@ def _parse_summary_sections(text: str) -> tuple[str, tuple[str, ...], tuple[str,
         else:
             if line in {"-", "*"}:
                 raise ContextSummaryError(f"Generated Context summary has an empty {current} entry.")
-            if line.lower() in {"none", "none.", "n/a", "n/a.", "na", "not applicable"}:
+            if (
+                line.lower() in {"none", "none.", "n/a", "n/a.", "na", "not applicable"}
+                or re.match(r"^(?:none|n/?a|not applicable)(?:[.!:]|\\s)", line, re.IGNORECASE)
+            ):
                 continue
             if not line:
                 raise ContextSummaryError(f"Generated Context summary has an empty {current} entry.")
