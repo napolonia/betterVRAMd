@@ -1100,7 +1100,7 @@ class WorkerProcess:
                 self._message_summary_strategy_enabled
                 and isinstance(response, Mapping)
                 and response.get("status") == "completed"
-                and response.get("finish_reason") not in {"length", "tool_calls"}
+                and response.get("finish_reason") != "tool_calls"
             ):
                 final_message = response.get("message")
                 final_content = (
