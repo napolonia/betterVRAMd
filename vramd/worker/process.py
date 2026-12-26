@@ -17,6 +17,7 @@ from vramd.core.config import VRAMdConfig
 from vramd.inference.base import (
     BackendUnavailableError,
     InferenceCancelledError,
+    InferenceSummaryOutputLimitError,
     InferenceTimeoutError,
 )
 from vramd.inference.llama_cpp import LlamaCppBackend
@@ -649,14 +650,29 @@ class WorkerProcess:
                 )
             except InferenceCancelledError:
                 raise
-            except Exception as exc:
-                # A derived summary is an optimisation, not a prerequisite for
-                # answering a message that may fit the normal inference budget.
-                # Do not backfill historical messages on later requests; the
-                # canonical message remains available for ordinary inference.
+            except InferenceSummaryOutputLimitError as exc:
+                # Inference completed and produced text, but the summary failed
+                # its acceptance limit. Keep the rejected output available on
+                # the exception for this layer to inspect; do not publish it.
+                # The canonical user message still proceeds to normal chat
+                # inference, where the caller can choose a recovery policy.
                 logger.warning(
-                    "Could not create per-message summary for current user message %s "
-                    "(summary diagnostics=%s).",
+                    "Per-message summary generated but rejected for current user "
+                    "message %s (generated_text=%r metrics=%s). Continuing with "
+                    "the canonical message.",
+                    message_id,
+                    exc.generated_text,
+                    exc.metrics,
+                )
+                continue
+            except Exception as exc:
+                # No accepted summary was produced because generation or its
+                # prerequisites failed. This optimisation must never block the
+                # canonical message from reaching normal chat inference.
+                logger.warning(
+                    "Per-message summary generation failed for current user "
+                    "message %s (summary diagnostics=%s). Continuing with the "
+                    "canonical message.",
                     message_id,
                     getattr(exc, "details", None),
                     exc_info=True,
