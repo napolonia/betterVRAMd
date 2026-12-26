@@ -802,8 +802,24 @@ class LlamaCppBackend(InferenceBackend):
                     json.dumps(dict(details), ensure_ascii=False, sort_keys=True, default=str)
                     if isinstance(details, Mapping) else "unavailable",
                 )
-                error = InferenceSummaryOutputLimitError(str(exc))
-                error.details = details
+                generated_text = (
+                    details.get("generated_content")
+                    if isinstance(details, Mapping)
+                    and isinstance(details.get("generated_content"), str)
+                    else None
+                )
+                metrics = (
+                    details.get("metrics")
+                    if isinstance(details, Mapping)
+                    and isinstance(details.get("metrics"), Mapping)
+                    else None
+                )
+                error = InferenceSummaryOutputLimitError(
+                    str(exc),
+                    generated_text=generated_text,
+                    metrics=metrics,
+                    details=details if isinstance(details, Mapping) else None,
+                )
                 raise error from exc
             if getattr(exc, "code", None) == "min_context_size_error":
                 raise InferenceMinimumContextSizeError(str(exc)) from exc
