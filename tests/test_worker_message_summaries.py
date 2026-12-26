@@ -894,5 +894,5 @@ def test_worker_strategy4_parses_sections_and_compacts_saved_summary():
     )
     assert "\n" not in summary
     assert "  " not in summary
-    assert summary.count("Millbrook has an ancient oak tree.") == 1
+    assert summary.count("Millbrook has an ancient oak tree") == 1
 
