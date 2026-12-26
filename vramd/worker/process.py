@@ -470,7 +470,7 @@ class WorkerProcess:
             ):
                 if generated_tokens > source_tokens:
                     logger.warning(
-                        "[SUMMARY_TRACE] strategy=4 outcome=summary_generated_over_source_length "
+                        "[SUMMARY_TRACE] strategy=4 outcome=source_retained "
                         "role=%s message_id=%s source_tokens=%d generated_tokens=%d "
                         "completion_status=%s error=%s",
                         role,
@@ -480,6 +480,7 @@ class WorkerProcess:
                         diagnostics.get("completion_status", "unknown"),
                         diagnostics.get("error", "exceed_context_size_error"),
                     )
+                    return source_content
             else:
                 logger.warning(
                     "[SUMMARY_TRACE] strategy=4 outcome=source_retained role=%s "
@@ -1109,7 +1110,7 @@ class WorkerProcess:
                 self._message_summary_strategy_enabled
                 and isinstance(response, Mapping)
                 and response.get("status") == "completed"
-                and response.get("finish_reason") != "tool_calls"
+                and response.get("finish_reason") not in {"tool_calls", "length"}
             ):
                 final_message = response.get("message")
                 final_content = (
