@@ -356,7 +356,7 @@ def test_summary_parser_accepts_compact_bullets_when_small_model_omits_context_h
 def test_summary_artifact_omits_empty_optional_sections_from_persistence():
     identity = {"conversation_id": "conversation-1", "message_id": "message-1"}
     artifact = validate_summary_output(
-        "CONTEXT\\nA useful summary.\\nRETAIN\\n- None\\nOPEN\\n- None.",
+        "CONTEXT\nA useful summary.\nRETAIN\n- None\nOPEN\n- None.",
         request_id="b" * 32,
         source_type="conversation_message",
         source_identity=identity,
