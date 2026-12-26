@@ -824,13 +824,66 @@ class LlamaCppBackend(InferenceBackend):
                     and isinstance(details.get("metrics"), Mapping)
                     else None
                 )
-                error = InferenceSummaryOutputLimitError(
-                    str(exc),
-                    generated_text=generated_text,
-                    metrics=metrics,
-                    details=details if isinstance(details, Mapping) else None,
+                if generated_text is None or not generated_text.strip() or metrics is None:
+                    error = InferenceSummaryOutputLimitError(
+                        str(exc),
+                        generated_text=generated_text,
+                        metrics=metrics,
+                        details=details if isinstance(details, Mapping) else None,
+                    )
+                    raise error from exc
+
+                source_tokens = metrics.get("source_tokens")
+                generated_tokens = metrics.get("generated_tokens")
+                target_tokens = metrics.get("target_tokens")
+                prompt_tokens = metrics.get("prompt_tokens")
+                if (
+                    isinstance(source_tokens, bool)
+                    or not isinstance(source_tokens, int)
+                    or source_tokens < 1
+                    or isinstance(generated_tokens, bool)
+                    or not isinstance(generated_tokens, int)
+                    or generated_tokens < 1
+                    or (
+                        target_tokens is not None
+                        and (
+                            isinstance(target_tokens, bool)
+                            or not isinstance(target_tokens, int)
+                            or target_tokens < generated_tokens
+                        )
+                    )
+                ):
+                    error = InferenceSummaryOutputLimitError(
+                        str(exc),
+                        generated_text=generated_text,
+                        metrics=metrics,
+                        details=details if isinstance(details, Mapping) else None,
+                    )
+                    raise error from exc
+
+                report_progress(
+                    "summary_model_response",
+                    "llama.cpp returned generated summary text that reached its output limit; Context Management will evaluate it against the source.",
                 )
-                raise error from exc
+                return InferenceResult(
+                    text=generated_text.strip(),
+                    prompt_tokens=(
+                        prompt_tokens
+                        if isinstance(prompt_tokens, int)
+                        and not isinstance(prompt_tokens, bool)
+                        and prompt_tokens >= 0
+                        else None
+                    ),
+                    completion_tokens=generated_tokens,
+                    finish_reason=(
+                        metrics.get("stop_reason")
+                        if isinstance(metrics.get("stop_reason"), str)
+                        else "length"
+                    ),
+                    history_tokens=source_tokens,
+                    summary_tokens=generated_tokens,
+                    context_diagnostics=dict(metrics),
+                )
             if getattr(exc, "code", None) == "min_context_size_error":
                 error = mark_generation_failed(InferenceMinimumContextSizeError(str(exc)))
                 raise error from exc
@@ -879,7 +932,6 @@ class LlamaCppBackend(InferenceBackend):
             or target_tokens != source_tokens + 2
             or generated_tokens < 1
             or generated_tokens > target_tokens
-            or generated_tokens > source_tokens
             or isinstance(prompt_ms, bool)
             or not isinstance(prompt_ms, (int, float))
             or not math.isfinite(prompt_ms)
