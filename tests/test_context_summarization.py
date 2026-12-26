@@ -538,14 +538,7 @@ def test_summary_prompt_keeps_multimodal_source_parts_after_source_envelope():
     assert messages[1]["content"][2] == image_part
 
 
-@pytest.mark.parametrize(
-    "response",
-    [
-        "OPEN\n- Missing required CONTEXT section.",
-        "CONTEXT",
-        "CONTEXT\nA valid account.\nRETAIN\n- ",
-    ],
-)
+
 
 
 
@@ -553,10 +546,10 @@ def test_summary_prompt_keeps_multimodal_source_parts_after_source_envelope():
     ("optional_sections", "expected_facts", "expected_open"),
     [
         ("", (), ()),
-        ("RETAIN\\n- A critical fact.\\n", ("A critical fact.",), ()),
-        ("OPEN\\n- A decision remains unresolved.\\n", (), ("A decision remains unresolved.",)),
+        ("RETAIN\n- A critical fact.\n", ("A critical fact.",), ()),
+        ("OPEN\n- A decision remains unresolved.\n", (), ("A decision remains unresolved.",)),
         (
-            "RETAIN\\n- A critical fact.\\nOPEN\\n- A decision remains unresolved.\\n",
+            "RETAIN\n- A critical fact.\nOPEN\n- A decision remains unresolved.\n",
             ("A critical fact.",),
             ("A decision remains unresolved.",),
         ),
@@ -566,7 +559,7 @@ def test_summary_parser_accepts_context_with_any_optional_section_combination(
     optional_sections, expected_facts, expected_open
 ):
     artifact = validate_summary_output(
-        "CONTEXT\\nThe central subject is preserved.\\n" + optional_sections,
+        "CONTEXT\nThe central subject is preserved.\n" + optional_sections,
         request_id="d" * 32,
         source_type="conversation_message",
         source_identity={"message_id": "assistant-optional", "role": "assistant"},
@@ -595,6 +588,14 @@ def test_summary_parser_discards_unsupported_trailing_sections_and_none_open_fil
     assert artifact.uncertainties == ()
 
 
+@pytest.mark.parametrize(
+    "response",
+    [
+        "OPEN\n- Missing required CONTEXT section.",
+        "CONTEXT",
+        "CONTEXT\nA valid account.\nRETAIN\n- ",
+    ],
+)
 def test_summary_summarizer_rejects_malformed_plain_text(response):
     generate, _ = _fake_generator(response)
     with pytest.raises(ContextSummaryError):
