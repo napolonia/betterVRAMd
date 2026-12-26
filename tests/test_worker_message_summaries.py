@@ -777,3 +777,58 @@ def test_worker_keeps_rejected_summary_diagnostic_but_continues_with_canonical_m
     assert "generated but rejected" in caplog.text
     assert "CONTEXT: A partial generated summary." in caplog.text
     assert "Continuing with the canonical message." in caplog.text
+
+
+
+@pytest.mark.parametrize(
+    ("generated_tokens", "expected"),
+    [
+        (8, "CONTEXT: Generated partial summary."),
+        (10, "CONTEXT: Generated partial summary."),
+        (11, "The original source message."),
+    ],
+)
+def test_worker_uses_token_size_not_completion_status_for_strategy4_summary(
+    generated_tokens, expected
+):
+    config = SimpleNamespace(
+        context_message_summaries_enabled=True,
+        context_summary_strategy4_enabled=True,
+        context_management_mode="managed",
+        context_safety_margin_percent=5.0,
+        context_history_retention="maximum",
+        context_protected_recent_turns=0,
+        context_size=4096,
+    )
+    worker = WorkerProcess(
+        config,
+        context_database_provider=lambda: MessageSummaryDatabase(),
+    )
+
+    class Backend:
+        def generate_summary_message(self, _message, **_kwargs):
+            return InferenceResult(
+                text="CONTEXT: Generated partial summary.",
+                finish_reason="limit",
+                history_tokens=10,
+                summary_tokens=generated_tokens,
+                context_diagnostics={
+                    "source_tokens": 10,
+                    "generated_tokens": generated_tokens,
+                    "completion_status": "incomplete",
+                    "stop_reason": "limit",
+                    "within_token_budget": False,
+                },
+            )
+
+    worker._backend = Backend()
+    summary = worker._summarize_conversation_message(
+        message_id="current-user",
+        role="user",
+        source_fingerprint="a" * 64,
+        content="The original source message.",
+        max_tokens=256,
+        request_tag=94,
+    )
+
+    assert summary == expected
