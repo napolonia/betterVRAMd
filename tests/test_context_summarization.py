@@ -554,7 +554,7 @@ def test_summary_parser_discards_unsupported_trailing_sections_and_none_open_fil
         "CONTEXT: The Clocktower's secret is revealed to Lila.\n"
         "RETAIN\n- The clock controls time.\n"
         "OPEN: None. The Clockkeeper has already spoken; no further action is required.\n"
-        "LENGTH\n376 tokens",
+        "LENGTH: 376 tokens",
         request_id="e" * 32,
         source_type="conversation_message",
         source_identity={"message_id": "assistant-1", "role": "assistant"},
