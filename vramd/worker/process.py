@@ -437,6 +437,43 @@ class WorkerProcess:
                     )
                 ) if on_progress is not None else None,
             )
+            diagnostics = (
+                result.context_diagnostics
+                if isinstance(result.context_diagnostics, Mapping)
+                else {}
+            )
+            if diagnostics.get("summary_outcome") == "source_too_short_passthrough":
+                return source_content
+            source_tokens = result.history_tokens
+            generated_tokens = result.summary_tokens
+            if (
+                isinstance(source_tokens, int)
+                and not isinstance(source_tokens, bool)
+                and source_tokens >= 0
+                and isinstance(generated_tokens, int)
+                and not isinstance(generated_tokens, bool)
+                and generated_tokens >= 0
+            ):
+                if generated_tokens > source_tokens:
+                    logger.info(
+                        "[SUMMARY_TRACE] strategy=4 outcome=source_retained role=%s "
+                        "message_id=%s source_tokens=%d generated_tokens=%d "
+                        "completion_status=%s",
+                        role,
+                        message_id,
+                        source_tokens,
+                        generated_tokens,
+                        diagnostics.get("completion_status", "unknown"),
+                    )
+                    return source_content
+            else:
+                logger.warning(
+                    "[SUMMARY_TRACE] strategy=4 outcome=source_retained role=%s "
+                    "message_id=%s reason=token_metrics_unavailable",
+                    role,
+                    message_id,
+                )
+                return source_content
             logger.debug(
                 "[SUMMARY_TRACE] strategy=4 generated role=%s message_id=%s summary=%r",
                 role,
