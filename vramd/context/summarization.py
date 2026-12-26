@@ -125,7 +125,7 @@ def _parse_summary_sections(text: str) -> tuple[str, tuple[str, ...], tuple[str,
         if not line:
             continue
 
-        inline_heading = re.match(r"^(CONTEXT|RETAIN|OPEN)\\s*:\\s*(.*)$", line, re.IGNORECASE)
+        inline_heading = re.match(r"^(CONTEXT|RETAIN|OPEN)\s*:\s*(.*)$", line, re.IGNORECASE)
         if inline_heading:
             heading = inline_heading.group(1).upper()
             if current is None and heading != "CONTEXT":
