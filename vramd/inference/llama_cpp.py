@@ -758,6 +758,7 @@ class LlamaCppBackend(InferenceBackend):
         self,
         message: str,
         *,
+        role: str = "user",
         request_tag: int | None = None,
         on_progress: Callable[[str, str], None] | None = None,
     ) -> InferenceResult:
@@ -787,7 +788,7 @@ class LlamaCppBackend(InferenceBackend):
         try:
             response = self._request(
                 "summary",
-                {"message": message},
+                {"message": message, "role": role},
                 request_tag=request_tag,
             )
         except InferenceCancelledError:

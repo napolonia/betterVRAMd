@@ -443,6 +443,7 @@ class WorkerProcess:
             result = backend.generate_summary_message(
                 source_content,
                 request_tag=request_tag,
+                role=role,
                 on_progress=(
                     lambda _stage, _message: on_progress(
                         progress_stage,
@@ -1053,6 +1054,11 @@ class WorkerProcess:
                 session_store.discard_turn(turn_id)
                 raise
         try:
+            logger.debug(
+    		"[PAYLOAD_TRACE] dispatch payload=%s",
+    		json.dumps(payload, ensure_ascii=False, default=str),
+	    )
+
             response = dispatch(
                 payload,
                 on_event=on_event,
@@ -1112,6 +1118,12 @@ class WorkerProcess:
                 )
                 if isinstance(final_content, str) and final_content.strip():
                     try:
+                        logger.debug(
+                        	"[PAYLOAD_TRACE] assistant summary input request_tag=%s content=%r",
+				request_tag,
+    				final_content,
+			)
+			
                         assistant_summary = self._summarize_conversation_message(
                             message_id=f"pending-assistant-{request_tag}",
                             role="assistant",
