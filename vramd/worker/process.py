@@ -469,17 +469,17 @@ class WorkerProcess:
                 and generated_tokens >= 0
             ):
                 if generated_tokens > source_tokens:
-                    logger.info(
-                        "[SUMMARY_TRACE] strategy=4 outcome=source_retained role=%s "
-                        "message_id=%s source_tokens=%d generated_tokens=%d "
-                        "completion_status=%s",
+                    logger.warning(
+                        "[SUMMARY_TRACE] strategy=4 outcome=summary_generated_over_source_length "
+                        "role=%s message_id=%s source_tokens=%d generated_tokens=%d "
+                        "completion_status=%s error=%s",
                         role,
                         message_id,
                         source_tokens,
                         generated_tokens,
                         diagnostics.get("completion_status", "unknown"),
+                        diagnostics.get("error", "exceed_context_size_error"),
                     )
-                    return source_content
             else:
                 logger.warning(
                     "[SUMMARY_TRACE] strategy=4 outcome=source_retained role=%s "
