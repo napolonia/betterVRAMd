@@ -561,7 +561,10 @@ def test_worker_initializes_message_summary_strategy_from_master_switch():
     with pytest.raises(ValueError, match="conversation database provider"):
         WorkerProcess(enabled_config)
 
-def test_worker_assistant_summary_uses_active_chat_max_tokens(monkeypatch):
+@pytest.mark.parametrize("finish_reason", ["stop", "length"])
+def test_worker_assistant_summary_uses_final_message_only_and_active_chat_max_tokens(
+    monkeypatch, finish_reason
+):
     database = MessageSummaryDatabase()
     config = SimpleNamespace(
         context_message_summaries_enabled=True,
@@ -578,8 +581,11 @@ def test_worker_assistant_summary_uses_active_chat_max_tokens(monkeypatch):
         def run_model_turn(self, payload, **_kwargs):
             return {
                 "status": "completed",
-                "finish_reason": "stop",
-                "message": {"content": "The final assistant response."},
+                "finish_reason": finish_reason,
+                "message": {
+                    "content": "The final assistant response.",
+                    "reasoning": "Private reasoning must not be summarised.",
+                },
             }
 
     worker._backend = Backend()
@@ -602,6 +608,8 @@ def test_worker_assistant_summary_uses_active_chat_max_tokens(monkeypatch):
         request_tag=77,
     )
 
+    assert captured["content"] == "The final assistant response."
+    assert "reasoning" not in captured["content"]
     assert captured["max_tokens"] == 777
     assert result["assistant_message_summary"] == "Assistant response summary."
     assert progress_events == [{
