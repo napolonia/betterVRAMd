@@ -242,7 +242,7 @@ def test_historical_summarizer_maps_when_native_generation_does_not_compress_sou
         max_input_tokens=1500,
         max_output_tokens=256,
     )
-    assert artifact.summary == "- Compact fact."
+    assert artifact.summary == "Compact fact."
     assert len(calls) == 2
     assert "id=1" in calls[1] and "id=2" in calls[1]
 
@@ -352,7 +352,7 @@ def test_summary_parser_accepts_compact_bullets_when_small_model_omits_context_h
         source_identity=SOURCE_IDENTITY,
         purpose="historical_chat",
     )
-    assert artifact.summary == "- Atlas migration remains active.\n- OCR-77 is unresolved."
+    assert artifact.summary == "Atlas migration remains active.\nOCR-77 is unresolved."
 
 def test_summary_parser_discards_model_none_filler_in_optional_sections():
     artifact = validate_summary_output(
@@ -362,7 +362,7 @@ def test_summary_parser_discards_model_none_filler_in_optional_sections():
         source_identity=SOURCE_IDENTITY,
         purpose="historical_chat",
     )
-    assert artifact.summary == "- A useful fact."
+    assert artifact.summary == "A useful fact."
     assert artifact.key_facts == ()
     assert artifact.uncertainties == ()
 
@@ -724,7 +724,7 @@ def test_summary_parser_normalizes_known_heading_aliases_without_losing_sections
         purpose="Preserve the exchange.",
     )
 
-    assert artifact.summary == "- The migration is active."
+    assert artifact.summary == "The migration is active."
     assert artifact.key_facts == ("Ticket ID is AA-104.",)
     assert artifact.uncertainties == ("The completion date is not confirmed.",)
 
@@ -847,7 +847,7 @@ def test_historical_reduction_compaction_preserves_context_retain_and_open():
         map_first=True,
     )
 
-    assert artifact.summary == "- Both historical segments are represented."
+    assert artifact.summary == "Both historical segments are represented."
     assert artifact.key_facts == ("retained-1.", "retained-2.")
     assert artifact.uncertainties == ("unresolved-1.", "unresolved-2.")
     compact_sources = [
