@@ -207,7 +207,7 @@ def test_backend_sends_one_original_message_to_dedicated_summary_ipc():
     assert result.context_diagnostics["compression_ratio_percent"] == 40.0
     client.request.assert_called_once_with(
         "summary",
-        {"message": "The exact original message."},
+        {"message": "The exact original message.", "role": "user"},
         timeout=17,
         request_tag=73,
     )
@@ -260,7 +260,7 @@ def test_backend_reports_summary_longer_than_source_for_context_management():
                 "completion_status": "complete",
                 "stop_reason": "eos",
                 "truncated": False,
-                "within_token_budget": True,
+                "within_token_budget": False,
             },
         },
     }
@@ -289,7 +289,7 @@ def test_backend_treats_native_too_short_summary_as_original_text():
     }
     client.request.assert_called_once_with(
         "summary",
-        {"message": "Hello"},
+        {"message": "Hello", "role": "user"},
         timeout=17,
     )
 
@@ -297,11 +297,11 @@ def test_backend_treats_native_too_short_summary_as_original_text():
 def test_backend_does_not_treat_other_invalid_summary_requests_as_passthrough():
     backend, client = make_backend()
     client.request.side_effect = WorkerIPCRemoteError(
-        "Summary requires exactly one non-empty string field: message.",
+        "Summary requires a non-empty string field 'message' and an optional string field 'role'.",
         code="invalid_request_error",
     )
 
-    with pytest.raises(InferenceRequestError, match="exactly one non-empty string"):
+    with pytest.raises(InferenceRequestError, match="optional string field 'role'"):
         backend.generate_summary_message("Hello")
 
     client.request.assert_called_once()
@@ -338,7 +338,7 @@ def test_backend_returns_dedicated_summary_incomplete_result_for_context_managem
     assert result.context_diagnostics["completion_status"] == "incomplete"
     client.request.assert_called_once_with(
         "summary",
-        {"message": "A message to summarize."},
+        {"message": "A message to summarize.", "role": "user"},
         timeout=17,
     )
 
@@ -373,7 +373,7 @@ def test_backend_maps_dedicated_summary_minimum_context_error():
     assert caught.value.acceptance_status == "not_evaluated"
     client.request.assert_called_once_with(
         "summary",
-        {"message": "A message to summarize."},
+        {"message": "A message to summarize.", "role": "user"},
         timeout=17,
     )
 
