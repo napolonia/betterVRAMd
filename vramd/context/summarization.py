@@ -64,16 +64,19 @@ class ContextSummaryArtifact:
     uncertainties: tuple[str, ...]
 
     def to_dict(self) -> dict[str, Any]:
-        return {
+        artifact = {
             "schema_version": SUMMARY_SCHEMA_VERSION,
             "request_id": self.request_id,
             "source_type": self.source_type,
             "source_identity": copy.deepcopy(dict(self.source_identity)),
             "purpose": self.purpose,
             "summary": self.summary,
-            "key_facts": list(self.key_facts),
-            "uncertainties": list(self.uncertainties),
         }
+        if self.key_facts:
+            artifact["key_facts"] = list(self.key_facts)
+        if self.uncertainties:
+            artifact["uncertainties"] = list(self.uncertainties)
+        return artifact
 
 
 def _canonical_json(value: Any, *, label: str, max_bytes: int) -> str:
@@ -530,11 +533,16 @@ def validate_summary_artifact(
     source_identity: Mapping[str, Any],
 ) -> ContextSummaryArtifact:
     """Validate persisted derived data against the exact host-owned source identity."""
-    expected_keys = {
+    required_keys = {
         "schema_version", "request_id", "source_type", "source_identity",
-        "purpose", "summary", "key_facts", "uncertainties",
+        "purpose", "summary",
     }
-    if not isinstance(artifact, Mapping) or set(artifact) != expected_keys:
+    optional_keys = {"key_facts", "uncertainties"}
+    if (
+        not isinstance(artifact, Mapping)
+        or not required_keys.issubset(artifact)
+        or not set(artifact).issubset(required_keys | optional_keys)
+    ):
         raise ContextSummaryError("Persisted Context summary artifact has an invalid shape.")
     if (
         isinstance(artifact.get("schema_version"), bool)
@@ -551,10 +559,10 @@ def validate_summary_artifact(
     if not isinstance(summary, str) or not summary.strip() or len(summary) > _MAX_SUMMARY_OUTPUT_BYTES:
         raise ContextSummaryError("Persisted Context summary body is empty or invalid.")
     facts = _validate_detail_list(
-        artifact.get("key_facts"), label="key_facts", maximum_items=_MAX_FACTS,
+        artifact.get("key_facts", []), label="key_facts", maximum_items=_MAX_FACTS,
     )
     uncertainties = _validate_detail_list(
-        artifact.get("uncertainties"), label="uncertainties", maximum_items=_MAX_UNCERTAINTIES,
+        artifact.get("uncertainties", []), label="uncertainties", maximum_items=_MAX_UNCERTAINTIES,
     )
     _canonical_json(
         dict(source_identity),
