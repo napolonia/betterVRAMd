@@ -376,14 +376,14 @@ class WorkerProcess:
         summary = compact(artifact.summary)
         parts = [summary] if summary else []
 
-        def unique_details(values):
+        def unique_details(values, *, strip_terminal_period=False):
             details = []
             seen = set()
             for value in values:
                 detail = compact(value)
-                # Section separators provide the boundary, so terminal periods
-                # on individual retained details are redundant.
-                if detail.endswith("."):
+                # Semicolon-separated RETAIN details do not need individual
+                # terminal periods. Preserve punctuation in OPEN entries.
+                if strip_terminal_period and detail.endswith("."):
                     detail = detail[:-1]
                 normalized = detail.casefold()
                 if not detail or normalized in seen or normalized == summary.casefold():
@@ -392,7 +392,7 @@ class WorkerProcess:
                 details.append(detail)
             return details
 
-        facts = unique_details(artifact.key_facts)
+        facts = unique_details(artifact.key_facts, strip_terminal_period=True)
         uncertainties = unique_details(artifact.uncertainties)
         if facts:
             parts.append("RETAIN: " + "; ".join(facts))
