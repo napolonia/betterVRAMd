@@ -716,7 +716,7 @@ def test_worker_context_summary_progress_callback_reaches_backend():
     assert events == [("summary_model_generation", "Generating summary.")]
 
 
-def test_worker_keeps_rejected_summary_diagnostic_but_continues_with_canonical_message(caplog):
+def test_worker_keeps_unevaluable_summary_diagnostic_but_continues_with_canonical_message(caplog):
     database = MessageSummaryDatabase()
     config = SimpleNamespace(
         context_message_summaries_enabled=True,
@@ -763,7 +763,7 @@ def test_worker_keeps_rejected_summary_diagnostic_but_continues_with_canonical_m
         "dependencies": [],
     }
 
-    # The rejected summary is handled locally. The method returns normally so
+    # A summary without evaluation metrics is handled locally. The method returns normally so
     # run_model_turn can dispatch the untouched canonical user message.
     worker._prepare_message_summaries(
         canonical_source,
