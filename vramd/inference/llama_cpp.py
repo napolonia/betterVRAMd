@@ -793,6 +793,14 @@ class LlamaCppBackend(InferenceBackend):
         except InferenceCancelledError:
             raise
         except InferenceRequestError as exc:
+            details = getattr(exc, "details", None)
+            logger.debug(
+                "[SUMMARY_TRACE] strategy=4 IPC error code=%r message=%r details=%s",
+                getattr(exc, "code", None),
+                str(exc),
+                json.dumps(dict(details), ensure_ascii=False, sort_keys=True, default=str)
+                if isinstance(details, Mapping) else "unavailable",
+            )
             if (
                 getattr(exc, "code", None) == "invalid_request_error"
                 and str(exc).endswith(_NATIVE_SUMMARY_TOO_SHORT_MESSAGE)
@@ -804,13 +812,6 @@ class LlamaCppBackend(InferenceBackend):
                     },
                 )
             if getattr(exc, "code", None) == "summary_incomplete":
-                details = getattr(exc, "details", None)
-                logger.debug(
-                    "[SUMMARY_TRACE] strategy=4 incomplete generated_content=%r details=%s",
-                    details.get("generated_content") if isinstance(details, Mapping) else None,
-                    json.dumps(dict(details), ensure_ascii=False, sort_keys=True, default=str)
-                    if isinstance(details, Mapping) else "unavailable",
-                )
                 generated_text = (
                     details.get("generated_content")
                     if isinstance(details, Mapping)
@@ -840,6 +841,10 @@ class LlamaCppBackend(InferenceBackend):
         except InferenceBackendError as exc:
             raise mark_generation_failed(exc) from exc
 
+        logger.debug(
+            "[SUMMARY_TRACE] strategy=4 IPC response=%s",
+            json.dumps(dict(response), ensure_ascii=False, sort_keys=True, default=str),
+        )
         summary = response.get("summary")
         if not isinstance(summary, Mapping):
             raise InferenceRequestError(
