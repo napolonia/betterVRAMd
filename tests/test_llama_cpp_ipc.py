@@ -351,8 +351,11 @@ def test_backend_maps_dedicated_summary_context_overflow():
         code="exceed_context_size_error",
     )
 
-    with pytest.raises(InferenceContextBudgetError, match="exceeds available context"):
+    with pytest.raises(InferenceContextBudgetError, match="exceeds available context") as caught:
         backend.generate_summary_message("A message to summarize.")
+
+    assert caught.value.generation_status == "failed"
+    assert caught.value.acceptance_status == "not_evaluated"
 
 
 def test_backend_maps_dedicated_summary_minimum_context_error():
