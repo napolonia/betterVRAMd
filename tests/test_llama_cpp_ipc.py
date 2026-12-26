@@ -308,13 +308,35 @@ def test_backend_maps_dedicated_summary_incomplete_error():
     client.request.side_effect = WorkerIPCRemoteError(
         "Summary generation did not finish normally.",
         code="summary_incomplete",
-        details={"metrics": {"stop_reason": "limit"}},
+        details={
+            "metrics": {
+                "completion_status": "incomplete",
+                "stop_reason": "limit",
+                "generated_tokens": 8,
+            },
+            "generated_content": "CONTEXT: The generated partial summary.",
+        },
     )
 
     with pytest.raises(InferenceSummaryOutputLimitError, match="summary") as caught:
         backend.generate_summary_message("A message to summarize.")
 
-    assert caught.value.details == {"metrics": {"stop_reason": "limit"}}
+    assert caught.value.details == {
+        "metrics": {
+            "completion_status": "incomplete",
+            "stop_reason": "limit",
+            "generated_tokens": 8,
+        },
+        "generated_content": "CONTEXT: The generated partial summary.",
+    }
+    assert caught.value.generated_text == "CONTEXT: The generated partial summary."
+    assert caught.value.metrics == {
+        "completion_status": "incomplete",
+        "stop_reason": "limit",
+        "generated_tokens": 8,
+    }
+    assert caught.value.generation_status == "generated"
+    assert caught.value.acceptance_status == "rejected"
     client.request.assert_called_once_with(
         "summary",
         {"message": "A message to summarize."},
