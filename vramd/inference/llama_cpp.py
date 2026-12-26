@@ -33,8 +33,6 @@ from vramd.inference.base import (
     InferenceBackend,
     InferenceBackendError,
     InferenceCancelledError,
-    InferenceBackendError,
-    InferenceCancelledError,
     InferenceRequestError,
     InferenceContextBudgetError,
     InferenceMinimumContextSizeError,
