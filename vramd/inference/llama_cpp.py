@@ -956,10 +956,12 @@ class LlamaCppBackend(InferenceBackend):
             )
         stop_reason = metrics.get("stop_reason")
         predicted_rate = timings.get("predicted_per_second")
+        within_token_budget = metrics.get("within_token_budget")
         if (
             metrics.get("completion_status") != "complete"
             or metrics.get("truncated") is not False
-            or metrics.get("within_token_budget") is not True
+            or type(within_token_budget) is not bool
+            or within_token_budget != (generated_tokens <= source_tokens)
             or stop_reason not in {"eos", "word"}
             or isinstance(predicted_rate, bool)
             or not isinstance(predicted_rate, (int, float))
@@ -967,12 +969,24 @@ class LlamaCppBackend(InferenceBackend):
             or predicted_rate < 0
         ):
             raise InferenceRequestError(
-                "llama.cpp summary response did not confirm complete generation within budget."
+                "llama.cpp summary response did not confirm complete generation and consistent source-length status."
             )
+
+        diagnostics = dict(metrics)
+        diagnostics["summary_generated"] = True
+        if not within_token_budget:
+            diagnostics["error"] = {
+                "code": "exceed_context_size_error",
+                "message": "The generated summary exceeded the source message length.",
+            }
 
         report_progress(
             "summary_model_response",
-            "llama.cpp returned a complete summary and validated generation metrics.",
+            (
+                "llama.cpp returned a complete summary, but it exceeded the source message length."
+                if not within_token_budget
+                else "llama.cpp returned a complete summary within the source message length."
+            ),
         )
         return InferenceResult(
             text=text.strip(),
@@ -983,7 +997,7 @@ class LlamaCppBackend(InferenceBackend):
             generation_tokens_per_second=float(predicted_rate),
             history_tokens=source_tokens,
             summary_tokens=generated_tokens,
-            context_diagnostics=dict(metrics),
+            context_diagnostics=diagnostics,
         )
 
     def generate_messages(
