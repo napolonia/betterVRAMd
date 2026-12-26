@@ -146,7 +146,7 @@ def _parse_summary_sections(text: str) -> tuple[str, tuple[str, ...], tuple[str,
                 continue
             if (
                 re.fullmatch(r"[A-Z][A-Z _-]{1,31}", line)
-                or re.match(r"^[A-Z][A-Z _-]{1,31}:\\s*", line)
+                or re.match(r"^[A-Z][A-Z _-]{1,31}:\s*", line)
             ):
                 # Ignore unsupported sections and their content until the next
                 # recognized heading. This also handles inline metadata such as
