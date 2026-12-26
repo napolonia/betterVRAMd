@@ -842,6 +842,31 @@ def test_worker_uses_token_size_not_completion_status_for_strategy4_summary(
     assert summary == expected
 
 
+@pytest.mark.parametrize(
+    ("facts", "open_items", "expected"),
+    [
+        ((), (), "Central context."),
+        (("A retained fact.",), (), "Central context. RETAIN: A retained fact"),
+        ((), ("An unresolved decision.",), "Central context. OPEN: An unresolved decision."),
+        (
+            ("A retained fact.",),
+            ("An unresolved decision.",),
+            "Central context. RETAIN: A retained fact OPEN: An unresolved decision.",
+        ),
+    ],
+)
+def test_worker_compact_saved_summary_omits_absent_optional_sections(
+    facts, open_items, expected
+):
+    artifact = SimpleNamespace(
+        summary="Central context.",
+        key_facts=facts,
+        uncertainties=open_items,
+    )
+
+    assert WorkerProcess._format_message_summary(None, artifact) == expected
+
+
 def test_worker_strategy4_parses_sections_and_compacts_saved_summary():
     config = SimpleNamespace(
         context_message_summaries_enabled=True,
