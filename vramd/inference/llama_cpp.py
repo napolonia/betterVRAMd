@@ -33,6 +33,8 @@ from vramd.inference.base import (
     InferenceBackend,
     InferenceBackendError,
     InferenceCancelledError,
+    InferenceBackendError,
+    InferenceCancelledError,
     InferenceRequestError,
     InferenceContextBudgetError,
     InferenceMinimumContextSizeError,
@@ -777,12 +779,21 @@ class LlamaCppBackend(InferenceBackend):
             "summary_preparing",
             "Sending the original message to llama.cpp's dedicated summary operation.",
         )
+        def mark_generation_failed(error):
+            # Keep the original typed error/code while making the summary
+            # operation outcome explicit to its caller.
+            error.generation_status = "failed"
+            error.acceptance_status = "not_evaluated"
+            return error
+
         try:
             response = self._request(
                 "summary",
                 {"message": message},
                 request_tag=request_tag,
             )
+        except InferenceCancelledError:
+            raise
         except InferenceRequestError as exc:
             if (
                 getattr(exc, "code", None) == "invalid_request_error"
@@ -822,10 +833,14 @@ class LlamaCppBackend(InferenceBackend):
                 )
                 raise error from exc
             if getattr(exc, "code", None) == "min_context_size_error":
-                raise InferenceMinimumContextSizeError(str(exc)) from exc
+                error = mark_generation_failed(InferenceMinimumContextSizeError(str(exc)))
+                raise error from exc
             if getattr(exc, "code", None) == "exceed_context_size_error":
-                raise InferenceContextBudgetError(str(exc)) from exc
-            raise
+                error = mark_generation_failed(InferenceContextBudgetError(str(exc)))
+                raise error from exc
+            raise mark_generation_failed(exc) from exc
+        except InferenceBackendError as exc:
+            raise mark_generation_failed(exc) from exc
 
         summary = response.get("summary")
         if not isinstance(summary, Mapping):
