@@ -688,15 +688,13 @@ class WorkerProcess:
             except InferenceCancelledError:
                 raise
             except InferenceSummaryOutputLimitError as exc:
-                # Inference completed and produced text, but the summary failed
-                # its acceptance limit. Keep the rejected output available on
-                # the exception for this layer to inspect; do not publish it.
-                # The canonical user message still proceeds to normal chat
-                # inference, where the caller can choose a recovery policy.
+                # Inference completed, but the backend could not provide
+                # enough metrics to evaluate the generated text. Keep the
+                # canonical user message authoritative and continue inference.
                 logger.warning(
-                    "Per-message summary generated but rejected for current user "
-                    "message %s (generated_text=%r metrics=%s). Continuing with "
-                    "the canonical message.",
+                    "Per-message summary result could not be evaluated for current "
+                    "user message %s (generated_text=%r metrics=%s). Continuing "
+                    "with the canonical message.",
                     message_id,
                     exc.generated_text,
                     exc.metrics,
