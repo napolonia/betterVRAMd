@@ -864,7 +864,7 @@ def test_worker_strategy4_parses_sections_and_compacts_saved_summary():
                     "CONTEXT:  Elara finds the glowing crystal.  \n"
                     "\nRETAIN:\n"
                     "- Millbrook has an ancient oak tree.\n"
-                    "- The crystal says: \\"Share your wonder.\\"\n"
+                    "- The crystal says: \"Share your wonder.\"\n"
                     "- Millbrook has an ancient oak tree.\n"
                     "\nOPEN:\n"
                     "- The mayor's response remains unknown."
