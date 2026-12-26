@@ -861,12 +861,12 @@ def test_worker_strategy4_parses_sections_and_compacts_saved_summary():
         def generate_summary_message(self, _message, **_kwargs):
             return InferenceResult(
                 text=(
-                    "CONTEXT:  Elara finds the glowing crystal.  \\n"
-                    "\\nRETAIN:\\n"
-                    "- Millbrook has an ancient oak tree.\\n"
-                    "- The crystal says: \\"Share your wonder.\\"\\n"
-                    "- Millbrook has an ancient oak tree.\\n"
-                    "\\nOPEN:\\n"
+                    "CONTEXT:  Elara finds the glowing crystal.  \n"
+                    "\nRETAIN:\n"
+                    "- Millbrook has an ancient oak tree.\n"
+                    "- The crystal says: \\"Share your wonder.\\"\n"
+                    "- Millbrook has an ancient oak tree.\n"
+                    "\nOPEN:\n"
                     "- The mayor's response remains unknown."
                 ),
                 history_tokens=100,
@@ -892,7 +892,7 @@ def test_worker_strategy4_parses_sections_and_compacts_saved_summary():
         'Elara finds the glowing crystal. RETAIN: Millbrook has an ancient oak tree; '
         'The crystal says: "Share your wonder." OPEN: The mayor\'s response remains unknown.'
     )
-    assert "\\n" not in summary
+    assert "\n" not in summary
     assert "  " not in summary
     assert summary.count("Millbrook has an ancient oak tree.") == 1
 
