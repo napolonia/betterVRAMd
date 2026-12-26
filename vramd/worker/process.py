@@ -671,9 +671,11 @@ class WorkerProcess:
                 # canonical message from reaching normal chat inference.
                 logger.warning(
                     "Per-message summary generation failed for current user "
-                    "message %s (summary diagnostics=%s). Continuing with the "
-                    "canonical message.",
+                    "message %s (generation_status=%s acceptance_status=%s "
+                    "summary diagnostics=%s). Continuing with the canonical message.",
                     message_id,
+                    getattr(exc, "generation_status", "failed"),
+                    getattr(exc, "acceptance_status", "not_evaluated"),
                     getattr(exc, "details", None),
                     exc_info=True,
                 )
