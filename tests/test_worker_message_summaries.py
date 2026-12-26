@@ -301,7 +301,8 @@ def test_worker_strategy4_sends_only_original_text_and_adapts_existing_artifact(
     )
 
     assert captured["message"] == "Exact original message, without app-generated prompt text."
-    assert set(captured["kwargs"]) == {"request_tag", "on_progress"}
+    assert set(captured["kwargs"]) == {"request_tag", "role", "on_progress"}
+    assert captured["kwargs"]["role"] == "user"
     assert captured["kwargs"]["request_tag"] == 91
     assert summary == "A concise summary of the original message."
     assert events
