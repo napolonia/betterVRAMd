@@ -436,6 +436,12 @@ class WorkerProcess:
                     )
                 ) if on_progress is not None else None,
             )
+            logger.debug(
+                "[SUMMARY_TRACE] strategy=4 generated role=%s message_id=%s summary=%r",
+                role,
+                message_id,
+                result.text,
+            )
             summary_lines = []
             for raw_line in result.text.splitlines():
                 line = raw_line.strip()
