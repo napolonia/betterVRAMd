@@ -544,10 +544,26 @@ def test_summary_prompt_keeps_multimodal_source_parts_after_source_envelope():
         "OPEN\n- Missing required CONTEXT section.",
         "CONTEXT",
         "CONTEXT\nA valid account.\nRETAIN\n- ",
-        "CONTEXT\nA valid account.\nUNKNOWN\nUnexpected section.",
     ],
 )
 
+
+
+def test_summary_parser_discards_unsupported_trailing_sections_and_none_open_filler():
+    artifact = validate_summary_output(
+        "CONTEXT: The Clocktower's secret is revealed to Lila.\n"
+        "RETAIN\n- The clock controls time.\n"
+        "OPEN: None. The Clockkeeper has already spoken; no further action is required.\n"
+        "LENGTH\n376 tokens",
+        request_id="e" * 32,
+        source_type="conversation_message",
+        source_identity={"message_id": "assistant-1", "role": "assistant"},
+        purpose="Preserve the assistant message.",
+    )
+
+    assert artifact.summary == "The Clocktower's secret is revealed to Lila."
+    assert artifact.key_facts == ("The clock controls time.",)
+    assert artifact.uncertainties == ()
 
 
 def test_summary_summarizer_rejects_malformed_plain_text(response):
