@@ -72,7 +72,6 @@ def test_persisted_summary_artifact_is_validated_against_canonical_manifest_iden
         "purpose": "historical_chat",
         "summary": "A verified summary of the earlier exchange.",
         "key_facts": ["The first fact is confirmed."],
-        "uncertainties": [],
     }
 
     validated = validate_summary_artifact(
@@ -353,6 +352,31 @@ def test_summary_parser_accepts_compact_bullets_when_small_model_omits_context_h
         purpose="historical_chat",
     )
     assert artifact.summary == "Atlas migration remains active.\nOCR-77 is unresolved."
+
+def test_summary_artifact_omits_empty_optional_sections_from_persistence():
+    identity = {"conversation_id": "conversation-1", "message_id": "message-1"}
+    artifact = validate_summary_output(
+        "CONTEXT\\nA useful summary.\\nRETAIN\\n- None\\nOPEN\\n- None.",
+        request_id="b" * 32,
+        source_type="conversation_message",
+        source_identity=identity,
+        purpose="conversation_message",
+    )
+
+    persisted = artifact.to_dict()
+    assert persisted["summary"] == "A useful summary."
+    assert "key_facts" not in persisted
+    assert "uncertainties" not in persisted
+
+    restored = validate_summary_artifact(
+        persisted,
+        source_type="conversation_message",
+        purpose="conversation_message",
+        source_identity=identity,
+    )
+    assert restored.key_facts == ()
+    assert restored.uncertainties == ()
+
 
 def test_summary_parser_discards_model_none_filler_in_optional_sections():
     artifact = validate_summary_output(
