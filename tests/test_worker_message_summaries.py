@@ -609,15 +609,21 @@ def test_worker_assistant_summary_uses_final_message_only_and_active_chat_max_to
         request_tag=77,
     )
 
-    assert captured["content"] == "The final assistant response."
-    assert "reasoning" not in captured["content"]
-    assert captured["max_tokens"] == 777
-    assert result["assistant_message_summary"] == "Assistant response summary."
-    assert progress_events == [{
-        "type": "progress",
-        "stage": "summary_model_generation",
-        "message": "Generating assistant summary.",
-    }]
+    if finish_reason == "length":
+        # A length-limited response is incomplete and must not be summarised.
+        assert captured == {}
+        assert "assistant_message_summary" not in result
+        assert progress_events == []
+    else:
+        assert captured["content"] == "The final assistant response."
+        assert "reasoning" not in captured["content"]
+        assert captured["max_tokens"] == 777
+        assert result["assistant_message_summary"] == "Assistant response summary."
+        assert progress_events == [{
+            "type": "progress",
+            "stage": "summary_model_generation",
+            "message": "Generating assistant summary.",
+        }]
 
 
 def test_worker_requires_per_message_summaries_for_aggregation():
