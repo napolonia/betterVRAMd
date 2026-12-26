@@ -864,7 +864,7 @@ def test_worker_compact_saved_summary_omits_absent_optional_sections(
         uncertainties=open_items,
     )
 
-    assert WorkerProcess._format_message_summary(None, artifact) == expected
+    assert WorkerProcess._format_message_summary(artifact) == expected
 
 
 def test_worker_strategy4_parses_sections_and_compacts_saved_summary():
