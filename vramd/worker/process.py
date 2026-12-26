@@ -369,23 +369,32 @@ class WorkerProcess:
 
     @staticmethod
     def _format_message_summary(artifact) -> str:
-        summary_lines = []
-        for line in artifact.summary.splitlines():
-            stripped = line.lstrip()
-            if stripped.startswith(("- ", "* ", "+ ")):
-                stripped = stripped[2:]
-            else:
-                marker, separator, remainder = stripped.partition(". ")
-                if separator and marker.isdigit():
-                    stripped = remainder
-            summary_lines.append(stripped)
-        summary = "\n".join(summary_lines).strip()
+        """Serialize validated summary sections into compact persisted text."""
+        def compact(value: str) -> str:
+            return " ".join(value.split())
+
+        summary = compact(artifact.summary)
         parts = [summary] if summary else []
-        if artifact.key_facts:
-            parts.append("RETAIN:\n" + "\n".join(f"- {fact}" for fact in artifact.key_facts))
-        if artifact.uncertainties:
-            parts.append("OPEN:\n" + "\n".join(f"- {item}" for item in artifact.uncertainties))
-        return "\n\n".join(parts)
+
+        def unique_details(values):
+            details = []
+            seen = set()
+            for value in values:
+                detail = compact(value)
+                normalized = detail.casefold()
+                if not detail or normalized in seen or normalized == summary.casefold():
+                    continue
+                seen.add(normalized)
+                details.append(detail)
+            return details
+
+        facts = unique_details(artifact.key_facts)
+        uncertainties = unique_details(artifact.uncertainties)
+        if facts:
+            parts.append("RETAIN: " + "; ".join(facts))
+        if uncertainties:
+            parts.append("OPEN: " + "; ".join(uncertainties))
+        return " ".join(parts)
 
     def _summarize_conversation_message(
         self,
@@ -480,18 +489,8 @@ class WorkerProcess:
                 message_id,
                 result.text,
             )
-            summary_lines = []
-            for raw_line in result.text.splitlines():
-                line = raw_line.strip()
-                if not line:
-                    continue
-                if line.startswith(("- ", "* ", "+ ")):
-                    line = line[2:].strip()
-                summary_lines.append(f"- {line}")
-            if not summary_lines:
-                raise ValueError("Strategy 4 returned an empty summary.")
             artifact = validate_summary_output(
-                "CONTEXT\n" + "\n".join(summary_lines),
+                result.text,
                 request_id=uuid.uuid4().hex,
                 source_type="conversation_message",
                 source_identity={
