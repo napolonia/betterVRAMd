@@ -370,6 +370,8 @@ def test_backend_maps_dedicated_summary_minimum_context_error():
 
     assert isinstance(caught.value, InferenceContextBudgetError)
     assert caught.value.code == "minimum_context_size"
+    assert caught.value.generation_status == "failed"
+    assert caught.value.acceptance_status == "not_evaluated"
     client.request.assert_called_once_with(
         "summary",
         {"message": "A message to summarize."},
