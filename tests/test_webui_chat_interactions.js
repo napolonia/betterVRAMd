@@ -1421,5 +1421,6 @@ test("Library image previews allow blob CSP and release object URLs only after d
   assert.match(preview, /image\.src = objectUrl;[\s\S]*?URL\.revokeObjectURL\(previousObjectUrl\)/);
   assert.match(preview, /libraryPreviewRequestFileId/);
   assert.match(preview, /window\.addEventListener\("pagehide", closeLibraryPreview\)/);
+  assert.match(app, /activeViewName === "library" && selected !== "library"\) closeLibraryPreview\(\)/);
   assert.match(app, /libraryPreviewFileId === file\.id \|\| libraryPreviewRequestFileId === file\.id/);
 });
