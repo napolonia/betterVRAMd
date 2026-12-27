@@ -521,6 +521,14 @@ class ManagedContextSessionStore:
                 copy.deepcopy(current.get("compacted_message_ids", []))
                 if current is not None else []
             ),
+            "compacted_tool_event_ids": (
+                copy.deepcopy(current.get("compacted_tool_event_ids", []))
+                if current is not None else []
+            ),
+            "compacted_tool_summary_count": (
+                current.get("compacted_tool_summary_count", 0)
+                if current is not None else 0
+            ),
         }
         with self._lock:
             current = self._sessions.get(turn_id)
@@ -1020,6 +1028,28 @@ class ManagedContextSessionStore:
                 ):
                     entries = copy.deepcopy(session["aggregated_history_entries"])
                     removed_entry = entries.pop(0)
+                    removed_message_id = removed_entry.get("message_id")
+                    removed_tool_event_id = removed_entry.get("tool_event_id")
+                    removed_tool_call_id = removed_entry.get("tool_call_id")
+                    if isinstance(removed_tool_event_id, str) and removed_tool_event_id:
+                        # Call JSON and its optional result summary are one
+                        # historical Tool exchange; trim them together.
+                        removed_tool_entries = [
+                            entry for entry in entries
+                            if entry.get("tool_event_id") == removed_tool_event_id
+                        ]
+                        entries = [
+                            entry for entry in entries
+                            if entry.get("tool_event_id") != removed_tool_event_id
+                        ]
+                        session["compacted_tool_summary_count"] += 1
+                        if removed_tool_event_id not in session["compacted_tool_event_ids"]:
+                            session["compacted_tool_event_ids"].append(removed_tool_event_id)
+                    else:
+                        removed_tool_entries = []
+                        if isinstance(removed_message_id, str) and removed_message_id:
+                            session["compacted_message_count"] += 1
+                            session["compacted_message_ids"].append(removed_message_id)
                     revised_messages, revised_provenance = self._replace_aggregated_history_context(
                         session["messages"],
                         session["provenance"],
@@ -1034,13 +1064,19 @@ class ManagedContextSessionStore:
                         provenance=revised_provenance,
                     )
                     session["aggregated_history_entries"] = entries
-                    session["compacted_message_count"] += 1
-                    session["compacted_message_ids"].append(removed_entry["message_id"])
+                    session["aggregated_history_source_ids"] = [
+                        entry["message_id"] for entry in entries
+                        if isinstance(entry.get("message_id"), str)
+                    ]
+                    session["message_summary_aggregation_applied"] = bool(entries)
                     logger.warning(
-                        "[CONTEXT_TRACE] phase=history_trim_oldest_message request=%s turn=%s stage=%s sequence=%s revision=%s removed_message=%s removed_representation=aggregated_message_summaries remaining_aggregated_message_ids=%s remaining_history_messages=%s",
+                        "[CONTEXT_TRACE] phase=history_trim_oldest_summary_entry request=%s turn=%s stage=%s sequence=%s revision=%s removed_message=%s removed_tool_event=%s removed_tool_call=%s removed_tool_entry_count=%s remaining_aggregated_message_ids=%s remaining_history_entries=%s",
                         model_turn_request_id, turn_id, session["stage_id"],
                         session["stage_sequence"], session["candidate_revision"],
-                        removed_entry["message_id"],
+                        removed_message_id or "unavailable",
+                        removed_tool_event_id or "unavailable",
+                        removed_tool_call_id or "unavailable",
+                        1 + len(removed_tool_entries),
                         ",".join(
                             entry["message_id"] for entry in entries
                             if isinstance(entry, Mapping)
