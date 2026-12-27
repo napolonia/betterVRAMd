@@ -164,6 +164,16 @@ test("Toolbox Settings separates the global auto-start master from per-Tool sett
   assert.match(app, /selectedToolboxView === "toolbox-settings"\) void refreshToolboxSettings\(\)/);
   assert.match(html, /These controls do not automatically activate a Tool in a conversation/);
   assert.match(server, /mutation_guard\(plugin_id, stop_if_active=True\)/);
+  assert.match(server, /summary_enabled_default/);
+  assert.match(server, /summary_enabled_override/);
+  assert.match(server, /plugin_tool_summary_preferences\.get_override/);
+  assert.match(server, /\/v1\/plugins\/tools\/summary-preference/);
+  assert.match(server, /set_override\(\s*plugin_id, component_id, summary_enabled\s*\)/);
+  assert.match(app, /data-toolbox-summary-enabled/);
+  assert.match(app, /data-toolbox-summary-reset/);
+  assert.match(app, /setToolboxToolSummaryPreference/);
+  assert.match(app, /Summarise this Tool's results when needed/);
+  assert.match(app, /Use manifest default/);
 });
 
 
