@@ -2366,7 +2366,7 @@ def test_queued_context_refresh_records_library_source_and_materialized_revision
     },)
 
 
-def test_context_compaction_leaves_canonical_messages_tool_protocol_and_attachments_unchanged(
+def test_context_budget_failure_leaves_canonical_messages_tool_protocol_and_attachments_unchanged(
     conversation_api,
 ):
     manager, _base = conversation_api
@@ -2477,20 +2477,16 @@ def test_context_compaction_leaves_canonical_messages_tool_protocol_and_attachme
         "media_position_count": None,
     })
 
-    assert decision["decision"] == "revise"
+    assert decision["decision"] == "fail"
+    assert decision["error"]["code"] == "context_budget_exceeded"
+    assert "model input budget" in decision["error"]["message"]
     original_canonical_ids = [
         item["message_id"]
         for item in request.context_provenance
         if item["kind"] == "canonical_history"
     ]
-    revised_canonical_ids = [
-        item["message_id"]
-        for item in decision["provenance"]
-        if item["kind"] == "canonical_history"
-    ]
-    # Context compaction removes exactly one oldest history message per revision.
-    assert revised_canonical_ids == original_canonical_ids[1:]
-    assert older_assistant["id"] in revised_canonical_ids
+    assert older_user["id"] in original_canonical_ids
+    assert older_assistant["id"] in original_canonical_ids
     assert database.get_conversation(conversation["id"]) == conversation_before
     assert manager.attachment_store.get_image(
         image_reference["attachment_id"]
