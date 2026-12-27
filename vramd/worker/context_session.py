@@ -668,12 +668,12 @@ class ManagedContextSessionStore:
                         ",".join(current_user_message_ids),
                     )
                     logger.debug(
-                        "[CONTEXT_TRACE] phase=decision request=%s turn=%s stage=%s sequence=%s revision=%s decision=accept positions=%s usable_budget=%s requested_output=%s effective_output=%s safety_margin=%s summary_strategy=true",
+                        "[CONTEXT_TRACE] phase=decision request=%s turn=%s stage=%s sequence=%s revision=%s decision=accept positions=%s usable_budget=%s requested_output=%s effective_output=%s safety_margin=%s summary_strategy=%s",
                         model_turn_request_id, turn_id, session["stage_id"],
                         session["stage_sequence"], session["candidate_revision"],
                         measurements["model_position_count"], usable_budget,
                         measurements["output_token_limit"], effective_output_token_limit,
-                        safety_margin,
+                        safety_margin, self._message_summaries_enabled,
                     )
                     return accept_decision
 
