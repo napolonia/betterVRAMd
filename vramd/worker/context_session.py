@@ -541,22 +541,23 @@ class ManagedContextSessionStore:
             current.get("last_measurements")
             if isinstance(current, Mapping) else None
         )
-        if self._active_tool_summarization_enabled:
-            if isinstance(previous_measurements, Mapping):
-                self._ensure_active_tool_result_summaries(
-                    snapshot, previous_measurements, persist_only=True,
-                )
+        if snapshot.get("active_tool_result_sources"):
+            if self._active_tool_summarization_enabled:
+                if isinstance(previous_measurements, Mapping):
+                    self._ensure_active_tool_result_summaries(
+                        snapshot, previous_measurements, persist_only=True,
+                    )
+                else:
+                    logger.debug(
+                        "[TOOL_SUMMARY_TRACE] decision=skipped reason=prior_model_measurements_unavailable request=%s turn=%s stage=%s",
+                        model_turn_request_id, turn_id, stage_id,
+                    )
             else:
                 logger.debug(
-                    "[TOOL_SUMMARY_TRACE] decision=skipped reason=prior_model_measurements_unavailable request=%s turn=%s stage=%s",
+                    "[TOOL_SUMMARY_TRACE] decision=skipped reason=feature_disabled request=%s turn=%s stage=%s source_count=%s",
                     model_turn_request_id, turn_id, stage_id,
+                    len(snapshot["active_tool_result_sources"]),
                 )
-        elif snapshot.get("active_tool_result_sources"):
-            logger.debug(
-                "[TOOL_SUMMARY_TRACE] decision=skipped reason=feature_disabled request=%s turn=%s stage=%s source_count=%s",
-                model_turn_request_id, turn_id, stage_id,
-                len(snapshot["active_tool_result_sources"]),
-            )
 
         logger.debug(
             "[CONTEXT_TRACE] phase=prepare_complete request=%s turn=%s stage=%s sequence=%s messages=%s summary_lookup_attempted=%s summary_generation_attempted=%s summary_applied=%s per_message_lookup_attempted=%s per_message_checked_ids=%s per_message_hit_ids=%s per_message_missing_ids=%s per_message_substituted_ids=%s per_message_aggregated_ids=%s aggregation_enabled=%s aggregated_entry_count=%s",
