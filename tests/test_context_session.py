@@ -1925,7 +1925,7 @@ def test_active_tool_summaries_only_include_explicitly_enabled_tools():
     assert len(generated) == 1
     assert "lookup_enabled" in generated[0]
     assert outcome["messages"][2]["content"].startswith(
-        "Completed Tool result summary"
+        "Completed Tool exchange summary"
     )
     assert outcome["messages"][3]["content"] == {"value": "disabled-source"}
     assert outcome["provenance"][2]["origin"] == "native_tool_result_summary"
