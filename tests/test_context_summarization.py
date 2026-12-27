@@ -498,38 +498,23 @@ def test_summary_prompt_uses_plain_text_content_when_source_has_no_images():
     assert "[ASSISTANT]\nThe assistant answered." in content
 
 
-@pytest.mark.parametrize(
-    ("role", "expected_instruction", "unexpected_instruction"),
-    [
-        (
-            "user",
-            "Summarize the user's actual request",
-            "Summarize only what the assistant actually said",
-        ),
-        (
-            "assistant",
-            "Summarize only what the assistant actually said",
-            "Summarize the user's actual request",
-        ),
-    ],
-)
-def test_conversation_message_prompt_uses_role_specific_instructions(
-    role, expected_instruction, unexpected_instruction
-):
+@pytest.mark.parametrize("role", ["user", "assistant"])
+def test_conversation_message_prompt_uses_one_shared_instruction_with_author_metadata(role):
     source = "The story is titled The Whispering Willow."
     messages = build_summary_messages(
         request_id="5" * 32,
         source_type="conversation_message",
         source_identity={"message_id": "message-1", "role": role},
         purpose="conversation_message",
-        source_material=f"MESSAGE ROLE: {role}\n\n{source}",
+        source_material=f"MESSAGE ROLE: {role}\\n\\n{source}",
     )
 
     prompt = messages[1]["content"]
     assert "Summarize this single message" in prompt
-    assert expected_instruction in prompt
-    assert unexpected_instruction not in prompt
-    assert "Preserve titles, named entities" in prompt
+    assert f"Source author: {role}." in prompt
+    assert "Summarize only this source message, regardless of who authored it." in prompt
+    assert "central subject or intent" in prompt
+    assert "Do not infer the other participant's intent" in prompt
     assert source in prompt
 
 
