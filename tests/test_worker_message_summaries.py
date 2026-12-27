@@ -97,15 +97,14 @@ def test_worker_prepares_only_the_current_user_message_summary(monkeypatch):
     assert len(generation_calls) == 1
     assert generation_calls[0][1]["max_tokens"] == 300
     assert generation_calls[0][1]["max_input_tokens"] == 1645
-    assert database.get_message_summary("user-1", "a" * 64) is None
-    assert database.get_message_summary("assistant-1", "b" * 64) is None
-    assert database.get_message_summary("current-user", "d" * 64) == (
-        "A compact per-message summary."
-    )
-    assert database.get_message_summary("not-selected", "c" * 64) is None
-
     # A newly received message is summarized directly without a persistence lookup.
     assert database.lookup_calls == []
+    assert database.summaries.get("user-1") is None
+    assert database.summaries.get("assistant-1") is None
+    assert database.summaries.get("current-user") == (
+        "d" * 64, "A compact per-message summary."
+    )
+    assert database.summaries.get("not-selected") is None
 
 
 
