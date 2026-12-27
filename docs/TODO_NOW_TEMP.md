@@ -158,7 +158,7 @@ Temporary next-session checklist. Implement remaining items in small slices, val
 - A separate, unrelated History UI fix is recorded as Slice 2.b in `docs/TOOL_RESULT_SUMMARISATION_SLICE_TEMP.md`: progressive delete feedback in History menu → History page, following the existing current-chat delete behaviour, plus a Select all control scoped to each day group. Do not mix it into Worker integration.
 
 - Slice 3 is now closed after the user ran the agreed focused regression command: **392/392 Python tests passed** across Tool events, Context Session, Worker Process integration, API server, and Conversation Database. The earlier eight failures are resolved. The user also reported **86/86 JavaScript tests passed** in the preceding run. No tests were run by the assistant.
-- Next: Slice 3.b is a rename-only change: rename the existing Strategy 4 setting and references to **Dedicated IPC**. Dedicated IPC routing, Tool-exchange integration, eligibility, fallback, and multimodal behaviour already exist and must remain unchanged. Follow the detailed scope and boundaries in the slice document.
+- Next: Slice 3.b is a rename-only change: rename the existing legacy setting identifier and references to **Dedicated IPC**. Dedicated IPC routing, Tool-exchange integration, eligibility, fallback, and multimodal behaviour already exist and must remain unchanged. Follow the detailed scope and boundaries in the slice document.
 
 ## 15. Parked / deferred work
 
