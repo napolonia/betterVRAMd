@@ -467,8 +467,9 @@ def active_tool_result_source_identity(
     tool_call_id: str,
     tool_name: str,
     result_content: Any,
+    call_arguments: Any = None,
 ) -> dict[str, str]:
-    """Bind an active Tool-result summary to one completed call and exact result."""
+    """Bind an active Tool-exchange summary to one completed call and exact result."""
     if (
         not isinstance(turn_id, str) or not turn_id
         or not isinstance(tool_call_id, str) or not tool_call_id
@@ -481,6 +482,7 @@ def active_tool_result_source_identity(
             "tool_call_id": tool_call_id,
             "tool_name": tool_name,
             "status": "completed",
+            "call_arguments": call_arguments,
             "result_content": result_content,
         },
         label="Active Tool-result source",
@@ -499,12 +501,17 @@ def active_tool_result_source_material(
     *,
     tool_name: str,
     result_content: Any,
+    call_arguments: Any = None,
 ) -> str:
-    """Serialize a completed Tool result as untrusted, bounded summary material."""
+    """Serialize a completed Tool exchange as untrusted, bounded summary material."""
     if not isinstance(tool_name, str) or not tool_name:
         raise ContextSummaryError("Active Tool-result source has no Tool name.")
     return _canonical_json(
-        {"tool_name": tool_name, "result_content": result_content},
+        {
+            "tool_name": tool_name,
+            "call_arguments": call_arguments,
+            "result_content": result_content,
+        },
         label="Active Tool-result source material",
         max_bytes=32 * 1024 * 1024,
     )
