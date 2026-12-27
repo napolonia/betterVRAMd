@@ -630,6 +630,11 @@ class ManagedContextSessionStore:
                 )
                 if self._active_tool_summarization_enabled:
                     self._ensure_active_tool_result_summaries(session, measurements)
+                else:
+                    logger.debug(
+                        "[TOOL_SUMMARY_TRACE] decision=skipped reason=feature_disabled request=%s turn=%s stage=%s",
+                        model_turn_request_id, turn_id, session["stage_id"],
+                    )
                 if measurements["model_position_count"] <= usable_budget:
                     # Summary substitution is only an optimisation. A candidate
                     # that fits must be accepted without trimming any history.
@@ -1448,8 +1453,18 @@ class ManagedContextSessionStore:
     ) -> None:
         """Generate and persist opted-in completed Tool summaries before inference."""
         sources = session.get("active_tool_result_sources")
-        if not isinstance(sources, Mapping):
+        if not isinstance(sources, Mapping) or not sources:
+            logger.debug(
+                "[TOOL_SUMMARY_TRACE] decision=skipped reason=no_completed_tool_results request=%s turn=%s stage=%s",
+                session.get("model_turn_request_id"), session.get("turn_id"),
+                session.get("stage_id"),
+            )
             return
+        logger.debug(
+            "[TOOL_SUMMARY_TRACE] decision=checking request=%s turn=%s stage=%s source_count=%s",
+            session.get("model_turn_request_id"), session.get("turn_id"),
+            session.get("stage_id"), len(sources),
+        )
         attempted = set(session.get("active_tool_summary_attempted_call_ids", []))
         summaries = session.setdefault("active_tool_result_summaries", {})
         if not isinstance(summaries, dict):
@@ -1476,8 +1491,10 @@ class ManagedContextSessionStore:
                 continue
             if provenance.get("summary_enabled") is not True:
                 logger.debug(
-                    "[CONTEXT_TRACE] phase=tool_result_summary decision=skipped reason=tool_preference_disabled request=%s turn=%s call=%s",
-                    session.get("model_turn_request_id"), session.get("turn_id"), call_id,
+                    "[TOOL_SUMMARY_TRACE] decision=skipped reason=tool_preference_disabled request=%s turn=%s stage=%s call=%s event=%s",
+                    session.get("model_turn_request_id"), session.get("turn_id"),
+                    session.get("stage_id"), call_id,
+                    source.get("tool_event_id") or "unavailable",
                 )
                 continue
             original_message = source.get("message")
@@ -1538,6 +1555,12 @@ class ManagedContextSessionStore:
                             identity["source_sha256"], artifact.request_id,
                         )
                         continue
+                logger.debug(
+                    "[TOOL_SUMMARY_TRACE] decision=cache_miss request=%s turn=%s stage=%s call=%s event=%s source_sha256=%s",
+                    session.get("model_turn_request_id"), session.get("turn_id"),
+                    session.get("stage_id"), call_id, tool_event_id,
+                    identity["source_sha256"],
+                )
 
             if not isinstance(tool_event_id, str) or not tool_event_id:
                 logger.debug(
