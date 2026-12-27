@@ -484,7 +484,7 @@ def validate_manifest(payload: Any) -> dict[str, Any]:
         if version == 2:
             common |= {"provides", "requires"}
         if component_type == "tool":
-            allowed = common | {"actions", "config_schema"}
+            allowed = common | {"actions", "config_schema", "summary_enabled"}
         elif component_type == "integration":
             allowed = common | {"integration_type", "config_schema", "runtime"}
         elif component_type == "service":
@@ -539,6 +539,15 @@ def validate_manifest(payload: Any) -> dict[str, Any]:
             "description": description.strip() if isinstance(description, str) else "",
             "dependencies": normalized_dependencies,
         }
+        if component_type == "tool":
+            summary_enabled = raw.get("summary_enabled", False)
+            if type(summary_enabled) is not bool:
+                issues.append(ManifestIssue(
+                    f"{path}.summary_enabled",
+                    "must be a boolean when declared",
+                ))
+                summary_enabled = False
+            normalized["summary_enabled"] = summary_enabled
         if version == 2:
             normalized_provides, normalized_requires = _validate_provider_metadata(
                 raw, component_type, path, issues, declared_provider_ids
