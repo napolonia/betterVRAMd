@@ -6816,7 +6816,21 @@
     }
     for (const [label, rows] of groups) {
       const group = addText(area, "section", "", "history-group");
-      addText(group, "h3", label, "history-group-heading");
+      const heading = addText(group, "h3", "", "history-group-heading");
+      const groupSelectLabel = addText(heading, "label", "", "history-group-select-label");
+      const groupSelect = document.createElement("input");
+      groupSelect.type = "checkbox";
+      groupSelect.className = "conversation-select history-group-select";
+      groupSelect.dataset.selectHistoryGroup = label;
+      const groupSelectedCount = rows.filter((conversation) =>
+        historySelectedConversationIds.has(conversation.id)
+      ).length;
+      groupSelect.checked = rows.length > 0 && groupSelectedCount === rows.length;
+      groupSelect.indeterminate = groupSelectedCount > 0 && groupSelectedCount < rows.length;
+      groupSelect.disabled = rows.length === 0;
+      groupSelect.setAttribute("aria-label", "Select all conversations in " + label);
+      groupSelectLabel.appendChild(groupSelect);
+      groupSelectLabel.appendChild(document.createTextNode(label));
       for (const conversation of rows) {
         const row = addText(group, "div", "", "conversation-row");
         const selectLabel = addText(row, "label", "", "conversation-select-label");
@@ -7720,6 +7734,19 @@
   });
 
   byId("conversation-history").addEventListener("change", (event) => {
+    const groupCheckbox = event.target.closest("input[data-select-history-group]");
+    if (groupCheckbox) {
+      const group = groupCheckbox.closest(".history-group");
+      group?.querySelectorAll("input[data-select-conversation]").forEach((checkbox) => {
+        const id = checkbox.dataset.selectConversation;
+        if (groupCheckbox.checked) historySelectedConversationIds.add(id);
+        else historySelectedConversationIds.delete(id);
+      });
+      renderConversationHistory();
+      [...byId("conversation-history").querySelectorAll("input[data-select-history-group]")]
+        .find((item) => item.dataset.selectHistoryGroup === groupCheckbox.dataset.selectHistoryGroup)?.focus();
+      return;
+    }
     const checkbox = event.target.closest("input[data-select-conversation]");
     if (!checkbox) return;
     const selectedId = checkbox.dataset.selectConversation;
@@ -7761,9 +7788,18 @@
       {confirmLabel: "Delete", tone: "danger"}
     )) return;
 
+    const operationId = beginOperationFeedback(
+      "Delete selected conversations",
+      "Deleting " + count + " selected conversation(s) and their saved image attachments…"
+    );
     const deletedIds = [];
     let failure = null;
-    for (const conversation of selectedRows) {
+    for (const [index, conversation] of selectedRows.entries()) {
+      updateOperationFeedback(
+        operationId,
+        "Deleting chat " + (index + 1) + " of " + count + "…",
+        Math.round((index / count) * 100)
+      );
       try {
         await api("/v1/conversations/" + encodeURIComponent(conversation.id), {
           method: "DELETE",
@@ -7781,11 +7817,14 @@
     }
     await refreshConversationHistory();
     if (failure) {
-      notice("Deleted " + deletedIds.length + " of " + count + " selected conversations. " + formatError(failure));
+      failOperationFeedback(
+        operationId,
+        new Error("Deleted " + deletedIds.length + " of " + count + " selected conversations. " + formatError(failure))
+      );
     } else {
       historySelectedConversationIds.clear();
       renderConversationHistory();
-      notice("Deleted " + count + " conversation(s).");
+      completeOperationFeedback(operationId, "Deleted " + count + " conversation(s).");
     }
   }
 
