@@ -134,23 +134,32 @@ Implementation record:
 
 ### Slice 3.a — Library page search and preview fix (independent WebUI work)
 
-**Status:** Planned as an independent UI slice. It is unrelated to Tool-result summarisation and must not alter Slice 3 or Context Management behaviour.
+**Status:** Implemented; awaiting user-run regression tests and live WebUI verification. This remains an independent UI slice, unrelated to Tool-result summarisation and Context Management.
 
-**Scope:**
+**Scope and implementation:**
 
-- [ ] Add a search field to the **Library** page that filters the displayed image/document list by name and type.
-- [ ] Make matching case-insensitive and update the visible list as the user types.
-- [ ] Ensure the filter searches the item's displayed name and its actual type/category (for example, image or document), without changing the underlying Library contents or selection state.
-- [ ] Preserve the existing empty-library state and provide a clear no-matches state when a query returns no items.
-- [ ] Investigate the Library preview URL lifecycle and the server's Content Security Policy.
-- [ ] Fix image previews that currently use a `blob:` object URL but are blocked by `img-src 'self' data:`. The example browser error identifies the missing `blob:` source allowance; verify the correct CSP directive and preview lifecycle before choosing the smallest safe fix.
-- [ ] Ensure preview works for supported Library image types and that object URLs are released/revoked at the appropriate lifecycle point, without invalidating an image while it is still displayed.
-- [ ] Add focused WebUI/API regression coverage for filtering and preview behaviour, including the CSP policy where appropriate.
-- [ ] User verifies the Library search and actual image preview in the running WebUI.
+- [x] Add a search field to the **Library** page that filters the currently loaded image/document rows by name and type.
+- [x] Make matching case-insensitive and update the visible list as the user types.
+- [x] Search the filename, extension, MIME type, and derived `image`/`document` category without changing the underlying `libraryRows` data.
+- [x] Preserve the existing empty-library state and provide a distinct no-matches state.
+- [x] Inspect the Library preview URL lifecycle and both server Content Security Policy declarations.
+- [x] Allow `blob:` in `img-src` while keeping the other CSP directives unchanged.
+- [x] Guard overlapping preview requests with a sequence ID. Track the displayed file separately from a pending preview request so deleting either invalidates the relevant preview safely.
+- [x] Release image object URLs after detaching the image source when closing the preview, switching to a text preview, deleting the previewed/requested file, or leaving the page. When replacing an image preview, assign the new URL before revoking the previous URL so the displayed image is not invalidated.
+- [x] Add focused WebUI regression contracts for search and preview lifecycle, plus an API static-asset test for the CSP directive.
+- [ ] User runs the focused regression tests and verifies Library search and actual image previews in the running WebUI.
+
+**Implementation record:**
+
+- Search is client-side over the rows currently loaded in the Library list. Rows loaded through **Load more** are included as they are appended. Matching checks filename, extension, MIME type, and the derived image/document category; it does not mutate the source rows or affect Library storage.
+- The empty Library message remains tied to there being no stored rows. A non-empty Library with zero visible matches displays **No Library files match this search.**
+- Both HTML/static and JSON responses now send `img-src 'self' data: blob:`; scripts, styles, connections, objects, base URI, and frame ancestor restrictions are unchanged.
+- Preview request sequencing prevents a slower earlier fetch from replacing a newer preview. Object URLs are revoked only after the image is detached or a replacement URL is assigned.
+- Regression coverage was added to `tests/test_webui_chat_interactions.js` and `tests/test_api_server.py`. The assistant has not run tests.
 
 **Explicitly out of scope:** changes to Library storage/API semantics, document parsing/rendering redesign, unrelated Library UI changes, and all Tool-result summarisation or Context Management behaviour.
 
-**Acceptance:** Users can quickly find images and documents by name or type, and selecting Preview displays the actual image instead of a broken/blocked preview. The browser console has no CSP violation for the preview image.
+**Acceptance:** Users can find loaded images and documents by name or type, and selecting Preview displays the actual image without a CSP violation.
 
 ### Slice 4 — End-to-end verification and documentation
 
