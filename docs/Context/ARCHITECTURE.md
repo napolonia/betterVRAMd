@@ -672,16 +672,16 @@ The independent settings are \`context.message_summaries_enabled\` (Strategy 1) 
 
 ### Dedicated IPC: single-message summary generation
 
-Dedicated IPC is an opt-in generation-path switch for Strategy 1 per-message summaries. It does not change the summary lifecycle, source identity, artifact validation, persistence schema, or historical aggregation.
+Dedicated IPC is the existing opt-in generation transport for eligible text-only per-message and Tool-result summaries. It does not introduce a separate summary lifecycle. It does not change the summary lifecycle, source identity, artifact validation, persistence schema, or historical aggregation.
 
-- \`context.summary_strategy4_enabled\` defaults to \`false\`.
+- \`context.dedicated_ipc_enabled\` defaults to \`false\`.
 - When disabled, the existing normal \`chat_completion\` summary-generation path is unchanged.
-- When enabled for a text-only user or assistant message, the Worker sends the original message text as the sole \`message\` field to llama.cpp's dedicated \`summary\` IPC command. It does not send the application-built summary prompt, conversation history, or app-side generation settings.
+- When enabled for an eligible text-only per-message or Tool-result summary, the Worker sends the original source text as the sole \`message\` field to llama.cpp's dedicated \`summary\` IPC command. It does not send the application-built summary prompt, conversation history, or app-side generation settings.
 - llama.cpp owns its summary prompt, tokenizer accounting, output budget, context check, and completion detection.
 - The plain-text response is adapted into the existing \`CONTEXT\` section and passed through the same Context summary artifact validation and persistence path. \`RETAIN\` and \`OPEN\` remain optional and empty when the dedicated response does not provide them.
 - Dedicated IPC metrics are retained in inference diagnostics and logged by the Worker; they do not alter the persisted per-message summary schema.
 - The dedicated command accepts one text message. Multimodal messages continue through the existing normal chat-completion summary path.
 - A failed, oversized, or incomplete Dedicated IPC summary is treated as an optional summary failure. The canonical source message remains untouched and inference continues using the existing missing-summary behaviour.
 
-Dedicated IPC selects how an eligible single message is summarized; it is not a new history representation strategy and does not change Strategy 0, 1, 2, or 3 behaviour.
+Dedicated IPC selects the existing generation transport for eligible summary sources; it is not a new history representation strategy and does not change Strategy 0, 1, 2, or 3 behaviour.
 
