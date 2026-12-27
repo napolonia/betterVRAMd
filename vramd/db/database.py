@@ -2860,7 +2860,9 @@ class ConversationDatabase:
                              AND m.role = 'user' AND m.is_backup = 0
                            ORDER BY m.position DESC LIMIT 1
                        ) AS request_position,
-                       r.artifact_json AS result_artifact_json
+                       r.artifact_json AS result_artifact_json,
+                       r.tool_call_id AS result_tool_call_id,
+                       r.tool_name AS result_tool_name
                 FROM conversation_tool_call_summaries AS s
                 JOIN tool_events AS e ON e.id = s.tool_event_id
                 LEFT JOIN conversation_tool_result_summaries AS r
@@ -2902,7 +2904,11 @@ class ConversationDatabase:
             ):
                 continue
             result_artifact = None
-            if isinstance(row["result_artifact_json"], str):
+            if (
+                row["result_tool_call_id"] == row["tool_call_id"]
+                and row["result_tool_name"] == row["tool_name"]
+                and isinstance(row["result_artifact_json"], str)
+            ):
                 try:
                     result_artifact = json.loads(row["result_artifact_json"])
                 except (TypeError, ValueError, json.JSONDecodeError):
