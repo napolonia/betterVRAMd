@@ -1820,6 +1820,52 @@ def test_active_tool_summaries_only_include_explicitly_enabled_tools():
     ]
 
 
+def test_active_tool_summary_global_gate_off_suppresses_generation_and_progress():
+    turn_id = "turn-tool-summary-global-gate-off"
+    original_result = {"value": "original"}
+    messages = [
+        {"role": "user", "content": "Inspect the source."},
+        {"role": "assistant", "content": None, "tool_calls": [{
+            "id": "call-gated", "type": "function",
+            "function": {"name": "lookup_gated", "arguments": "{}"},
+        }]},
+        {"role": "tool", "tool_call_id": "call-gated", "content": original_result},
+    ]
+    provenance = [
+        {"kind": "canonical_history", "message_id": "source-gated", "position": 0,
+         "selection_kind": "current_user", "source_fingerprint": "e" * 64, "role": "user"},
+        {"kind": "active_turn_addition", "origin": "native_tool_call", "turn_id": turn_id,
+         "message_index": 1, "role": "assistant", "tool_call_ids": ["call-gated"]},
+        {"kind": "active_turn_addition", "origin": "native_tool_result", "turn_id": turn_id,
+         "status": "completed", "summary_enabled": True, "message_index": 2,
+         "role": "tool", "tool_call_ids": ["call-gated"]},
+    ]
+    generated = []
+    progress_events = []
+    store = ManagedContextSessionStore(
+        active_tool_summarization_enabled=False,
+        summary_generator=lambda *args, **kwargs: generated.append((args, kwargs)),
+        summary_progress_callback=lambda stage, message: progress_events.append((stage, message)),
+    )
+    store.handle_event(
+        761,
+        prepare_event(turn_id, messages=messages, provenance=provenance),
+    )
+
+    outcome = store.handle_event(
+        761,
+        validate_event(turn_id, model_position_count=5000),
+    )
+
+    assert outcome["decision"] == "fail"
+    assert generated == []
+    assert progress_events == []
+    snapshot = store.get_session(turn_id)
+    assert snapshot["messages"] == messages
+    assert snapshot["provenance"] == provenance
+    assert snapshot["active_tool_summary_attempted_call_ids"] == []
+
+
 def test_active_tool_summary_defaults_to_disabled_without_explicit_preference():
     turn_id = "turn-tool-summary-default-off"
     messages = [
