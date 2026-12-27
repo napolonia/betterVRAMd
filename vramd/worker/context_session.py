@@ -1532,20 +1532,34 @@ class ManagedContextSessionStore:
                     if artifact is not None:
                         summaries[call_id] = artifact.to_dict()
                         logger.debug(
-                            "[CONTEXT_TRACE] phase=tool_result_summary decision=reused request=%s turn=%s stage=%s call=%s event=%s source_sha256=%s",
+                            "[TOOL_SUMMARY_TRACE] decision=reused request=%s turn=%s stage=%s call=%s event=%s source_sha256=%s summary_request=%s",
                             session.get("model_turn_request_id"), session.get("turn_id"),
                             session.get("stage_id"), call_id, tool_event_id,
-                            identity["source_sha256"],
+                            identity["source_sha256"], artifact.request_id,
                         )
                         continue
 
+            if not isinstance(tool_event_id, str) or not tool_event_id:
+                logger.debug(
+                    "[TOOL_SUMMARY_TRACE] decision=skipped reason=durable_tool_event_id_unavailable request=%s turn=%s stage=%s call=%s source_sha256=%s",
+                    session.get("model_turn_request_id"), session.get("turn_id"),
+                    session.get("stage_id"), call_id, identity["source_sha256"],
+                )
             if self._summary_generator is None:
                 logger.debug(
-                    "[CONTEXT_TRACE] phase=tool_result_summary decision=skipped reason=summary_generator_unavailable request=%s turn=%s call=%s",
-                    session.get("model_turn_request_id"), session.get("turn_id"), call_id,
+                    "[TOOL_SUMMARY_TRACE] decision=skipped reason=summary_generator_unavailable request=%s turn=%s stage=%s call=%s event=%s source_sha256=%s",
+                    session.get("model_turn_request_id"), session.get("turn_id"),
+                    session.get("stage_id"), call_id, tool_event_id or "unavailable",
+                    identity["source_sha256"],
                 )
                 continue
 
+            logger.debug(
+                "[TOOL_SUMMARY_TRACE] decision=generation_started request=%s turn=%s stage=%s call=%s event=%s source_sha256=%s",
+                session.get("model_turn_request_id"), session.get("turn_id"),
+                session.get("stage_id"), call_id, tool_event_id or "unavailable",
+                identity["source_sha256"],
+            )
             if not progress_reported and self._summary_progress_callback is not None:
                 self._summary_progress_callback(
                     "active_tool_result_summary",
@@ -1626,12 +1640,20 @@ class ManagedContextSessionStore:
                         source_identity=identity,
                         artifact=artifact_data,
                     )
-                logger.debug(
-                    "[CONTEXT_TRACE] phase=tool_result_summary decision=generated persisted=%s request=%s turn=%s stage=%s call=%s event=%s source_sha256=%s summary_request=%s",
-                    published, session.get("model_turn_request_id"), session.get("turn_id"),
-                    session.get("stage_id"), call_id, tool_event_id or "unavailable",
-                    identity["source_sha256"], artifact.request_id,
-                )
+                if published:
+                    logger.debug(
+                        "[TOOL_SUMMARY_TRACE] decision=saved request=%s turn=%s stage=%s call=%s event=%s source_sha256=%s summary_request=%s",
+                        session.get("model_turn_request_id"), session.get("turn_id"),
+                        session.get("stage_id"), call_id, tool_event_id,
+                        identity["source_sha256"], artifact.request_id,
+                    )
+                else:
+                    logger.debug(
+                        "[TOOL_SUMMARY_TRACE] decision=generated_not_saved reason=persistence_unavailable_or_source_mismatch request=%s turn=%s stage=%s call=%s event=%s source_sha256=%s summary_request=%s",
+                        session.get("model_turn_request_id"), session.get("turn_id"),
+                        session.get("stage_id"), call_id, tool_event_id or "unavailable",
+                        identity["source_sha256"], artifact.request_id,
+                    )
             except InferenceCancelledError:
                 raise
             except Exception as exc:
@@ -1643,7 +1665,7 @@ class ManagedContextSessionStore:
                     failure_code=self._summary_failure_code(exc),
                 )
                 logger.debug(
-                    "[CONTEXT_TRACE] phase=tool_result_summary decision=failed reason=%s request=%s turn=%s stage=%s call=%s event=%s source_sha256=%s",
+                    "[TOOL_SUMMARY_TRACE] decision=failed reason=%s request=%s turn=%s stage=%s call=%s event=%s source_sha256=%s",
                     self._summary_failure_code(exc), session.get("model_turn_request_id"),
                     session.get("turn_id"), session.get("stage_id"), call_id,
                     tool_event_id or "unavailable", identity["source_sha256"],
