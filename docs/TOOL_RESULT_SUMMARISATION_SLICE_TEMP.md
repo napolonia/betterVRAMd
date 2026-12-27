@@ -1,7 +1,7 @@
 # Tool-result Summarisation — Slice Plan (TEMP)
 
 **Branch:** `vmm-sleep-wake`  
-**Status:** Slices 0, 1, 2, and independent Slice 2.a are complete and user-validated. Independent History UI work is recorded as Slice 2.b.
+**Status:** Slices 0, 1, 2, and independent Slice 2.a are complete and user-validated. Independent History UI work is recorded as Slice 2.b. Slice 3 is undergoing final verification; Slice 3.b is planned for the Dedicated IPC rename.
 
 ## Goal
 
@@ -161,9 +161,35 @@ Implementation record:
 - [x] Add Worker registry coverage for event identity through immediate and approval-resumed handoffs.
 - [ ] Run the agreed targeted tests and review results with the user before closing Slice 3.
 
+### Slice 3.b — Rename Strategy 4 to Dedicated IPC everywhere
+
+**Status:** Planned; implementation not started.
+
+**Goal:** Replace the Strategy 4 name with **Dedicated IPC** consistently across the project. This is a terminology and identifier cleanup for the existing optional dedicated summary-generation route, not a change to how that route works.
+
+- [ ] Audit every Strategy 4 reference across application code, configuration/defaults/schema, API and settings surfaces, WebUI labels/help text, progress events, diagnostics/logging, tests/fixtures, comments, and all permanent and temporary documentation.
+- [ ] Rename the configuration setting from the Strategy 4-specific name to a clear Dedicated IPC name (proposed: `context.dedicated_ipc_enabled`), updating every reader, writer, default, validation rule, API representation, and UI control consistently.
+- [ ] Rename internal variables, constants, helper names, and test descriptions that encode the old Strategy 4 name, where doing so improves clarity and does not obscure historical context.
+- [ ] Use **Dedicated IPC** as the consistent human-readable name. Remove user-facing references to “Strategy 4”.
+- [ ] Preserve the existing dedicated llama.cpp `summary` IPC command and its wire contract. This slice renames the application feature/setting, not the underlying IPC command or protocol.
+- [ ] Preserve current behaviour exactly: opt-in/default state, text-only eligibility, multimodal fallback to normal chat-completion summarisation, prompt ownership, output adaptation, validation, persistence, metrics, and failure handling must not change.
+- [ ] Preserve existing user configuration values when the setting is renamed. Define and test compatibility/migration from the old key so an existing enabled or disabled preference is not silently reset; remove the compatibility path only if the project has no persisted user configuration to preserve.
+- [ ] Update architecture, IPC, configuration, implementation, and relevant feature documentation so the new name is authoritative and no stale active reference remains. Historical records may retain the old term only where explicitly labelled as historical.
+- [ ] Add focused regression coverage for renamed configuration loading/saving, defaults, API/UI exposure, progress/diagnostic naming, and unchanged dedicated-IPC routing/fallback behaviour.
+- [ ] Search the repository again for the old Strategy 4 identifier and wording; review every remaining match and explain any intentionally retained historical reference.
+- [ ] Review the complete rename and targeted test results with the user before closing Slice 3.b.
+
+**Boundaries:**
+
+- Do not change the dedicated `summary` IPC command name, request/response fields, native prompt, token accounting, or completion semantics.
+- Do not change which message types are eligible, when Dedicated IPC is selected, or the normal chat-completion fallback.
+- Do not couple Tool-exchange summaries to Dedicated IPC. Tool-exchange summaries retain their separate source type and generation lifecycle.
+- Do not change Strategy 1 per-message summary lifecycle, Strategy 3 aggregation, Strategy 0 trimming, or Tool summary persistence.
+- Do not treat this rename as permission for unrelated summary architecture changes.
+
 ### Slice 4 — End-to-end verification and documentation
 
-**Status:** Blocked until corrected Slice 3 is complete and reviewed.
+**Status:** Blocked until Slice 3 and Slice 3.b are complete and reviewed.
 
 - [ ] Verify the original Tool call and Tool result are saved unchanged.
 - [ ] Verify opted-in completed Tool results have a separate saved summary linked to the correct Tool event.
