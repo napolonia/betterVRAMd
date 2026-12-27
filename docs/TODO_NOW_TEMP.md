@@ -148,6 +148,22 @@ Temporary next-session checklist. Implement remaining items in small slices, val
 - The backlog already tracks Integration configuration/adapters, workspace-restricted read-only Files Tool, dependency/effective-policy explanation, operation cancellation and Force Quit, CLI Tool interaction parity, VRAM-intensive Tool coordination, Memory Tool, and platform enforcement/acceptance. Keep the detailed task definitions there rather than duplicating them in this handover.
 - P6-specific CLI Tool interaction remains part of P6. The broader P9 CLI capability review is planned after P6, not before it.
 
+## 16. Tool-result summarisation
+
+<badge>NEXT CONTEXT / TOOLBOX TASK · DECISIONS RECORDED</badge>
+
+- Add a `summary_enabled` setting to each Tool's manifest. This declares whether that Tool's result should be summarised by default.
+- Toolbox should expose the setting and allow the user to enable or disable result summarisation for each Tool. The user's setting overrides the manifest default.
+- Ensure the effective per-Tool setting is made available to `worker.py` and the Context Management path. The setting belongs to the Tool/Toolbox configuration, not hardcoded Tool-specific logic in Context Management.
+- Preserve Tool calls exactly as emitted: retain the original structured JSON, including the tool name and arguments. Do not summarise or rewrite the call.
+- When the Worker handles a model-issued Tool call, use the originating Tool's effective `summary_enabled` setting to decide whether to summarise its result. Tool results vary by Tool, so summarisation is opt-in per Tool rather than assumed for every result.
+- Keep the original Tool result in canonical conversation history. A generated summary is an additional compact representation for later context use, not a replacement or destructive rewrite of the result.
+- The result summary may also serve as a fallback when the original Tool result is too large to include in a subsequent model request and would otherwise trigger a maximum-token/context-budget warning. In that case, provide the summary to the model instead of the oversized raw result, where a valid summary is available. Preserve the original result in history.
+- If result summarisation is disabled, do not generate or substitute a summary for that Tool; retain the existing result-handling and context-budget behaviour.
+- The model's final assistant output continues to be summarised through the existing message-summary flow (Strategy 3 and, when enabled, Dedicated Summary / Strategy 4). This remains true whether or not the final answer refers to a Tool call or its result.
+- Do not require the final assistant summary to repeat Tool details that are already represented by a Tool-result summary. Preserve the relationship between the call, result and final answer where relevant.
+- Keep this as a focused implementation slice: first manifest and Toolbox user override, then Worker/Context Management propagation and result-summary lifecycle, then oversized-result fallback and regression coverage. No implementation is authorised by this TODO entry alone; validate each slice before proceeding.
+
 ## 15. Parked / deferred work
 
 - P7 Library/PDF browser acceptance remains deferred by the user's earlier decision. Do not schedule it unless the user reauthorizes it.
