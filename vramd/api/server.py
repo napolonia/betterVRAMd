@@ -2727,6 +2727,8 @@ class BetterVRAMdAPI:
         approval_token: str | None = None,
         tool_event_id: str | None = None,
         request_id: str | int | None = None,
+        tool_call_id: str | None = None,
+        tool_name: str | None = None,
         timeout: float = 30.0,
     ) -> dict[str, Any]:
         """Trusted action entrypoint with durable Tool-event lifecycle recording.
@@ -2765,6 +2767,8 @@ class BetterVRAMdAPI:
                 request_id=request_id,
                 arguments=arguments,
                 status="pending",
+                tool_call_id=tool_call_id,
+                tool_name=tool_name,
             )
             event_id = event["id"]
             event_status = "pending"
@@ -3621,7 +3625,7 @@ class BetterVRAMdAPI:
                 code="tool_call_batch_too_large",
             )
 
-        resolved: list[tuple[str, Any, dict[str, Any]]] = []
+        resolved: list[tuple[str, str, Any, dict[str, Any]]] = []
         seen_call_ids: set[str] = set()
         for call in tool_calls:
             call_id = getattr(call, "id", None)
@@ -3663,7 +3667,7 @@ class BetterVRAMdAPI:
                     "The model returned a Tool name that is not in its request catalog.",
                     code="tool_name_unrecognized",
                 )
-            resolved.append((call_id, binding, arguments))
+            resolved.append((call_id, function_name, binding, arguments))
 
         # Availability is rechecked by invoke_plugin_action. These flags are
         # application-owned context values, never derived from model output.
@@ -3672,7 +3676,7 @@ class BetterVRAMdAPI:
             if not functional_test_mode else None
         )
         outcomes: list[dict[str, Any]] = []
-        for call_id, binding, arguments in resolved:
+        for call_id, tool_name, binding, arguments in resolved:
             try:
                 if functional_test_mode:
                     # Demo exercises the real installed Tool process/runtime and
@@ -3692,6 +3696,8 @@ class BetterVRAMdAPI:
                         arguments,
                         execution_context,
                         request_id=request_id,
+                        tool_call_id=call_id,
+                        tool_name=tool_name,
                     )
             except ActionAuthorizationError as exc:
                 outcome = {
@@ -7741,6 +7747,11 @@ class BetterVRAMdAPI:
                     try:
                         summaries = owner.manager.conversation_database.list_message_summaries(
                             conversation_id
+                        )
+                        summaries["tool_calls"] = (
+                            owner.manager.conversation_database.list_tool_call_summaries(
+                                conversation_id
+                            )
                         )
                         summaries["tool_results"] = (
                             owner.manager.conversation_database.list_tool_result_summaries(
