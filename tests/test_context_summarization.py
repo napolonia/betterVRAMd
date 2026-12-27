@@ -499,26 +499,22 @@ def test_summary_prompt_uses_plain_text_content_when_source_has_no_images():
 
 
 @pytest.mark.parametrize("role", ["user", "assistant"])
-def test_conversation_message_prompt_uses_shared_compaction_instructions_without_role_boilerplate(role):
+def test_conversation_message_prompt_uses_one_shared_instruction_with_author_metadata(role):
     source = "The story is titled The Whispering Willow."
     messages = build_summary_messages(
         request_id="5" * 32,
         source_type="conversation_message",
         source_identity={"message_id": "message-1", "role": role},
         purpose="conversation_message",
-        source_material=source,
+        source_material=f"MESSAGE ROLE: {role}\n\n{source}",
     )
 
     prompt = messages[1]["content"]
     assert "Summarize this single message" in prompt
-    assert "Summarize only this source message." in prompt
+    assert f"Source author: {role}." in prompt
+    assert "Summarize only this source message, regardless of who authored it." in prompt
     assert "central subject or intent" in prompt
-    assert "Do not include author/role metadata" in prompt
-    assert "state that a section has no content" in prompt
-    assert "Omit empty sections entirely." in prompt
-    assert "preserve its exact wording rather than expanding it" in prompt
-    assert "Source author:" not in prompt
-    assert "MESSAGE ROLE:" not in prompt
+    assert "Do not infer the other participant's intent" in prompt
     assert source in prompt
 
 
