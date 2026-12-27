@@ -6985,7 +6985,7 @@
     byId("context-summary-title").textContent = "Conversation summaries";
     byId("context-summary-status").textContent =
       saved + " message summaries saved · " + missing + " missing · " + stale + " stale · "
-      + toolResults.length + " Tool-result summaries";
+      + toolResults.length + " Tool-call/result summaries";
 
     addText(
       content,
@@ -7038,12 +7038,12 @@
     }
 
     const toolSection = addText(content, "section", "", "context-tool-result-summary-section");
-    addText(toolSection, "h2", "Tool-result summaries", "context-message-summary-section-title");
+    addText(toolSection, "h2", "Tool-call/result summaries", "context-message-summary-section-title");
     if (!toolResults.length) {
       addText(
         toolSection,
         "p",
-        "No Tool-result summaries have been saved. Only successfully completed results from Tools with summarisation enabled are included.",
+        "No Tool-call/result summaries have been saved. Only successfully completed results from Tools with summarisation enabled are included.",
         "context-message-summary-empty"
       );
       return;
@@ -7064,11 +7064,11 @@
         "saved",
         "context-message-summary-status status-saved"
       );
-      status.setAttribute("aria-label", "Tool-result summary status: saved");
+      status.setAttribute("aria-label", "Tool-call/result summary status: saved");
       if (typeof toolResult.summary === "string" && toolResult.summary.trim()) {
         addText(card, "div", toolResult.summary, "context-message-summary-body");
       } else {
-        addText(card, "p", "The saved Tool-result summary is empty.", "context-message-summary-empty");
+        addText(card, "p", "The saved Tool-call/result summary is empty.", "context-message-summary-empty");
       }
       const details = [
         "Tool event: " + String(toolResult.tool_event_id || "unavailable"),
