@@ -512,7 +512,7 @@ def test_conversation_message_prompt_uses_one_shared_instruction_with_author_met
     prompt = messages[1]["content"]
     assert "Summarize this single message" in prompt
     assert f"MESSAGE ROLE: {role}" in prompt
-    assert "Summarize only this source message, regardless of who authored it." in prompt
+    assert "Summarize only the source message, regardless of who authored it;" in prompt
     assert "central subject or intent" in prompt
     assert "Do not infer the other participant's intent" in prompt
     assert source in prompt
@@ -662,7 +662,8 @@ def test_summary_prompt_has_distinct_map_and_reduce_instructions():
     assert "one ordered segment of a larger chat" in map_prompt
     assert "merging partial summaries" in reduce_prompt
     assert "do not copy the partial summaries verbatim" in reduce_prompt
-    assert "keep each retained fact linked to its attributes" in reduce_prompt
+    assert "Merge overlapping facts" in reduce_prompt
+    assert "remove duplicates" in reduce_prompt
 
 def test_summary_output_merges_repeated_sections_and_deduplicates_entries():
     artifact = validate_summary_output(
