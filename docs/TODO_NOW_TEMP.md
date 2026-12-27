@@ -160,6 +160,22 @@ Temporary next-session checklist. Implement remaining items in small slices, val
 - Slice 3 is now closed after the user ran the agreed focused regression command: **392/392 Python tests passed** across Tool events, Context Session, Worker Process integration, API server, and Conversation Database. The earlier eight failures are resolved. The user also reported **86/86 JavaScript tests passed** in the preceding run. No tests were run by the assistant.
 - Slice 3.b's rename-only implementation is complete and committed. The configuration field is now `context_dedicated_ipc_enabled` / `context.dedicated_ipc_enabled`; the old TOML, persisted JSON override, and environment-variable names remain accepted for compatibility. Dedicated IPC routing, Tool-exchange integration, eligibility, fallback, and multimodal behaviour were left unchanged. Await the user's full test run before closing the slice.
 
+
+### Slice 4.A — Summary display and persistence defects
+
+<badge>OPEN · DEFERRED TO TOMORROW</badge>
+
+Do not investigate or change implementation today. Resume this slice tomorrow and diagnose each issue before changing behaviour.
+
+- [ ] **Tool-call JSON summary display:** The conversation summary view shows “No Tool-call JSON summaries have been saved” even in a conversation where no Tool call was made. Determine why the empty-state section is displayed when there is no Tool-call event, and make the section accurately reflect whether a Tool call exists.
+- [ ] **Tool-result summary display:** The conversation summary view shows the “No Tool-result summaries” missing state and the explanatory text “Only completed results from opted-in Tools are summarised.” Check whether this empty state is being shown when there was no eligible Tool result, and distinguish “no applicable Tool result” from an eligible result whose summary is missing.
+- [ ] **Tool-result summary persistence:** A Tool-result summary can be generated successfully and within its token budget, yet publication raises `ValueError: Tool-result summary source identity or artifact is inconsistent.` (observed at `vramd/db/database.py:3087`). Diagnose which source-identity or artifact consistency condition fails. Do not weaken or remove validation as a workaround.
+- [ ] **Per-message summary persistence:** The 23:01 log also showed a generated, non-empty summary (`SOURCE B`) rejected by `publish_message_summary` with `Message summary must contain 1 to 65536 characters.` The displayed generated value should satisfy that check. Trace the value passed from generation through publication and identify why the database receives a value that fails validation.
+- [ ] **Context aggregation after failed Tool-result publication:** In the 23:13 log, the result summary was marked `generated_not_saved`; the subsequent context preparation had `summary_lookup_attempted=False`, `summary_generation_attempted=False`, and `aggregated_entry_count=0`. Verify the intended fallback/aggregation behaviour once persistence is corrected, without treating a failed publication as a saved summary.
+- [ ] Preserve canonical Tool-call JSON and original Tool results. Summary records remain derived representations; do not rewrite or discard canonical conversation history.
+- [ ] Keep this slice diagnostic and narrowly scoped. Do not introduce new security restrictions, arbitrary summary-size limits, or inference gates. Do not weaken existing source-identity validation to make publication succeed.
+
+
 ## 15. Parked / deferred work
 
 - P7 Library/PDF browser acceptance remains deferred by the user's earlier decision. Do not schedule it unless the user reauthorizes it.
