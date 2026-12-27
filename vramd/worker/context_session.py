@@ -411,7 +411,7 @@ class ManagedContextSessionStore:
                 copy.deepcopy(current.get("active_tool_summary_call_ids", []))
                 if current is not None else []
             ),
-                        "active_tool_result_summaries": (
+            "active_tool_result_summaries": (
                 copy.deepcopy(current.get("active_tool_result_summaries", {}))
                 if current is not None else {}
             ),
