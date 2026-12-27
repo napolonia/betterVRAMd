@@ -2137,6 +2137,7 @@ def test_static_web_assets_are_served_with_security_headers(api_server):
         assert 'src="/assets/confirmation-dialog.js" defer' in html
         assert "<script>" not in html
         assert "Content-Security-Policy" in response.headers
+        assert "img-src 'self' data: blob:" in response.headers["Content-Security-Policy"]
         assert response.headers["X-Content-Type-Options"] == "nosniff"
 
     with urllib.request.urlopen(base + "/assets/favicon.svg?v=2", timeout=3) as response:
