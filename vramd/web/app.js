@@ -896,6 +896,7 @@
   let librarySearchQuery = "";
   let libraryPreviewSequence = 0;
   let libraryPreviewFileId = null;
+  let libraryPreviewRequestFileId = null;
 
   function librarySize(bytes) {
     const value = Number(bytes) || 0;
@@ -1074,6 +1075,7 @@
   function closeLibraryPreview() {
     libraryPreviewSequence += 1;
     libraryPreviewFileId = null;
+    libraryPreviewRequestFileId = null;
     byId("library-preview").hidden = true;
     byId("library-preview-title").textContent = "File preview";
     byId("library-preview-content").textContent = "";
@@ -1085,7 +1087,7 @@
     const file = libraryRows.find((item) => item.id === fileId);
     if (!file || file.mime_type === "application/pdf") return;
     const requestId = ++libraryPreviewSequence;
-    libraryPreviewFileId = fileId;
+    libraryPreviewRequestFileId = fileId;
     const preview = byId("library-preview");
     const image = byId("library-preview-image");
     const content = byId("library-preview-content");
@@ -1110,6 +1112,8 @@
       content.hidden = false;
     }
     if (requestId !== libraryPreviewSequence) return;
+    libraryPreviewFileId = fileId;
+    libraryPreviewRequestFileId = null;
     byId("library-preview-title").textContent = file.filename;
     preview.hidden = false;
     preview.scrollIntoView({behavior: "smooth", block: "nearest"});
@@ -1134,7 +1138,7 @@
         const file = libraryRows.find((item) => item.id === remove.dataset.libraryDelete);
         if (!file || !await window.betterVRAMdConfirmation.confirm("Delete " + file.filename + " from the Library?", {confirmLabel: "Delete", tone: "danger"})) return;
         await api("/v1/library/" + encodeURIComponent(file.id), {method: "DELETE"});
-        if (libraryPreviewFileId === file.id) closeLibraryPreview();
+        if (libraryPreviewFileId === file.id || libraryPreviewRequestFileId === file.id) closeLibraryPreview();
         await refreshLibrary();
       }
     } catch (error) {
