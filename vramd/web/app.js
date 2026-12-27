@@ -1859,8 +1859,35 @@
       autoStart.dataset.pluginId = tool.plugin_id;
       autoStart.dataset.componentId = tool.component_id;
       autoStartLabel.append(autoStart, toolboxElement("span", "", "Auto-start this Tool"));
-      controls.append(availabilityLabel, autoStartLabel);
+
+      const summaryLabel = toolboxElement("label", "toolbox-global-toggle");
+      const summaryEnabled = document.createElement("input");
+      summaryEnabled.type = "checkbox";
+      summaryEnabled.checked = tool.summary_enabled === true;
+      summaryEnabled.dataset.toolboxSummaryEnabled = "true";
+      summaryEnabled.dataset.pluginId = tool.plugin_id;
+      summaryEnabled.dataset.componentId = tool.component_id;
+      summaryLabel.append(
+        summaryEnabled,
+        toolboxElement("span", "", "Summarise this Tool's results when needed")
+      );
+      const summaryReset = document.createElement("button");
+      summaryReset.type = "button";
+      summaryReset.className = "toolbox-summary-reset";
+      summaryReset.textContent = "Use manifest default";
+      summaryReset.disabled = tool.summary_enabled_override === null
+        || tool.summary_enabled_override === undefined;
+      summaryReset.dataset.toolboxSummaryReset = "true";
+      summaryReset.dataset.pluginId = tool.plugin_id;
+      summaryReset.dataset.componentId = tool.component_id;
+      controls.append(availabilityLabel, autoStartLabel, summaryLabel, summaryReset);
       details.append(controls);
+      details.append(toolboxElement(
+        "p",
+        "muted compact",
+        "Manifest default: " + (tool.summary_enabled_default ? "enabled" : "disabled")
+          + ". When enabled, this Tool's results may be summarised only when Context Management needs to reduce an oversized inference context."
+      ));
       if (!tool.dependencies_ready) {
         details.append(toolboxElement("p", "muted compact", "Global availability is disabled because required dependencies are not ready. Resolve dependencies before enabling this Tool."));
       } else {
@@ -2024,6 +2051,43 @@
     }
   }
 
+  async function setToolboxToolSummaryPreference(pluginId, componentId, summaryEnabled, input = null) {
+    const tool = toolboxSettingsRows.find((item) =>
+      item.plugin_id === pluginId && item.component_id === componentId
+    );
+    const previous = tool?.summary_enabled === true;
+    if (input) input.disabled = true;
+    const operationId = beginOperationFeedback(
+      "Tool result summarisation preference",
+      summaryEnabled === null
+        ? "Restoring the manifest default for " + pluginId + "/" + componentId + "…"
+        : (summaryEnabled ? "Enabling" : "Disabling") + " result summarisation for " + pluginId + "/" + componentId + "…"
+    );
+    try {
+      await api("/v1/plugins/tools/summary-preference", {
+        method: "POST",
+        body: JSON.stringify({
+          plugin_id: pluginId,
+          component_id: componentId,
+          summary_enabled: summaryEnabled,
+        }),
+      });
+      completeOperationFeedback(
+        operationId,
+        summaryEnabled === null
+          ? "Restored the manifest default for " + pluginId + "/" + componentId + "."
+          : "Updated result summarisation for " + pluginId + "/" + componentId + "."
+      );
+      await refreshToolboxSettings();
+    } catch (error) {
+      if (tool) tool.summary_enabled = previous;
+      failOperationFeedback(operationId, error);
+      renderToolboxSettings();
+    } finally {
+      if (input) input.disabled = false;
+    }
+  }
+
   async function setToolboxAutoStartMaster(enabled, input) {
     if (input) input.disabled = true;
     const operationId = beginOperationFeedback(
@@ -2077,11 +2141,26 @@
     const input = event.currentTarget;
     void setToolboxAutoStartMaster(input.checked, input);
   });
+  document.addEventListener("click", (event) => {
+    const button = event.target instanceof Element
+      ? event.target.closest("[data-toolbox-summary-reset]") : null;
+    if (!(button instanceof HTMLButtonElement)) return;
+    void setToolboxToolSummaryPreference(
+      button.dataset.pluginId, button.dataset.componentId, null, button
+    );
+  });
+
   document.addEventListener("change", (event) => {
     const input = event.target;
     if (!(input instanceof HTMLInputElement)) return;
     if (input.matches("[data-toolbox-auto-start-setting]")) {
       void setToolboxToolAutoStart(input.dataset.pluginId, input.dataset.componentId, input.checked, input);
+      return;
+    }
+    if (input.matches("[data-toolbox-summary-enabled]")) {
+      void setToolboxToolSummaryPreference(
+        input.dataset.pluginId, input.dataset.componentId, input.checked, input
+      );
       return;
     }
     if (input.matches("[data-toolbox-global-tool-toggle]")) {
