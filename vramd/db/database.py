@@ -2887,11 +2887,18 @@ class ConversationDatabase:
         if (
             not isinstance(source_sha256, str)
             or not re.fullmatch(r"[0-9a-f]{64}", source_sha256)
+            or not isinstance(source_identity.get("turn_id"), str)
+            or not source_identity.get("turn_id")
             or source_identity.get("tool_call_id") != tool_call_id
             or source_identity.get("tool_name") != tool_name
             or source_identity.get("status") != "completed"
+            or artifact.get("source_type") != "active_tool_result"
+            or artifact.get("purpose") != "active_tool_result"
+            or artifact.get("source_identity") != source_identity
+            or not isinstance(artifact.get("summary"), str)
+            or not artifact.get("summary", "").strip()
         ):
-            raise ValueError("Tool-result summary source identity is inconsistent.")
+            raise ValueError("Tool-result summary source identity or artifact is inconsistent.")
         source_identity_json = self._serialize_tool_event_json(
             source_identity, limit=64 * 1024, field="summary source identity"
         )
