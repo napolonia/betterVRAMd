@@ -398,35 +398,47 @@ def test_message_summary_strategy_trims_oldest_summary_using_normal_history_poli
     )
     assert first["decision"] == "revise"
     assert [item["content"] for item in first["messages"]] == [
+        "Summary for old-user.",
         "Summary for old-assistant.",
         "Current full user prompt",
     ]
     assert [item["kind"] for item in first["provenance"]] == [
-        "message_summary", "canonical_history",
+        "message_summary", "message_summary", "canonical_history",
     ]
-    assert store.get_session("turn-message-trim")["compacted_message_ids"] == ["old-user"]
-    assert "removed_message=old-user removed_representation=message_summary" in caplog.text
-    assert "remaining_summary_message_ids=old-assistant" in caplog.text
+    assert store.get_session("turn-message-trim")["compacted_message_ids"] == []
 
     second = store.handle_event(
         92,
         validate_event("turn-message-trim", revision=1, model_position_count=2000),
     )
     assert second["decision"] == "revise"
-    assert second["messages"] == [{"role": "user", "content": "Current full user prompt"}]
-    assert second["provenance"] == [provenance[2]]
-    assert store.get_session("turn-message-trim")["compacted_message_ids"] == [
-        "old-user", "old-assistant",
+    assert [item["content"] for item in second["messages"]] == [
+        "Summary for old-assistant.",
+        "Current full user prompt",
     ]
+    assert store.get_session("turn-message-trim")["compacted_message_ids"] == ["old-user"]
+    assert "removed_message=old-user removed_representation=message_summary" in caplog.text
+    assert "remaining_summary_message_ids=old-assistant" in caplog.text
 
     third = store.handle_event(
         92,
         validate_event("turn-message-trim", revision=2, model_position_count=2000),
     )
-    assert third["decision"] == "fail"
+    assert third["decision"] == "revise"
+    assert third["messages"] == [{"role": "user", "content": "Current full user prompt"}]
+    assert third["provenance"] == [provenance[2]]
+    assert store.get_session("turn-message-trim")["compacted_message_ids"] == [
+        "old-user", "old-assistant",
+    ]
+
+    fourth = store.handle_event(
+        92,
+        validate_event("turn-message-trim", revision=3, model_position_count=2000),
+    )
+    assert fourth["decision"] == "fail"
     snapshot = store.get_session("turn-message-trim")
     assert snapshot["original_messages"] == messages
-    assert snapshot["messages"] == second["messages"]
+    assert snapshot["messages"] == third["messages"]
     assert snapshot["compacted_message_ids"] == ["old-user", "old-assistant"]
 
 
