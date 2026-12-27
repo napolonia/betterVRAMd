@@ -70,6 +70,8 @@ def main() -> int:
         # disposition so the fresh Python interpreter reinstalls its normal
         # KeyboardInterrupt handler for terminal Ctrl+C.
         signal.signal(signal.SIGINT, signal.SIG_DFL)
+        logger = logging.getLogger(__name__)
+        logger.info("[SYSTEM] The app will restart momentarily....")
         os.execv(sys.executable, restart_argv)
 
     return 0
