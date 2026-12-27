@@ -1226,6 +1226,13 @@ class WorkerProcess:
                 self._active_tool_summary_preferences[preference_key] = summary_enabled
                 if tool_event_id is not None:
                     self._active_tool_event_ids[preference_key] = tool_event_id
+        logger.debug(
+            "[TOOL_SUMMARY_TRACE] phase=tool_result_handoff turn=%s call=%s event=%s enabled=%s",
+            turn_id if isinstance(turn_id, str) else "unavailable",
+            tool_call_id if isinstance(tool_call_id, str) else "unavailable",
+            tool_event_id or "unavailable",
+            summary_enabled,
+        )
         try:
             return submit(native_payload)
         except BaseException:
