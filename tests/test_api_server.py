@@ -38,6 +38,7 @@ from vramd.db import ConversationDatabase
 from vramd.context.source_manifest import _message_fingerprint
 from vramd.plugins import PluginConfigStore, PluginRegistry
 from vramd.plugins.tool_availability import ToolAvailabilityStore
+from vramd.plugins.tool_summary_preferences import ToolSummaryPreferenceStore
 from vramd.plugins.runtime_service import PluginRuntimeServiceError
 from vramd.plugins.installation_manager_state import (
     InstallationManagerStateStore,
@@ -245,6 +246,9 @@ def api_server(tmp_path):
     api = BetterVRAMdAPI(manager, manager.config, port=0, queue_worker=False)
     # Keep API tests isolated from the developer's real Toolbox preferences.
     api.plugin_tool_availability_store = ToolAvailabilityStore(tmp_path / "tool-availability.sqlite3")
+    api.plugin_tool_summary_preferences = ToolSummaryPreferenceStore(
+        tmp_path / "tool-summary-preferences.sqlite3"
+    )
     api.start()
     host, port = api.address
     yield manager, api, f"http://{host}:{port}"
@@ -5340,6 +5344,115 @@ def test_toolbox_auto_start_settings_api_reads_and_persists_master_switch(api_se
     )
     assert status == 400
     assert "boolean" in error["error"]["message"]
+
+
+def test_tool_summary_preference_api_resolves_manifest_default_and_user_override(api_server, monkeypatch):
+    _manager, api, base = api_server
+    manifest = {
+        "plugin": {"id": "sample.plugin", "name": "Sample"},
+        "components": [{
+            "id": "sample_tool",
+            "type": "tool",
+            "name": "Sample Tool",
+            "summary_enabled": True,
+        }],
+    }
+    monkeypatch.setattr(api, "_resolve_installed_plugin_manifest", lambda plugin_id: manifest)
+
+    status, overridden = request_json(
+        base + "/v1/plugins/tools/summary-preference",
+        method="POST",
+        payload={
+            "plugin_id": "sample.plugin",
+            "component_id": "sample_tool",
+            "summary_enabled": False,
+        },
+    )
+    assert status == 200
+    assert overridden["data"] == {
+        "plugin_id": "sample.plugin",
+        "component_id": "sample_tool",
+        "summary_enabled_default": True,
+        "summary_enabled_override": False,
+        "summary_enabled": False,
+    }
+
+    status, restored = request_json(
+        base + "/v1/plugins/tools/summary-preference",
+        method="POST",
+        payload={
+            "plugin_id": "sample.plugin",
+            "component_id": "sample_tool",
+            "summary_enabled": None,
+        },
+    )
+    assert status == 200
+    assert restored["data"]["summary_enabled_default"] is True
+    assert restored["data"]["summary_enabled_override"] is None
+    assert restored["data"]["summary_enabled"] is True
+
+    status, invalid = request_json(
+        base + "/v1/plugins/tools/summary-preference",
+        method="POST",
+        payload={
+            "plugin_id": "sample.plugin",
+            "component_id": "sample_tool",
+            "summary_enabled": "true",
+        },
+    )
+    assert status == 400
+    assert "boolean or null" in invalid["error"]["message"]
+
+
+def test_tool_list_exposes_manifest_default_effective_value_and_override(api_server, monkeypatch):
+    _manager, api, base = api_server
+    manifest = {
+        "plugin": {"id": "sample.plugin", "name": "Sample"},
+        "components": [{
+            "id": "sample_tool",
+            "type": "tool",
+            "name": "Sample Tool",
+            "summary_enabled": True,
+        }],
+    }
+    installed = SimpleNamespace(
+        status="installed",
+        entry=SimpleNamespace(plugin_id="sample.plugin"),
+        manifest=manifest,
+    )
+    monkeypatch.setattr(
+        api_server_module,
+        "discover_installed_plugins",
+        lambda *_args: SimpleNamespace(plugins=(installed,)),
+    )
+    api.plugin_tool_availability = SimpleNamespace(
+        review=lambda *_args: {
+            "plugin_id": "sample.plugin",
+            "component_id": "sample_tool",
+            "global_enabled": True,
+            "dependencies_ready": True,
+            "available": True,
+        }
+    )
+    api.plugin_tool_summary_preferences.set_override(
+        "sample.plugin", "sample_tool", False
+    )
+
+    status, response = request_json(base + "/v1/plugins/tools")
+
+    assert status == 200
+    assert response["data"] == [{
+        "plugin_id": "sample.plugin",
+        "component_id": "sample_tool",
+        "global_enabled": True,
+        "dependencies_ready": True,
+        "available": True,
+        "name": "Sample Tool",
+        "plugin_name": "Sample",
+        "summary_enabled_default": True,
+        "summary_enabled_override": False,
+        "summary_enabled": False,
+    }]
 
 
 def test_tool_auto_start_is_registered_as_manager_owned_startup_component(monkeypatch):
