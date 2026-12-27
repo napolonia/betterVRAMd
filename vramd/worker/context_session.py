@@ -777,6 +777,7 @@ class ManagedContextSessionStore:
                                 ),
                                 "retain": list(parsed["retain"]) if isinstance(parsed, Mapping) else [],
                                 "open": list(parsed["open"]) if isinstance(parsed, Mapping) else [],
+                                "_sort_group": 0,
                                 "_sort_order": 0 if message.get("role") == "user" else 3,
                                 "_sort_timestamp": 0.0,
                                 "_sort_id": message_id,
@@ -850,7 +851,8 @@ class ManagedContextSessionStore:
                                 "context": "Tool call JSON: " + call_json,
                                 "retain": [],
                                 "open": [],
-                                "_sort_order": 1,
+                                "_sort_group": 1,
+                                "_sort_order": 0,
                                 "_sort_timestamp": float(tool_summary.get("tool_created_at") or 0.0),
                                 "_sort_id": event_id,
                             })
@@ -879,18 +881,21 @@ class ManagedContextSessionStore:
                                         item for item in result_artifact.get("uncertainties", [])
                                         if isinstance(item, str) and item.strip()
                                     ] if isinstance(result_artifact.get("uncertainties"), list) else [],
-                                    "_sort_order": 2,
+                                    "_sort_group": 1,
+                                    "_sort_order": 1,
                                     "_sort_timestamp": float(tool_summary.get("tool_created_at") or 0.0),
                                     "_sort_id": event_id,
                                 })
                         entries.sort(key=lambda entry: (
                             entry.get("position", 0),
-                            entry.get("_sort_order", 0),
+                            entry.get("_sort_group", 0),
                             entry.get("_sort_timestamp", 0.0),
+                            entry.get("_sort_order", 0),
                             entry.get("_sort_id", ""),
                         ))
                         for ordinal, entry in enumerate(entries, start=1):
                             entry["ordinal"] = ordinal
+                            entry.pop("_sort_group", None)
                             entry.pop("_sort_order", None)
                             entry.pop("_sort_timestamp", None)
                             entry.pop("_sort_id", None)
