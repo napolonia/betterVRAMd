@@ -281,6 +281,10 @@ def test_legacy_strategy4_config_names_migrate_to_dedicated_ipc(
     loaded = load_config(base)
     assert loaded.context_dedicated_ipc_enabled is False
 
+    # The legacy TOML key remains readable when no persisted override exists.
+    override.unlink()
+    assert load_config(base).context_dedicated_ipc_enabled is True
+
     # A subsequent save stores only the canonical field name.
     save_user_config_overrides(
         {"context_dedicated_ipc_enabled": True}, override
