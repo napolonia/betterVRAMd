@@ -469,7 +469,7 @@ def active_tool_result_source_identity(
     result_content: Any,
     call_arguments: Any = None,
 ) -> dict[str, Any]:
-    """Bind an active Tool-exchange summary to one completed call and exact result."""
+    """Bind an active Tool-exchange summary to the exact completed call arguments and result."""
     if (
         not isinstance(turn_id, str) or not turn_id
         or not isinstance(tool_call_id, str) or not tool_call_id
