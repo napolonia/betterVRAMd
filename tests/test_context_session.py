@@ -768,170 +768,86 @@ def test_cached_historical_summary_replaces_only_its_verified_prefix_before_comp
     assert continued["summary_request_id"] == "a" * 32
 
 
-def test_context_pressure_trims_history_without_generating_summaries():
-    source_messages = [
-        {
-            "message_id": "old-user", "position": 0, "role": "user",
-            "selection_kind": "eligible_historical_turn_member",
-        },
-        {
-            "message_id": "old-assistant", "position": 1, "role": "assistant",
-            "selection_kind": "eligible_historical_turn_member", "turn_outcome": "completed",
-        },
-        {
-            "message_id": "recent-user", "position": 2, "role": "user",
-            "selection_kind": "eligible_historical_turn_member",
-        },
-        {
-            "message_id": "recent-assistant", "position": 3, "role": "assistant",
-            "selection_kind": "eligible_historical_turn_member", "turn_outcome": "completed",
-        },
-        {
-            "message_id": "current-user", "position": 4, "role": "user",
-            "selection_kind": "current_user",
-        },
-    ]
-    full_manifest = {
-        "timeline_generation": 19,
-        "messages": source_messages,
-        "dependencies": [],
-    }
-    summary_manifest = {
-        "messages": source_messages[:4],
-        "dependencies": [],
-    }
+def test_context_pressure_without_enabled_strategy_fails_without_trimming_or_generating_summaries():
     messages = [
-        {"role": "user", "content": "Original oldest user message."},
-        {"role": "assistant", "content": "Original oldest assistant response."},
-        {"role": "user", "content": "Original recent user message."},
-        {"role": "assistant", "content": "Original recent assistant response."},
+        {"role": "user", "content": "Original historical user message."},
+        {"role": "assistant", "content": "Original historical assistant response."},
         {"role": "user", "content": "Current request."},
     ]
     provenance = [
-        {"kind": "canonical_history", "message_id": entry["message_id"]}
-        for entry in source_messages
+        {
+            "kind": "canonical_history", "message_id": "old-user",
+            "source_fingerprint": "1" * 64,
+            "selection_kind": "eligible_historical_turn_member", "role": "user",
+            "position": 0,
+        },
+        {
+            "kind": "canonical_history", "message_id": "old-assistant",
+            "source_fingerprint": "2" * 64,
+            "selection_kind": "eligible_historical_turn_member", "role": "assistant",
+            "position": 1,
+        },
+        {
+            "kind": "canonical_history", "message_id": "current-user",
+            "source_fingerprint": "3" * 64,
+            "selection_kind": "current_user", "role": "user",
+            "position": 2,
+        },
     ]
+    source_manifest = {
+        "messages": [
+            {
+                "message_id": item["message_id"],
+                "position": item["position"],
+                "role": item["role"],
+                "selection_kind": item["selection_kind"],
+            }
+            for item in provenance
+        ],
+        "dependencies": [],
+    }
 
     class SummaryPersistence:
         def __init__(self):
             self.load_calls = []
             self.published = []
 
-        def load(self, conversation_id, *, expected_timeline_generation):
-            self.load_calls.append((conversation_id, expected_timeline_generation))
-            assert expected_timeline_generation == 19
+        def load(self, *args, **kwargs):
+            self.load_calls.append((args, kwargs))
             return None
 
-        def publish(
-            self,
-            conversation_id,
-            artifact,
-            source_manifest,
-            *,
-            expected_timeline_generation,
-        ):
-            self.published.append((
-                conversation_id,
-                artifact,
-                source_manifest,
-                expected_timeline_generation,
-            ))
+        def publish(self, *args, **kwargs):
+            self.published.append((args, kwargs))
             return True
 
     generation_calls = []
-
-    def generate(summary_messages, **kwargs):
-        generation_calls.append((summary_messages, kwargs))
-        return InferenceResult(
-            text=(
-                "CONTEXT\nThe historical exchanges established the initial constraints.\n\n"
-                "RETAIN\n- The original assistant confirmed the constraints."
-            ),
-            completion_tokens=32,
-            finish_reason="stop",
-        )
-
     persistence = SummaryPersistence()
     store = ManagedContextSessionStore(
         summary_persistence=persistence,
-        summary_generator=generate,  # Supplied but deliberately not enabled.
+        summary_generator=lambda *args, **kwargs: generation_calls.append((args, kwargs)),
     )
-    event = prepare_event(
+    store.handle_event(41, prepare_event(
         messages=messages,
         provenance=provenance,
-        source_manifest=full_manifest,
-        summary_source_manifest=summary_manifest,
+        source_manifest=source_manifest,
+    ))
+
+    decision = store.handle_event(
+        41,
+        validate_event(model_position_count=4096),
     )
-    store.handle_event(41, event)
-    assert store.handle_event(41, validate_event()) == {"decision": "accept"}
 
-    continuation_messages = messages + [
-        {"role": "assistant", "tool_calls": [{"id": "call-1"}]},
-        {"role": "tool", "tool_call_id": "call-1", "content": "Tool result."},
-    ]
-    continuation_provenance = provenance + [
-        {"kind": "active_turn_addition", "message_index": 5},
-        {"kind": "active_turn_addition", "message_index": 6},
-    ]
-    continuation_event = prepare_event(
-        stage_id="stage-2",
-        stage_sequence=2,
-        messages=continuation_messages,
-        provenance=continuation_provenance,
-        source_manifest=full_manifest,
-        summary_source_manifest=summary_manifest,
-    )
-    continuation_event["active_tool_results"] = [{
-        "tool_call_id": "call-1", "status": "completed",
-    }]
-    store.handle_event(41, continuation_event)
-
-    def pressure(revision):
-        return validate_event(
-            stage_id="stage-2",
-            stage_sequence=2,
-            revision=revision,
-            model_position_count=4096,
-        )
-
-    first_compaction = store.handle_event(41, pressure(0))
-    assert first_compaction["decision"] == "revise"
-    assert first_compaction["messages"] == continuation_messages[1:]
-    assert generation_calls == []
-
-    second_compaction = store.handle_event(41, pressure(1))
-    assert second_compaction["decision"] == "revise"
-    assert second_compaction["messages"] == continuation_messages[2:]
-    assert generation_calls == []
-
-    third_compaction = store.handle_event(41, pressure(2))
-    assert third_compaction["decision"] == "revise"
-    assert third_compaction["messages"] == continuation_messages[3:]
-    assert generation_calls == []
-
-    fourth_compaction = store.handle_event(41, pressure(3))
-    assert fourth_compaction["decision"] == "revise"
-    assert fourth_compaction["messages"] == continuation_messages[4:]
-    assert generation_calls == []
-
-    exhausted = store.handle_event(41, pressure(4))
-    assert exhausted["decision"] == "fail"
-    assert exhausted["error"]["code"] == "context_budget_exceeded"
-    assert generation_calls == []
-    assert persistence.load_calls == []
-    assert persistence.published == []
+    assert decision["decision"] == "fail"
+    assert decision["error"]["code"] == "context_budget_exceeded"
     snapshot = store.get_session("turn-1")
     assert snapshot["original_messages"] == messages
-    assert snapshot["original_provenance"] == provenance
+    assert snapshot["messages"] == messages
+    assert snapshot["compacted_message_ids"] == []
     assert snapshot["summary_lookup_attempted"] is False
     assert snapshot["summary_generation_attempted"] is False
-    assert snapshot["summary_applied"] is False
-    assert snapshot["summary_generated"] is False
-    assert snapshot["active_tool_summary_attempted_call_ids"] == []
-    assert snapshot["compacted_message_ids"] == [
-        "old-user", "old-assistant", "recent-user", "recent-assistant",
-    ]
-
+    assert persistence.load_calls == []
+    assert persistence.published == []
+    assert generation_calls == []
 
 def test_historical_summary_generation_failure_preserves_canonical_source_after_compaction():
     turn_id = "turn-historical-summary-failure"
@@ -2960,7 +2876,7 @@ def test_canonical_cache_out_of_bounds_preserves_history_when_summary_fails(cach
         "context_summary_generation_failed"
     )
 
-def test_disabled_message_summary_strategy_skips_lookup_and_keeps_normal_trimming():
+def test_disabled_message_summary_strategy_skips_lookup_and_fails_on_overflow():
     class MessageSummaryPersistence:
         def __init__(self):
             self.load_calls = []
@@ -3030,9 +2946,11 @@ def test_disabled_message_summary_strategy_skips_lookup_and_keeps_normal_trimmin
         ),
     )
 
-    assert decision["decision"] == "revise"
-    assert decision["messages"] == [messages[1]]
-    assert decision["provenance"][0]["message_id"] == "current-user"
+    assert decision["decision"] == "fail"
+    assert decision["error"]["code"] == "context_budget_exceeded"
+    snapshot = store.get_session("turn-message-summaries-disabled")
+    assert snapshot["messages"] == messages
+    assert snapshot["compacted_message_ids"] == []
     assert persistence.load_calls == []
 
 
