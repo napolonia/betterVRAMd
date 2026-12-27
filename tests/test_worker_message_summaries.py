@@ -15,8 +15,10 @@ class MessageSummaryDatabase:
     def __init__(self):
         self.summaries = {}
         self.published = []
+        self.lookup_calls = []
 
     def get_message_summary(self, message_id, source_fingerprint):
+        self.lookup_calls.append((message_id, source_fingerprint))
         item = self.summaries.get(message_id)
         if item is None or item[0] != source_fingerprint:
             return None
@@ -102,14 +104,8 @@ def test_worker_prepares_only_the_current_user_message_summary(monkeypatch):
     )
     assert database.get_message_summary("not-selected", "c" * 64) is None
 
-    # A second pass reuses the source-bound records without another inference.
-    worker._prepare_message_summaries(
-        canonical_source,
-        selected_source_manifest=selected_source,
-        max_tokens=300,
-        request_tag=74,
-    )
-    assert len(generation_calls) == 1
+    # A newly received message is summarized directly without a persistence lookup.
+    assert database.lookup_calls == []
 
 
 
