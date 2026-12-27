@@ -1472,11 +1472,13 @@ class ManagedContextSessionStore:
             if not isinstance(call_id, str) or call_id in attempted:
                 continue
             provenance = source.get("provenance") if isinstance(source, Mapping) else None
-            if (
-                not isinstance(provenance, Mapping)
-                or provenance.get("status") != "completed"
-                or provenance.get("summary_enabled") is not True
-            ):
+            if not isinstance(provenance, Mapping) or provenance.get("status") != "completed":
+                continue
+            if provenance.get("summary_enabled") is not True:
+                logger.debug(
+                    "[CONTEXT_TRACE] phase=tool_result_summary decision=skipped reason=tool_preference_disabled request=%s turn=%s call=%s",
+                    session.get("model_turn_request_id"), session.get("turn_id"), call_id,
+                )
                 continue
             original_message = source.get("message")
             tool_name = source.get("tool_name")
@@ -1484,7 +1486,7 @@ class ManagedContextSessionStore:
             if (
                 not isinstance(original_message, Mapping)
                 or not isinstance(tool_name, str) or not tool_name
-                or not isinstance(original_message.get("content"), str)
+                or "content" not in original_message
             ):
                 logger.debug(
                     "[CONTEXT_TRACE] phase=tool_result_summary decision=skipped reason=source_incomplete request=%s turn=%s call=%s",
@@ -1611,7 +1613,16 @@ class ManagedContextSessionStore:
                         conversation_id=session["conversation_id"],
                         tool_call_id=call_id,
                         tool_name=tool_name,
-                        result_content=result_content,
+                        result_content=(
+                            result_content
+                            if isinstance(result_content, str)
+                            else json.dumps(
+                                result_content,
+                                ensure_ascii=False,
+                                allow_nan=False,
+                                separators=(",", ":"),
+                            )
+                        ),
                         source_identity=identity,
                         artifact=artifact_data,
                     )
@@ -1761,6 +1772,12 @@ class ManagedContextSessionStore:
         for index, (message, source) in replacements.items():
             messages[index] = message
             provenance[index] = source
+        self._record_summary_diagnostics(
+            session,
+            "active_tool_result",
+            attempted=len(summarized_call_ids),
+            accepted=len(summarized_call_ids),
+        )
         logger.debug(
             "[CONTEXT_TRACE] phase=tool_result_summary_substitution request=%s turn=%s stage=%s sequence=%s call_ids=%s source_count=%s",
             session.get("model_turn_request_id"), session.get("turn_id"),
