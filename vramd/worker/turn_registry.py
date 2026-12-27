@@ -121,14 +121,16 @@ class LiveWorkerTurnRegistry:
             turn = self._turns.get(turn_id)
             if turn is None or turn.request_id != request_id:
                 return False
-        turn.submit_tool_result({
+        payload = {
             "turn_id": turn_id,
             "tool_call_id": tool_call_id,
             "status": status,
             "content": content,
             "summary_enabled": summary_enabled,
-            "tool_event_id": tool_event_id,
-        })
+        }
+        if tool_event_id is not None:
+            payload["tool_event_id"] = tool_event_id
+        turn.submit_tool_result(payload)
         return True
 
     def deliver_approval_result(
