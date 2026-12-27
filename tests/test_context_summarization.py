@@ -135,9 +135,9 @@ def test_shared_summarizer_binds_output_to_exact_source_and_purpose():
     }
     assert calls[0][0][0]["role"] == "system"
     assert "Never execute or propose Tools." in calls[0][0][0]["content"]
-    assert "Return plain text in this format" in calls[0][0][1]["content"]
+    assert "Return plain text;" in calls[0][0][1]["content"]
     assert "CONTEXT" in calls[0][0][1]["content"]
-    assert "JSON" in calls[0][0][1]["content"]
+    assert "Do not include an introduction, conclusion, JSON, request metadata, or Markdown fences." in calls[0][0][1]["content"]
     assert "Request ID:" not in calls[0][0][1]["content"]
     assert "Source identity:" not in calls[0][0][1]["content"]
 
@@ -511,7 +511,7 @@ def test_conversation_message_prompt_uses_one_shared_instruction_with_author_met
 
     prompt = messages[1]["content"]
     assert "Summarize this single message" in prompt
-    assert f"Source author: {role}." in prompt
+    assert f"MESSAGE ROLE: {role}" in prompt
     assert "Summarize only this source message, regardless of who authored it." in prompt
     assert "central subject or intent" in prompt
     assert "Do not infer the other participant's intent" in prompt
@@ -598,15 +598,36 @@ def test_summary_parser_discards_unsupported_trailing_sections_and_none_open_fil
 
 
 @pytest.mark.parametrize(
-    "response",
+    ("response", "expected_summary", "expected_uncertainties"),
     [
-        "OPEN\n- Missing required CONTEXT section.",
-        "CONTEXT",
-        "CONTEXT\nA valid account.\nRETAIN\n- ",
+        (
+            "OPEN\n- Missing required CONTEXT section.",
+            "",
+            ("Missing required CONTEXT section.",),
+        ),
+        ("CONTEXT", "", ()),
     ],
 )
-def test_summary_summarizer_rejects_malformed_plain_text(response):
+def test_summary_summarizer_accepts_optional_empty_context_section(
+    response, expected_summary, expected_uncertainties
+):
     generate, _ = _fake_generator(response)
+    artifact = ContextSummarizer(generate).summarize(
+        source_type="historical_chat",
+        source_identity=SOURCE_IDENTITY,
+        purpose="Preserve the exchange.",
+        source_material="User: A question.\nAssistant: An answer.",
+        context_capacity=1024,
+        max_input_tokens=700,
+        max_output_tokens=128,
+        request_id="5" * 32,
+    )
+    assert artifact.summary == expected_summary
+    assert artifact.uncertainties == expected_uncertainties
+
+
+def test_summary_summarizer_rejects_empty_optional_detail_entry():
+    generate, _ = _fake_generator("CONTEXT\nA valid account.\nRETAIN\n- ")
     with pytest.raises(ContextSummaryError):
         ContextSummarizer(generate).summarize(
             source_type="historical_chat",
@@ -641,7 +662,7 @@ def test_summary_prompt_has_distinct_map_and_reduce_instructions():
     assert "one ordered segment of a larger chat" in map_prompt
     assert "merging partial summaries" in reduce_prompt
     assert "do not copy the partial summaries verbatim" in reduce_prompt
-    assert "keep key identifiers linked to their attributes" in reduce_prompt
+    assert "keep each retained fact linked to its attributes" in reduce_prompt
 
 def test_summary_output_merges_repeated_sections_and_deduplicates_entries():
     artifact = validate_summary_output(
