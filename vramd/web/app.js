@@ -1815,6 +1815,12 @@
     const master = byId("toolbox-auto-start-enabled");
     if (!list) return;
     if (master) { master.checked = Boolean(toolboxAutoStartEnabled); master.disabled = false; }
+    const openToolKeys = new Set(
+      Array.from(
+        list.querySelectorAll("details.toolbox-settings-tool[open]"),
+        (details) => details.dataset.toolboxToolKey
+      ).filter(Boolean)
+    );
     list.replaceChildren();
     if (!toolboxSettingsRows.length) {
       addText(list, "p", "No installed Tools found. Install a plugin with Tool components in Manage.", "muted compact");
@@ -1831,6 +1837,8 @@
       + (toolboxAutoStartEnabled ? " · master switch on" : " · master switch off");
     for (const tool of toolboxSettingsRows) {
       const details = toolboxElement("details", "toolbox-settings-tool");
+      details.dataset.toolboxToolKey = tool.plugin_id + "/" + tool.component_id;
+      details.open = openToolKeys.has(details.dataset.toolboxToolKey);
       const summary = toolboxElement("summary", "toolbox-settings-tool-summary");
       const identity = toolboxElement("span", "toolbox-settings-tool-identity");
       identity.append(

@@ -177,6 +177,19 @@ test("Toolbox Settings separates the global auto-start master from per-Tool sett
 });
 
 
+test("Toolbox Settings preserves expanded Tool settings across refreshes", () => {
+  const renderStart = app.indexOf("function renderToolboxSettings()");
+  const renderEnd = app.indexOf("async function saveToolboxPluginSetting", renderStart);
+  assert.ok(renderStart >= 0 && renderEnd > renderStart, "Toolbox Settings renderer exists");
+  const renderer = app.slice(renderStart, renderEnd);
+  const capture = renderer.indexOf('list.querySelectorAll("details.toolbox-settings-tool[open]")');
+  const rebuild = renderer.indexOf("list.replaceChildren()");
+  assert.ok(capture >= 0 && rebuild > capture, "expanded Tool state is captured before rebuilding");
+  assert.match(renderer, /details\.dataset\.toolboxToolKey = tool\.plugin_id \+ "\/" \+ tool\.component_id/);
+  assert.match(renderer, /details\.open = openToolKeys\.has\(details\.dataset\.toolboxToolKey\)/);
+  assert.match(app, /await refreshToolboxSettings\(\)/);
+});
+
 test("Toolbox Settings renders manifest-declared Tool settings with persisted values", () => {
   assert.match(app, /toolboxSettingsSchemas/);
   assert.match(app, /component\.type === "tool" && component\.config_schema/);

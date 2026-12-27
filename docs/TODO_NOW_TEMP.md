@@ -154,6 +154,7 @@ Temporary next-session checklist. Implement remaining items in small slices, val
 - The model's final assistant output continues to be summarised through the existing message-summary flow (Strategy 3 and, when enabled, Dedicated Summary / Strategy 4). This remains true whether or not the final answer refers to a Tool call or its result.
 - Do not require the final assistant summary to repeat Tool details that are already represented by a Tool-result summary. Preserve the relationship between the call, result and final answer where relevant.
 - Keep this as a focused implementation slice: first manifest and Toolbox user override, then Worker/Context Management propagation and result-summary lifecycle, then oversized-result fallback and regression coverage. No implementation is authorised by this TODO entry alone; validate each slice before proceeding.
+- Separate adjacent UI correction, tracked as Slice 2.a in `docs/TOOL_RESULT_SUMMARISATION_SLICE_TEMP.md`: when Toolbox Settings refreshes after a Tool setting changes, preserve that Tool's expanded settings panel. This is unrelated to Worker integration and must remain a separate change.
 
 ## 15. Parked / deferred work
 

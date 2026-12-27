@@ -1,7 +1,7 @@
 # Tool-result Summarisation — Slice Plan (TEMP)
 
 **Branch:** `vmm-sleep-wake`  
-**Status:** Slice 0 complete. Slice 1 implementation committed; user testing/review is pending. Slice 2 is not yet authorised.
+**Status:** Slice 0 complete. Slice 1 implemented, tests passed by the user, and WebUI review confirmed. Independent Slice 2.a implemented; user validation pending. Slice 2 is authorised and ready to begin.
 
 ## Goal
 
@@ -44,7 +44,7 @@ The feature must allow each Tool to opt into Tool-result summarisation, with the
 - [x] Define and test precedence: explicit user override wins; otherwise use the manifest value; if the manifest field is absent, use `false`.
 - [x] Ensure existing Tools without the field remain disabled by default and existing Toolbox preferences migrate/continue safely.
 - [x] Add focused manifest, persistence/API, and UI tests.
-- [ ] Review and verify Slice 1 before authorising Slice 2.
+- [x] Review and verify Slice 1 before authorising Slice 2.
 
 ### Slice 1 implementation record
 
@@ -55,8 +55,10 @@ The feature must allow each Tool to opt into Tool-result summarisation, with the
 - Toolbox Settings now exposes a per-Tool checkbox and a **Use manifest default** reset control. The UI explains that the setting is used only when Context Management needs to reduce an oversized inference context.
 - Added manifest validation tests, dedicated preference-store tests, API tests for default/override/reset and Tool-list values, and Toolbox UI contract tests.
 - No Worker or Context Management code was changed. No summary generation was enabled by this slice.
-- Tests have been added but have **not** been run, as the user will perform the test pass.
+- User validation: `.venv/bin/python -m pytest tests/test_plugin_manifest.py tests/test_tool_summary_preferences.py tests/test_api_server.py` → **388 passed**; `node --test tests/test_toolbox_navigation.js` → **19 passed**. User also confirmed the Toolbox UI review.
 ### Slice 2 — Worker effective-setting integration
+
+**Status:** Authorised; not yet implemented. Complete and review this independently of Slice 2.a.
 
 - [ ] Pass or expose the effective per-Tool `summary_enabled` preference to the Worker/Context Management path for each completed Tool call.
 - [ ] Gate active Tool-result summary generation per originating Tool, rather than relying only on a global summarisation switch.
@@ -67,6 +69,17 @@ The feature must allow each Tool to opt into Tool-result summarisation, with the
 - [ ] Verify summary cache reuse is tied to the exact completed Tool result and cannot be reused for a different result.
 - [ ] Review and verify Slice 2 before authorising Slice 3.
 
+### Slice 2.a — Preserve expanded Toolbox Tool settings after refresh (independent UI fix)
+
+- [x] Capture the currently expanded per-Tool Settings panels before the list is rebuilt.
+- [x] Restore expansion state by stable `(plugin_id, component_id)` identity after refresh.
+- [x] Add a focused WebUI regression contract for capture-before-rebuild and identity-based restoration.
+- [ ] User runs the targeted JavaScript test and confirms that changing a Tool setting leaves that Tool's settings panel open.
+
+Implementation record:
+- `renderToolboxSettings` now captures open Tool disclosure keys before `list.replaceChildren()` and restores each panel's `open` state when its Tool row is recreated.
+- The fix is isolated from Worker/Context Management integration and does not change any Tool setting or refresh semantics.
+- Tests were added but have **not** been run; the user performs the test pass.
 ### Slice 3 — Context-budget fallback and inference candidate behaviour
 
 - [ ] Confirm the intended trigger for Tool-result summarisation against the existing implementation: use it as a context-budget reduction path, not an unconditional extra summary step unless separately agreed.
