@@ -141,7 +141,7 @@ Temporary next-session checklist. Implement remaining items in small slices, val
 
 ## 14. Tool-result summarisation
 
-<badge color="success">SLICE 1 CLOSED</badge> <badge>SLICE 2 IMPLEMENTED · VALIDATION IN PROGRESS</badge> <badge color="success">SLICE 2.a CLOSED</badge>
+<badge color="success">SLICE 1 CLOSED</badge> <badge color="success">SLICE 2 CLOSED</badge> <badge color="success">SLICE 2.a CLOSED</badge>
 
 - [x] Add a `summary_enabled` setting to each Tool's manifest. This declares whether that Tool's result should be summarised by default. Omitted manifest values default to disabled.
 - [x] Toolbox exposes the setting and allows the user to enable or disable result summarisation for each Tool. A dedicated per-Tool override takes precedence over the manifest default.
@@ -153,7 +153,7 @@ Temporary next-session checklist. Implement remaining items in small slices, val
 - [x] If result summarisation is disabled, do not generate or substitute a summary for that Tool; retain the existing result-handling and context-budget behaviour.
 - The model's final assistant output continues to be summarised through the existing message-summary flow (Strategy 3 and, when enabled, Dedicated Summary / Strategy 4). This remains true whether or not the final answer refers to a Tool call or its result.
 - Do not require the final assistant summary to repeat Tool details that are already represented by a Tool-result summary. Preserve the relationship between the call, result and final answer where relevant.
-- Slice 1 is closed: the user reported 388 Python tests passed, 19 Toolbox JavaScript tests passed, and confirmed the Toolbox UI review. Slice 2 implementation is committed and under user validation. The latest focused run reported 60 passed and 1 failed: the canonical-history test expected active Tool-result summarisation but its active Tool-result provenance omitted `summary_enabled: true`. The test fixture has been corrected to opt in explicitly; user rerun is pending. Review Slice 2 before authorising the next Tool-result slice.
+- Slice 1 is closed: the user reported 388 Python tests passed, 19 Toolbox JavaScript tests passed, and confirmed the Toolbox UI review. Slice 2 is now closed after user validation: the focused Context/Worker suite passed **61/61**, and the focused API preference tests passed **5/5** (248 unrelated tests deselected). The earlier canonical-history fixture omission was corrected by explicitly opting the fixture into `summary_enabled: true`.
 - Slice 2.a is closed: the user confirmed live that expanded Tool settings remain open after refresh (JavaScript regression suite 20/20 passed).
 - A separate, unrelated History UI fix is recorded as Slice 2.b in `docs/TOOL_RESULT_SUMMARISATION_SLICE_TEMP.md`: progressive delete feedback in History menu → History page, following the existing current-chat delete behaviour, plus a Select all control scoped to each day group. Do not mix it into Worker integration.
 
