@@ -139,6 +139,7 @@ from vramd.plugins.config_schema import (
 )
 from vramd.plugins.service_archive_environment import ServiceArchiveEnvironmentManager
 from vramd.plugins.tool_availability import ToolAvailabilityStore, ToolAvailabilityService
+from vramd.plugins.tool_summary_preferences import ToolSummaryPreferenceStore
 from vramd.plugins.chat_continuations import (
     ChatContinuationError,
     ChatContinuationStore,
@@ -1183,6 +1184,9 @@ class BetterVRAMdAPI:
         )
         self.plugin_tool_availability_store = ToolAvailabilityStore(
             approval_root / "tool-availability.sqlite3"
+        )
+        self.plugin_tool_summary_preferences = ToolSummaryPreferenceStore(
+            approval_root / "tool-summary-preferences.sqlite3"
         )
         self.plugin_tool_availability = ToolAvailabilityService(
             self.plugin_tool_availability_store,
@@ -7844,9 +7848,18 @@ class BetterVRAMdAPI:
                                 )
                             except ActionAuthorizationError:
                                 continue
+                            summary_default = component.get("summary_enabled", False) is True
+                            summary_override = owner.plugin_tool_summary_preferences.get_override(
+                                installed.entry.plugin_id, component.get("id")
+                            )
                             state.update({
                                 "name": component.get("name", component.get("id")),
                                 "plugin_name": installed.manifest.get("plugin", {}).get("name", installed.entry.plugin_id),
+                                "summary_enabled_default": summary_default,
+                                "summary_enabled_override": summary_override,
+                                "summary_enabled": (
+                                    summary_default if summary_override is None else summary_override
+                                ),
                             })
                             tools.append(state)
                     return {"data": tools}
@@ -8128,6 +8141,51 @@ class BetterVRAMdAPI:
                 raise ApiRequestError(404, "Endpoint not found.")
 
             def _post(self, path: str, payload: dict[str, Any]) -> Any:
+                if path == "/v1/plugins/tools/summary-preference":
+                    required = {"plugin_id", "component_id", "summary_enabled"}
+                    if set(payload) != required:
+                        raise ApiRequestError(
+                            400,
+                            "Tool summary preference requires plugin_id, component_id, and summary_enabled.",
+                        )
+                    plugin_id, component_id = payload["plugin_id"], payload["component_id"]
+                    if not isinstance(plugin_id, str) or not plugin_id.strip():
+                        raise ApiRequestError(400, "'plugin_id' must be non-empty text.")
+                    if not isinstance(component_id, str) or not component_id.strip():
+                        raise ApiRequestError(400, "'component_id' must be non-empty text.")
+                    summary_enabled = payload["summary_enabled"]
+                    if summary_enabled is not None and type(summary_enabled) is not bool:
+                        raise ApiRequestError(400, "'summary_enabled' must be a boolean or null.")
+                    try:
+                        manifest = owner._resolve_installed_plugin_manifest(plugin_id)
+                    except ActionAuthorizationError as exc:
+                        raise ApiRequestError(404, "Installed Tool was not found.", exc.code) from exc
+                    component = next(
+                        (
+                            item for item in manifest.get("components", [])
+                            if isinstance(item, dict)
+                            and item.get("id") == component_id
+                            and item.get("type") == "tool"
+                        ),
+                        None,
+                    )
+                    if component is None:
+                        raise ApiRequestError(404, "Installed Tool was not found.")
+                    try:
+                        override = owner.plugin_tool_summary_preferences.set_override(
+                            plugin_id, component_id, summary_enabled
+                        )
+                    except ValueError as exc:
+                        raise ApiRequestError(400, str(exc)) from exc
+                    default = component.get("summary_enabled", False) is True
+                    effective = default if override is None else override
+                    return {"data": {
+                        "plugin_id": plugin_id,
+                        "component_id": component_id,
+                        "summary_enabled_default": default,
+                        "summary_enabled_override": override,
+                        "summary_enabled": effective,
+                    }}
                 if path == "/v1/plugins/settings":
                     if set(payload) != {"auto_start_enabled"} or type(payload.get("auto_start_enabled")) is not bool:
                         raise ApiRequestError(400, "Toolbox settings require an auto_start_enabled boolean.")
