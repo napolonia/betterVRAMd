@@ -7564,9 +7564,18 @@
       {confirmLabel: "Delete all", tone: "danger"}
     )) return;
 
+    const operationId = beginOperationFeedback(
+      "Delete Current chats",
+      "Deleting " + count + " Current chat(s) and their saved image attachments…"
+    );
     const deletedIds = [];
     let failure = null;
-    for (const conversation of currentRows) {
+    for (const [index, conversation] of currentRows.entries()) {
+      updateOperationFeedback(
+        operationId,
+        "Deleting chat " + (index + 1) + " of " + count + "…",
+        Math.round((index / count) * 100)
+      );
       try {
         await api("/v1/conversations/" + encodeURIComponent(conversation.id), {
           method: "DELETE",
@@ -7583,9 +7592,15 @@
     }
     await refreshConversationHistory();
     if (failure) {
-      notice("Deleted " + deletedIds.length + " of " + count + " Current chats. " + formatError(failure));
+      failOperationFeedback(
+        operationId,
+        new Error("Deleted " + deletedIds.length + " of " + count + " Current chats. " + formatError(failure))
+      );
     } else {
-      notice("Deleted all " + count + " Current chat(s). Recent chats were kept.");
+      completeOperationFeedback(
+        operationId,
+        "Deleted all " + count + " Current chat(s). Recent chats were kept."
+      );
     }
   }
 
