@@ -45,7 +45,7 @@ class ConversationOperationConflictError(ConversationDatabaseError):
 class ConversationDatabase:
     """Persist conversations independently of volatile scheduler history."""
 
-    SCHEMA_VERSION = 16
+    SCHEMA_VERSION = 17
     MESSAGE_ROLES = frozenset({"system", "developer", "user", "assistant"})
 
     def __init__(self, database_file: Path | str):
@@ -396,6 +396,29 @@ class ConversationDatabase:
                         """
                         CREATE INDEX IF NOT EXISTS conversation_tool_result_summaries_order
                         ON conversation_tool_result_summaries(conversation_id, created_at, tool_event_id)
+                        """
+                    )
+                if version < 17:
+                    connection.execute(
+                        """
+                        CREATE TABLE IF NOT EXISTS conversation_tool_call_summaries (
+                            tool_event_id TEXT PRIMARY KEY
+                                REFERENCES tool_events(id) ON DELETE CASCADE,
+                            conversation_id TEXT NOT NULL
+                                REFERENCES conversations(id) ON DELETE CASCADE,
+                            tool_call_id TEXT NOT NULL,
+                            tool_name TEXT NOT NULL,
+                            source_sha256 TEXT NOT NULL CHECK(length(source_sha256) = 64),
+                            summary_json TEXT NOT NULL,
+                            created_at REAL NOT NULL,
+                            updated_at REAL NOT NULL
+                        )
+                        """
+                    )
+                    connection.execute(
+                        """
+                        CREATE INDEX IF NOT EXISTS conversation_tool_call_summaries_order
+                        ON conversation_tool_call_summaries(conversation_id, created_at, tool_event_id)
                         """
                     )
                 connection.execute(f"PRAGMA user_version = {self.SCHEMA_VERSION}")
@@ -2817,6 +2840,91 @@ class ConversationDatabase:
             connection.commit()
         return True
 
+    def list_tool_call_summaries(self, conversation_id: str) -> list[dict[str, Any]]:
+        """List the original Tool-call JSON summaries, including optional result summaries."""
+        with self._connection() as connection:
+            exists = connection.execute(
+                "SELECT 1 FROM conversations WHERE id = ?", (conversation_id,)
+            ).fetchone()
+            if exists is None:
+                raise ConversationNotFoundError("Conversation not found.")
+            rows = connection.execute(
+                """
+                SELECT s.*, e.plugin_id, e.component_id, e.action_id,
+                       e.status AS tool_status, e.created_at AS tool_created_at,
+                       e.request_id, e.arguments_json,
+                       (
+                           SELECT m.position FROM messages AS m
+                           WHERE m.conversation_id = e.conversation_id
+                             AND m.request_id = e.request_id
+                             AND m.role = 'user' AND m.is_backup = 0
+                           ORDER BY m.position DESC LIMIT 1
+                       ) AS request_position,
+                       r.artifact_json AS result_artifact_json
+                FROM conversation_tool_call_summaries AS s
+                JOIN tool_events AS e ON e.id = s.tool_event_id
+                LEFT JOIN conversation_tool_result_summaries AS r
+                    ON r.tool_event_id = s.tool_event_id
+                WHERE s.conversation_id = ? AND e.is_backup = 0
+                ORDER BY e.created_at, e.id
+                """,
+                (conversation_id,),
+            ).fetchall()
+        results = []
+        for row in rows:
+            try:
+                arguments = json.loads(row["arguments_json"])
+                source_identity = self._serialize_tool_event_json(
+                    {
+                        "tool_event_id": row["tool_event_id"],
+                        "tool_call_id": row["tool_call_id"],
+                        "tool_name": row["tool_name"],
+                        "call_arguments": arguments,
+                    },
+                    limit=512 * 1024,
+                    field="Tool-call summary source",
+                )
+                expected_digest = hashlib.sha256(source_identity.encode("utf-8")).hexdigest()
+                call_summary = json.loads(row["summary_json"])
+            except (TypeError, ValueError, json.JSONDecodeError):
+                continue
+            if (
+                expected_digest != row["source_sha256"]
+                or not isinstance(call_summary, dict)
+                or call_summary.get("id") != row["tool_call_id"]
+                or call_summary.get("function", {}).get("name") != row["tool_name"]
+                or call_summary.get("function", {}).get("arguments") != arguments
+            ):
+                continue
+            result_artifact = None
+            if isinstance(row["result_artifact_json"], str):
+                try:
+                    result_artifact = json.loads(row["result_artifact_json"])
+                except (TypeError, ValueError, json.JSONDecodeError):
+                    result_artifact = None
+            results.append({
+                "tool_event_id": row["tool_event_id"],
+                "conversation_id": row["conversation_id"],
+                "tool_call_id": row["tool_call_id"],
+                "tool_name": row["tool_name"],
+                "summary": row["summary_json"],
+                "call": call_summary,
+                "result_summary": (
+                    result_artifact.get("summary")
+                    if isinstance(result_artifact, dict) else None
+                ),
+                "result_artifact": result_artifact,
+                "source_sha256": row["source_sha256"],
+                "tool_status": row["tool_status"],
+                "tool_created_at": row["tool_created_at"],
+                "request_id": row["request_id"],
+                "request_position": row["request_position"],
+                "plugin_id": row["plugin_id"],
+                "component_id": row["component_id"],
+                "action_id": row["action_id"],
+            })
+        return results
+
     @staticmethod
     def _tool_result_summary_record(row: sqlite3.Row) -> dict[str, Any]:
         artifact = json.loads(row["artifact_json"])
@@ -3852,6 +3960,8 @@ class ConversationDatabase:
         arguments: Any = None,
         status: str = "pending",
         event_id: str | None = None,
+        tool_call_id: str | None = None,
+        tool_name: str | None = None,
     ) -> dict[str, Any]:
         """Persist a Tool action event; it is history, never a runnable queue item."""
         import re
@@ -3877,11 +3987,47 @@ class ConversationDatabase:
             or any(char not in "0123456789abcdef" for char in event_id)
         ):
             raise ValueError("Tool event ID must be a generated 32-character hexadecimal ID.")
+        if (tool_call_id is None) != (tool_name is None):
+            raise ValueError("Tool-call summary requires both call ID and Tool name.")
+        if tool_call_id is not None and (
+            not isinstance(tool_call_id, str) or not tool_call_id or len(tool_call_id) > 128
+            or not isinstance(tool_name, str) or not tool_name or len(tool_name) > 256
+        ):
+            raise ValueError("Tool-call summary identity is invalid.")
         arguments_json = self._serialize_tool_event_json(
             {} if arguments is None else arguments,
             limit=256 * 1024,
             field="arguments",
         )
+        call_summary_json = None
+        call_summary_sha256 = None
+        if tool_call_id is not None and tool_name is not None:
+            call_arguments = json.loads(arguments_json)
+            call_summary_json = self._serialize_tool_event_json(
+                {
+                    "id": tool_call_id,
+                    "type": "function",
+                    "function": {
+                        "name": tool_name,
+                        "arguments": call_arguments,
+                    },
+                },
+                limit=512 * 1024,
+                field="Tool-call summary",
+            )
+            source_identity_json = self._serialize_tool_event_json(
+                {
+                    "tool_event_id": event_id,
+                    "tool_call_id": tool_call_id,
+                    "tool_name": tool_name,
+                    "call_arguments": call_arguments,
+                },
+                limit=512 * 1024,
+                field="Tool-call summary source",
+            )
+            call_summary_sha256 = hashlib.sha256(
+                source_identity_json.encode("utf-8")
+            ).hexdigest()
         now = time.time()
         with self._connection() as connection:
             try:
@@ -3904,6 +4050,19 @@ class ConversationDatabase:
                 row = connection.execute(
                     "SELECT * FROM tool_events WHERE id = ?", (event_id,)
                 ).fetchone()
+                if call_summary_json is not None:
+                    connection.execute(
+                        """
+                        INSERT INTO conversation_tool_call_summaries(
+                            tool_event_id, conversation_id, tool_call_id, tool_name,
+                            source_sha256, summary_json, created_at, updated_at
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                        """,
+                        (
+                            event_id, conversation_id, tool_call_id, tool_name,
+                            call_summary_sha256, call_summary_json, now, now,
+                        ),
+                    )
                 connection.execute(
                     "UPDATE conversations SET updated_at = MAX(updated_at, ?) WHERE id = ?",
                     (now, conversation_id),
