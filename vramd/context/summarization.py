@@ -372,10 +372,8 @@ def validate_summary_output(
     )
     if not isinstance(purpose, str) or not purpose.strip() or len(purpose) > 512:
         raise ContextSummaryError("Summary purpose must contain 1 to 512 characters.")
-    logger.warning(
-    	"[SUMMARY RAW BEGIN]\n%s\n[SUMMARY RAW END]",
-    	repr(text),
-    )
+    # Generated summary text can contain sensitive Tool-result information.
+    # Keep diagnostics content-free; callers log request/source identities only.
     summary, facts, uncertainties = _parse_summary_sections(text)
     return ContextSummaryArtifact(
         request_id=request_id,
