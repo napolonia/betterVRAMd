@@ -918,9 +918,13 @@ class ManagedContextSessionStore:
                                 entries,
                                 source_ids,
                             )
-                        session["aggregated_history_entries"] = entries
-                        session["aggregated_history_source_ids"] = source_ids
-                        session["message_summary_aggregation_applied"] = True
+                            session["aggregated_history_entries"] = entries
+                            session["aggregated_history_source_ids"] = source_ids
+                            session["message_summary_aggregation_applied"] = True
+                        else:
+                            session["aggregated_history_entries"] = []
+                            session["aggregated_history_source_ids"] = []
+                            session["message_summary_aggregation_applied"] = False
                     elif not self._message_summary_aggregation_enabled:
                         session["aggregated_history_entries"] = []
                         session["aggregated_history_source_ids"] = []
