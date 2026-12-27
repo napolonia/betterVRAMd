@@ -576,7 +576,7 @@ class WorkerProcess:
         else:
             source_content = content
         if isinstance(source_content, str):
-            source_material = f"MESSAGE ROLE: {role}\n\n{source_content}"
+            source_material = source_content
         elif (
             isinstance(source_content, list)
             and all(
@@ -586,13 +586,12 @@ class WorkerProcess:
             )
         ):
             source_material = [
-                {"type": "text", "text": f"MESSAGE ROLE: {role}\n\nSOURCE MATERIAL:"},
+                {"type": "text", "text": "SOURCE MATERIAL:"},
                 *copy.deepcopy(source_content),
             ]
         else:
-            source_material = (
-                f"MESSAGE ROLE: {role}\n\n"
-                + json.dumps(source_content, ensure_ascii=False, sort_keys=True, default=str)
+            source_material = json.dumps(
+                source_content, ensure_ascii=False, sort_keys=True, default=str
             )
         source_parts = (
             source_material
