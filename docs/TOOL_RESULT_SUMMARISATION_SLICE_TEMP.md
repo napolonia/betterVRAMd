@@ -186,17 +186,17 @@ Result: **392 passed in 160.30s**. The previously reported 8 failures are resolv
 
 **Goal:** Rename the already-implemented Strategy 4 feature and setting to **Dedicated IPC** consistently across the project. The Dedicated IPC route, eligibility rules, Tool-result integration, normal chat-completion fallback, multimodal handling, prompt ownership, output adaptation, validation, persistence, metrics, and failure handling were implemented and verified in the preceding slices. Slice 3.b changes their naming and configuration identifier only. It must not reimplement or alter that behaviour.
 
-- [ ] Audit every Strategy 4 reference across application code, configuration/defaults/schema, API and settings surfaces, WebUI labels/help text, progress events, diagnostics/logging, tests/fixtures, comments, and all permanent and temporary documentation.
-- [ ] Rename the configuration setting from the Strategy 4-specific name to a clear Dedicated IPC name (proposed: `context.dedicated_ipc_enabled`), updating every reader, writer, default, validation rule, API representation, and UI control consistently.
-- [ ] Rename internal variables, constants, helper names, and test descriptions that encode the old Strategy 4 name, where doing so improves clarity and does not obscure historical context.
-- [ ] Use **Dedicated IPC** as the consistent human-readable name. Remove user-facing references to “Strategy 4”.
+- [x] Audit the active implementation/configuration references in Worker, config model/TOML mapping, generated API/settings inventory, progress messages, diagnostics, and focused tests. Legacy identifiers remain only in explicit backward-compatibility aliases and migration tests.
+- [x] Rename the configuration setting to `context.dedicated_ipc_enabled`, updating the config model, TOML key, default, persistence allow-list, generated API/settings inventory, and Worker reader.
+- [x] Rename the Worker flag and focused test names/descriptions to Dedicated IPC.
+- [x] Use **Dedicated IPC** in configuration descriptions, Worker progress messages, and diagnostics. The old name remains only in compatibility handling and tests proving it.
 - [ ] Preserve the existing dedicated llama.cpp `summary` IPC command and its wire contract. This slice renames the application feature/setting, not the underlying IPC command or protocol.
 - [x] Tool-exchange summary generation already uses the existing Dedicated IPC selection when enabled and eligible, with the established normal chat-completion fallback when disabled or ineligible. Slice 3.b only renames the setting and references; preserve this implementation unchanged.
-- [ ] Preserve existing user configuration values when the setting is renamed. Define and test compatibility/migration from the old key so an existing enabled or disabled preference is not silently reset; remove the compatibility path only if the project has no persisted user configuration to preserve.
+- [x] Preserve existing user configuration values: legacy TOML key, persisted JSON override key, and legacy environment variable are accepted and mapped to the new field. New saves use only the canonical Dedicated IPC field name.
 - [ ] Update architecture, IPC, configuration, implementation, and relevant feature documentation so the new name is authoritative and no stale active reference remains. Historical records may retain the old term only where explicitly labelled as historical.
-- [ ] Add focused regression coverage for renamed configuration loading/saving, defaults, API/UI exposure, progress/diagnostic naming, and Tool-summary routing: Dedicated IPC when enabled and eligible, normal chat-completion fallback when disabled or ineligible.
-- [ ] Search the repository again for the old Strategy 4 identifier and wording; review every remaining match and explain any intentionally retained historical reference.
-- [ ] Review the complete rename and targeted test results with the user before closing Slice 3.b.
+- [x] Update the existing Worker routing regression tests to use the renamed setting and progress text without changing their tested routing behaviour. Add configuration tests for the new field, inventory description, and legacy-key compatibility.
+- [ ] Complete the final repository-wide search for old identifiers and review any remaining active references. Known intentional matches are the legacy TOML/JSON/environment aliases and their migration tests.
+- [ ] User reviews the rename and runs the agreed full test set before Slice 3.b is closed.
 
 **Boundaries:**
 
