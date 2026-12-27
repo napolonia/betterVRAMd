@@ -231,22 +231,6 @@ def build_summary_messages(
     )
     if message_role not in {None, "user", "assistant"}:
         raise ContextSummaryError("Conversation message summary role is unsupported.")
-    if message_role == "assistant":
-        role_instruction = (
-            "The source is one assistant message. Summarize only what the assistant "
-            "actually said; do not infer the user's request or add missing conversation "
-            "context. Preserve exact short answers and completion strings verbatim. "
-            "Preserve titles, named entities, quoted wording, and exact identifiers."
-        )
-    elif message_role == "user":
-        role_instruction = (
-            "The source is one user message. Summarize the user's actual request and "
-            "its supplied facts, constraints, and questions. Preserve titles, named "
-            "entities, quoted wording, and exact identifiers."
-        )
-    else:
-        role_instruction = ""
-
     mode_instruction = {
         "direct": (
             "Summarize this single message into working memory for a small language model."
@@ -274,10 +258,14 @@ def build_summary_messages(
         prefix = (
             f"Purpose: {purpose.strip()}\\n\\n"
             f"{mode_instruction} "
-            f"{role_instruction}"
-            " Keep exact titles, names, quotations, identifiers, and values. "
-            "Never invent facts or add absent conversation context. "
-            "Use concise wording and retain every detail needed to understand this message.\\n\\n"
+            f"Source author: {message_role}. "
+            "Summarize only this source message, regardless of who authored it. Capture "
+            "its central subject or intent, supplied facts, requests, decisions, "
+            "constraints, commitments, instructions, and explicitly unresolved "
+            "questions. Do not infer the other participant's intent or add absent "
+            "conversation context. Keep exact titles, names, quotations, identifiers, "
+            "and values. Never invent facts or add commentary. Use concise wording "
+            "and retain every detail needed to understand this message.\\n\\n"
             "Return plain text with these headings on separate lines: CONTEXT, RETAIN, OPEN. "
             "Put each section content on following lines; omit empty sections. "
             "Do not add an introduction, conclusion, JSON, or fences. "
