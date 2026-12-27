@@ -92,7 +92,7 @@ Implementation record:
 - User validation: JavaScript regression suite **20 passed, 0 failed, 0 skipped**; user also confirmed the behaviour live in the WebUI. Slice 2.a is closed.
 ### Slice 2.b — History page delete progress and recency-group selection (independent UI fix)
 
-**Status:** Implemented and committed; awaiting user validation. This is unrelated to Tool-result summarisation and remains a separate UI slice.
+**Status:** Implemented, tested, and user-validated; closed. This is unrelated to Tool-result summarisation and remains a separate UI slice.
 
 **Grouping decision:** Keep the existing recency buckets (Today, Yesterday, Previous 7 days, Earlier this month, Earlier this year, and year groups). Each displayed group gets its own Select all control. This does not change grouping to individual calendar dates; a more detailed History filtering/grouping system can be considered separately in the future.
 
@@ -103,13 +103,13 @@ Implementation record:
 - [x] Keep each group's selection state accurate when individual entries are selected/deselected, when a group is fully selected, and when only some entries are selected.
 - [x] Preserve existing delete confirmation, selection, and deletion semantics; this slice changes progress feedback and group-level selection only.
 - [x] Add focused WebUI regression coverage for group selection state and progressive bulk-delete feedback.
-- [ ] User validates the targeted tests and confirms both behaviours live in the WebUI.
+- [x] User ran `node --test tests/test_webui_chat_interactions.js`: **84 passed, 0 failed**. User also confirmed both behaviours work in the live WebUI.
 
 Implementation record:
 - `renderConversationHistory` retains the existing recency buckets and adds a Select all checkbox to each group heading. Each checkbox selects only the rows rendered in its own group; checked and indeterminate states are recalculated from the shared selected-ID set after every render.
 - The existing top-level Select all remains scoped to the current filtered results and continues to work alongside group-level and individual selection.
 - `deleteSelectedHistoryConversations` now starts the established operation popup after confirmation, updates progress for each conversation, and reports completion or partial failure through the same feedback mechanism used by Current chats deletion. Existing confirmation, active-chat/preview handling, and successful-ID cleanup are preserved.
-- User validation is pending. The assistant has not run tests.
+- User validation: `node --test tests/test_webui_chat_interactions.js` → **84 passed, 0 failed**. User confirmed the live WebUI behaviour. The assistant did not run tests.
 
 ### Slice 3 — Context-budget fallback and inference candidate behaviour
 
