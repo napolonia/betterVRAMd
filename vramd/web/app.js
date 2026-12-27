@@ -6939,9 +6939,9 @@
     const content = byId("context-summary-content");
     const row = conversationRows.find((item) => item.id === conversationId);
     contextSummaryReturnFocus = trigger || document.activeElement;
-    byId("context-summary-title").textContent = "Per-message summaries";
+    byId("context-summary-title").textContent = "Conversation summaries";
     byId("context-summary-subtitle").textContent = row?.title || "Conversation";
-    byId("context-summary-status").textContent = "Loading saved message summaries…";
+    byId("context-summary-status").textContent = "Loading saved conversation summaries…";
     content.replaceChildren();
     modal.hidden = false;
     modal.querySelector(".context-summary-dialog")?.focus();
@@ -6978,27 +6978,30 @@
     const content = byId("context-summary-content");
     content.replaceChildren();
     const messages = Array.isArray(result?.messages) ? result.messages : [];
+    const toolResults = Array.isArray(result?.tool_results) ? result.tool_results : [];
     const saved = Number(result?.saved_count) || 0;
     const missing = Number(result?.missing_count) || 0;
     const stale = Number(result?.stale_count) || 0;
-    byId("context-summary-title").textContent = "Per-message summaries";
+    byId("context-summary-title").textContent = "Conversation summaries";
     byId("context-summary-status").textContent =
-      saved + " saved · " + missing + " missing · " + stale + " stale · "
-      + (Number(result?.total_count) || messages.length) + " messages";
+      saved + " message summaries saved · " + missing + " missing · " + stale + " stale · "
+      + toolResults.length + " Tool-result summaries";
 
     addText(
       content,
       "p",
-      "Read-only view of persisted summaries. Missing summaries have not been saved; stale summaries no longer match their canonical message. This view does not track whether a saved summary was selected for a particular inference.",
+      "Read-only view of persisted summaries. Tool calls remain unchanged; each Tool-result summary is a separate derived record linked to its completed Tool call. Opted-in Tool results are summarised after completion, and the compact representation is available when Context Management needs to reduce the inference context.",
       "context-message-summary-explainer"
     );
+
+    const messageSection = addText(content, "section", "", "context-message-summary-section");
+    addText(messageSection, "h2", "Message summaries", "context-message-summary-section-title");
     if (!messages.length) {
-      addText(content, "p", "This conversation has no canonical user or assistant messages yet.", "context-summary-empty");
-      return;
+      addText(messageSection, "p", "This conversation has no canonical user or assistant messages yet.", "context-summary-empty");
     }
 
     for (const message of messages) {
-      const card = addText(content, "article", "", "context-message-summary-card");
+      const card = addText(messageSection, "article", "", "context-message-summary-card");
       const heading = addText(card, "div", "", "context-message-summary-heading");
       const identity = addText(
         heading,
@@ -7032,6 +7035,53 @@
       const source = addText(card, "details", "", "context-message-summary-source");
       addText(source, "summary", "Show original message");
       addText(source, "pre", formatSummarySourceContent(message.content));
+    }
+
+    const toolSection = addText(content, "section", "", "context-tool-result-summary-section");
+    addText(toolSection, "h2", "Tool-result summaries", "context-message-summary-section-title");
+    if (!toolResults.length) {
+      addText(
+        toolSection,
+        "p",
+        "No Tool-result summaries have been saved. Only successfully completed results from Tools with summarisation enabled are included.",
+        "context-message-summary-empty"
+      );
+      return;
+    }
+
+    for (const toolResult of toolResults) {
+      const card = addText(toolSection, "article", "", "context-message-summary-card context-tool-result-summary-card");
+      const heading = addText(card, "div", "", "context-message-summary-heading");
+      addText(
+        heading,
+        "h3",
+        String(toolResult.tool_name || toolResult.action_id || "Tool") + " · " + String(toolResult.tool_call_id || "call"),
+        "context-message-summary-identity"
+      );
+      const status = addText(
+        heading,
+        "span",
+        "saved",
+        "context-message-summary-status status-saved"
+      );
+      status.setAttribute("aria-label", "Tool-result summary status: saved");
+      if (typeof toolResult.summary === "string" && toolResult.summary.trim()) {
+        addText(card, "div", toolResult.summary, "context-message-summary-body");
+      } else {
+        addText(card, "p", "The saved Tool-result summary is empty.", "context-message-summary-empty");
+      }
+      const details = [
+        "Tool event: " + String(toolResult.tool_event_id || "unavailable"),
+        "Tool: " + String(toolResult.plugin_id || "unknown") + "/" + String(toolResult.component_id || "unknown"),
+        "Action: " + String(toolResult.action_id || "unknown"),
+      ];
+      addText(card, "p", details.join(" · "), "context-message-summary-meta");
+      if (Number.isFinite(toolResult.updated_at)) {
+        const updated = new Date(toolResult.updated_at * 1000);
+        if (!Number.isNaN(updated.getTime())) {
+          addText(card, "p", "Saved " + updated.toLocaleString(), "context-message-summary-meta");
+        }
+      }
     }
   }
 
