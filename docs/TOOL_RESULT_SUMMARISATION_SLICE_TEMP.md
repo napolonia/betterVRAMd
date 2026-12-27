@@ -184,7 +184,7 @@ Result: **392 passed in 160.30s**. The previously reported 8 failures are resolv
 
 **Status:** In progress; implementation is a naming/configuration rename only.
 
-**Goal:** Rename the already-implemented Strategy 4 feature and setting to **Dedicated IPC** consistently across the project. The Dedicated IPC route, eligibility rules, Tool-result integration, normal chat-completion fallback, multimodal handling, prompt ownership, output adaptation, validation, persistence, metrics, and failure handling were implemented and verified in the preceding slices. Slice 3.b changes their naming and configuration identifier only. It must not reimplement or alter that behaviour.
+**Goal:** Rename the already-implemented legacy feature name and setting to **Dedicated IPC** consistently across the project. The Dedicated IPC route, eligibility rules, Tool-result integration, normal chat-completion fallback, multimodal handling, prompt ownership, output adaptation, validation, persistence, metrics, and failure handling were implemented and verified in the preceding slices. Slice 3.b changes their naming and configuration identifier only. It must not reimplement or alter that behaviour.
 
 - [x] Audit the active implementation/configuration references in Worker, config model/TOML mapping, generated API/settings inventory, progress messages, diagnostics, and focused tests. Legacy identifiers remain only in explicit backward-compatibility aliases and migration tests.
 - [x] Rename the configuration setting to `context.dedicated_ipc_enabled`, updating the config model, TOML key, default, persistence allow-list, generated API/settings inventory, and Worker reader.
