@@ -73,16 +73,16 @@ class WorkerProcess:
         self._message_summary_aggregation_enabled = bool(
             getattr(config, "context_message_summary_aggregation_enabled", False)
         )
-        self._summary_strategy4_enabled = bool(
-            getattr(config, "context_summary_strategy4_enabled", False)
+        self._dedicated_ipc_enabled = bool(
+            getattr(config, "context_dedicated_ipc_enabled", False)
         )
-        if self._summary_strategy4_enabled and not self._message_summary_strategy_enabled:
+        if self._dedicated_ipc_enabled and not self._message_summary_strategy_enabled:
             raise ValueError(
-                "Strategy 4 requires per-message Context summaries to be enabled."
+                "Dedicated IPC requires per-message Context summaries to be enabled."
             )
-        if self._summary_strategy4_enabled:
+        if self._dedicated_ipc_enabled:
             logger.info(
-                "[SUMMARY_TRACE] strategy=4 enabled; text-only per-message and Tool-result "
+                "[SUMMARY_TRACE] dedicated_ipc enabled; text-only per-message and Tool-result "
                 "summaries will use llama.cpp dedicated summary IPC."
             )
         if self._message_summary_aggregation_enabled and not self._message_summary_strategy_enabled:
@@ -389,7 +389,7 @@ class WorkerProcess:
             raise BackendUnavailableError(
                 "The selected Worker backend is unavailable for Tool-result summarization."
             )
-        if self._summary_strategy4_enabled and isinstance(source_material, str):
+        if self._dedicated_ipc_enabled and isinstance(source_material, str):
             logger.info(
                 "[TOOL_SUMMARY_TRACE] route=dedicated_summary_ipc source_chars=%d",
                 len(source_material),
@@ -458,23 +458,23 @@ class WorkerProcess:
         else:
             source_content = content
 
-        if self._summary_strategy4_enabled and isinstance(source_content, str):
+        if self._dedicated_ipc_enabled and isinstance(source_content, str):
             backend = self._backend
             if backend is None:
                 raise BackendUnavailableError(
-                    "The selected Worker backend is unavailable for Strategy 4 summarization."
+                    "The selected Worker backend is unavailable for Dedicated IPC summarization."
                 )
             progress_stage = (
                 "assistant_output_summary" if role == "assistant"
                 else "user_message_summary"
             )
             progress_message = (
-                "Summarizing assistant response with Strategy 4 (llama.cpp)."
+                "Summarizing assistant response with Dedicated IPC (llama.cpp)."
                 if role == "assistant"
-                else "Summarizing user message with Strategy 4 (llama.cpp)."
+                else "Summarizing user message with Dedicated IPC (llama.cpp)."
             )
             logger.info(
-                "[SUMMARY_TRACE] strategy=4 route=dedicated_ipc role=%s "
+                "[SUMMARY_TRACE] dedicated_ipc route=dedicated_ipc role=%s "
                 "message_id=%s source_chars=%d",
                 role,
                 message_id,
@@ -512,7 +512,7 @@ class WorkerProcess:
             ):
                 if generated_tokens > source_tokens:
                     logger.warning(
-                        "[SUMMARY_TRACE] strategy=4 outcome=source_retained "
+                        "[SUMMARY_TRACE] dedicated_ipc outcome=source_retained "
                         "role=%s message_id=%s source_tokens=%d generated_tokens=%d "
                         "completion_status=%s error=%s",
                         role,
@@ -525,14 +525,14 @@ class WorkerProcess:
                     return source_content
             else:
                 logger.warning(
-                    "[SUMMARY_TRACE] strategy=4 outcome=source_retained role=%s "
+                    "[SUMMARY_TRACE] dedicated_ipc outcome=source_retained role=%s "
                     "message_id=%s reason=token_metrics_unavailable",
                     role,
                     message_id,
                 )
                 return source_content
             logger.debug(
-                "[SUMMARY_TRACE] strategy=4 generated role=%s message_id=%s summary=%r",
+                "[SUMMARY_TRACE] dedicated_ipc generated role=%s message_id=%s summary=%r",
                 role,
                 message_id,
                 result.text,
@@ -550,20 +550,20 @@ class WorkerProcess:
             )
             if isinstance(result.context_diagnostics, Mapping):
                 logger.info(
-                    "[SUMMARY_TRACE] strategy=4 completed message_id=%s metrics=%s",
+                    "[SUMMARY_TRACE] dedicated_ipc completed message_id=%s metrics=%s",
                     message_id,
                     json.dumps(dict(result.context_diagnostics), sort_keys=True),
                 )
             else:
                 logger.info(
-                    "[SUMMARY_TRACE] strategy=4 completed message_id=%s metrics=unavailable",
+                    "[SUMMARY_TRACE] dedicated_ipc completed message_id=%s metrics=unavailable",
                     message_id,
                 )
             return self._format_message_summary(artifact)
 
-        if self._summary_strategy4_enabled and not isinstance(source_content, str):
+        if self._dedicated_ipc_enabled and not isinstance(source_content, str):
             logger.info(
-                "[SUMMARY_TRACE] strategy=4 fallback=normal_chat_completion "
+                "[SUMMARY_TRACE] dedicated_ipc fallback=normal_chat_completion "
                 "message_id=%s reason=non_text_source",
                 message_id,
             )
