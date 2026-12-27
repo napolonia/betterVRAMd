@@ -575,15 +575,22 @@ def test_worker_initializes_message_summary_strategy_from_master_switch():
         context_protected_recent_turns=0,
         context_size=2048,
     )
+    database_provider_calls = []
+
+    def database_provider():
+        database_provider_calls.append(True)
+        pytest.fail("Disabled message summaries must not access summary persistence.")
+
     disabled_worker = WorkerProcess(
         disabled_config,
-        context_database_provider=lambda: pytest.fail(
-            "Disabled message summaries must not initialize summary persistence."
-        ),
+        context_database_provider=database_provider,
     )
     assert disabled_worker._message_summary_strategy_enabled is False
     assert disabled_worker._context_session_store._message_summaries_enabled is False
-    assert disabled_worker._context_summary_persistence is None
+    # Managed Context keeps the lazy adapter available, but construction must
+    # not open the database when per-message summaries are disabled.
+    assert disabled_worker._context_summary_persistence is not None
+    assert database_provider_calls == []
 
     enabled_config = SimpleNamespace(
         context_message_summaries_enabled=True,
