@@ -101,6 +101,7 @@ class LiveWorkerTurnRegistry:
         status: str,
         content: str,
         summary_enabled: bool = False,
+        tool_event_id: str | None = None,
     ) -> bool:
         """Submit an immediate Toolbox outcome to its originating live turn."""
         if not isinstance(status, str) or status not in self._RESULT_STATUSES:
@@ -112,6 +113,10 @@ class LiveWorkerTurnRegistry:
             raise TypeError("content must be a string")
         if type(summary_enabled) is not bool:
             raise ValueError("summary_enabled must be a boolean")
+        if tool_event_id is not None and (
+            not isinstance(tool_event_id, str) or not tool_event_id
+        ):
+            raise ValueError("tool_event_id must be non-empty text when supplied")
         with self._lock:
             turn = self._turns.get(turn_id)
             if turn is None or turn.request_id != request_id:
@@ -122,6 +127,7 @@ class LiveWorkerTurnRegistry:
             "status": status,
             "content": content,
             "summary_enabled": summary_enabled,
+            "tool_event_id": tool_event_id,
         })
         return True
 
@@ -165,6 +171,7 @@ class LiveWorkerTurnRegistry:
             "status": status,
             "content": content,
             "summary_enabled": approval.summary_enabled,
+            "tool_event_id": approval.tool_event_id,
         }
         try:
             turn.submit_tool_result(payload)
