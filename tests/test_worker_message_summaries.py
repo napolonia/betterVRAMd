@@ -219,7 +219,7 @@ def test_worker_assistant_summary_uses_shared_message_prompt_and_preserves_sourc
 
     prompt = captured["prompt"]
     assert "Summarize this single message" in prompt
-    assert "Source author: assistant." in prompt
+    assert "MESSAGE ROLE: assistant" in prompt
     assert "Summarize only this source message, regardless of who authored it." in prompt
     assert required_prompt_text in prompt
     assert assistant_text in prompt
