@@ -932,7 +932,7 @@ test("History supports independent selection, per-group select all, and progress
   assert.match(app, /data-select-conversation/);
   assert.match(app, /historySelectedConversationIds\.add\(selectedId\)/);
   assert.match(app, /historySelectedConversationIds\.delete\(selectedId\)/);
-  assert.match(app, /data-select-history-group = label/);
+  assert.match(app, /dataset\.selectHistoryGroup = label/);
   assert.match(app, /groupSelect\.checked = rows\.length > 0 && groupSelectedCount === rows\.length/);
   assert.match(app, /groupSelect\.indeterminate = groupSelectedCount > 0 && groupSelectedCount < rows\.length/);
   assert.match(app, /groupCheckbox\.closest\("\.history-group"\)/);
