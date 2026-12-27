@@ -1871,11 +1871,13 @@ class ManagedContextSessionStore:
         for index, (message, source) in replacements.items():
             messages[index] = message
             provenance[index] = source
+        # Count the substitution attempt here. Acceptance and source
+        # coverage are recorded by the caller after the revised candidate is
+        # successfully registered, avoiding double-counting.
         self._record_summary_diagnostics(
             session,
             "active_tool_result",
             attempted=len(summarized_call_ids),
-            accepted=len(summarized_call_ids),
         )
         logger.debug(
             "[CONTEXT_TRACE] phase=tool_result_summary_substitution request=%s turn=%s stage=%s sequence=%s call_ids=%s source_count=%s",
