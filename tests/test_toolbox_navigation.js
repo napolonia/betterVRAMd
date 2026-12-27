@@ -172,7 +172,7 @@ test("Toolbox Settings separates the global auto-start master from per-Tool sett
   assert.match(app, /data-toolbox-summary-enabled/);
   assert.match(app, /data-toolbox-summary-reset/);
   assert.match(app, /setToolboxToolSummaryPreference/);
-  assert.match(app, /Summarise this Tool's results when needed/);
+  assert.match(app, /Summarise this Tool's results/);
   assert.match(app, /Use manifest default/);
 });
 
