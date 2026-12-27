@@ -1749,19 +1749,18 @@ class ManagedContextSessionStore:
                     call_arguments=source.get("call_arguments"),
                     result_content=result_content,
                 )
-                generator = self._summary_generator_for_session(session)
-                if self._tool_summary_generator is not None:
-                    request_tag = session.get("model_turn_request_id")
-
-                    def generate_tool_summary(messages, **kwargs):
-                        kwargs["source_material"] = source_material
-                        kwargs["request_tag"] = request_tag
-                        return self._tool_summary_generator(messages, **kwargs)
-
-                    generator = generate_tool_summary
-                summarizer = ContextSummarizer(generator)
-
                 def summarize_material(material: str):
+                    generator = self._summary_generator_for_session(session)
+                    if self._tool_summary_generator is not None:
+                        request_tag = session.get("model_turn_request_id")
+
+                        def generate_tool_summary(messages, **kwargs):
+                            kwargs["source_material"] = material
+                            kwargs["request_tag"] = request_tag
+                            return self._tool_summary_generator(messages, **kwargs)
+
+                        generator = generate_tool_summary
+                    summarizer = ContextSummarizer(generator)
                     try:
                         return summarizer.summarize(
                             source_type="active_tool_result",
