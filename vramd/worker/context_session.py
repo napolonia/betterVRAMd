@@ -53,6 +53,7 @@ class ManagedContextSessionStore:
         protected_recent_turns: int = 0,
         summary_persistence: Any | None = None,
         summary_generator: Any | None = None,
+        tool_summary_generator: Any | None = None,
         message_summaries_enabled: bool = False,
         message_summary_aggregation_enabled: bool = False,
         summarization_enabled: bool = False,
@@ -67,6 +68,9 @@ class ManagedContextSessionStore:
         self._canonical_history_sources: dict[str, dict[str, Any]] = {}
         self._summary_persistence = summary_persistence
         self._summary_generator = summary_generator
+        self._tool_summary_generator = (
+            tool_summary_generator if callable(tool_summary_generator) else None
+        )
         self._message_summaries_enabled = bool(message_summaries_enabled)
         self._message_summary_aggregation_enabled = bool(message_summary_aggregation_enabled)
         if self._message_summary_aggregation_enabled and not self._message_summaries_enabled:
@@ -773,6 +777,9 @@ class ManagedContextSessionStore:
                                 ),
                                 "retain": list(parsed["retain"]) if isinstance(parsed, Mapping) else [],
                                 "open": list(parsed["open"]) if isinstance(parsed, Mapping) else [],
+                                "_sort_order": 0 if message.get("role") == "user" else 3,
+                                "_sort_timestamp": 0.0,
+                                "_sort_id": message_id,
                             })
                             if (
                                 isinstance(parsed, Mapping)
@@ -802,17 +809,102 @@ class ManagedContextSessionStore:
                                         session["per_message_summary_substituted_ids"].append(message_id)
                                     break
 
-                    if self._message_summary_aggregation_enabled and entries:
+                    if self._message_summary_aggregation_enabled:
+                        tool_summaries = (
+                            self._summary_persistence.list_tool_call_summaries(
+                                session["conversation_id"]
+                            )
+                            if callable(getattr(
+                                self._summary_persistence,
+                                "list_tool_call_summaries",
+                                None,
+                            ))
+                            else []
+                        )
+                        for tool_summary in tool_summaries:
+                            if not isinstance(tool_summary, Mapping):
+                                continue
+                            position = tool_summary.get("request_position")
+                            if (
+                                isinstance(position, bool)
+                                or not isinstance(position, int)
+                                or position < 0
+                            ):
+                                continue
+                            call_json = tool_summary.get("summary")
+                            tool_call_id = tool_summary.get("tool_call_id")
+                            event_id = tool_summary.get("tool_event_id")
+                            tool_name = tool_summary.get("tool_name")
+                            if (
+                                not isinstance(call_json, str) or not call_json
+                                or not isinstance(tool_call_id, str) or not tool_call_id
+                                or not isinstance(event_id, str) or not event_id
+                                or not isinstance(tool_name, str) or not tool_name
+                            ):
+                                continue
+                            entries.append({
+                                "tool_event_id": event_id,
+                                "tool_call_id": tool_call_id,
+                                "ordinal": 0,
+                                "position": position,
+                                "context": "Tool call JSON: " + call_json,
+                                "retain": [],
+                                "open": [],
+                                "_sort_order": 1,
+                                "_sort_timestamp": float(tool_summary.get("tool_created_at") or 0.0),
+                                "_sort_id": event_id,
+                            })
+                            result_artifact = tool_summary.get("result_artifact")
+                            if (
+                                tool_summary.get("tool_status") == "completed"
+                                and isinstance(result_artifact, Mapping)
+                                and isinstance(result_artifact.get("summary"), str)
+                                and result_artifact.get("summary", "").strip()
+                            ):
+                                entries.append({
+                                    "tool_event_id": event_id,
+                                    "tool_call_id": tool_call_id,
+                                    "ordinal": 0,
+                                    "position": position,
+                                    "context": (
+                                        f"Summary of result for Tool call {tool_name} "
+                                        f"(call ID {tool_call_id}): "
+                                        + result_artifact["summary"]
+                                    ),
+                                    "retain": [
+                                        item for item in result_artifact.get("key_facts", [])
+                                        if isinstance(item, str) and item.strip()
+                                    ] if isinstance(result_artifact.get("key_facts"), list) else [],
+                                    "open": [
+                                        item for item in result_artifact.get("uncertainties", [])
+                                        if isinstance(item, str) and item.strip()
+                                    ] if isinstance(result_artifact.get("uncertainties"), list) else [],
+                                    "_sort_order": 2,
+                                    "_sort_timestamp": float(tool_summary.get("tool_created_at") or 0.0),
+                                    "_sort_id": event_id,
+                                })
+                        entries.sort(key=lambda entry: (
+                            entry.get("position", 0),
+                            entry.get("_sort_order", 0),
+                            entry.get("_sort_timestamp", 0.0),
+                            entry.get("_sort_id", ""),
+                        ))
+                        for ordinal, entry in enumerate(entries, start=1):
+                            entry["ordinal"] = ordinal
+                            entry.pop("_sort_order", None)
+                            entry.pop("_sort_timestamp", None)
+                            entry.pop("_sort_id", None)
                         source_ids = [
                             entry["message_id"] for entry in entries
                             if isinstance(entry.get("message_id"), str)
                         ]
-                        revised_messages, revised_provenance = self._apply_aggregated_history_context(
-                            revised_messages,
-                            revised_provenance,
-                            entries,
-                            source_ids,
-                        )
+                        if entries:
+                            revised_messages, revised_provenance = self._apply_aggregated_history_context(
+                                revised_messages,
+                                revised_provenance,
+                                entries,
+                                source_ids,
+                            )
                         session["aggregated_history_entries"] = entries
                         session["aggregated_history_source_ids"] = source_ids
                         session["message_summary_aggregation_applied"] = True
@@ -1657,7 +1749,17 @@ class ManagedContextSessionStore:
                     call_arguments=source.get("call_arguments"),
                     result_content=result_content,
                 )
-                summarizer = ContextSummarizer(self._summary_generator_for_session(session))
+                generator = self._summary_generator_for_session(session)
+                if self._tool_summary_generator is not None:
+                    request_tag = session.get("model_turn_request_id")
+
+                    def generate_tool_summary(messages, **kwargs):
+                        kwargs["source_material"] = source_material
+                        kwargs["request_tag"] = request_tag
+                        return self._tool_summary_generator(messages, **kwargs)
+
+                    generator = generate_tool_summary
+                summarizer = ContextSummarizer(generator)
 
                 def summarize_material(material: str):
                     try:
