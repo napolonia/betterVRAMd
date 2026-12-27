@@ -421,6 +421,60 @@ class ConversationDatabase:
                         ON conversation_tool_call_summaries(conversation_id, created_at, tool_event_id)
                         """
                     )
+                    # Earlier Slice 3 stored call identity only alongside a
+                    # generated result summary. Recover those known Tool calls
+                    # into the new call-first catalog without touching events.
+                    legacy_rows = connection.execute(
+                        """
+                        SELECT r.tool_event_id, r.conversation_id, r.tool_call_id,
+                               r.tool_name, r.created_at, r.updated_at,
+                               e.arguments_json
+                        FROM conversation_tool_result_summaries AS r
+                        JOIN tool_events AS e ON e.id = r.tool_event_id
+                        """
+                    ).fetchall()
+                    for legacy in legacy_rows:
+                        arguments = json.loads(legacy["arguments_json"])
+                        call_summary_json = self._serialize_tool_event_json(
+                            {
+                                "id": legacy["tool_call_id"],
+                                "type": "function",
+                                "function": {
+                                    "name": legacy["tool_name"],
+                                    "arguments": arguments,
+                                },
+                            },
+                            limit=512 * 1024,
+                            field="legacy Tool-call summary",
+                        )
+                        source_identity_json = self._serialize_tool_event_json(
+                            {
+                                "tool_event_id": legacy["tool_event_id"],
+                                "tool_call_id": legacy["tool_call_id"],
+                                "tool_name": legacy["tool_name"],
+                                "call_arguments": arguments,
+                            },
+                            limit=512 * 1024,
+                            field="legacy Tool-call summary source",
+                        )
+                        connection.execute(
+                            """
+                            INSERT OR IGNORE INTO conversation_tool_call_summaries(
+                                tool_event_id, conversation_id, tool_call_id, tool_name,
+                                source_sha256, summary_json, created_at, updated_at
+                            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                            """,
+                            (
+                                legacy["tool_event_id"],
+                                legacy["conversation_id"],
+                                legacy["tool_call_id"],
+                                legacy["tool_name"],
+                                hashlib.sha256(source_identity_json.encode("utf-8")).hexdigest(),
+                                call_summary_json,
+                                legacy["created_at"],
+                                legacy["updated_at"],
+                            ),
+                        )
                 connection.execute(f"PRAGMA user_version = {self.SCHEMA_VERSION}")
                 connection.commit()
             except Exception:
