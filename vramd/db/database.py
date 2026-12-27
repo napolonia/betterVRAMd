@@ -2888,12 +2888,17 @@ class ConversationDatabase:
                 call_summary = json.loads(row["summary_json"])
             except (TypeError, ValueError, json.JSONDecodeError):
                 continue
+            function = (
+                call_summary.get("function")
+                if isinstance(call_summary, dict) else None
+            )
             if (
                 expected_digest != row["source_sha256"]
                 or not isinstance(call_summary, dict)
                 or call_summary.get("id") != row["tool_call_id"]
-                or call_summary.get("function", {}).get("name") != row["tool_name"]
-                or call_summary.get("function", {}).get("arguments") != arguments
+                or not isinstance(function, dict)
+                or function.get("name") != row["tool_name"]
+                or function.get("arguments") != arguments
             ):
                 continue
             result_artifact = None
