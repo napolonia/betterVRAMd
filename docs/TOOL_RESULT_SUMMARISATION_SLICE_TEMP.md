@@ -1,7 +1,7 @@
 # Tool-result Summarisation — Slice Plan (TEMP)
 
 **Branch:** `vmm-sleep-wake`  
-**Status:** Slices 0, 1, 2, 2.a, 2.b, and 3 are complete and user-validated. Slice 3.b is the next planned implementation slice for the Dedicated IPC rename.
+**Status:** Slices 0, 1, 2, 2.a, 2.b, and 3 are complete and user-validated. Slice 3.b's rename implementation is complete; full-suite user validation remains.
 
 ## Goal
 
@@ -182,7 +182,7 @@ Result: **392 passed in 160.30s**. The previously reported 8 failures are resolv
 
 ### Slice 3.b — Rename the existing setting to Dedicated IPC
 
-**Status:** In progress; implementation is a naming/configuration rename only.
+**Status:** Implementation complete; awaiting user full-suite validation.
 
 **Goal:** Rename the already-implemented legacy feature name and setting to **Dedicated IPC** consistently across the project. The Dedicated IPC route, eligibility rules, Tool-result integration, normal chat-completion fallback, multimodal handling, prompt ownership, output adaptation, validation, persistence, metrics, and failure handling were implemented and verified in the preceding slices. Slice 3.b changes their naming and configuration identifier only. It must not reimplement or alter that behaviour.
 
@@ -190,13 +190,13 @@ Result: **392 passed in 160.30s**. The previously reported 8 failures are resolv
 - [x] Rename the configuration setting to `context.dedicated_ipc_enabled`, updating the config model, TOML key, default, persistence allow-list, generated API/settings inventory, and Worker reader.
 - [x] Rename the Worker flag and focused test names/descriptions to Dedicated IPC.
 - [x] Use **Dedicated IPC** in configuration descriptions, Worker progress messages, and diagnostics. The old name remains only in compatibility handling and tests proving it.
-- [ ] Preserve the existing dedicated llama.cpp `summary` IPC command and its wire contract. This slice renames the application feature/setting, not the underlying IPC command or protocol.
+- [x] Preserve the existing dedicated llama.cpp `summary` IPC command and wire contract unchanged.
 - [x] Tool-exchange summary generation already uses the existing Dedicated IPC selection when enabled and eligible, with the established normal chat-completion fallback when disabled or ineligible. Slice 3.b only renames the setting and references; preserve this implementation unchanged.
 - [x] Preserve existing user configuration values: legacy TOML key, persisted JSON override key, and legacy environment variable are accepted and mapped to the new field. New saves use only the canonical Dedicated IPC field name.
-- [ ] Update architecture, IPC, configuration, implementation, and relevant feature documentation so the new name is authoritative and no stale active reference remains. Historical records may retain the old term only where explicitly labelled as historical.
+- [x] Update the Context architecture and configuration documentation. The IPC protocol document required no change because the command name and wire contract are unchanged.
 - [x] Update the existing Worker routing regression tests to use the renamed setting and progress text without changing their tested routing behaviour. Add configuration tests for the new field, inventory description, and legacy-key compatibility.
 - [ ] Complete the final repository-wide search for old identifiers and review any remaining active references. Known intentional matches are the legacy TOML/JSON/environment aliases and their migration tests.
-- [ ] User reviews the rename and runs the agreed full test set before Slice 3.b is closed.
+- [ ] User reviews the rename and runs the full test set. Slice 3.b closes after that validation.
 
 **Boundaries:**
 
