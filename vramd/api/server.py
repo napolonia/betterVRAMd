@@ -3322,6 +3322,52 @@ class BetterVRAMdAPI:
                 },
             ])
 
+    def _tool_result_summary_enabled(self, plugin_id: str, component_id: str) -> bool:
+        """Resolve the current effective Toolbox preference for one installed Tool."""
+        try:
+            manifest = self._resolve_installed_plugin_manifest(plugin_id)
+            components = manifest.get("components")
+            if not isinstance(components, list):
+                return False
+            tool = next(
+                (
+                    component for component in components
+                    if isinstance(component, Mapping)
+                    and component.get("id") == component_id
+                    and component.get("type") == "tool"
+                ),
+                None,
+            )
+            if not isinstance(tool, Mapping):
+                return False
+            manifest_default = tool.get("summary_enabled", False) is True
+            override = self.plugin_tool_summary_preferences.get_override(
+                plugin_id, component_id
+            )
+            return override if type(override) is bool else manifest_default
+        except Exception:
+            logger.warning(
+                "Could not resolve Tool-result summary preference for %s/%s; keeping it disabled.",
+                plugin_id,
+                component_id,
+                exc_info=True,
+            )
+            return False
+
+    def _native_tool_summary_preference(self, request_id: int, function_name: str) -> bool:
+        """Resolve a native model-facing name through its private request catalog."""
+        with self._queued_conversation_contexts_lock:
+            catalog = self._queued_tool_catalogs.get(request_id)
+        if catalog is None:
+            return False
+        binding = catalog.resolve(function_name)
+        if binding is None:
+            return False
+        return self._tool_result_summary_enabled(
+            binding.plugin_id,
+            binding.component_id,
+        )
+
     def _handle_native_worker_tool_call(
         self,
         request_id: int,
@@ -3358,6 +3404,7 @@ class BetterVRAMdAPI:
             name,
             json.dumps(arguments, ensure_ascii=False, default=str),
         )
+        summary_enabled = self._native_tool_summary_preference(request_id, name)
         call = InferenceToolCall(
             id=tool_call_id,
             name=name,
@@ -3444,6 +3491,7 @@ class BetterVRAMdAPI:
                     tool_event_id=tool_event_id,
                     turn_id=turn_id,
                     tool_call_id=tool_call_id,
+                    summary_enabled=summary_enabled,
                 )
                 activity["approval_request"] = approval
                 on_event("tool_activity", activity)
@@ -3503,6 +3551,7 @@ class BetterVRAMdAPI:
             tool_call_id=tool_call_id,
             status=result_status,
             content=content,
+            summary_enabled=summary_enabled,
         )
         if not delivered:
             raise RuntimeError("The originating live Worker turn is no longer registered.")
