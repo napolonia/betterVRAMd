@@ -399,8 +399,9 @@ class ManagedContextSessionStore:
             "model_turn_request_id": model_turn_request_id,
             "turn_id": turn_id,
             "active_tool_result_sources": active_tool_result_sources,
-            "active_tool_summary_attempted_call_ids": (
-                copy.deepcopy(current.get("active_tool_summary_attempted_call_ids", []))
+            "active_tool_summary_attempted_call_ids": [],
+            "active_tool_summary_persistence_attempted_call_ids": (
+                copy.deepcopy(current.get("active_tool_summary_persistence_attempted_call_ids", []))
                 if current is not None else []
             ),
             "active_tool_summary_attempted_stage_keys": (
@@ -536,6 +537,21 @@ class ManagedContextSessionStore:
                 )
             self._sessions[turn_id] = snapshot
 
+        previous_measurements = (
+            current.get("last_measurements")
+            if isinstance(current, Mapping) else None
+        )
+        if self._active_tool_summarization_enabled:
+            if isinstance(previous_measurements, Mapping):
+                self._ensure_active_tool_result_summaries(
+                    snapshot, previous_measurements, persist_only=True,
+                )
+            else:
+                logger.debug(
+                    "[TOOL_SUMMARY_TRACE] decision=skipped reason=prior_model_measurements_unavailable request=%s turn=%s stage=%s",
+                    model_turn_request_id, turn_id, stage_id,
+                )
+
         logger.debug(
             "[CONTEXT_TRACE] phase=prepare_complete request=%s turn=%s stage=%s sequence=%s messages=%s summary_lookup_attempted=%s summary_generation_attempted=%s summary_applied=%s per_message_lookup_attempted=%s per_message_checked_ids=%s per_message_hit_ids=%s per_message_missing_ids=%s per_message_substituted_ids=%s per_message_aggregated_ids=%s aggregation_enabled=%s aggregated_entry_count=%s",
             model_turn_request_id, turn_id, stage_id, stage_sequence, len(messages),
@@ -628,13 +644,6 @@ class ManagedContextSessionStore:
                     session["summary_lookup_attempted"], session["summary_generation_attempted"],
                     session["summary_applied"],
                 )
-                if self._active_tool_summarization_enabled:
-                    self._ensure_active_tool_result_summaries(session, measurements)
-                else:
-                    logger.debug(
-                        "[TOOL_SUMMARY_TRACE] decision=skipped reason=feature_disabled request=%s turn=%s stage=%s",
-                        model_turn_request_id, turn_id, session["stage_id"],
-                    )
                 if measurements["model_position_count"] <= usable_budget:
                     # Summary substitution is only an optimisation. A candidate
                     # that fits must be accepted without trimming any history.
@@ -1195,6 +1204,10 @@ class ManagedContextSessionStore:
                             }
 
                 # Active Tool results are the final optional reduction source.
+                # This remains an overflow-only path, independent of proactive
+                # summaries persisted when the Tool result is first received.
+                if self._active_tool_summarization_enabled:
+                    self._ensure_active_tool_result_summaries(session, measurements)
                 active_summary_candidate = (
                     self._generate_active_tool_result_candidate(session, measurements)
                     if self._active_tool_summarization_enabled else None
@@ -1308,9 +1321,9 @@ class ManagedContextSessionStore:
                 "status": status,
                 # Missing or malformed metadata is deliberately disabled.
                 "summary_enabled": result.get("summary_enabled") is True,
-                "tool_event_id": (
-                    tool_event_id
-                    if isinstance(tool_event_id, str) and tool_event_id else None
+                **(
+                    {"tool_event_id": tool_event_id}
+                    if isinstance(tool_event_id, str) and tool_event_id else {}
                 ),
             }
 
@@ -1450,8 +1463,10 @@ class ManagedContextSessionStore:
         self,
         session: dict[str, Any],
         measurements: Mapping[str, Any],
+        *,
+        persist_only: bool = False,
     ) -> None:
-        """Generate and persist opted-in completed Tool summaries before inference."""
+        """Generate persisted UI summaries or ephemeral overflow summaries."""
         sources = session.get("active_tool_result_sources")
         if not isinstance(sources, Mapping) or not sources:
             logger.debug(
@@ -1465,11 +1480,17 @@ class ManagedContextSessionStore:
             session.get("model_turn_request_id"), session.get("turn_id"),
             session.get("stage_id"), len(sources),
         )
-        attempted = set(session.get("active_tool_summary_attempted_call_ids", []))
-        summaries = session.setdefault("active_tool_result_summaries", {})
-        if not isinstance(summaries, dict):
-            summaries = {}
-            session["active_tool_result_summaries"] = summaries
+        attempted_key = (
+            "active_tool_summary_persistence_attempted_call_ids"
+            if persist_only else "active_tool_summary_attempted_call_ids"
+        )
+        attempted = set(session.get(attempted_key, []))
+        summaries = None
+        if not persist_only:
+            summaries = session.setdefault("active_tool_result_summaries", {})
+            if not isinstance(summaries, dict):
+                summaries = {}
+                session["active_tool_result_summaries"] = summaries
         capacity = measurements["slot_context_capacity"]
         output_limit = measurements["output_token_limit"]
         summary_output_tokens = min(output_limit, max(64, capacity // 8))
@@ -1500,6 +1521,15 @@ class ManagedContextSessionStore:
             original_message = source.get("message")
             tool_name = source.get("tool_name")
             tool_event_id = source.get("tool_event_id")
+            if persist_only and (
+                not isinstance(tool_event_id, str) or not tool_event_id
+            ):
+                logger.debug(
+                    "[TOOL_SUMMARY_TRACE] decision=skipped reason=durable_tool_event_id_unavailable request=%s turn=%s stage=%s call=%s",
+                    session.get("model_turn_request_id"), session.get("turn_id"),
+                    session.get("stage_id"), call_id,
+                )
+                continue
             if (
                 not isinstance(original_message, Mapping)
                 or not isinstance(tool_name, str) or not tool_name
@@ -1532,7 +1562,8 @@ class ManagedContextSessionStore:
             attempted.add(call_id)
             persistence = self._summary_persistence
             if (
-                isinstance(tool_event_id, str) and tool_event_id
+                persist_only
+                and isinstance(tool_event_id, str) and tool_event_id
                 and callable(getattr(persistence, "load_active_tool_result_summary", None))
             ):
                 stored = persistence.load_active_tool_result_summary(tool_event_id, identity)
@@ -1547,7 +1578,8 @@ class ManagedContextSessionStore:
                     except ContextSummaryError:
                         artifact = None
                     if artifact is not None:
-                        summaries[call_id] = artifact.to_dict()
+                        if summaries is not None:
+                            summaries[call_id] = artifact.to_dict()
                         logger.debug(
                             "[TOOL_SUMMARY_TRACE] decision=reused request=%s turn=%s stage=%s call=%s event=%s source_sha256=%s summary_request=%s",
                             session.get("model_turn_request_id"), session.get("turn_id"),
@@ -1639,10 +1671,12 @@ class ManagedContextSessionStore:
 
                 artifact = summarize_material(source_material)
                 artifact_data = artifact.to_dict()
-                summaries[call_id] = artifact_data
+                if summaries is not None:
+                    summaries[call_id] = artifact_data
                 published = False
                 if (
-                    isinstance(tool_event_id, str) and tool_event_id
+                    persist_only
+                    and isinstance(tool_event_id, str) and tool_event_id
                     and callable(getattr(persistence, "publish_active_tool_result_summary", None))
                 ):
                     published = persistence.publish_active_tool_result_summary(
@@ -1663,14 +1697,14 @@ class ManagedContextSessionStore:
                         source_identity=identity,
                         artifact=artifact_data,
                     )
-                if published:
+                if persist_only and published:
                     logger.debug(
                         "[TOOL_SUMMARY_TRACE] decision=saved request=%s turn=%s stage=%s call=%s event=%s source_sha256=%s summary_request=%s",
                         session.get("model_turn_request_id"), session.get("turn_id"),
                         session.get("stage_id"), call_id, tool_event_id,
                         identity["source_sha256"], artifact.request_id,
                     )
-                else:
+                elif persist_only:
                     logger.debug(
                         "[TOOL_SUMMARY_TRACE] decision=generated_not_saved reason=persistence_unavailable_or_source_mismatch request=%s turn=%s stage=%s call=%s event=%s source_sha256=%s summary_request=%s",
                         session.get("model_turn_request_id"), session.get("turn_id"),
@@ -1693,7 +1727,7 @@ class ManagedContextSessionStore:
                     session.get("turn_id"), session.get("stage_id"), call_id,
                     tool_event_id or "unavailable", identity["source_sha256"],
                 )
-        session["active_tool_summary_attempted_call_ids"] = sorted(attempted)
+        session[attempted_key] = sorted(attempted)
 
     def _generate_active_tool_result_candidate(
         self,
