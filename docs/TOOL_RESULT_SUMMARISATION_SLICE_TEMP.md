@@ -142,7 +142,7 @@ Implementation record:
 - The existing active Tool-result overflow-reduction path remains a separate inference optimisation. It may substitute a generated result summary only when its existing overflow trigger is reached; it must continue to derive from the pinned original result.
 - Do not change existing summary/compaction strategy triggers, ordering, or eligibility just to include Tool summaries in the aggregation.
 - If overflow trimming removes a Tool from the aggregate, remove its call JSON and optional result summary together so the aggregate never retains an orphaned half of that Tool exchange.
-- If Strategy 4 is enabled, Tool-result summary generation uses the dedicated summary IPC command. Otherwise, it uses the existing normal chat-completion summary route. The Strategy 4 rename itself remains Slice 3.b.
+- If Dedicated IPC is enabled, Tool-result summary generation uses the dedicated summary IPC command. Otherwise, it uses the existing normal chat-completion summary route. The Dedicated IPC rename itself remains Slice 3.b.
 
 **Implementation updates made:**
 
@@ -152,7 +152,7 @@ Implementation record:
 - [x] Persist the result summary separately against the same Tool event and call ID.
 - [x] Expose Tool-call JSON summaries and Tool-result summaries separately through the Summary Catalog API and popup.
 - [x] Include both kinds of Tool summary in the existing historical message-summary aggregation when that strategy runs.
-- [x] Route Tool-result summary generation through the dedicated summary IPC command when Strategy 4 is enabled; retain normal chat-completion fallback when disabled.
+- [x] Route Tool-result summary generation through the dedicated summary IPC command when Dedicated IPC is enabled; retain normal chat-completion fallback when disabled.
 - [x] Add regression coverage for call-time persistence, result-summary association, catalog API/UI, aggregation, and IPC routing.
 
 **Remaining verification checklist:**
@@ -163,7 +163,7 @@ Implementation record:
 - [x] Verify result summaries contain result-derived content and remain bound to the exact original call arguments and result.
 - [x] Verify the catalog shows call JSON and result summaries separately, linked by Tool event and call ID.
 - [x] Verify aggregation includes both records in the correct conversation order without changing its existing trigger.
-- [x] Verify Dedicated IPC is used for Tool-result summaries when Strategy 4 is enabled and normal chat IPC is used otherwise.
+- [x] Verify Dedicated IPC is used for Tool-result summaries when Dedicated IPC is enabled and normal chat IPC is used otherwise.
 - [x] Verify canonical Tool-call messages, Tool-result messages, and durable Tool events remain unchanged.
 - [x] User ran the agreed focused regression command (392 passed) and reviewed the result; Slice 3 is closed.
 
@@ -180,18 +180,18 @@ Implementation record:
 
 Result: **392 passed in 160.30s**. The previously reported 8 failures are resolved. The user also reports the JavaScript regression suite passed **86/86** in the preceding validation run. The assistant did not execute tests.
 
-### Slice 3.b — Rename Strategy 4 to Dedicated IPC everywhere
+### Slice 3.b — Rename the existing setting to Dedicated IPC
 
-**Status:** Planned; implementation not started.
+**Status:** In progress; implementation is a naming/configuration rename only.
 
-**Goal:** Replace the Strategy 4 name with **Dedicated IPC** consistently across the project, and make Tool-exchange summary generation honour that setting. When Dedicated IPC is enabled and the Tool-summary source meets its eligibility requirements, generate the Tool summary through llama.cpp's dedicated `summary` IPC command instead of the normal chat-completion IPC route. When Dedicated IPC is disabled or the source is ineligible (including unsupported multimodal input), retain the normal chat-completion summary route as the fallback. This must use the existing Dedicated IPC implementation and contract, not create a parallel Tool-specific IPC mechanism.
+**Goal:** Rename the already-implemented Strategy 4 feature and setting to **Dedicated IPC** consistently across the project. The Dedicated IPC route, eligibility rules, Tool-result integration, normal chat-completion fallback, multimodal handling, prompt ownership, output adaptation, validation, persistence, metrics, and failure handling were implemented and verified in the preceding slices. Slice 3.b changes their naming and configuration identifier only. It must not reimplement or alter that behaviour.
 
 - [ ] Audit every Strategy 4 reference across application code, configuration/defaults/schema, API and settings surfaces, WebUI labels/help text, progress events, diagnostics/logging, tests/fixtures, comments, and all permanent and temporary documentation.
 - [ ] Rename the configuration setting from the Strategy 4-specific name to a clear Dedicated IPC name (proposed: `context.dedicated_ipc_enabled`), updating every reader, writer, default, validation rule, API representation, and UI control consistently.
 - [ ] Rename internal variables, constants, helper names, and test descriptions that encode the old Strategy 4 name, where doing so improves clarity and does not obscure historical context.
 - [ ] Use **Dedicated IPC** as the consistent human-readable name. Remove user-facing references to “Strategy 4”.
 - [ ] Preserve the existing dedicated llama.cpp `summary` IPC command and its wire contract. This slice renames the application feature/setting, not the underlying IPC command or protocol.
-- [ ] Integrate Tool-exchange summary generation with the Dedicated IPC selection: enabled + eligible uses the dedicated `summary` IPC command; disabled or ineligible uses normal chat-completion IPC. Preserve text-only eligibility and multimodal fallback, prompt ownership, output adaptation, validation, persistence, metrics, and failure handling.
+- [x] Tool-exchange summary generation already uses the existing Dedicated IPC selection when enabled and eligible, with the established normal chat-completion fallback when disabled or ineligible. Slice 3.b only renames the setting and references; preserve this implementation unchanged.
 - [ ] Preserve existing user configuration values when the setting is renamed. Define and test compatibility/migration from the old key so an existing enabled or disabled preference is not silently reset; remove the compatibility path only if the project has no persisted user configuration to preserve.
 - [ ] Update architecture, IPC, configuration, implementation, and relevant feature documentation so the new name is authoritative and no stale active reference remains. Historical records may retain the old term only where explicitly labelled as historical.
 - [ ] Add focused regression coverage for renamed configuration loading/saving, defaults, API/UI exposure, progress/diagnostic naming, and Tool-summary routing: Dedicated IPC when enabled and eligible, normal chat-completion fallback when disabled or ineligible.
@@ -202,7 +202,7 @@ Result: **392 passed in 160.30s**. The previously reported 8 failures are resolv
 
 - Do not change the dedicated `summary` IPC command name, request/response fields, native prompt, token accounting, or completion semantics.
 - Preserve the existing Dedicated IPC eligibility rules and normal chat-completion fallback for unsupported or disabled cases.
-- Tool-exchange summaries retain their own source identity, artifact purpose, persistence, and lifecycle, but their summary-generation transport must honour the shared Dedicated IPC setting.
+- Tool-exchange summaries retain their existing source identity, artifact purpose, persistence, lifecycle, and already-implemented Dedicated IPC routing. Do not change these behaviours in this rename slice.
 - Do not change Strategy 1 per-message summary lifecycle, Strategy 3 aggregation, Strategy 0 trimming, or Tool summary persistence.
 - Do not treat this rename as permission for unrelated summary architecture changes.
 
@@ -226,7 +226,7 @@ Result: **392 passed in 160.30s**. The previously reported 8 failures are resolv
 - Slice 3 adds a separate proactive summary lifecycle: when enabled for the Tool, a completed exchange is summarised from the original call arguments and result, and the derived artifact is saved against its durable Tool event even when the inference candidate already fits. The original Tool call and result remain unchanged.
 - The existing overflow candidate substitution remains a separate Context-reduction behavior. Slice 3 does not change its trigger, ordering, or require other Context strategies to consume the saved summary.
 - `vramd/worker/process.py` constructs the production `ManagedContextSessionStore` with historical `summarization_enabled=False` and `active_tool_summarization_enabled=True`. The active Tool-result strategy therefore has its own production gate and is independently enabled; historical-chat summarisation remains separately gated.
-- The summary generator is bound to the owning native model-turn request through `_summary_generator_for_session`, preserving request correlation. Slice 3.b must route this Tool-summary generation through the shared Dedicated IPC dispatcher when enabled and eligible, rather than always using normal chat-completion IPC.
+- The summary generator is bound to the owning native model-turn request through `_summary_generator_for_session`, preserving request correlation. Tool-summary generation already selects Dedicated IPC when enabled and eligible, with normal chat-completion fallback otherwise. Slice 3.b renames the setting consumed by this existing path; do not alter its routing.
 
 ### Source identity, validation, persistence, and provenance
 
