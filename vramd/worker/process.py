@@ -61,6 +61,7 @@ class WorkerProcess:
     ):
         self.config = config
         self._active_tool_summary_preferences: dict[tuple[str, str], bool] = {}
+        self._active_tool_event_ids: dict[tuple[str, str], str] = {}
         self._active_tool_summary_preferences_lock = threading.RLock()
         self._context_session_store: ManagedContextSessionStore | None = None
         self._context_database_provider = context_database_provider
@@ -1189,6 +1190,11 @@ class WorkerProcess:
                         if key[0] == turn_id
                     ]:
                         self._active_tool_summary_preferences.pop(key, None)
+                    for key in [
+                        key for key in self._active_tool_event_ids
+                        if key[0] == turn_id
+                    ]:
+                        self._active_tool_event_ids.pop(key, None)
             self._context_progress_callback = None
             if session_store is not None:
                 session_store.discard_turn(turn_id)
@@ -1203,8 +1209,13 @@ class WorkerProcess:
             raise WorkerProcessError("The Worker backend cannot receive Tool results.")
         native_payload = dict(payload)
         summary_enabled = native_payload.pop("summary_enabled", False)
+        tool_event_id = native_payload.pop("tool_event_id", None)
         if type(summary_enabled) is not bool:
             raise ValueError("summary_enabled must be a boolean.")
+        if tool_event_id is not None and (
+            not isinstance(tool_event_id, str) or not tool_event_id
+        ):
+            raise ValueError("tool_event_id must be non-empty text when supplied.")
         turn_id = native_payload.get("turn_id")
         tool_call_id = native_payload.get("tool_call_id")
         preference_key = (
@@ -1216,6 +1227,8 @@ class WorkerProcess:
         if preference_key is not None:
             with self._active_tool_summary_preferences_lock:
                 self._active_tool_summary_preferences[preference_key] = summary_enabled
+                if tool_event_id is not None:
+                    self._active_tool_event_ids[preference_key] = tool_event_id
         try:
             return submit(native_payload)
         except BaseException:
@@ -1223,6 +1236,8 @@ class WorkerProcess:
                 with self._active_tool_summary_preferences_lock:
                     if self._active_tool_summary_preferences.get(preference_key) is summary_enabled:
                         self._active_tool_summary_preferences.pop(preference_key, None)
+                    if tool_event_id is not None and self._active_tool_event_ids.get(preference_key) == tool_event_id:
+                        self._active_tool_event_ids.pop(preference_key, None)
             raise
 
     def submit_context_prepared(self, payload):
@@ -1411,6 +1426,12 @@ class WorkerProcess:
                         in self._active_tool_summary_preferences.items()
                         if preference_turn_id == turn_id
                     }
+                    event_ids = {
+                        call_id: event_id
+                        for (preference_turn_id, call_id), event_id
+                        in self._active_tool_event_ids.items()
+                        if preference_turn_id == turn_id
+                    }
                 enriched_outcomes = []
                 for outcome in outcomes:
                     if isinstance(outcome, Mapping):
@@ -1420,6 +1441,10 @@ class WorkerProcess:
                         enriched["summary_enabled"] = (
                             preferences.get(call_id, False) is True
                             if isinstance(call_id, str) else False
+                        )
+                        enriched["tool_event_id"] = (
+                            event_ids.get(call_id)
+                            if isinstance(call_id, str) else None
                         )
                         enriched_outcomes.append(enriched)
                     else:
