@@ -1799,7 +1799,6 @@ class ManagedContextSessionStore:
             try:
                 source_material = active_tool_result_source_material(
                     tool_name=tool_name,
-                    call_arguments=source.get("call_arguments"),
                     result_content=result_content,
                 )
                 def summarize_material(material: str):
