@@ -115,12 +115,14 @@ Implementation record:
 
 - [ ] Confirm the intended trigger for Tool-result summarisation against the existing implementation: use it as a context-budget reduction path, not an unconditional extra summary step unless separately agreed.
 - [ ] When the next inference candidate exceeds its usable context budget, select eligible completed Tool results whose effective setting is enabled.
-- [ ] Generate or reuse valid summaries and substitute only the derived representation in the temporary inference candidate.
+- [ ] Generate valid summaries when needed and substitute only the derived representation in the temporary inference candidate; do not add an active Tool-result summary cache.
 - [ ] Keep the original Tool results intact in canonical conversation history and available for later reconstruction/audit.
 - [ ] If no eligible summary can be produced or the candidate still exceeds budget, retain the existing explicit budget-failure behaviour; do not silently discard protected content.
 - [ ] Verify ordering and interactions with existing trimming, message summaries, aggregation, historical summaries, and Dedicated Summary.
-- [ ] Add focused tests for oversized results, mixed Tool preferences, generation failure, cache hit, stale cache/source mismatch, and still-over-budget outcomes.
+- [ ] Add focused tests for oversized results, mixed Tool preferences, generation failure, regeneration from the pinned original across stages, and still-over-budget outcomes.
 - [ ] Review and verify Slice 3 before considering the feature complete.
+
+**Summary reuse decision:** Active Tool-result summaries are not cached. Within an active inference, each required summary is generated from the pinned original result. Once inference terminates completely, the completed chat summary is retained in history; a newly started Worker for that chat can reuse that persisted history summary. This existing history-level reuse is sufficient and does not justify a separate active Tool-result summary cache.
 
 ### Slice 4 — End-to-end verification and documentation
 
