@@ -3303,16 +3303,3 @@ def test_message_summary_aggregation_falls_back_to_original_when_summary_is_inva
     assert snapshot["per_message_summary_aggregated_ids"] == ["history-assistant"]
 
 
-        "turn-summary-aggregation-invalid",
-        messages=messages,
-        provenance=provenance,
-        source_manifest=source_manifest,
-    ))
-
-    aggregate = prepared["messages"][0]["content"]
-    assert "#1 Original user message survives invalid summary." in aggregate
-    assert "#1 No summary available." not in aggregate
-    assert "#2 A valid saved summary." in aggregate
-    snapshot = store.get_session("turn-summary-aggregation-invalid")
-    assert snapshot["per_message_summary_missing_ids"] == ["history-user"]
-    assert snapshot["per_message_summary_aggregated_ids"] == ["history-assistant"]
