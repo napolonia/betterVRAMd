@@ -96,6 +96,65 @@ def test_worker_context_summary_passes_parent_request_tag_to_backend():
     )
 
 
+def test_tool_result_summary_uses_dedicated_ipc_when_strategy4_is_enabled():
+    config = VRAMdConfig(context_summary_strategy4_enabled=True)
+    worker = WorkerProcess(config)
+    backend = SimpleNamespace(
+        generate_summary_message=Mock(return_value="dedicated summary"),
+        generate_summary=Mock(return_value="chat summary"),
+    )
+    worker._backend = backend
+
+    result = worker._generate_tool_result_summary(
+        [{"role": "user", "content": "summary prompt"}],
+        source_material='{"tool_name":"lookup","result_content":{"ready":true}}',
+        context_capacity=4096,
+        max_input_tokens=3500,
+        max_tokens=512,
+        request_tag=902,
+    )
+
+    assert result == "dedicated summary"
+    backend.generate_summary_message.assert_called_once_with(
+        '{"tool_name":"lookup","result_content":{"ready":true}}',
+        role="user",
+        request_tag=902,
+        on_progress=None,
+    )
+    backend.generate_summary.assert_not_called()
+
+
+def test_tool_result_summary_uses_normal_chat_ipc_when_strategy4_is_disabled():
+    config = VRAMdConfig(context_summary_strategy4_enabled=False)
+    worker = WorkerProcess(config)
+    backend = SimpleNamespace(
+        generate_summary_message=Mock(),
+        generate_summary=Mock(return_value="chat summary"),
+    )
+    worker._backend = backend
+    messages = [{"role": "user", "content": "summary prompt"}]
+
+    result = worker._generate_tool_result_summary(
+        messages,
+        source_material='{"tool_name":"lookup","result_content":{"ready":true}}',
+        context_capacity=4096,
+        max_input_tokens=3500,
+        max_tokens=512,
+        request_tag=903,
+    )
+
+    assert result == "chat summary"
+    backend.generate_summary.assert_called_once_with(
+        messages,
+        context_capacity=4096,
+        max_input_tokens=3500,
+        max_tokens=512,
+        request_tag=903,
+        on_progress=None,
+    )
+    backend.generate_summary_message.assert_not_called()
+
+
 @pytest.mark.parametrize("file_logging", [False, True])
 def test_worker_subprocess_receives_cancel_and_is_reaped(monkeypatch, tmp_path, file_logging):
     """Cancellation crosses the real FD channel before process teardown."""
