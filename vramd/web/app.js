@@ -7043,7 +7043,7 @@
       addText(
         toolSection,
         "p",
-        "No Tool-call/result summaries have been saved. Only successfully completed results from Tools with summarisation enabled are included.",
+        "No Tool-call/result summaries have been saved. Only successfully completed exchanges from Tools with summarisation enabled are included.",
         "context-message-summary-empty"
       );
       return;
