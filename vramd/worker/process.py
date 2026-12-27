@@ -113,6 +113,7 @@ class WorkerProcess:
                     protected_recent_turns=config.context_protected_recent_turns,
                     summary_persistence=summary_persistence,
                     summary_generator=self._generate_context_summary,
+                    tool_summary_generator=self._generate_tool_result_summary,
                     message_summaries_enabled=self._message_summary_strategy_enabled,
                     message_summary_aggregation_enabled=self._message_summary_aggregation_enabled,
                     summarization_enabled=False,
@@ -361,6 +362,43 @@ class WorkerProcess:
         if backend is None:
             raise BackendUnavailableError(
                 "The selected Worker backend is unavailable for Context summarization."
+            )
+        return backend.generate_summary(
+            messages,
+            context_capacity=context_capacity,
+            max_input_tokens=max_input_tokens,
+            max_tokens=max_tokens,
+            request_tag=request_tag,
+            on_progress=on_progress,
+        )
+
+    def _generate_tool_result_summary(
+        self,
+        messages,
+        *,
+        source_material: str,
+        context_capacity: int,
+        max_input_tokens: int,
+        max_tokens: int,
+        request_tag: int | None = None,
+        on_progress=None,
+    ):
+        """Use Dedicated IPC for text Tool-result summaries when enabled."""
+        backend = self._backend
+        if backend is None:
+            raise BackendUnavailableError(
+                "The selected Worker backend is unavailable for Tool-result summarization."
+            )
+        if self._summary_strategy4_enabled and isinstance(source_material, str):
+            logger.info(
+                "[TOOL_SUMMARY_TRACE] route=dedicated_summary_ipc source_chars=%d",
+                len(source_material),
+            )
+            return backend.generate_summary_message(
+                source_material,
+                role="user",
+                request_tag=request_tag,
+                on_progress=on_progress,
             )
         return backend.generate_summary(
             messages,
