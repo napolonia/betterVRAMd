@@ -264,10 +264,10 @@ def test_worker_keeps_original_message_when_summary_is_longer(monkeypatch, role)
     assert result == source
 
 
-def test_worker_rejects_strategy4_without_per_message_summaries():
+def test_worker_rejects_dedicated_ipc_without_per_message_summaries():
     config = SimpleNamespace(
         context_message_summaries_enabled=False,
-        context_summary_strategy4_enabled=True,
+        context_dedicated_ipc_enabled=True,
         context_management_mode="managed",
         context_safety_margin_percent=5.0,
         context_history_retention="maximum",
@@ -278,10 +278,10 @@ def test_worker_rejects_strategy4_without_per_message_summaries():
     with pytest.raises(ValueError, match="requires per-message Context summaries"):
         WorkerProcess(config)
 
-def test_worker_strategy4_sends_only_original_text_and_adapts_existing_artifact(monkeypatch):
+def test_worker_dedicated_ipc_sends_only_original_text_and_adapts_existing_artifact(monkeypatch):
     config = SimpleNamespace(
         context_message_summaries_enabled=True,
-        context_summary_strategy4_enabled=True,
+        context_dedicated_ipc_enabled=True,
         context_management_mode="managed",
         context_safety_margin_percent=5.0,
         context_history_retention="maximum",
@@ -320,7 +320,7 @@ def test_worker_strategy4_sends_only_original_text_and_adapts_existing_artifact(
         worker,
         "_generate_context_summary",
         lambda *_args, **_kwargs: pytest.fail(
-            "Strategy 4 must not use the normal chat-completion summary path."
+            "Dedicated IPC must not use the normal chat-completion summary path."
         ),
     )
     events = []
@@ -342,7 +342,7 @@ def test_worker_strategy4_sends_only_original_text_and_adapts_existing_artifact(
     assert events
     assert all(stage == "user_message_summary" for stage, _message in events)
     assert all(
-        message == "Summarizing user message with Strategy 4 (llama.cpp)."
+        message == "Summarizing user message with Dedicated IPC (llama.cpp)."
         for _stage, message in events
     )
 
@@ -350,7 +350,7 @@ def test_worker_strategy4_sends_only_original_text_and_adapts_existing_artifact(
 def test_worker_accepts_dedicated_summary_short_source_passthrough():
     config = SimpleNamespace(
         context_message_summaries_enabled=True,
-        context_summary_strategy4_enabled=True,
+        context_dedicated_ipc_enabled=True,
         context_management_mode="managed",
         context_safety_margin_percent=5.0,
         context_history_retention="maximum",
@@ -384,10 +384,10 @@ def test_worker_accepts_dedicated_summary_short_source_passthrough():
     assert summary == "Hello"
 
 
-def test_worker_strategy4_keeps_multimodal_message_on_existing_chat_summary_path(monkeypatch):
+def test_worker_dedicated_ipc_keeps_multimodal_message_on_existing_chat_summary_path(monkeypatch):
     config = SimpleNamespace(
         context_message_summaries_enabled=True,
-        context_summary_strategy4_enabled=True,
+        context_dedicated_ipc_enabled=True,
         context_management_mode="managed",
         context_safety_margin_percent=5.0,
         context_history_retention="maximum",
@@ -770,7 +770,7 @@ def test_worker_keeps_unevaluable_summary_diagnostic_but_continues_with_canonica
     database = MessageSummaryDatabase()
     config = SimpleNamespace(
         context_message_summaries_enabled=True,
-        context_summary_strategy4_enabled=True,
+        context_dedicated_ipc_enabled=True,
         context_management_mode="managed",
         context_safety_margin_percent=5.0,
         context_history_retention="maximum",
@@ -838,12 +838,12 @@ def test_worker_keeps_unevaluable_summary_diagnostic_but_continues_with_canonica
         (11, "The original source message."),
     ],
 )
-def test_worker_uses_token_size_not_completion_status_for_strategy4_summary(
+def test_worker_uses_token_size_not_completion_status_for_dedicated_ipc_summary(
     generated_tokens, expected
 ):
     config = SimpleNamespace(
         context_message_summaries_enabled=True,
-        context_summary_strategy4_enabled=True,
+        context_dedicated_ipc_enabled=True,
         context_management_mode="managed",
         context_safety_margin_percent=5.0,
         context_history_retention="maximum",
@@ -909,10 +909,10 @@ def test_worker_compact_saved_summary_omits_absent_optional_sections(
     assert WorkerProcess._format_message_summary(artifact) == expected
 
 
-def test_worker_strategy4_parses_sections_and_compacts_saved_summary():
+def test_worker_dedicated_ipc_parses_sections_and_compacts_saved_summary():
     config = SimpleNamespace(
         context_message_summaries_enabled=True,
-        context_summary_strategy4_enabled=True,
+        context_dedicated_ipc_enabled=True,
         context_management_mode="managed",
         context_safety_margin_percent=5.0,
         context_history_retention="maximum",
