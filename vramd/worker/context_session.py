@@ -1715,15 +1715,11 @@ class ManagedContextSessionStore:
                         tool_call_id=call_id,
                         tool_name=tool_name,
                         call_arguments=source.get("call_arguments"),
-                        result_content=(
-                            result_content
-                            if isinstance(result_content, str)
-                            else json.dumps(
-                                result_content,
-                                ensure_ascii=False,
-                                allow_nan=False,
-                                separators=(",", ":"),
-                            )
+                        result_content=json.dumps(
+                            result_content,
+                            ensure_ascii=False,
+                            allow_nan=False,
+                            separators=(",", ":"),
                         ),
                         source_identity=identity,
                         artifact=artifact_data,
