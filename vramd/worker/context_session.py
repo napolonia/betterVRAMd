@@ -1426,6 +1426,8 @@ class ManagedContextSessionStore:
                             if isinstance(raw_arguments, str)
                             else copy.deepcopy(raw_arguments)
                         )
+                        if call_arguments is None:
+                            call_arguments = {}
                     except (TypeError, ValueError, RecursionError):
                         continue
                     tool_calls[call_id] = {
