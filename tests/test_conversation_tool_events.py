@@ -85,6 +85,7 @@ def test_tool_result_summary_is_saved_separately_and_bound_to_original_event(tmp
         turn_id="turn-summary-db",
         tool_call_id="call-summary-db",
         tool_name="sample_tool",
+        call_arguments=arguments,
         result_content=result,
     )
     artifact = {
@@ -106,6 +107,7 @@ def test_tool_result_summary_is_saved_separately_and_bound_to_original_event(tmp
         json.dumps(result, ensure_ascii=False, allow_nan=False, separators=(",", ":")),
         source_identity,
         artifact,
+        call_arguments=arguments,
     ) is True
 
     # Saving the derived summary must not mutate either the call arguments or
@@ -125,6 +127,23 @@ def test_tool_result_summary_is_saved_separately_and_bound_to_original_event(tmp
     assert listed[0]["tool_call_id"] == "call-summary-db"
     assert listed[0]["tool_name"] == "sample_tool"
     assert listed[0]["summary"] == "README.md is ready."
+
+    mismatched_arguments = {"path": "different.md", "limit": 5}
+    mismatched_identity = active_tool_result_source_identity(
+        turn_id="turn-summary-db",
+        tool_call_id="call-summary-db",
+        tool_name="sample_tool",
+        call_arguments=mismatched_arguments,
+        result_content=result,
+    )
+    mismatched_artifact = {**artifact, "source_identity": mismatched_identity}
+    assert database.publish_tool_result_summary(
+        event["id"], conversation_id, "call-summary-db", "sample_tool",
+        json.dumps(result, ensure_ascii=False, allow_nan=False, separators=(",", ":")),
+        mismatched_identity, mismatched_artifact,
+        call_arguments=mismatched_arguments,
+    ) is False
+    assert len(database.list_tool_result_summaries(conversation_id)) == 1
 
 
 def test_tool_event_failure_and_cancellation_are_terminal(tmp_path):
