@@ -50,6 +50,36 @@ def test_tool_event_schema_migrates_and_conversation_history_includes_events(tmp
         ).fetchone() is not None
 
 
+def test_tool_call_json_summary_is_saved_before_tool_execution(tmp_path):
+    database, conversation_id = _database(tmp_path)
+    arguments = {"path": "README.md", "limit": 5}
+    event = _create(
+        database,
+        conversation_id,
+        arguments=arguments,
+        tool_call_id="call-json-1",
+        tool_name="lookup_readme",
+    )
+
+    listed = database.list_tool_call_summaries(conversation_id)
+    assert len(listed) == 1
+    assert listed[0]["tool_event_id"] == event["id"]
+    assert listed[0]["tool_call_id"] == "call-json-1"
+    assert listed[0]["tool_name"] == "lookup_readme"
+    assert listed[0]["tool_status"] == "pending"
+    assert listed[0]["call"] == {
+        "id": "call-json-1",
+        "type": "function",
+        "function": {
+            "name": "lookup_readme",
+            "arguments": arguments,
+        },
+    }
+    assert json.loads(listed[0]["summary"]) == listed[0]["call"]
+    assert listed[0]["result_summary"] is None
+    assert database.list_tool_result_summaries(conversation_id) == []
+
+
 def test_tool_event_lifecycle_persists_result_and_rejects_terminal_replay(tmp_path):
     database, conversation_id = _database(tmp_path)
     event = _create(database, conversation_id, status="awaiting_approval")
@@ -74,6 +104,8 @@ def test_tool_result_summary_is_saved_separately_and_bound_to_original_event(tmp
         conversation_id,
         status="running",
         arguments=arguments,
+        tool_call_id="call-summary-db",
+        tool_name="sample_tool",
     )
     completed = database.update_tool_event(
         conversation_id,
@@ -127,6 +159,12 @@ def test_tool_result_summary_is_saved_separately_and_bound_to_original_event(tmp
     assert listed[0]["tool_call_id"] == "call-summary-db"
     assert listed[0]["tool_name"] == "sample_tool"
     assert listed[0]["summary"] == "README.md is ready."
+
+    call_catalog = database.list_tool_call_summaries(conversation_id)
+    assert len(call_catalog) == 1
+    assert call_catalog[0]["call"]["function"]["arguments"] == arguments
+    assert call_catalog[0]["result_summary"] == "README.md is ready."
+    assert call_catalog[0]["result_artifact"] == artifact
 
     mismatched_arguments = {"path": "different.md", "limit": 5}
     mismatched_identity = active_tool_result_source_identity(
