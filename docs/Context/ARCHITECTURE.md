@@ -672,7 +672,7 @@ The independent settings are \`context.message_summaries_enabled\` (Strategy 1) 
 
 ### Dedicated IPC: single-message summary generation
 
-Dedicated IPC is the existing opt-in generation transport for eligible text-only per-message and Tool-result summaries. It does not introduce a separate summary lifecycle. It does not change the summary lifecycle, source identity, artifact validation, persistence schema, or historical aggregation.
+Dedicated IPC is the existing opt-in generation transport for eligible text-only per-message and Tool-result summaries. It does not change their summary lifecycle, source identity, artifact validation, persistence schema, or historical aggregation.
 
 - \`context.dedicated_ipc_enabled\` defaults to \`false\`.
 - When disabled, the existing normal \`chat_completion\` summary-generation path is unchanged.
