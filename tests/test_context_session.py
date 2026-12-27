@@ -1782,7 +1782,7 @@ def test_active_tool_summaries_only_include_explicitly_enabled_tools():
     def generate(summary_messages, **_kwargs):
         generated.append(summary_messages[1]["content"])
         return InferenceResult(
-            text="CONTEXT\\nEnabled Tool result summary.",
+            text="CONTEXT\nEnabled Tool result summary.",
             completion_tokens=12,
             finish_reason="stop",
         )
