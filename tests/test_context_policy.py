@@ -357,7 +357,7 @@ def test_unanswered_historical_user_message_is_trimmed_as_one_message():
 
 
 
-def test_canonical_production_session_trims_one_oldest_message_before_summary_fallbacks():
+def test_canonical_session_preserves_history_when_summary_unavailable():
     turn_id = "turn-canonical-message-trim"
     conversation_id = "conversation-canonical-message-trim"
     source = manifest()
@@ -395,20 +395,12 @@ def test_canonical_production_session_trims_one_oldest_message_before_summary_fa
         **validation(model_positions=191),
         "turn_id": turn_id,
     })
-    assert first["decision"] == "revise"
-    assert first["provenance"][1]["message_id"] == "assistant-1"
-    assert first["messages"][1:] == event["messages"][2:]
-
-    second = store.handle_event(41, {
-        **validation(model_positions=191, revision=1),
-        "turn_id": turn_id,
-    })
-    assert second["decision"] == "revise"
-    assert second["provenance"][1]["message_id"] == "user-2"
-    assert second["messages"][1:] == event["messages"][5:]
+    assert first["decision"] == "fail"
+    assert first["error"]["code"] == "context_budget_exceeded"
 
     snapshot = store.get_session(turn_id)
-    assert snapshot["compacted_message_ids"] == ["user-1", "assistant-1"]
+    assert snapshot["messages"] == event["messages"]
+    assert snapshot["compacted_message_ids"] == []
     assert snapshot["canonical_history_source_messages"] == canonical_rows
     assert snapshot["source_manifest"] == source
 
