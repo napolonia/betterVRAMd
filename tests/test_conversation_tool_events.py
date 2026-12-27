@@ -146,6 +146,40 @@ def test_tool_result_summary_is_saved_separately_and_bound_to_original_event(tmp
     assert len(database.list_tool_result_summaries(conversation_id)) == 1
 
 
+
+
+def test_tool_exchange_summary_persists_string_result_content(tmp_path):
+    database, conversation_id = _database(tmp_path)
+    arguments = {"query": "status"}
+    result = "The service is ready."
+    event = _create(
+        database, conversation_id, status="running", arguments=arguments,
+    )
+    database.update_tool_event(
+        conversation_id, event["id"], "completed", result=result,
+    )
+    identity = active_tool_result_source_identity(
+        turn_id="turn-string-result",
+        tool_call_id="call-string-result",
+        tool_name="sample_tool",
+        call_arguments=arguments,
+        result_content=result,
+    )
+    artifact = {
+        "schema_version": 1,
+        "request_id": "4" * 32,
+        "source_type": "active_tool_result",
+        "source_identity": identity,
+        "purpose": "active_tool_result",
+        "summary": "The service is ready.",
+    }
+    assert database.publish_tool_result_summary(
+        event["id"], conversation_id, "call-string-result", "sample_tool",
+        json.dumps(result, ensure_ascii=False, allow_nan=False, separators=(",", ":")),
+        identity, artifact, call_arguments=arguments,
+    ) is True
+    assert database.list_tool_events(conversation_id)[0]["result"] == result
+
 def test_tool_event_failure_and_cancellation_are_terminal(tmp_path):
     database, conversation_id = _database(tmp_path)
     failed = _create(database, conversation_id)
