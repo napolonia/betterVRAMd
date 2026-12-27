@@ -7097,7 +7097,7 @@
         "saved",
         "context-message-summary-status status-saved"
       );
-      status.setAttribute("aria-label", "Tool-call/result summary status: saved");
+      status.setAttribute("aria-label", "Tool-result summary status: saved");
       if (typeof toolResult.summary === "string" && toolResult.summary.trim()) {
         addText(card, "div", toolResult.summary, "context-message-summary-body");
       } else {
