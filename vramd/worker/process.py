@@ -65,6 +65,7 @@ class WorkerProcess:
         self._context_session_store: ManagedContextSessionStore | None = None
         self._context_database_provider = context_database_provider
         self._context_summary_persistence = None
+        self._context_progress_callback = None
         self._message_summary_strategy_enabled = bool(
             getattr(config, "context_message_summaries_enabled", False)
         )
@@ -118,6 +119,7 @@ class WorkerProcess:
                     message_summary_aggregation_enabled=self._message_summary_aggregation_enabled,
                     summarization_enabled=False,
                     active_tool_summarization_enabled=True,
+                    summary_progress_callback=self._emit_context_summary_progress,
                 )
                 context_event_handler = self._handle_managed_context_event
             else:
@@ -1073,6 +1075,7 @@ class WorkerProcess:
             except BaseException:
                 session_store.discard_turn(turn_id)
                 raise
+        self._context_progress_callback = report_summary_progress
         try:
             logger.debug(
     		"[PAYLOAD_TRACE] dispatch payload=%s",
@@ -1188,6 +1191,7 @@ class WorkerProcess:
                         self._active_tool_summary_preferences.pop(key, None)
             if session_store is not None:
                 session_store.discard_turn(turn_id)
+            self._context_progress_callback = None
 
     def submit_tool_result(self, payload):
         """Deliver a Toolbox outcome to the logical turn running in this Worker."""
@@ -1383,6 +1387,12 @@ class WorkerProcess:
 
         self._clear_state()
 
+
+    def _emit_context_summary_progress(self, stage: str, message: str) -> None:
+        """Forward Context strategy progress through the active logical turn."""
+        callback = self._context_progress_callback
+        if callable(callback):
+            callback(stage, message)
 
     def _handle_managed_context_event(self, model_turn_request_id, event):
         """Attach trusted per-Tool preferences before Context derives provenance."""
