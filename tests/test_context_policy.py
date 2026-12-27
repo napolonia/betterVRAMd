@@ -466,7 +466,10 @@ def test_mandatory_content_with_no_safe_output_budget_returns_typed_failure_with
 
 
 def test_output_reservation_is_reduced_before_history_is_trimmed():
-    store = ManagedContextSessionStore(safety_margin_percent=5.0)
+    store = ManagedContextSessionStore(
+        safety_margin_percent=5.0,
+        summarization_enabled=True,
+    )
     store.handle_event(41, prepare_event())
 
     accepted = store.handle_event(41, validation(model_positions=171))
