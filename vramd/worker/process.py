@@ -615,7 +615,24 @@ class WorkerProcess:
             map_first=False,
             allow_map_reduce=False,
         )
-        return self._format_message_summary(artifact)
+        summary = self._format_message_summary(artifact)
+        if isinstance(source_content, str):
+            original_message = source_content
+        else:
+            original_message = json.dumps(
+                source_content, ensure_ascii=False, sort_keys=True, default=str
+            )
+        if len(summary) > len(original_message):
+            logger.info(
+                "[SUMMARY_TRACE] strategy=3 outcome=source_retained role=%s "
+                "message_id=%s source_chars=%d summary_chars=%d",
+                role,
+                message_id,
+                len(original_message),
+                len(summary),
+            )
+            return original_message
+        return summary
 
     def _prepare_message_summaries(
         self,
