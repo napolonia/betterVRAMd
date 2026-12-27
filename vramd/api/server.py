@@ -5476,7 +5476,7 @@ class BetterVRAMdAPI:
                 self.send_header(
                     "Content-Security-Policy",
                     "default-src 'self'; script-src 'self'; style-src 'self'; "
-                    "connect-src 'self'; img-src 'self' data:; object-src 'none'; "
+                    "connect-src 'self'; img-src 'self' data: blob:; object-src 'none'; "
                     "base-uri 'none'; frame-ancestors 'none'",
                 )
                 self.end_headers()
@@ -5505,7 +5505,7 @@ class BetterVRAMdAPI:
                 self.send_header(
                     "Content-Security-Policy",
                     "default-src 'self'; script-src 'self'; style-src 'self'; "
-                    "connect-src 'self'; img-src 'self' data:; object-src 'none'; "
+                    "connect-src 'self'; img-src 'self' data: blob:; object-src 'none'; "
                     "base-uri 'none'; frame-ancestors 'none'",
                 )
                 self.end_headers()
