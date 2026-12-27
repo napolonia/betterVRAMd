@@ -468,7 +468,7 @@ def active_tool_result_source_identity(
     tool_name: str,
     result_content: Any,
     call_arguments: Any = None,
-) -> dict[str, str]:
+) -> dict[str, Any]:
     """Bind an active Tool-exchange summary to one completed call and exact result."""
     if (
         not isinstance(turn_id, str) or not turn_id
@@ -488,11 +488,19 @@ def active_tool_result_source_identity(
         label="Active Tool-result source",
         max_bytes=32 * 1024 * 1024,
     )
+    call_arguments_encoded = _canonical_json(
+        call_arguments,
+        label="Active Tool-call arguments",
+        max_bytes=256 * 1024,
+    )
     return {
         "turn_id": turn_id,
         "tool_call_id": tool_call_id,
         "tool_name": tool_name,
         "status": "completed",
+        "call_arguments_sha256": hashlib.sha256(
+            call_arguments_encoded.encode("utf-8")
+        ).hexdigest(),
         "source_sha256": hashlib.sha256(encoded.encode("utf-8")).hexdigest(),
     }
 
