@@ -1369,7 +1369,7 @@ def test_opted_in_tool_result_is_summarized_and_saved_even_when_context_fits(cap
     assert saved["call_arguments"] == {"limit": 5}
     assert '"call_arguments":{"limit":5}' in repr(generated[0][0])
     assert json.loads(saved["result_content"]) == original_result["content"]
-    assert saved["source_identity"]["call_arguments"] == {"limit": 5}
+    assert saved["source_identity"]["call_arguments_sha256"]
     assert saved["artifact"]["summary"] == "One record is ready."
     assert saved["source_identity"]["source_sha256"]
     assert "[TOOL_SUMMARY_TRACE] decision=generation_started" in caplog.text
