@@ -122,6 +122,7 @@
       waking_model: "Waking model…",
       user_message_summary: "Summarizing user message…",
       assistant_output_summary: "Summarizing assistant response…",
+      active_tool_result_summary: "Summarizing Tool result…",
       summary_preparing: "Preparing summary…",
       summary_measuring: "Measuring summary input…",
       summary_measured: "Summary input measured…",
