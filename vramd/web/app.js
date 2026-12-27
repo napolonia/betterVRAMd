@@ -711,6 +711,7 @@
       || (anchor !== null && anchor !== activeViewAnchor)
     );
     if (pageChanged) operationFeedback.hideStatus();
+    if (activeViewName === "library" && selected !== "library") closeLibraryPreview();
     activeViewName = selected;
     activeViewAnchor = selectedAnchor;
     document.querySelectorAll("[data-view-panel]").forEach((panel) => {
