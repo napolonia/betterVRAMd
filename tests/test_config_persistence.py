@@ -258,20 +258,20 @@ def test_context_management_mode_is_loaded_persisted_and_exposed_as_advanced_set
 
 
 
-def test_legacy_strategy4_config_names_migrate_to_dedicated_ipc(
+def test_legacy_dedicated_ipc_config_names_migrate_to_dedicated_ipc(
     monkeypatch, tmp_path
 ):
     base = tmp_path / "default.toml"
     base.write_text(
-        '[context]\\nmanagement_mode = "managed"\\n'
-        'message_summaries_enabled = true\\n'
-        'summary_strategy4_enabled = true\\n',
+        '[context]\nmanagement_mode = "managed"\n'
+        'message_summaries_enabled = true\n'
+        'summary_dedicated_ipc_enabled = true\n',
         encoding="utf-8",
     )
     override = tmp_path / "user" / "config-overrides.json"
     override.parent.mkdir(parents=True)
     override.write_text(
-        json.dumps({"context_summary_strategy4_enabled": False}),
+        json.dumps({"context_summary_dedicated_ipc_enabled": False}),
         encoding="utf-8",
     )
     monkeypatch.setattr(config_module, "DEFAULT_CONFIG", base)
@@ -331,8 +331,8 @@ def test_message_summary_master_switch_loads_persists_and_is_described(
         item["name"]: item
         for item in config_module.get_config_field_inventory()
     }["context_dedicated_ipc_enabled"]
-    assert strategy4["group"] == "Context Management"
-    assert strategy4["default"] is False
-    assert strategy4["editable"] is False
-    assert strategy4["disposition"] == "restart_required"
-    assert "dedicated summary IPC" in strategy4["description"]
+    assert dedicated_ipc["group"] == "Context Management"
+    assert dedicated_ipc["default"] is False
+    assert dedicated_ipc["editable"] is False
+    assert dedicated_ipc["disposition"] == "restart_required"
+    assert "dedicated summary IPC" in dedicated_ipc["description"]
