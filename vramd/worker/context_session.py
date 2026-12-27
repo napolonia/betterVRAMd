@@ -1594,7 +1594,9 @@ class ManagedContextSessionStore:
                     identity["source_sha256"],
                 )
 
-            if not isinstance(tool_event_id, str) or not tool_event_id:
+            if persist_only and (
+                not isinstance(tool_event_id, str) or not tool_event_id
+            ):
                 logger.debug(
                     "[TOOL_SUMMARY_TRACE] decision=skipped reason=durable_tool_event_id_unavailable request=%s turn=%s stage=%s call=%s source_sha256=%s",
                     session.get("model_turn_request_id"), session.get("turn_id"),
@@ -1709,6 +1711,13 @@ class ManagedContextSessionStore:
                         "[TOOL_SUMMARY_TRACE] decision=generated_not_saved reason=persistence_unavailable_or_source_mismatch request=%s turn=%s stage=%s call=%s event=%s source_sha256=%s summary_request=%s",
                         session.get("model_turn_request_id"), session.get("turn_id"),
                         session.get("stage_id"), call_id, tool_event_id or "unavailable",
+                        identity["source_sha256"], artifact.request_id,
+                    )
+                else:
+                    logger.debug(
+                        "[TOOL_SUMMARY_TRACE] decision=generated_for_overflow request=%s turn=%s stage=%s call=%s source_sha256=%s summary_request=%s",
+                        session.get("model_turn_request_id"), session.get("turn_id"),
+                        session.get("stage_id"), call_id,
                         identity["source_sha256"], artifact.request_id,
                     )
             except InferenceCancelledError:
