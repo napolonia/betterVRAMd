@@ -1792,7 +1792,7 @@ class ManagedContextSessionStore:
             if not progress_reported and self._summary_progress_callback is not None:
                 self._summary_progress_callback(
                     "active_tool_result_summary",
-                    "Summarizing Tool result.",
+                    "Summarizing Tool exchange.",
                 )
                 progress_reported = True
 
