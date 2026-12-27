@@ -95,6 +95,7 @@ class ContextSummaryPersistenceAdapter:
         tool_call_id: str,
         tool_name: str,
         result_content: str,
+        call_arguments: Any,
         source_identity: Mapping[str, Any],
         artifact: Mapping[str, Any],
     ) -> bool:
@@ -109,6 +110,7 @@ class ContextSummaryPersistenceAdapter:
                 result_content,
                 dict(source_identity),
                 dict(artifact),
+                call_arguments=call_arguments,
             )
         except Exception:
             logger.warning("Tool-result summary publication failed.", exc_info=True)
