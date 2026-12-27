@@ -1398,7 +1398,7 @@ class ManagedContextSessionStore:
         """Capture original completed Tool results before any candidate substitution."""
         if len(messages) != len(provenance):
             return {}
-        tool_names: dict[str, str] = {}
+        tool_calls: dict[str, dict[str, Any]] = {}
         for message, source in zip(messages, provenance):
             if (
                 not isinstance(message, Mapping)
@@ -1419,7 +1419,19 @@ class ManagedContextSessionStore:
                 function = call.get("function")
                 name = function.get("name") if isinstance(function, Mapping) else None
                 if isinstance(call_id, str) and call_id and isinstance(name, str) and name:
-                    tool_names[call_id] = name
+                    raw_arguments = function.get("arguments", {})
+                    try:
+                        call_arguments = (
+                            json.loads(raw_arguments)
+                            if isinstance(raw_arguments, str)
+                            else copy.deepcopy(raw_arguments)
+                        )
+                    except (TypeError, ValueError, RecursionError):
+                        continue
+                    tool_calls[call_id] = {
+                        "tool_name": name,
+                        "call_arguments": call_arguments,
+                    }
 
         results: dict[str, dict[str, Any]] = {}
         for message, source in zip(messages, provenance):
@@ -1440,14 +1452,15 @@ class ManagedContextSessionStore:
                 or len(call_ids) != 1
                 or call_ids[0] != call_id
                 or not isinstance(call_id, str)
-                or call_id not in tool_names
+                or call_id not in tool_calls
                 or "content" not in message
             ):
                 continue
             results[call_id] = {
                 "message": copy.deepcopy(dict(message)),
                 "provenance": copy.deepcopy(dict(source)),
-                "tool_name": tool_names[call_id],
+                "tool_name": tool_calls[call_id]["tool_name"],
+                "call_arguments": copy.deepcopy(tool_calls[call_id]["call_arguments"]),
                 "tool_event_id": source.get("tool_event_id"),
             }
         return results
@@ -1559,6 +1572,7 @@ class ManagedContextSessionStore:
                     turn_id=session["turn_id"],
                     tool_call_id=call_id,
                     tool_name=tool_name,
+                    call_arguments=source.get("call_arguments"),
                     result_content=result_content,
                 )
             except Exception as exc:
@@ -1638,6 +1652,7 @@ class ManagedContextSessionStore:
             try:
                 source_material = active_tool_result_source_material(
                     tool_name=tool_name,
+                    call_arguments=source.get("call_arguments"),
                     result_content=result_content,
                 )
                 summarizer = ContextSummarizer(self._summary_generator_for_session(session))
@@ -1697,6 +1712,7 @@ class ManagedContextSessionStore:
                         conversation_id=session["conversation_id"],
                         tool_call_id=call_id,
                         tool_name=tool_name,
+                        call_arguments=source.get("call_arguments"),
                         result_content=(
                             result_content
                             if isinstance(result_content, str)
