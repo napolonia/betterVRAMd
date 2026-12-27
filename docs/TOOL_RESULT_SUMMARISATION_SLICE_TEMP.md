@@ -141,6 +141,7 @@ Implementation record:
 - Canonical conversation history is not rewritten or replaced by either summary.
 - The existing active Tool-result overflow-reduction path remains a separate inference optimisation. It may substitute a generated result summary only when its existing overflow trigger is reached; it must continue to derive from the pinned original result.
 - Do not change existing summary/compaction strategy triggers, ordering, or eligibility just to include Tool summaries in the aggregation.
+- If overflow trimming removes a Tool from the aggregate, remove its call JSON and optional result summary together so the aggregate never retains an orphaned half of that Tool exchange.
 - If Strategy 4 is enabled, Tool-result summary generation uses the dedicated summary IPC command. Otherwise, it uses the existing normal chat-completion summary route. The Strategy 4 rename itself remains Slice 3.b.
 
 **Implementation updates made:**
