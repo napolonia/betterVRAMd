@@ -101,7 +101,7 @@ Temporary next-session checklist. Implement remaining items in small slices, val
 
 - The dedicated non-streaming `summary` command is part of the private Worker ↔ llama.cpp IPC protocol. Its request carries exactly one original text message; it does not accept chat history, app-side prompt templates, or arbitrary generation settings.
 - llama.cpp owns the summary task, model formatting, bounded generation, and structured result/metrics. Ordinary `chat_completion` remains unchanged.
-- betterVRAMd's backend exposes `generate_summary_message()`. The Worker selects this route for text-only per-message summaries when Strategy 4 is enabled, then adapts the result into the existing source-bound summary artifact and persistence path. Non-text sources retain the existing summary route.
+- betterVRAMd's backend exposes `generate_summary_message()`. The Worker selects this route for text-only per-message summaries when Dedicated IPC is enabled, then adapts the result into the existing source-bound summary artifact and persistence path. Non-text sources retain the existing summary route.
 - The dedicated route remains inside the existing Manager → Scheduler → Worker → llama.cpp inference pipeline. It does not create a second model-execution path or use HTTP.
 - The betterVRAMd ↔ llama.cpp integration is considered correct. Different native/IPC error outcomes are distinct operation results and do not indicate a broken integration link; error mapping and handling belong to their respective failure cases.
 - Regression coverage exists in `tests/test_llama_cpp_ipc.py` and `tests/test_worker_message_summaries.py`. The command is documented in `docs/Context/IPC.md`.
@@ -151,14 +151,14 @@ Temporary next-session checklist. Implement remaining items in small slices, val
 - [x] Keep the original Tool result in canonical conversation history. A generated summary is an additional compact representation for later context use, not a replacement or destructive rewrite of the result.
 - The result summary may also serve as a fallback when the original Tool result is too large to include in a subsequent model request and would otherwise trigger a maximum-token/context-budget warning. In that case, provide the summary to the model instead of the oversized raw result, where a valid summary is available. Preserve the original result in history.
 - [x] If result summarisation is disabled, do not generate or substitute a summary for that Tool; retain the existing result-handling and context-budget behaviour.
-- The model's final assistant output continues to be summarised through the existing message-summary flow (Strategy 3 and, when enabled, Dedicated Summary / Strategy 4). This remains true whether or not the final answer refers to a Tool call or its result.
+- The model's final assistant output continues to be summarised through the existing message-summary flow (Strategy 3 and, when enabled, Dedicated IPC). This remains true whether or not the final answer refers to a Tool call or its result.
 - Do not require the final assistant summary to repeat Tool details that are already represented by a Tool-result summary. Preserve the relationship between the call, result and final answer where relevant.
 - Slice 1 is closed: the user reported 388 Python tests passed, 19 Toolbox JavaScript tests passed, and confirmed the Toolbox UI review. Slice 2 is now closed after user validation: the focused Context/Worker suite passed **61/61**, and the focused API preference tests passed **5/5** (248 unrelated tests deselected). The earlier canonical-history fixture omission was corrected by explicitly opting the fixture into `summary_enabled: true`.
 - Slice 2.a is closed: the user confirmed live that expanded Tool settings remain open after refresh (JavaScript regression suite 20/20 passed).
 - A separate, unrelated History UI fix is recorded as Slice 2.b in `docs/TOOL_RESULT_SUMMARISATION_SLICE_TEMP.md`: progressive delete feedback in History menu → History page, following the existing current-chat delete behaviour, plus a Select all control scoped to each day group. Do not mix it into Worker integration.
 
 - Slice 3 is now closed after the user ran the agreed focused regression command: **392/392 Python tests passed** across Tool events, Context Session, Worker Process integration, API server, and Conversation Database. The earlier eight failures are resolved. The user also reported **86/86 JavaScript tests passed** in the preceding run. No tests were run by the assistant.
-- Next: Slice 3.b, rename Strategy 4 to **Dedicated IPC** and ensure Tool-exchange summaries use the shared Dedicated IPC selection with the existing normal chat-completion fallback. Follow the detailed scope and boundaries in the slice document.
+- Next: Slice 3.b is a rename-only change: rename the existing Strategy 4 setting and references to **Dedicated IPC**. Dedicated IPC routing, Tool-exchange integration, eligibility, fallback, and multimodal behaviour already exist and must remain unchanged. Follow the detailed scope and boundaries in the slice document.
 
 ## 15. Parked / deferred work
 
