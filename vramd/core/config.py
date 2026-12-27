@@ -578,10 +578,11 @@ def get_config_field_inventory() -> list[dict]:
             )
         if name == "context_dedicated_ipc_enabled":
             description = (
-                "When enabled, text-only per-message summaries use llama.cpp's dedicated "
-                "summary IPC command instead of the normal chat-completion summary path. "
-                "Requires per-message Context summaries to be enabled and a Worker restart. "
-                "When disabled, the existing chat-completion summary path remains unchanged."
+                "When enabled, eligible text-only per-message and Tool-result summaries use "
+                "llama.cpp's Dedicated IPC command instead of the normal chat-completion "
+                "summary path. Requires per-message Context summaries to be enabled and a "
+                "Worker restart. When disabled, the existing chat-completion summary path "
+                "remains unchanged."
             )
         if name == "api_api_key_file":
             description = (
