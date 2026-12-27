@@ -25,6 +25,7 @@ class _PendingApproval:
     tool_event_id: str
     turn_id: str
     tool_call_id: str
+    summary_enabled: bool = False
 
 
 class LiveWorkerTurnRegistry:
@@ -67,11 +68,14 @@ class LiveWorkerTurnRegistry:
         turn_id: str,
         tool_call_id: str,
         approval_request_id: str | None = None,
+        summary_enabled: bool = False,
     ) -> None:
         approval_request_id = approval_request_id or request_id
         values = (request_id, approval_request_id, tool_event_id, turn_id, tool_call_id)
         if any(not isinstance(value, str) or not value for value in values):
             raise ValueError("approval identity fields must be non-empty strings")
+        if type(summary_enabled) is not bool:
+            raise ValueError("summary_enabled must be a boolean")
         key = (approval_request_id, tool_event_id)
         with self._lock:
             turn = self._turns.get(turn_id)
@@ -85,6 +89,7 @@ class LiveWorkerTurnRegistry:
                 tool_event_id=tool_event_id,
                 turn_id=turn_id,
                 tool_call_id=tool_call_id,
+                summary_enabled=summary_enabled,
             )
 
     def deliver_tool_result(
@@ -95,6 +100,7 @@ class LiveWorkerTurnRegistry:
         tool_call_id: str,
         status: str,
         content: str,
+        summary_enabled: bool = False,
     ) -> bool:
         """Submit an immediate Toolbox outcome to its originating live turn."""
         if not isinstance(status, str) or status not in self._RESULT_STATUSES:
@@ -104,6 +110,8 @@ class LiveWorkerTurnRegistry:
             raise ValueError("request and Tool-call identities must be non-empty strings")
         if not isinstance(content, str):
             raise TypeError("content must be a string")
+        if type(summary_enabled) is not bool:
+            raise ValueError("summary_enabled must be a boolean")
         with self._lock:
             turn = self._turns.get(turn_id)
             if turn is None or turn.request_id != request_id:
@@ -113,6 +121,7 @@ class LiveWorkerTurnRegistry:
             "tool_call_id": tool_call_id,
             "status": status,
             "content": content,
+            "summary_enabled": summary_enabled,
         })
         return True
 
@@ -155,6 +164,7 @@ class LiveWorkerTurnRegistry:
             "tool_call_id": approval.tool_call_id,
             "status": status,
             "content": content,
+            "summary_enabled": approval.summary_enabled,
         }
         try:
             turn.submit_tool_result(payload)
