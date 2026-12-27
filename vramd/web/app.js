@@ -893,11 +893,27 @@
   const byId = (id) => document.getElementById(id);
 
   let libraryRows = [];
+  let librarySearchQuery = "";
+  let libraryPreviewSequence = 0;
+  let libraryPreviewFileId = null;
+
   function librarySize(bytes) {
     const value = Number(bytes) || 0;
     return value >= 1024 * 1024
       ? (value / (1024 * 1024)).toFixed(2) + " MiB"
       : (value / 1024).toFixed(1) + " KiB";
+  }
+
+  function libraryFileMatchesSearch(file, query) {
+    const mimeType = String(file.mime_type || "").toLowerCase();
+    const category = mimeType.startsWith("image/") ? "image" : "document";
+    const searchable = [
+      file.filename,
+      file.extension,
+      file.mime_type,
+      category,
+    ].map((value) => String(value || "").toLowerCase()).join(" ");
+    return searchable.includes(query);
   }
 
   function renderLibraryFiles() {
@@ -913,7 +929,21 @@
       body.append(row);
       return;
     }
-    for (const file of libraryRows) {
+    const query = librarySearchQuery.trim().toLowerCase();
+    const visibleFiles = query
+      ? libraryRows.filter((file) => libraryFileMatchesSearch(file, query))
+      : libraryRows;
+    if (!visibleFiles.length) {
+      const row = document.createElement("tr");
+      const cell = document.createElement("td");
+      cell.colSpan = 5;
+      cell.className = "empty";
+      cell.textContent = "No Library files match this search.";
+      row.append(cell);
+      body.append(row);
+      return;
+    }
+    for (const file of visibleFiles) {
       const row = document.createElement("tr");
       const name = document.createElement("td");
       name.className = "library-file-name";
@@ -1030,52 +1060,69 @@
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
+  function releaseLibraryPreviewImage() {
+    const image = byId("library-preview-image");
+    const objectUrl = image.dataset.objectUrl;
+    image.hidden = true;
+    image.removeAttribute("src");
+    if (objectUrl) {
+      delete image.dataset.objectUrl;
+      URL.revokeObjectURL(objectUrl);
+    }
+  }
+
+  function closeLibraryPreview() {
+    libraryPreviewSequence += 1;
+    libraryPreviewFileId = null;
+    byId("library-preview").hidden = true;
+    byId("library-preview-title").textContent = "File preview";
+    byId("library-preview-content").textContent = "";
+    byId("library-preview-content").hidden = false;
+    releaseLibraryPreviewImage();
+  }
+
   async function previewLibraryFile(fileId) {
     const file = libraryRows.find((item) => item.id === fileId);
     if (!file || file.mime_type === "application/pdf") return;
+    const requestId = ++libraryPreviewSequence;
+    libraryPreviewFileId = fileId;
     const preview = byId("library-preview");
     const image = byId("library-preview-image");
     const content = byId("library-preview-content");
-    byId("library-preview-title").textContent = file.filename;
     if (file.mime_type.startsWith("image/")) {
       const response = await fetchLibraryContent(fileId);
       const blob = await response.blob();
-      if (image.dataset.objectUrl) URL.revokeObjectURL(image.dataset.objectUrl);
-      const url = URL.createObjectURL(blob);
-      image.dataset.objectUrl = url;
-      image.src = url;
+      if (requestId !== libraryPreviewSequence) return;
+      const previousObjectUrl = image.dataset.objectUrl;
+      const objectUrl = URL.createObjectURL(blob);
+      image.dataset.objectUrl = objectUrl;
+      image.src = objectUrl;
       image.hidden = false;
       content.hidden = true;
       content.textContent = "";
+      if (previousObjectUrl) URL.revokeObjectURL(previousObjectUrl);
     } else {
       const response = await fetchLibraryContent(fileId);
-      content.textContent = await response.text();
+      const text = await response.text();
+      if (requestId !== libraryPreviewSequence) return;
+      releaseLibraryPreviewImage();
+      content.textContent = text;
       content.hidden = false;
-      image.hidden = true;
-      image.removeAttribute("src");
-      if (image.dataset.objectUrl) {
-        URL.revokeObjectURL(image.dataset.objectUrl);
-        delete image.dataset.objectUrl;
-      }
     }
+    if (requestId !== libraryPreviewSequence) return;
+    byId("library-preview-title").textContent = file.filename;
     preview.hidden = false;
     preview.scrollIntoView({behavior: "smooth", block: "nearest"});
   }
 
+  byId("library-search").addEventListener("input", () => {
+    librarySearchQuery = byId("library-search").value;
+    renderLibraryFiles();
+  });
   byId("library-refresh").addEventListener("click", refreshLibrary);
   byId("library-load-more").addEventListener("click", () => refreshLibrary(true));
-  byId("library-preview-close").addEventListener("click", () => {
-    byId("library-preview").hidden = true;
-    byId("library-preview-content").textContent = "";
-    byId("library-preview-content").hidden = false;
-    const image = byId("library-preview-image");
-    image.hidden = true;
-    image.removeAttribute("src");
-    if (image.dataset.objectUrl) {
-      URL.revokeObjectURL(image.dataset.objectUrl);
-      delete image.dataset.objectUrl;
-    }
-  });
+  byId("library-preview-close").addEventListener("click", closeLibraryPreview);
+  window.addEventListener("pagehide", closeLibraryPreview);
   byId("library-files-body").addEventListener("click", async (event) => {
     const preview = event.target.closest("button[data-library-preview]");
     const download = event.target.closest("button[data-library-download]");
@@ -1087,7 +1134,7 @@
         const file = libraryRows.find((item) => item.id === remove.dataset.libraryDelete);
         if (!file || !await window.betterVRAMdConfirmation.confirm("Delete " + file.filename + " from the Library?", {confirmLabel: "Delete", tone: "danger"})) return;
         await api("/v1/library/" + encodeURIComponent(file.id), {method: "DELETE"});
-        byId("library-preview").hidden = true;
+        if (libraryPreviewFileId === file.id) closeLibraryPreview();
         await refreshLibrary();
       }
     } catch (error) {
