@@ -3434,6 +3434,92 @@ def test_message_summary_aggregation_uses_oldest_message_trim_as_fallback():
     assert third == {"decision": "accept"}
 
 
+def test_message_summary_aggregation_includes_tool_call_json_and_result_summary():
+    class SummaryPersistence:
+        def load_message_summary(self, message_id, source_fingerprint):
+            return f"Summary for {message_id}."
+
+        def list_tool_call_summaries(self, conversation_id):
+            assert conversation_id == "conversation-turn-tool-summary-aggregation"
+            return [{
+                "tool_event_id": "event-tool-1",
+                "tool_call_id": "call-tool-1",
+                "tool_name": "lookup_records",
+                "summary": (
+                    '{"id":"call-tool-1","type":"function","function":'
+                    '{"name":"lookup_records","arguments":{"query":"open"}}}'
+                ),
+                "tool_status": "completed",
+                "tool_created_at": 10.0,
+                "request_position": 0,
+                "result_artifact": {
+                    "summary": "Two records are open.",
+                    "key_facts": ["Record A is open", "Record B is open"],
+                    "uncertainties": [],
+                },
+            }]
+
+    messages = [
+        {"role": "user", "content": "Find open records."},
+        {"role": "assistant", "content": "I found two records."},
+        {"role": "user", "content": "What about the older request?"},
+    ]
+    provenance = [
+        {
+            "kind": "canonical_history", "message_id": message_id,
+            "source_fingerprint": fingerprint,
+            "selection_kind": selection_kind, "role": role, "position": position,
+        }
+        for message_id, fingerprint, selection_kind, role, position in (
+            ("history-user", "1" * 64, "eligible_historical_turn_member", "user", 0),
+            ("history-assistant", "2" * 64, "eligible_historical_turn_member", "assistant", 1),
+            ("current-user", "3" * 64, "current_user", "user", 2),
+        )
+    ]
+    source_manifest = {
+        "messages": [
+            {
+                "message_id": item["message_id"],
+                "position": item["position"],
+                "role": item["role"],
+                "selection_kind": item["selection_kind"],
+            }
+            for item in provenance
+        ],
+        "dependencies": [],
+    }
+    store = ManagedContextSessionStore(
+        summary_persistence=SummaryPersistence(),
+        message_summaries_enabled=True,
+        message_summary_aggregation_enabled=True,
+    )
+    store.handle_event(97, prepare_event(
+        "turn-tool-summary-aggregation",
+        messages=messages,
+        provenance=provenance,
+        source_manifest=source_manifest,
+    ))
+
+    result = store.handle_event(
+        97,
+        validate_event("turn-tool-summary-aggregation", model_position_count=2000),
+    )
+
+    assert result["decision"] == "revise"
+    aggregate = result["messages"][0]["content"]
+    assert "Summary for history-user." in aggregate
+    assert "Tool call JSON:" in aggregate
+    assert '"lookup_records"' in aggregate
+    assert "Summary of result for Tool call lookup_records" in aggregate
+    assert "Two records are open." in aggregate
+    snapshot = store.get_session("turn-tool-summary-aggregation")
+    assert snapshot["original_messages"] == messages
+    assert [
+        entry.get("tool_event_id") for entry in snapshot["aggregated_history_entries"]
+        if entry.get("tool_event_id")
+    ] == ["event-tool-1", "event-tool-1"]
+
+
 def test_message_summary_aggregation_is_preserved_across_context_stages():
     class MessageSummaryPersistence:
         def __init__(self):
