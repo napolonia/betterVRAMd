@@ -1,7 +1,7 @@
 # Tool-result Summarisation — Slice Plan (TEMP)
 
 **Branch:** `vmm-sleep-wake`  
-**Status:** Slice 0 complete. Slice 1 implemented, tests passed by the user, and WebUI review confirmed. Independent Slice 2.a implemented; user validation pending. Slice 2 is authorised and ready to begin.
+**Status:** Slice 0 and Slice 1 complete. Slice 2 implementation is committed and awaiting user validation. Independent Slice 2.a implementation is committed; its JavaScript regression suite passed (20/20), with manual WebUI confirmation still pending.
 
 ## Goal
 
@@ -58,23 +58,33 @@ The feature must allow each Tool to opt into Tool-result summarisation, with the
 - User validation: `.venv/bin/python -m pytest tests/test_plugin_manifest.py tests/test_tool_summary_preferences.py tests/test_api_server.py` → **388 passed**; `node --test tests/test_toolbox_navigation.js` → **19 passed**. User also confirmed the Toolbox UI review.
 ### Slice 2 — Worker effective-setting integration
 
-**Status:** Authorised; not yet implemented. Complete and review this independently of Slice 2.a.
+**Status:** Implemented and committed; awaiting user validation. This slice is independent of Slice 2.a.
 
-- [ ] Pass or expose the effective per-Tool `summary_enabled` preference to the Worker/Context Management path for each completed Tool call.
-- [ ] Gate active Tool-result summary generation per originating Tool, rather than relying only on a global summarisation switch.
-- [ ] Ensure disabled Tools never trigger summary generation or summary substitution.
-- [ ] Ensure enabled Tools can use the existing active Tool-result summary path.
-- [ ] Preserve call IDs, Tool names, exact source identity, original result content, canonical history, and candidate provenance.
-- [ ] Add focused tests for enabled, disabled, absent-manifest-setting, and mixed enabled/disabled Tools in one turn.
-- [ ] Verify summary cache reuse is tied to the exact completed Tool result and cannot be reused for a different result.
-- [ ] Review and verify Slice 2 before authorising Slice 3.
+- [x] Resolve the effective per-Tool `summary_enabled` preference from the trusted request catalog, manifest default, and Toolbox override; carry it through immediate and approval-resumed Worker outcomes.
+- [x] Pass the preference into the Worker and Context Management path for each completed Tool call without changing the native Tool-result IPC payload.
+- [x] Gate active Tool-result summary generation per originating Tool, independently of historical-chat summarisation.
+- [x] Ensure disabled Tools never trigger summary generation or summary substitution; absent manifest declarations remain disabled unless explicitly overridden.
+- [x] Ensure enabled Tools can use the existing overflow-only active Tool-result summary path.
+- [x] Preserve call IDs, Tool names, exact source identity, original result content, canonical history, and candidate provenance.
+- [x] Add focused tests for enabled, disabled, absent-manifest-setting, and mixed enabled/disabled Tools in one turn, plus Worker and approval handoff.
+- [x] Verify there is no active Tool-result summary cache to reuse: each generation uses the pinned original result and its exact SHA-256 source identity, so cross-result cache reuse is not possible.
+- [ ] User runs the focused tests and reviews the implementation before Slice 3 is authorised.
+
+Implementation record:
+- `vramd/api/server.py` resolves the model-facing function name through the request's private Tool catalog, then reads the effective preference from the installed Tool manifest and dedicated override store. Lookup failures fail closed to disabled.
+- The live-turn registry carries the preference through immediate results and stores it with pending approvals so approval-resumed results retain the original dispatch-time setting.
+- `WorkerProcess` keeps the preference in an ephemeral `(turn_id, tool_call_id)` map. It strips this application-only field before sending the existing native Tool-result IPC payload, then enriches the next managed `context_prepare` event from that trusted map. The map is cleared when the logical turn ends.
+- `ManagedContextSessionStore` records the preference in derived Tool-result provenance and only considers explicitly enabled completed results. Active Tool summarisation has an independent production gate; historical-chat summarisation remains disabled.
+- Active Tool-result summaries are still generated from the pinned original result. Their existing source identity includes the exact result hash; no active Tool-result summary cache exists.
+- Focused tests were added/updated in `tests/test_context_session.py`, `tests/test_worker_process_integration.py`, `tests/test_worker_turn_registry.py`, and `tests/test_api_server.py`. Tests have **not** been run by the assistant; the user performs verification.
 
 ### Slice 2.a — Preserve expanded Toolbox Tool settings after refresh (independent UI fix)
 
 - [x] Capture the currently expanded per-Tool Settings panels before the list is rebuilt.
 - [x] Restore expansion state by stable `(plugin_id, component_id)` identity after refresh.
 - [x] Add a focused WebUI regression contract for capture-before-rebuild and identity-based restoration.
-- [ ] User runs the targeted JavaScript test and confirms that changing a Tool setting leaves that Tool's settings panel open.
+- [x] User-reported JavaScript regression suite: **20 passed, 0 failed, 0 skipped**.
+- [ ] User confirms in the WebUI that changing a Tool setting leaves that Tool's settings panel open.
 
 Implementation record:
 - `renderToolboxSettings` now captures open Tool disclosure keys before `list.replaceChildren()` and restores each panel's `open` state when its Tool row is recreated.
