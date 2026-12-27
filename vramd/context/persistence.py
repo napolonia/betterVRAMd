@@ -76,7 +76,7 @@ class ContextSummaryPersistenceAdapter:
         tool_event_id: str,
         source_identity: Mapping[str, Any],
     ) -> dict[str, Any] | None:
-        """Load a persisted Tool-result artifact for the exact active result."""
+        """Load a persisted Tool-exchange artifact for the exact active result."""
         try:
             database = self._database_provider()
             return database.get_tool_result_summary(
@@ -84,7 +84,7 @@ class ContextSummaryPersistenceAdapter:
                 dict(source_identity),
             )
         except Exception:
-            logger.warning("Tool-result summary lookup failed; treating it as unavailable.")
+            logger.warning("Tool-exchange summary lookup failed; treating it as unavailable.")
             return None
 
     def publish_active_tool_result_summary(
@@ -99,7 +99,7 @@ class ContextSummaryPersistenceAdapter:
         source_identity: Mapping[str, Any],
         artifact: Mapping[str, Any],
     ) -> bool:
-        """Persist a Tool-result artifact separately from its canonical Tool event."""
+        """Persist a Tool-exchange artifact separately from its canonical Tool event."""
         try:
             database = self._database_provider()
             return database.publish_tool_result_summary(
@@ -113,7 +113,7 @@ class ContextSummaryPersistenceAdapter:
                 call_arguments=call_arguments,
             )
         except Exception:
-            logger.warning("Tool-result summary publication failed.", exc_info=True)
+            logger.warning("Tool-exchange summary publication failed.", exc_info=True)
             return False
 
     def build_canonical_history_summary_manifest(
