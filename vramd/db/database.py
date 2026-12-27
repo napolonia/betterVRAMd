@@ -2933,8 +2933,22 @@ class ConversationDatabase:
                 supplied_arguments, ensure_ascii=False, sort_keys=True,
                 separators=(",", ":"), allow_nan=False,
             )
+            canonical_source_json = json.dumps(
+                {
+                    "turn_id": source_identity["turn_id"],
+                    "tool_call_id": tool_call_id,
+                    "tool_name": tool_name,
+                    "status": "completed",
+                    "call_arguments": supplied_arguments,
+                    "result_content": supplied_result,
+                },
+                ensure_ascii=False, sort_keys=True, separators=(",", ":"),
+                allow_nan=False,
+            )
             if (
-                hashlib.sha256(canonical_arguments_json.encode("utf-8")).hexdigest()
+                hashlib.sha256(canonical_source_json.encode("utf-8")).hexdigest()
+                    != source_sha256
+                or hashlib.sha256(canonical_arguments_json.encode("utf-8")).hexdigest()
                     != source_identity.get("call_arguments_sha256")
                 or json.loads(row["arguments_json"]) != supplied_arguments
                 or json.loads(row["result_json"]) != supplied_result
