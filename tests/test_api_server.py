@@ -3974,6 +3974,34 @@ def test_sidebar_activity_indicators_are_accessible_and_respect_reduced_motion()
     assert '.sidebar-activity-indicator.is-working .ui-icon { animation: none; }' in styles
 
 
+def test_message_summary_catalog_includes_tool_call_json_before_result(api_server):
+    manager, _, base = api_server
+    conversation = manager.conversation_database.create_conversation("Tool call catalog")
+    event = manager.conversation_database.create_tool_event(
+        conversation["id"],
+        "sample.plugin",
+        "sample_tool",
+        "lookup",
+        request_id=71,
+        arguments={"query": "open"},
+        tool_call_id="call-catalog-1",
+        tool_name="lookup_records",
+    )
+
+    status, payload = request_json(
+        base + "/v1/conversations/" + conversation["id"] + "/message-summaries"
+    )
+
+    assert status == 200
+    assert payload["data"]["tool_calls"][0]["tool_event_id"] == event["id"]
+    assert payload["data"]["tool_calls"][0]["call"]["function"] == {
+        "name": "lookup_records",
+        "arguments": {"query": "open"},
+    }
+    assert payload["data"]["tool_calls"][0]["tool_status"] == "pending"
+    assert payload["data"]["tool_results"] == []
+
+
 def test_context_summary_inspection_is_read_only_from_chat_and_history():
     root = Path(__file__).resolve().parents[1]
     markup = (root / "vramd" / "web" / "index.html").read_text(encoding="utf-8")
