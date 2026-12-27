@@ -97,7 +97,7 @@ Temporary next-session checklist. Implement remaining items in small slices, val
 
 ## 10. Dedicated summary IPC
 
-<badge color="success">IMPLEMENTED · INTEGRATION VERIFIED</badge>
+<badge color="success">IMPLEMENTED · CLOSED</badge>
 
 - The dedicated non-streaming `summary` command is part of the private Worker ↔ llama.cpp IPC protocol. Its request carries exactly one original text message; it does not accept chat history, app-side prompt templates, or arbitrary generation settings.
 - llama.cpp owns the summary task, model formatting, bounded generation, and structured result/metrics. Ordinary `chat_completion` remains unchanged.
@@ -108,7 +108,7 @@ Temporary next-session checklist. Implement remaining items in small slices, val
 
 ## 11. Strat3 aggregation fallback for missing or invalid summaries
 
-<badge color="success">IMPLEMENTED · USER-TESTED</badge>
+<badge color="success">IMPLEMENTED · CLOSED</badge>
 
 - A valid saved per-message summary is used in the aggregate.
 - If a summary is missing or invalid, Strat3 uses that canonical message's original content instead.
