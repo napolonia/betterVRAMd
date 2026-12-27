@@ -1,9 +1,11 @@
 from __future__ import annotations
 
+import json
 import sqlite3
 
 import pytest
 
+from vramd.context.summarization import active_tool_result_source_identity
 from vramd.db import (
     ConversationDatabase,
     ConversationDatabaseError,
@@ -61,6 +63,68 @@ def test_tool_event_lifecycle_persists_result_and_rejects_terminal_replay(tmp_pa
     assert completed["error"] is None
     with pytest.raises(ConversationOperationConflictError):
         database.update_tool_event(conversation_id, event["id"], "running")
+
+
+def test_tool_result_summary_is_saved_separately_and_bound_to_original_event(tmp_path):
+    database, conversation_id = _database(tmp_path)
+    arguments = {"path": "README.md", "limit": 5}
+    result = {"matches": [{"path": "README.md", "status": "ready"}]}
+    event = _create(
+        database,
+        conversation_id,
+        status="running",
+        arguments=arguments,
+    )
+    completed = database.update_tool_event(
+        conversation_id,
+        event["id"],
+        "completed",
+        result=result,
+    )
+    source_identity = active_tool_result_source_identity(
+        turn_id="turn-summary-db",
+        tool_call_id="call-summary-db",
+        tool_name="sample_tool",
+        result_content=result,
+    )
+    artifact = {
+        "schema_version": 1,
+        "request_id": 41,
+        "source_type": "active_tool_result",
+        "source_identity": source_identity,
+        "purpose": "active_tool_result",
+        "summary": "README.md is ready.",
+        "key_facts": ["README.md is ready."],
+        "uncertainties": [],
+    }
+
+    assert database.publish_tool_result_summary(
+        event["id"],
+        conversation_id,
+        "call-summary-db",
+        "sample_tool",
+        json.dumps(result, ensure_ascii=False, allow_nan=False, separators=(",", ":")),
+        source_identity,
+        artifact,
+    ) is True
+
+    # Saving the derived summary must not mutate either the call arguments or
+    # the original Tool result stored on the canonical event.
+    restored_event = database.list_tool_events(conversation_id)[0]
+    assert restored_event["arguments"] == arguments
+    assert restored_event["result"] == result
+    assert restored_event["status"] == "completed"
+
+    assert database.get_tool_result_summary(event["id"], source_identity) == artifact
+    stale_identity = {**source_identity, "source_sha256": "0" * 64}
+    assert database.get_tool_result_summary(event["id"], stale_identity) is None
+
+    listed = database.list_tool_result_summaries(conversation_id)
+    assert len(listed) == 1
+    assert listed[0]["tool_event_id"] == event["id"]
+    assert listed[0]["tool_call_id"] == "call-summary-db"
+    assert listed[0]["tool_name"] == "sample_tool"
+    assert listed[0]["summary"] == "README.md is ready."
 
 
 def test_tool_event_failure_and_cancellation_are_terminal(tmp_path):
