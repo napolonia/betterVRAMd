@@ -2871,8 +2871,10 @@ class ConversationDatabase:
         result_content: str,
         source_identity: dict[str, Any],
         artifact: dict[str, Any],
+        *,
+        call_arguments: Any,
     ) -> bool:
-        """Persist a derived Tool-result summary without modifying its Tool event."""
+        """Persist a derived Tool-exchange summary without modifying its Tool event."""
         if (
             not isinstance(tool_event_id, str) or not tool_event_id
             or not isinstance(conversation_id, str) or not conversation_id
@@ -2891,6 +2893,7 @@ class ConversationDatabase:
             or not source_identity.get("turn_id")
             or source_identity.get("tool_call_id") != tool_call_id
             or source_identity.get("tool_name") != tool_name
+            or source_identity.get("call_arguments") != call_arguments
             or source_identity.get("status") != "completed"
             or artifact.get("source_type") != "active_tool_result"
             or artifact.get("purpose") != "active_tool_result"
@@ -2906,15 +2909,18 @@ class ConversationDatabase:
             artifact, limit=128 * 1024, field="summary artifact"
         )
         try:
+            supplied_arguments = json.loads(self._serialize_tool_event_json(
+                call_arguments, limit=256 * 1024, field="summary call arguments"
+            ))
             supplied_result = json.loads(result_content)
         except (TypeError, ValueError, RecursionError) as exc:
-            raise ValueError("Tool-result summary source is not valid JSON.") from exc
+            raise ValueError("Tool-exchange summary source is not valid JSON.") from exc
         now = time.time()
         with self._connection() as connection:
             connection.execute("BEGIN IMMEDIATE")
             row = connection.execute(
                 """
-                SELECT result_json FROM tool_events
+                SELECT arguments_json, result_json FROM tool_events
                 WHERE id = ? AND conversation_id = ?
                   AND status = 'completed' AND is_backup = 0
                 """,
@@ -2923,7 +2929,10 @@ class ConversationDatabase:
             if row is None or row["result_json"] is None:
                 connection.rollback()
                 return False
-            if json.loads(row["result_json"]) != supplied_result:
+            if (
+                json.loads(row["arguments_json"]) != supplied_arguments
+                or json.loads(row["result_json"]) != supplied_result
+            ):
                 connection.rollback()
                 return False
             connection.execute(
