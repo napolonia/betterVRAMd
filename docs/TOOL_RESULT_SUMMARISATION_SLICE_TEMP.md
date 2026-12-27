@@ -5,9 +5,11 @@
 
 ## Goal
 
-Resume the existing Tool-result summarisation work. The summarisation path was previously developed in part, then deliberately disabled while text-first/context work and other priorities were completed. Reuse and verify that work rather than creating a parallel pipeline.
+Resume the existing Tool-result summarisation work. Reuse the existing Context summary and persistence paths rather than creating a parallel pipeline.
 
-The feature must allow each Tool to opt into Tool-call/result summarisation, with the effective preference controlled through Toolbox settings. When enabled, the Tool exchange must participate in each applicable existing Context summary strategy according to that strategy's own trigger and eligibility rules. This is broader than the active overflow-reduction path alone, but does not mean every Tool exchange is summarised unconditionally. Generated summaries must be available through the existing summary persistence/retrieval experience, including the Chat Summaries popup where applicable.
+Every dispatched model Tool call is saved as its own compact JSON summary when the durable Tool event is created. This call-JSON record is saved regardless of the Tool's `summary_enabled` preference. After the Tool executes, the effective per-Tool `summary_enabled` preference controls whether a completed result is summarised. The result summary is generated from the Tool result, saved separately against the same Tool call/event, and shown beside the call JSON in the existing Summary Catalog.
+
+When the existing message-summary aggregation strategy runs, its aggregation must include the saved Tool-call JSON and any saved Tool-result summaries alongside the existing historical message summaries. Do not change that strategy's trigger or ordering. The existing active Tool-result overflow-reduction path remains separate.
 
 ## Decisions and requirements
 
@@ -17,7 +19,8 @@ The feature must allow each Tool to opt into Tool-call/result summarisation, wit
 - The setting belongs in **Menu → Toolbox → Settings → the list of Tools → that Tool's settings**. It is not a global setting and must not be placed in Chat Configure.
 - Keep this preference distinct from Tool enabled/disabled state, auto-start preferences, and ordinary Tool configuration.
 - Preserve the original Tool call and result in canonical conversation history. A summary is derived data and must never overwrite or replace the canonical source.
-- When summarisation is disabled for a Tool, do not generate or substitute a summary for its results.
+- The Tool-call JSON summary is always saved for a dispatched model Tool call, independently of `summary_enabled`.
+- When `summary_enabled` is disabled for a Tool, do not generate or substitute a summary for its result.
 - Reuse the existing active Tool-result summary machinery where it is correct. Verify its contracts and current dormant/disabled state before activating it.
 - Keep Tool-result summarisation separate from final assistant-response summarisation (Dedicated Summary / Strategy 3).
 - Toolbox owns the per-Tool preference and exposes its effective value. The Worker/Context Management owns deciding when and how to summarise a result. Toolbox does not prepare model context.
@@ -111,55 +114,57 @@ Implementation record:
 - `deleteSelectedHistoryConversations` now starts the established operation popup after confirmation, updates progress for each conversation, and reports completion or partial failure through the same feedback mechanism used by Current chats deletion. Existing confirmation, active-chat/preview handling, and successful-ID cleanup are preserved.
 - User validation: `node --test tests/test_webui_chat_interactions.js` → **84 passed, 0 failed**. User confirmed the live WebUI behaviour. The assistant did not run tests.
 
-### Slice 3 — Save Tool-call/result exchange summaries
+### Slice 3 — Save Tool-call JSON and Tool-result summaries
 
-**Status:** Implementation in progress; exchange-source integration being completed.
+**Status:** Implementation updated; awaiting user validation.
 
-**Requirement:** When an opted-in Tool call completes, create a separate summary of the completed Tool exchange: the Tool name, the original call arguments, and the original result. A Tool call is not summarised in isolation before its result exists.
+**Required flow:**
 
-- Preserve the assistant Tool-call message unchanged, including Tool name, arguments, call ID, and protocol relationship.
-- Preserve the original Tool result unchanged.
-- Generate one derived summary from the completed exchange, including both call arguments and result content. Bind its exact source identity to the logical turn, Tool-call ID, Tool name, completed status, call arguments, and result.
-- Generate and persist this summary during Tool-result continuation, independently of whether the current inference candidate exceeds its context budget.
-- Save the summary as a separate record associated with the durable Tool event and exact exchange source identity. It must not replace or modify the canonical call or result.
-- Reuse a saved summary only when the exact call arguments and result still match the completed Tool event.
-- Show the saved exchange summary in the Chat **Summaries** popup, identified by Tool name and call ID.
-- If summary generation or persistence fails, preserve the original Tool call/result and do not fail the chat.
-- Manifest omission defaults to disabled; an explicit Toolbox override takes precedence.
-- Keep the existing overflow-reduction path separate. It runs only when normal Context reduction has not resolved an overflow. Its candidate substitution remains a separate inference optimisation and must be generated from the pinned original exchange, not from a prior summary.
+1. A model Tool call is resolved and its durable Tool event is created.
+2. Save the Tool-call JSON as a separate summary-catalog record immediately, before the Tool executes. This happens regardless of the Tool's `summary_enabled` preference.
+3. The Tool executes and returns its result.
+4. Check the effective per-Tool `summary_enabled` preference.
+   - Disabled: do not generate a Tool-result summary.
+   - Enabled and completed: summarise the result content, then save that result summary against the same Tool call and durable Tool event.
+   - Failed, denied, cancelled, or otherwise incomplete: do not generate a Tool-result summary.
+5. The Summary Catalog displays the Tool-call JSON and, when available, its Tool-result summary as separate derived records associated with the same Tool call.
+6. When the existing message-summary aggregation strategy runs, include Tool-call JSON summaries and available Tool-result summaries in the aggregate alongside the existing historical message summaries, in conversation order.
 
-**Strategy boundaries:**
+**Source and preservation rules:**
 
-- Strategy 1 remains the per-canonical-message summary path for the incoming user message and completed final assistant response. Tool-call assistant messages ending in `tool_calls` are not final assistant responses.
-- Strategy 3 remains the deterministic aggregation of eligible historical user/assistant message summaries. Tool events are not canonical user/assistant message rows and must not be forced into that aggregate.
-- Strategy 0 continues to trim eligible historical context. It must not remove or corrupt active Tool protocol messages.
-- The completed Tool exchange has its own source-bound summary record. Its proactive persistence is independent of context pressure; the separate active Tool overflow fallback may consume a generated candidate summary only when its existing eligibility/trigger is reached.
-- Dedicated Summary changes only the generation mechanism for its supported single-message sources. It does not redefine Tool exchange source identity or lifecycle.
+- Keep the assistant Tool-call message and Tool-result message unchanged.
+- Keep the durable Tool event's original arguments and result unchanged.
+- The Tool-call JSON summary is a compact JSON representation of the model Tool call; it is not generated by an LLM and is not gated by `summary_enabled`.
+- Generate the optional Tool-result summary from the Tool result content, not by summarising the Tool-call arguments again. Its source identity must still bind the logical turn, Tool-call ID, Tool name, original call-arguments fingerprint, completed status, and exact result content.
+- Save the Tool-result summary against the same durable Tool event and Tool-call ID. Reuse only when the original arguments and result still match.
+- Summary generation or persistence failure must not change the original Tool records or fail the chat.
+- Canonical conversation history is not rewritten or replaced by either summary.
+- The existing active Tool-result overflow-reduction path remains a separate inference optimisation. It may substitute a generated result summary only when its existing overflow trigger is reached; it must continue to derive from the pinned original result.
+- Do not change existing summary/compaction strategy triggers, ordering, or eligibility just to include Tool summaries in the aggregation.
+- If Strategy 4 is enabled, Tool-result summary generation uses the dedicated summary IPC command. Otherwise, it uses the existing normal chat-completion summary route. The Strategy 4 rename itself remains Slice 3.b.
 
-**Out of scope:** Rewriting canonical Tool-call or Tool-result records; summarising incomplete, failed, denied, or cancelled Tool calls; changing Strategy 0/1/3 triggers or ordering; including Tool events in the historical user/assistant aggregate; changing Dedicated Summary behaviour; making the proactive saved summary an automatic replacement in inference context.
+**Implementation updates made:**
 
-**Implementation and regression coverage added (not yet run):**
-
-- [x] Add a context-session test proving an opted-in completed Tool exchange is summarised and persisted while the original conversation candidate already fits.
-- [x] Add a database test proving the separate summary is stored, source-bound, retrievable, and does not mutate Tool arguments or result.
-- [x] Extend the Chat Summaries UI test to cover the Tool summary section and Tool identity fields.
-- [x] Add `[TOOL_SUMMARY_TRACE]` diagnostics for feature gating, eligibility, cache hit/miss, generation start, saved/not-saved, reuse, failure, and the separate overflow-generation outcome.
-- [x] Add a Worker handoff diagnostic showing turn, call, event, and effective preference without logging arguments or result content.
-- [x] Bind summary identity and source material to both original Tool-call arguments and result content.
-- [x] Verify persistence compares both arguments and result against the durable Tool event before publishing.
+- [x] Persist a Tool-call JSON summary when the durable Tool event is created for a model-dispatched call.
+- [x] Keep the call JSON summary independent of the per-Tool `summary_enabled` setting.
+- [x] Generate the optional result summary from result content only, while retaining call arguments in the exact source identity.
+- [x] Persist the result summary separately against the same Tool event and call ID.
+- [x] Expose Tool-call JSON summaries and Tool-result summaries separately through the Summary Catalog API and popup.
+- [x] Include both kinds of Tool summary in the existing historical message-summary aggregation when that strategy runs.
+- [x] Route Tool-result summary generation through the dedicated summary IPC command when Strategy 4 is enabled; retain normal chat-completion fallback when disabled.
+- [x] Add regression coverage for call-time persistence, result-summary association, catalog API/UI, aggregation, and IPC routing.
 
 **Remaining verification checklist:**
 
-- [ ] Verify durable Tool-call arguments and original Tool-result records remain unchanged.
-- [ ] Verify opted-in completed exchanges generate a separate summary during Tool-result continuation, regardless of context pressure, without changing the inference candidate.
-- [ ] Verify the summary is saved against the correct Tool event and exact call-plus-result source identity.
-- [ ] Verify matching summaries can be reused and mismatched call arguments or results are not reused or published.
-- [ ] Verify disabled/default/explicit Toolbox override behaviour.
-- [ ] Verify the Chat Summaries popup displays the saved exchange summary with the correct Tool identity.
-- [ ] Verify summary generation or persistence failure does not alter the original Tool records or fail the chat.
-- [x] Add focused regression coverage for proactive generation, separate persistence, source binding, canonical record preservation, and popup rendering.
-- [x] Add Worker registry coverage for event identity through immediate and approval-resumed handoffs.
-- [ ] Run the agreed targeted tests and review results with the user before closing Slice 3.
+- [ ] Verify a Tool-call JSON summary is saved before execution, including calls awaiting approval.
+- [ ] Verify call JSON is saved even when `summary_enabled` is false or absent.
+- [ ] Verify only completed results from opted-in Tools generate result summaries.
+- [ ] Verify result summaries contain result-derived content and remain bound to the exact original call arguments and result.
+- [ ] Verify the catalog shows call JSON and result summaries separately, linked by Tool event and call ID.
+- [ ] Verify aggregation includes both records in the correct conversation order without changing its existing trigger.
+- [ ] Verify Dedicated IPC is used for Tool-result summaries when Strategy 4 is enabled and normal chat IPC is used otherwise.
+- [ ] Verify canonical Tool-call messages, Tool-result messages, and durable Tool events remain unchanged.
+- [ ] User runs the agreed targeted tests and reviews the results before Slice 3 is closed.
 
 ### Slice 3.b — Rename Strategy 4 to Dedicated IPC everywhere
 
