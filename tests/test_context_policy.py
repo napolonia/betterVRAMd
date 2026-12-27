@@ -256,11 +256,15 @@ def test_protect_recent_still_removes_one_oldest_message_not_a_whole_turn():
         source_manifest=manifest(),
         history_retention="protect_recent",
         protected_recent_turns=1,
+        summarization_enabled=True,
     ) == "user-1"
 
 
 def test_managed_session_revises_one_oldest_message_then_accepts_fresh_measurement():
-    store = ManagedContextSessionStore(safety_margin_percent=5.0)
+    store = ManagedContextSessionStore(
+        safety_margin_percent=5.0,
+        summarization_enabled=True,
+    )
     event = prepare_event()
     store.handle_event(41, event)
 
@@ -285,7 +289,10 @@ def test_managed_session_revises_one_oldest_message_then_accepts_fresh_measureme
 
 
 def test_compaction_repeats_one_history_message_per_native_validation_until_exhausted():
-    store = ManagedContextSessionStore(safety_margin_percent=5.0)
+    store = ManagedContextSessionStore(
+        safety_margin_percent=5.0,
+        summarization_enabled=True,
+    )
     store.handle_event(41, prepare_event())
 
     first = store.handle_event(41, validation(model_positions=191))
