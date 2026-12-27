@@ -226,6 +226,43 @@ def test_worker_assistant_summary_uses_shared_message_prompt_and_preserves_sourc
 
 
 
+@pytest.mark.parametrize("role", ["user", "assistant"])
+def test_worker_keeps_original_message_when_summary_is_longer(monkeypatch, role):
+    config = SimpleNamespace(
+        context_message_summaries_enabled=True,
+        context_management_mode="managed",
+        context_safety_margin_percent=5.0,
+        context_history_retention="maximum",
+        context_protected_recent_turns=0,
+        context_size=4096,
+    )
+    worker = WorkerProcess(
+        config,
+        context_database_provider=lambda: MessageSummaryDatabase(),
+    )
+    source = "Short."
+    verbose_summary = (
+        "CONTEXT\\n- This generated summary is substantially longer than the original."
+    )
+
+    monkeypatch.setattr(
+        worker,
+        "_generate_context_summary",
+        lambda messages, **kwargs: InferenceResult(text=verbose_summary),
+    )
+
+    result = worker._summarize_conversation_message(
+        message_id=f"{role}-message",
+        role=role,
+        source_fingerprint="a" * 64,
+        content=source,
+        max_tokens=512,
+        request_tag=79,
+    )
+
+    assert result == source
+
+
 def test_worker_rejects_strategy4_without_per_message_summaries():
     config = SimpleNamespace(
         context_message_summaries_enabled=False,
