@@ -111,45 +111,54 @@ Implementation record:
 - `deleteSelectedHistoryConversations` now starts the established operation popup after confirmation, updates progress for each conversation, and reports completion or partial failure through the same feedback mechanism used by Current chats deletion. Existing confirmation, active-chat/preview handling, and successful-ID cleanup are preserved.
 - User validation: `node --test tests/test_webui_chat_interactions.js` → **84 passed, 0 failed**. User confirmed the live WebUI behaviour. The assistant did not run tests.
 
-### Slice 3 — Save Tool-result summaries
+### Slice 3 — Save Tool-call/result exchange summaries
 
-**Status:** Implementation in progress; scope corrected.
+**Status:** Implementation in progress; exchange-source integration being completed.
 
-**Requirement:** Save the original Tool call unchanged and save a separate summary of its result.
+**Requirement:** When an opted-in Tool call completes, create a separate summary of the completed Tool exchange: the Tool name, the original call arguments, and the original result. A Tool call is not summarised in isolation before its result exists.
 
-- The assistant's Tool-call message is retained unchanged, including Tool name, arguments, call ID, and protocol relationship. Do not summarise or rewrite the call.
-- The original Tool result is retained unchanged.
-- When the Tool's effective `summary_enabled` preference is enabled, generate a summary from the completed Tool result as part of the Tool-result continuation, using the preceding model stage's measurements.
-- Save the generated summary as a separate record associated with the durable Tool event and exact source identity. The summary must not replace or modify the original call or result.
-- This proactive persistence path runs independently of context pressure. It does not substitute the summary into the inference candidate.
-- The existing overflow-reduction path remains separate: it runs only when normal Context strategies have not resolved an overflow, and its candidate substitution remains unchanged. Its generated candidate summary is not the saved UI summary.
-- Reuse a saved summary only when it matches the exact Tool-result source.
-- Show the saved Tool-result summary in the Chat **Summaries** popup, identified by its Tool name and call ID.
-- If summary generation or saving fails, preserve the original Tool call/result and do not fail the chat.
+- Preserve the assistant Tool-call message unchanged, including Tool name, arguments, call ID, and protocol relationship.
+- Preserve the original Tool result unchanged.
+- Generate one derived summary from the completed exchange, including both call arguments and result content. Bind its exact source identity to the logical turn, Tool-call ID, Tool name, completed status, call arguments, and result.
+- Generate and persist this summary during Tool-result continuation, independently of whether the current inference candidate exceeds its context budget.
+- Save the summary as a separate record associated with the durable Tool event and exact exchange source identity. It must not replace or modify the canonical call or result.
+- Reuse a saved summary only when the exact call arguments and result still match the completed Tool event.
+- Show the saved exchange summary in the Chat **Summaries** popup, identified by Tool name and call ID.
+- If summary generation or persistence fails, preserve the original Tool call/result and do not fail the chat.
 - Manifest omission defaults to disabled; an explicit Toolbox override takes precedence.
+- Keep the existing overflow-reduction path separate. It runs only when normal Context reduction has not resolved an overflow. Its candidate substitution remains a separate inference optimisation and must be generated from the pinned original exchange, not from a prior summary.
 
-**Out of scope:** Tool-call summarisation, changes to ordinary user/assistant message summaries, changes to Dedicated Summary, changes to Context Management triggers or strategy ordering, and requiring Context Management to substitute or otherwise consume the Tool-result summary.
+**Strategy boundaries:**
+
+- Strategy 1 remains the per-canonical-message summary path for the incoming user message and completed final assistant response. Tool-call assistant messages ending in `tool_calls` are not final assistant responses.
+- Strategy 3 remains the deterministic aggregation of eligible historical user/assistant message summaries. Tool events are not canonical user/assistant message rows and must not be forced into that aggregate.
+- Strategy 0 continues to trim eligible historical context. It must not remove or corrupt active Tool protocol messages.
+- The completed Tool exchange has its own source-bound summary record. Its proactive persistence is independent of context pressure; the separate active Tool overflow fallback may consume a generated candidate summary only when its existing eligibility/trigger is reached.
+- Dedicated Summary changes only the generation mechanism for its supported single-message sources. It does not redefine Tool exchange source identity or lifecycle.
+
+**Out of scope:** Rewriting canonical Tool-call or Tool-result records; summarising incomplete, failed, denied, or cancelled Tool calls; changing Strategy 0/1/3 triggers or ordering; including Tool events in the historical user/assistant aggregate; changing Dedicated Summary behaviour; making the proactive saved summary an automatic replacement in inference context.
 
 **Implementation and regression coverage added (not yet run):**
 
-- [x] Add a context-session test proving an opted-in result is summarised and persisted while the original conversation candidate already fits.
+- [x] Add a context-session test proving an opted-in completed Tool exchange is summarised and persisted while the original conversation candidate already fits.
 - [x] Add a database test proving the separate summary is stored, source-bound, retrievable, and does not mutate Tool arguments or result.
-- [x] Extend the Chat Summaries UI test to cover the Tool-result summary section and Tool identity fields.
+- [x] Extend the Chat Summaries UI test to cover the Tool summary section and Tool identity fields.
 - [x] Add `[TOOL_SUMMARY_TRACE]` diagnostics for feature gating, eligibility, cache hit/miss, generation start, saved/not-saved, reuse, failure, and the separate overflow-generation outcome.
 - [x] Add a Worker handoff diagnostic showing turn, call, event, and effective preference without logging arguments or result content.
+- [x] Bind summary identity and source material to both original Tool-call arguments and result content.
+- [x] Verify persistence compares both arguments and result against the durable Tool event before publishing.
 
 **Remaining verification checklist:**
 
-- [ ] Verify durable Tool-call and original Tool-result records remain unchanged.
-- [ ] Verify opted-in completed Tool results generate a separate summary during the Tool-result continuation, regardless of context pressure, without changing the inference candidate.
-- [ ] Verify the summary is saved against the correct Tool event and exact source identity.
-- [ ] Verify matching summaries can be reused and mismatched summaries are not reused.
-- [ ] Verify disabled/default/override behaviour.
-- [ ] Verify the Chat Summaries popup displays the saved summary with the correct Tool identity.
+- [ ] Verify durable Tool-call arguments and original Tool-result records remain unchanged.
+- [ ] Verify opted-in completed exchanges generate a separate summary during Tool-result continuation, regardless of context pressure, without changing the inference candidate.
+- [ ] Verify the summary is saved against the correct Tool event and exact call-plus-result source identity.
+- [ ] Verify matching summaries can be reused and mismatched call arguments or results are not reused or published.
+- [ ] Verify disabled/default/explicit Toolbox override behaviour.
+- [ ] Verify the Chat Summaries popup displays the saved exchange summary with the correct Tool identity.
 - [ ] Verify summary generation or persistence failure does not alter the original Tool records or fail the chat.
 - [x] Add focused regression coverage for proactive generation, separate persistence, source binding, canonical record preservation, and popup rendering.
 - [x] Add Worker registry coverage for event identity through immediate and approval-resumed handoffs.
-- [ ] Add/confirm explicit Toolbox override coverage.
 - [ ] Run the agreed targeted tests and review results with the user before closing Slice 3.
 
 ### Slice 4 — End-to-end verification and documentation
