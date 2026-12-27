@@ -7,7 +7,7 @@
 
 Resume the existing Tool-result summarisation work. The summarisation path was previously developed in part, then deliberately disabled while text-first/context work and other priorities were completed. Reuse and verify that work rather than creating a parallel pipeline.
 
-The feature must allow each Tool to opt into Tool-result summarisation, with the effective preference controlled through Toolbox settings. When enabled, a completed Tool result may be represented by a derived summary in the model's inference context when needed to satisfy the context budget.
+The feature must allow each Tool to opt into Tool-call/result summarisation, with the effective preference controlled through Toolbox settings. When enabled, the Tool exchange must participate in each applicable existing Context summary strategy according to that strategy's own trigger and eligibility rules. This is broader than the active overflow-reduction path alone, but does not mean every Tool exchange is summarised unconditionally. Generated summaries must be available through the existing summary persistence/retrieval experience, including the Chat Summaries popup where applicable.
 
 ## Decisions and requirements
 
