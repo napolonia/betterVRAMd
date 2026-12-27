@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import math
 import re
 import sqlite3
@@ -28,6 +29,9 @@ from vramd.context.source_manifest import (
     _validate_dependency,
     build_canonical_history_source_manifest as build_canonical_history_manifest,
 )
+
+
+logger = logging.getLogger(__name__)
 
 
 class ConversationDatabaseError(Exception):
@@ -3106,7 +3110,18 @@ class ConversationDatabase:
                 """,
                 (tool_event_id, conversation_id),
             ).fetchone()
-            if row is None or row["result_json"] is None:
+            if row is None:
+                logger.debug(
+                    "[TOOL_SUMMARY_TRACE] persistence_rejected reason=event_missing_or_not_completed event=%s conversation=%s",
+                    tool_event_id, conversation_id,
+                )
+                connection.rollback()
+                return False
+            if row["result_json"] is None:
+                logger.debug(
+                    "[TOOL_SUMMARY_TRACE] persistence_rejected reason=event_result_missing event=%s conversation=%s",
+                    tool_event_id, conversation_id,
+                )
                 connection.rollback()
                 return False
             canonical_arguments_json = json.dumps(
@@ -3125,14 +3140,20 @@ class ConversationDatabase:
                 ensure_ascii=False, sort_keys=True, separators=(",", ":"),
                 allow_nan=False,
             )
-            if (
-                hashlib.sha256(canonical_source_json.encode("utf-8")).hexdigest()
-                    != source_sha256
-                or hashlib.sha256(canonical_arguments_json.encode("utf-8")).hexdigest()
-                    != source_identity.get("call_arguments_sha256")
-                or json.loads(row["arguments_json"]) != supplied_arguments
-                or json.loads(row["result_json"]) != supplied_result
-            ):
+            rejection_reasons = []
+            if hashlib.sha256(canonical_source_json.encode("utf-8")).hexdigest() != source_sha256:
+                rejection_reasons.append("source_digest_mismatch")
+            if hashlib.sha256(canonical_arguments_json.encode("utf-8")).hexdigest() != source_identity.get("call_arguments_sha256"):
+                rejection_reasons.append("arguments_digest_mismatch")
+            if json.loads(row["arguments_json"]) != supplied_arguments:
+                rejection_reasons.append("stored_arguments_mismatch")
+            if json.loads(row["result_json"]) != supplied_result:
+                rejection_reasons.append("stored_result_mismatch")
+            if rejection_reasons:
+                logger.debug(
+                    "[TOOL_SUMMARY_TRACE] persistence_rejected reason=%s event=%s conversation=%s call=%s",
+                    ",".join(rejection_reasons), tool_event_id, conversation_id, tool_call_id,
+                )
                 connection.rollback()
                 return False
             connection.execute(
