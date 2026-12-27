@@ -650,7 +650,7 @@ def test_schema_v14_migration_creates_per_message_summary_storage(tmp_path: Path
             )
         }
 
-    assert version == migrated.SCHEMA_VERSION == 15
+    assert version == migrated.SCHEMA_VERSION == 17
     assert "conversation_message_summaries" in tables
     assert migrated.get_conversation(conversation["id"])["title"] == "Message summaries"
 
@@ -1077,7 +1077,7 @@ def test_retry_inputs_survive_database_reopen(tmp_path):
     reopened = ConversationDatabase(database_path)
     restored = reopened.get_conversation(conversation["id"])["messages"][0]
 
-    assert reopened.SCHEMA_VERSION == 15
+    assert reopened.SCHEMA_VERSION == 17
     assert saved["retry_context"] == context
     assert restored["retry_context"] == context
     assert restored["generation_options"] == options
