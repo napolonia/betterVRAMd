@@ -243,6 +243,7 @@ class FakeManager:
 @pytest.fixture
 def api_server(tmp_path):
     manager = FakeManager()
+    manager.conversation_database = ConversationDatabase(tmp_path / "conversations.sqlite3")
     api = BetterVRAMdAPI(manager, manager.config, port=0, queue_worker=False)
     # Keep API tests isolated from the developer's real Toolbox preferences.
     api.plugin_tool_availability_store = ToolAvailabilityStore(tmp_path / "tool-availability.sqlite3")
@@ -5269,6 +5270,7 @@ def test_native_worker_tool_call_dispatches_and_delivers_result(api_server, monk
         "status": "completed",
         "content": '{"temperature":18}',
         "summary_enabled": False,
+        "tool_event_id": "a" * 32,
     }]
     assert [item[0] for item in activity] == ["tool_activity", "tool_activity"]
     assert [item[1]["status"] for item in activity] == ["running", "completed"]
@@ -5327,6 +5329,7 @@ def test_native_worker_tool_call_registers_pending_approval(api_server, monkeypa
         "status": "completed",
         "content": '{"ok":true}',
         "summary_enabled": False,
+        "tool_event_id": "b" * 32,
     }]
 
 
@@ -5388,6 +5391,8 @@ def test_native_worker_approval_resolution_reports_live_turn_resume(api_server, 
         "tool_call_id": "call-approval-43",
         "status": "completed",
         "content": '{"read":"contents"}',
+        "summary_enabled": False,
+        "tool_event_id": tool_event_id,
     }]
 
 
