@@ -75,6 +75,23 @@ def test_valid_tool_only_manifest():
     assert result["components"][0]["actions"][0]["permissions"] == ["network.search"]
 
 
+def test_tool_summary_enabled_defaults_to_disabled_and_preserves_manifest_value():
+    defaulted = validate_manifest(manifest([tool()]))["components"][0]
+    assert defaulted["summary_enabled"] is False
+
+    payload = manifest([tool()])
+    payload["components"][0]["summary_enabled"] = True
+    enabled = validate_manifest(payload)["components"][0]
+    assert enabled["summary_enabled"] is True
+
+
+@pytest.mark.parametrize("value", [1, 0, "true", None, [], {}])
+def test_tool_summary_enabled_must_be_a_boolean(value):
+    payload = manifest([tool()])
+    payload["components"][0]["summary_enabled"] = value
+    assert "$.components[0].summary_enabled" in errors(payload)
+
+
 def test_tool_can_declare_a_settings_config_schema():
     payload = manifest([tool()])
     payload["components"][0]["config_schema"] = {
