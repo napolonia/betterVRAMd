@@ -511,7 +511,11 @@ def active_tool_result_source_material(
     result_content: Any,
     call_arguments: Any = None,
 ) -> str:
-    """Serialize a completed Tool exchange as untrusted, bounded summary material."""
+    """Serialize only the Tool result as untrusted, bounded summary material.
+
+    The original call JSON is stored separately in the Summary Catalog. The
+    call arguments remain part of the source identity for exact reuse checks.
+    """
     if not isinstance(tool_name, str) or not tool_name:
         raise ContextSummaryError("Active Tool-result source has no Tool name.")
     # The Tool-call JSON is catalogued separately at dispatch. This
