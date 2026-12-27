@@ -2428,6 +2428,8 @@ footer { max-width: 1160px; margin: 0 auto; }
 .toolbox-settings-tool-identity small, .toolbox-settings-tool-state { color: var(--muted); font-size: 10px; overflow-wrap: anywhere; }
 .toolbox-settings-tool-state { flex: 0 0 auto; }
 .toolbox-settings-tool-controls { display: flex; flex-wrap: wrap; gap: 16px; padding: 12px 14px 5px; }
+.toolbox-summary-reset { padding: 3px 7px; border: 1px solid var(--line); border-radius: 6px; background: transparent; color: var(--muted); font: inherit; font-size: 10px; cursor: pointer; }
+.toolbox-summary-reset:disabled { opacity: .45; cursor: default; }
 .toolbox-settings-tool > p { margin: 4px 14px 12px; }
 @media (max-width: 600px) {
   .toolbox-auto-start-master { align-items: flex-start; flex-direction: column; }
