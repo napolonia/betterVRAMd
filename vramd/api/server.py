@@ -7742,6 +7742,11 @@ class BetterVRAMdAPI:
                         summaries = owner.manager.conversation_database.list_message_summaries(
                             conversation_id
                         )
+                        summaries["tool_results"] = (
+                            owner.manager.conversation_database.list_tool_result_summaries(
+                                conversation_id
+                            )
+                        )
                     except ConversationNotFoundError as exc:
                         raise ApiRequestError(404, "Conversation not found.") from exc
                     return {"data": summaries}
