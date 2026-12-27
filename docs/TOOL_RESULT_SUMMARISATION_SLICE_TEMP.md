@@ -67,7 +67,7 @@ The feature must allow each Tool to opt into Tool-call/result summarisation, wit
 - [x] Ensure enabled Tools can use the existing overflow-only active Tool-result summary path.
 - [x] Preserve call IDs, Tool names, exact source identity, original result content, canonical history, and candidate provenance.
 - [x] Add focused tests for enabled, disabled, absent-manifest-setting, and mixed enabled/disabled Tools in one turn, plus Worker and approval handoff.
-- [x] Verify there is no active Tool-result summary cache to reuse: each generation uses the pinned original result and its exact SHA-256 source identity, so cross-result cache reuse is not possible.
+- [x] Verify the overflow candidate path regenerates from the pinned original exchange; the separate proactive saved-summary path reuses only an exact source-identity match.
 - [x] User ran the focused Context/Worker tests: **61 passed**. User also ran the focused API preference tests: **5 passed, 248 deselected**. Slice 2 is validated and closed; Slice 3 remains a separate slice requiring review/authorisation.
 
 Implementation record:
@@ -75,7 +75,7 @@ Implementation record:
 - The live-turn registry carries the preference through immediate results and stores it with pending approvals so approval-resumed results retain the original dispatch-time setting.
 - `WorkerProcess` keeps the preference in an ephemeral `(turn_id, tool_call_id)` map. It strips this application-only field before sending the existing native Tool-result IPC payload, then enriches the next managed `context_prepare` event from that trusted map. The map is cleared when the logical turn ends.
 - `ManagedContextSessionStore` records the preference in derived Tool-result provenance and only considers explicitly enabled completed results. Active Tool summarisation has an independent production gate; historical-chat summarisation remains disabled.
-- Active Tool-result summaries are still generated from the pinned original result. Their existing source identity includes the exact result hash; no active Tool-result summary cache exists.
+- Active Tool summaries are generated from the pinned original Tool call and result. Their source identity includes the exact call-arguments fingerprint and result hash; the proactive persisted-summary path reuses only an exact match, while overflow candidate generation remains independent.
 - Focused tests were added/updated in `tests/test_context_session.py`, `tests/test_worker_process_integration.py`, `tests/test_worker_turn_registry.py`, and `tests/test_api_server.py`. Tests have **not** been run by the assistant; the user performs verification. User validation: `tests/test_context_session.py`, `tests/test_worker_process_integration.py`, and `tests/test_worker_turn_registry.py` → **61 passed in 2.25s**; focused `tests/test_api_server.py` preference selection → **5 passed, 248 deselected in 10.91s**.
 
 ### Slice 2.a — Preserve expanded Toolbox Tool settings after refresh (independent UI fix)
@@ -178,17 +178,17 @@ Implementation record:
 - Tool continuation is accepted as the next managed Context stage. `_extend_active_turn_provenance` derives trusted provenance for newly appended assistant Tool-call and Tool-result messages from active Tool outcome metadata; caller-supplied descriptors for those new rows are provisional.
 - The session pins the original Tool result separately in `active_tool_result_sources`. Candidate substitution changes only the inference candidate message and provenance. The pinned original remains available for later stages, and a later summary is generated from that original rather than from a prior summary.
 - The original active Tool-result implementation was an overflow-only reduction path. It generated a compact candidate representation only when Context pressure reached that fallback; that is the earlier work, not the new Slice 3 requirement.
-- Slice 3 adds a separate proactive summary lifecycle: when enabled for the Tool, a completed result is summarised and the derived artifact is saved against its durable Tool event even when the inference candidate already fits. The original Tool call and result remain unchanged.
+- Slice 3 adds a separate proactive summary lifecycle: when enabled for the Tool, a completed exchange is summarised from the original call arguments and result, and the derived artifact is saved against its durable Tool event even when the inference candidate already fits. The original Tool call and result remain unchanged.
 - The existing overflow candidate substitution remains a separate Context-reduction behavior. Slice 3 does not change its trigger, ordering, or require other Context strategies to consume the saved summary.
 - `vramd/worker/process.py` constructs the production `ManagedContextSessionStore` with historical `summarization_enabled=False` and `active_tool_summarization_enabled=True`. The active Tool-result strategy therefore has its own production gate and is independently enabled; historical-chat summarisation remains separately gated.
 - The summary generator is bound to the owning native model-turn request through `_summary_generator_for_session`, preserving request correlation for summary IPC.
 
 ### Source identity, validation, persistence, and provenance
 
-- `active_tool_result_source_identity` binds a summary to the logical turn ID, Tool-call ID, Tool name, completed status, and SHA-256 of canonical JSON containing the exact result content.
-- `active_tool_result_source_material` serializes the Tool name and exact result content as summary input. The summarizer prompt treats source material as untrusted data.
+- `active_tool_result_source_identity` binds a summary to the logical turn ID, Tool-call ID, Tool name, completed status, a canonical call-arguments fingerprint, and a SHA-256 of canonical JSON containing both the exact call arguments and result content.
+- `active_tool_result_source_material` serializes the Tool name, original call arguments, and exact result content as summary input. The summarizer prompt treats source material as untrusted data.
 - The shared `ContextSummarizer` and `validate_summary_artifact` support the `active_tool_result` source type and validate generated/persisted artifact shape, purpose, source type, and exact source identity.
-- The current active Tool-result path does **not** persist or cache active-result summary artifacts. It generates summaries in the active Worker session and records source hash and summary request ID in candidate provenance. The existing `ContextSummaryPersistenceAdapter`/summary persistence flow is for historical canonical-chat summaries, not active Tool-result summaries.
+- The proactive active Tool-exchange path persists a separate summary against the durable Tool event and loads it only when the exact source identity matches. The independent overflow candidate path remains session-local and records source hash and summary request ID in candidate provenance.
 - Candidate provenance changes from `native_tool_result` to `native_tool_result_summary`, retaining Tool-call correlation and completed status and adding Tool name, source SHA-256, and summary request ID. The canonical Tool result is not overwritten by this candidate substitution.
 - Existing tests cover exact-source preservation, repeat summarisation from the original source, multiple Tool results, oversized results reduced in stages, generation failure preserving the original, and exclusion of failed Tool results. Relevant tests are in `tests/test_context_session.py`; shared identity/artifact tests are in `tests/test_context_summarization.py`.
 
@@ -205,7 +205,7 @@ Implementation record:
 
 - The missing manifest field, normalized Tool property, Toolbox API values, dedicated user override, and per-Tool Settings control identified in Slice 0 have been implemented in Slice 1.
 - The existing active Tool-result summary machinery still has no per-Tool eligibility input. Its current gate remains the session-wide `summarization_enabled` boolean; per-Tool Worker integration is intentionally deferred to Slice 2.
-- Active Tool-result summary artifacts have no persistence/cache path. The current implementation regenerates from the pinned original source when a later stage needs another reduction. This is existing behaviour, not a requirement to add a cache in Slice 1.
+- The original overflow-only active Tool-result path had no persistence/cache path. Slice 3 adds persistence for the separate proactive UI summary; overflow candidate generation still regenerates from the pinned original exchange when a later stage needs another reduction.
 - Slice 1 implements the separate stable `(plugin_id, component_id)` override in `tool-summary-preferences.sqlite3`, without coupling it to ordinary Tool settings, Tool availability, or Auto-start.
 - Existing active Tool-result tests still validate the dormant summarisation mechanism. Slice 1 adds preference persistence/API/UI tests; per-Tool opt-in/opt-out and mixed-Tool inference-path tests belong to Slice 2.
 - No implementation files were changed during Slice 0.
