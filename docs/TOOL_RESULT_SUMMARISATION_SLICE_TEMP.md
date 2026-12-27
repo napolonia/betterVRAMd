@@ -111,27 +111,37 @@ Implementation record:
 - `deleteSelectedHistoryConversations` now starts the established operation popup after confirmation, updates progress for each conversation, and reports completion or partial failure through the same feedback mechanism used by Current chats deletion. Existing confirmation, active-chat/preview handling, and successful-ID cleanup are preserved.
 - User validation: `node --test tests/test_webui_chat_interactions.js` → **84 passed, 0 failed**. User confirmed the live WebUI behaviour. The assistant did not run tests.
 
-### Slice 3 — Integrate Tool-call/result flow into Context summary strategies
+### Slice 3 — Complete Tool-result summary lifecycle
 
-**Status:** Reopened; incomplete. The previous closure was premature and covered only part of the agreed integration.
+**Status:** Implementation in progress; reopened after the previous overflow-only closure was found incomplete.
 
-**Corrected scope:** Integrate Tool calls and Tool results into the existing Context summary strategies as appropriate to each strategy's existing trigger and purpose. This is not a request to summarise every Tool result unconditionally, nor is it limited to the active overflow-reduction path. Preserve the existing strategy gates and ordering unless a specific gap is identified and agreed. Keep canonical Tool-call/result history unchanged.
+**Corrected scope:** Complete the Tool-result summary lifecycle. This is a Tool-specific derived summary path, not an expansion of ordinary user/assistant per-message summaries or Dedicated Summary. The existing per-message and aggregation strategies retain their current eligibility and triggers.
 
-The previous implementation and review established only that completed active Tool results can be reduced in the overflow fallback path. It did **not** establish that Tool calls and results participate correctly across the existing summary strategies, nor that the Summaries popup exposes the resulting Tool summaries. Therefore the following remain open:
+**Decisions carried forward from TODO section 14:**
 
-- [ ] Revisit the original summary-strategy design and map Tool-call/result participation against every applicable strategy, including historical/per-message summaries and active inference-context reduction. Record each strategy's trigger, eligibility, persistence/reuse behaviour, and whether it applies to Tool calls, Tool results, or the exchange as a whole.
-- [ ] Include Tool-call messages as well as Tool-result messages where the relevant strategy is intended to summarise the Tool exchange. Preserve call ID, Tool name, status, and call/result pairing.
-- [ ] Confirm how the per-Tool effective summary_enabled preference gates participation across those strategies. An undeclared manifest setting remains disabled by default; an explicit Toolbox override remains authoritative.
-- [ ] Integrate generated Tool summaries with the existing summary persistence and retrieval model where that strategy persists summaries. Do not invent a separate audit-only summary system as a substitute for strategy integration.
-- [ ] Extend the Chat **Summaries** popup so Tool-call/result summaries appear alongside the existing summary entries when they have actually been generated and persisted. Show enough identity to associate each summary with its Tool call/result, and make clear when no summary exists because the strategy did not run or the Tool was not eligible.
-- [ ] Keep any active inference-only candidate substitution separate from canonical conversation history. The original Tool call and result must remain available unchanged for continuation, regeneration, and history.
-- [ ] Add strategy-specific diagnostics for generated, reused, skipped, and failed Tool summaries. Include reason/stage and source identity, but do not log full Tool arguments or result content.
-- [ ] Add focused regression coverage for each newly integrated strategy path, persistence/retrieval, popup rendering, disabled/default/override behaviour, and canonical source preservation.
-- [ ] Re-review the complete strategy matrix and popup/API flow with the user before closing Slice 3.
+- Preserve every assistant Tool-call message exactly as emitted, including structured call JSON, name, arguments, call ID, and protocol relationship. Tool calls themselves are not rewritten or summarised.
+- A Tool's effective `summary_enabled` preference controls whether its successful completed result is summarised. Manifest omission defaults to disabled; an explicit Toolbox override takes precedence.
+- Generate the Tool-result summary after successful completion, before the resumed inference proceeds, whether or not the current context is near its budget limit.
+- Persist the derived summary against the durable Tool event and exact source identity. It is additional data, never a replacement for the canonical Tool result.
+- Keep the original Tool result in the inference candidate when it fits. If the existing Context fallback sequence reaches active Tool-result reduction, substitute the already-generated/reused summary at that existing position. Do not change Strategy 1/3/0 ordering or triggers.
+- Expose persisted Tool-result summaries in the Chat **Summaries** popup, linked to the Tool name, call ID, and durable Tool event.
+- Keep final assistant-response summarisation independent. Do not require the final assistant summary to repeat Tool details already represented by a Tool-result summary.
 
-**Preserved constraints:** Do not unconditionally summarise every Tool result without an explicit decision. Do not change strategy priority/order or triggers merely to make Tool summaries appear. Do not overwrite canonical Tool history. Keep Dedicated Summary for the final assistant response independent from active inference-context reduction.
+**Implementation checklist:**
 
-**Correction to the previous implementation record:** The active Tool-result overflow path, progress callback, source pinning, candidate-only substitution, failure fallback, and per-Tool effective-setting gate remain implemented and covered by the focused user-run tests. Those are valid partial results, not proof that the full Slice 3 scope is complete. The previous Slice 3 closure and its claim that the strategy integration was complete are withdrawn.
+- [ ] Carry durable Tool-event identity through immediate and approval-resumed Worker handoffs into trusted Context provenance.
+- [ ] Generate a bounded summary for each opted-in successful completed Tool result before resumed inference, regardless of context pressure. Fail open: summary failure must not block the chat or alter the original result.
+- [ ] Persist and validate the summary against the durable Tool event and exact source identity; reuse only a matching artifact.
+- [ ] Use the saved artifact for active inference-candidate substitution only when the existing overflow fallback reaches the active Tool-result path. Preserve the existing fallback position and source-pinned candidate-only replacement.
+- [ ] Keep Tool calls, Tool arguments, canonical Tool results, and canonical conversation history unchanged.
+- [ ] Extend the existing conversation Summaries API and popup with a separate Tool-result summaries section.
+- [ ] Add content-free diagnostics for generated, reused, skipped, failed, and substituted Tool-result summaries, including reason, stage, call/event identity, and source hash.
+- [ ] Add focused regression coverage for immediate and approval-resumed identity handoff, proactive generation when context fits, disabled/default/override behaviour, persistence and source mismatch, reuse, overflow substitution, popup rendering, and canonical source preservation.
+- [ ] Review the complete lifecycle and test results with the user before closing Slice 3.
+
+**Explicitly unchanged:** ordinary user/assistant Strategy 1 eligibility, Strategy 3 deterministic aggregation, Strategy 0 ordering, Dedicated Summary, Tool execution/approval semantics, and canonical Tool-call/result history.
+
+**Partial work already present before this correction:** per-Tool effective-setting resolution, original Tool-result pinning, source identity validation, candidate-only substitution, and the previous overflow fallback path. The earlier implementation generated only when that fallback reached the Tool result and did not persist the summary; those limitations are what this slice completes.
 
 ### Slice 3.a — Library page search and preview fix (independent WebUI work)
 
