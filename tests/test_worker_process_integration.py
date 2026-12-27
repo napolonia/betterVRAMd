@@ -97,8 +97,12 @@ def test_worker_context_summary_passes_parent_request_tag_to_backend():
 
 
 def test_tool_result_summary_uses_dedicated_ipc_when_strategy4_is_enabled():
-    config = VRAMdConfig(context_summary_strategy4_enabled=True)
-    worker = WorkerProcess(config)
+    config = VRAMdConfig(
+        context_management_mode="managed",
+        context_message_summaries_enabled=True,
+        context_summary_strategy4_enabled=True,
+    )
+    worker = WorkerProcess(config, context_database_provider=lambda: object())
     backend = SimpleNamespace(
         generate_summary_message=Mock(return_value="dedicated summary"),
         generate_summary=Mock(return_value="chat summary"),
