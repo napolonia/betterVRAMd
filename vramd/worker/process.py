@@ -474,7 +474,7 @@ class WorkerProcess:
                 else "Summarizing user message with Dedicated IPC (llama.cpp)."
             )
             logger.info(
-                "[SUMMARY_TRACE] dedicated_ipc route=dedicated_ipc role=%s "
+                "[SUMMARY_TRACE] dedicated_ipc transport=llama_summary role=%s "
                 "message_id=%s source_chars=%d",
                 role,
                 message_id,
