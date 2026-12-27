@@ -2893,7 +2893,6 @@ class ConversationDatabase:
             or not source_identity.get("turn_id")
             or source_identity.get("tool_call_id") != tool_call_id
             or source_identity.get("tool_name") != tool_name
-            or source_identity.get("call_arguments") != call_arguments
             or source_identity.get("status") != "completed"
             or artifact.get("source_type") != "active_tool_result"
             or artifact.get("purpose") != "active_tool_result"
@@ -2909,9 +2908,10 @@ class ConversationDatabase:
             artifact, limit=128 * 1024, field="summary artifact"
         )
         try:
-            supplied_arguments = json.loads(self._serialize_tool_event_json(
+            supplied_arguments_json = self._serialize_tool_event_json(
                 call_arguments, limit=256 * 1024, field="summary call arguments"
-            ))
+            )
+            supplied_arguments = json.loads(supplied_arguments_json)
             supplied_result = json.loads(result_content)
         except (TypeError, ValueError, RecursionError) as exc:
             raise ValueError("Tool-exchange summary source is not valid JSON.") from exc
@@ -2930,7 +2930,9 @@ class ConversationDatabase:
                 connection.rollback()
                 return False
             if (
-                json.loads(row["arguments_json"]) != supplied_arguments
+                hashlib.sha256(supplied_arguments_json.encode("utf-8")).hexdigest()
+                    != source_identity.get("call_arguments_sha256")
+                or json.loads(row["arguments_json"]) != supplied_arguments
                 or json.loads(row["result_json"]) != supplied_result
             ):
                 connection.rollback()
