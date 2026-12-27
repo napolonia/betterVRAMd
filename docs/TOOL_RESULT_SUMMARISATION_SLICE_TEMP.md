@@ -145,7 +145,7 @@ Implementation record:
 - [x] Inspect the Library preview URL lifecycle and both server Content Security Policy declarations.
 - [x] Allow `blob:` in `img-src` while keeping the other CSP directives unchanged.
 - [x] Guard overlapping preview requests with a sequence ID. Track the displayed file separately from a pending preview request so deleting either invalidates the relevant preview safely.
-- [x] Release image object URLs after detaching the image source when closing the preview, switching to a text preview, deleting the previewed/requested file, or leaving the page. When replacing an image preview, assign the new URL before revoking the previous URL so the displayed image is not invalidated.
+- [x] Release image object URLs after detaching the image source when closing the preview, switching to a text preview, deleting the previewed/requested file, navigating away from Library, or leaving the page. When replacing an image preview, assign the new URL before revoking the previous URL so the displayed image is not invalidated.
 - [x] Add focused WebUI regression contracts for search and preview lifecycle, plus an API static-asset test for the CSP directive.
 - [ ] User runs the focused regression tests and verifies Library search and actual image previews in the running WebUI.
 
