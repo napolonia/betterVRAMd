@@ -1693,7 +1693,7 @@ class ManagedContextSessionStore:
                         left_artifact = summarize_material(left)
                         right_artifact = summarize_material(right)
                         combined = (
-                            "Ordered partial summaries of the same original Tool result. "
+                            "Ordered partial summaries of the same original Tool exchange. "
                             "Preserve distinctions and all exact identifiers.\n"
                             + left_artifact.summary + "\n" + right_artifact.summary
                         )
