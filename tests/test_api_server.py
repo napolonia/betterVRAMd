@@ -5184,6 +5184,49 @@ def test_chat_continuation_stream_accepts_exact_handoff_payload(api_server):
 
 
 
+def test_model_tool_dispatch_saves_the_original_call_identity(api_server, monkeypatch):
+    from vramd.inference.base import InferenceToolCall
+    from vramd.plugins.model_tool_catalog import ModelToolBinding, ModelToolCatalog
+
+    manager, api, _base = api_server
+    conversation = manager.conversation_database.create_conversation("Tool call dispatch")
+    request_id = 744
+    call = InferenceToolCall(
+        id="call-json-dispatch",
+        name="trusted-tool-name",
+        arguments={"query": "open"},
+    )
+    api._queued_tool_catalogs[request_id] = ModelToolCatalog(
+        definitions=(),
+        _bindings={
+            "trusted-tool-name": ModelToolBinding(
+                plugin_id="sample.plugin",
+                component_id="sample_tool",
+                action_id="lookup",
+            )
+        },
+    )
+    api._queued_conversation_contexts[request_id] = {
+        "conversation_id": conversation["id"],
+        "functional_test_mode": False,
+    }
+    dispatched = []
+    monkeypatch.setattr(
+        api,
+        "invoke_plugin_action",
+        lambda *args, **kwargs: (
+            dispatched.append((args, kwargs))
+            or {"ok": True, "result": {"matches": 1}, "tool_event_id": "d" * 32}
+        ),
+    )
+
+    outcomes = api.dispatch_model_tool_calls(request_id, [call])
+
+    assert outcomes[0]["tool_call_id"] == "call-json-dispatch"
+    assert dispatched[0][1]["tool_call_id"] == "call-json-dispatch"
+    assert dispatched[0][1]["tool_name"] == "trusted-tool-name"
+
+
 def test_native_worker_tool_call_dispatches_and_delivers_result(api_server, monkeypatch):
     _manager, api, _base = api_server
     submitted = []
