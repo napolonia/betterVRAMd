@@ -11,6 +11,7 @@
       "type": "tool",
       "name": "Web Search",
       "description": "Search the web through the package-managed local SearXNG engine.",
+      "summary_enabled": true,
       "dependencies": [
         {
           "plugin_id": "web.search",
