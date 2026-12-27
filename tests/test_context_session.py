@@ -83,7 +83,7 @@ def validate_event(
 
 
 def test_context_validation_reduces_output_reserve_before_trimming_history():
-    store = ManagedContextSessionStore()
+    store = ManagedContextSessionStore(summarization_enabled=True)
     store.handle_event(41, prepare_event())
 
     event = validate_event(model_position_count=11)
