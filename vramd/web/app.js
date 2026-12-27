@@ -1946,7 +1946,7 @@
         "p",
         "muted compact",
         "Manifest default: " + (tool.summary_enabled_default ? "enabled" : "disabled")
-          + ". When enabled, each successful result is summarised and saved. Context Management uses the compact summary when it needs to reduce the inference context; the original result remains unchanged."
+          + ". When enabled, each successful result is summarised and saved separately. The original Tool call and result remain unchanged."
       ));
       if (!tool.dependencies_ready) {
         details.append(toolboxElement("p", "muted compact", "Global availability is disabled because required dependencies are not ready. Resolve dependencies before enabling this Tool."));
@@ -6990,7 +6990,7 @@
     addText(
       content,
       "p",
-      "Read-only view of persisted summaries. Tool calls remain unchanged; each Tool-result summary is a separate derived record linked to its completed Tool call. Opted-in Tool results are summarised after completion, and the compact representation is available when Context Management needs to reduce the inference context.",
+      "Read-only view of persisted summaries. Tool calls and original Tool results remain unchanged. Each opted-in completed Tool result has a separate saved summary linked to its Tool call.",
       "context-message-summary-explainer"
     );
 
