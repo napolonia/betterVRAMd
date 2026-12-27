@@ -256,7 +256,6 @@ def test_protect_recent_still_removes_one_oldest_message_not_a_whole_turn():
         source_manifest=manifest(),
         history_retention="protect_recent",
         protected_recent_turns=1,
-        summarization_enabled=True,
     ) == "user-1"
 
 
@@ -385,7 +384,7 @@ def test_canonical_production_session_trims_one_oldest_message_before_summary_fa
     event["canonical_history_source_manifest"] = canonical_manifest
     event["source_manifest"] = source
 
-    store = ManagedContextSessionStore(safety_margin_percent=5.0)
+    store = ManagedContextSessionStore(safety_margin_percent=5.0, summarization_enabled=True)
     store.register_canonical_history_source(
         turn_id,
         {"manifest": canonical_manifest, "messages": canonical_rows},
@@ -490,6 +489,7 @@ def test_protected_recent_turns_still_trim_old_messages_one_at_a_time():
         safety_margin_percent=5.0,
         history_retention="protect_recent",
         protected_recent_turns=1,
+        summarization_enabled=True,
     )
     store.handle_event(41, prepare_event())
     first = store.handle_event(41, validation(model_positions=191))
