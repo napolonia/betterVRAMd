@@ -119,8 +119,10 @@ Implementation record:
 
 - The assistant's Tool-call message is retained unchanged, including Tool name, arguments, call ID, and protocol relationship. Do not summarise or rewrite the call.
 - The original Tool result is retained unchanged.
-- When the Tool's effective `summary_enabled` preference is enabled, generate a summary from the completed Tool result.
+- When the Tool's effective `summary_enabled` preference is enabled, generate a summary from the completed Tool result as part of the Tool-result continuation, using the preceding model stage's measurements.
 - Save the generated summary as a separate record associated with the durable Tool event and exact source identity. The summary must not replace or modify the original call or result.
+- This proactive persistence path runs independently of context pressure. It does not substitute the summary into the inference candidate.
+- The existing overflow-reduction path remains separate: it runs only when normal Context strategies have not resolved an overflow, and its candidate substitution remains unchanged. Its generated candidate summary is not the saved UI summary.
 - Reuse a saved summary only when it matches the exact Tool-result source.
 - Show the saved Tool-result summary in the Chat **Summaries** popup, identified by its Tool name and call ID.
 - If summary generation or saving fails, preserve the original Tool call/result and do not fail the chat.
@@ -133,20 +135,21 @@ Implementation record:
 - [x] Add a context-session test proving an opted-in result is summarised and persisted while the original conversation candidate already fits.
 - [x] Add a database test proving the separate summary is stored, source-bound, retrievable, and does not mutate Tool arguments or result.
 - [x] Extend the Chat Summaries UI test to cover the Tool-result summary section and Tool identity fields.
-- [x] Add `[TOOL_SUMMARY_TRACE]` diagnostics for feature gating, eligibility, cache hit/miss, generation start, saved/not-saved, reuse, and failure.
+- [x] Add `[TOOL_SUMMARY_TRACE]` diagnostics for feature gating, eligibility, cache hit/miss, generation start, saved/not-saved, reuse, failure, and the separate overflow-generation outcome.
 - [x] Add a Worker handoff diagnostic showing turn, call, event, and effective preference without logging arguments or result content.
 
 **Remaining verification checklist:**
 
 - [ ] Verify durable Tool-call and original Tool-result records remain unchanged.
-- [ ] Verify opted-in completed Tool results generate a separate summary regardless of context pressure.
+- [ ] Verify opted-in completed Tool results generate a separate summary during the Tool-result continuation, regardless of context pressure, without changing the inference candidate.
 - [ ] Verify the summary is saved against the correct Tool event and exact source identity.
 - [ ] Verify matching summaries can be reused and mismatched summaries are not reused.
 - [ ] Verify disabled/default/override behaviour.
 - [ ] Verify the Chat Summaries popup displays the saved summary with the correct Tool identity.
 - [ ] Verify summary generation or persistence failure does not alter the original Tool records or fail the chat.
 - [x] Add focused regression coverage for proactive generation, separate persistence, source binding, canonical record preservation, and popup rendering.
-- [ ] Add/confirm any missing coverage for explicit Toolbox override and approval-resumed handoff.
+- [x] Add Worker registry coverage for event identity through immediate and approval-resumed handoffs.
+- [ ] Add/confirm explicit Toolbox override coverage.
 - [ ] Run the agreed targeted tests and review results with the user before closing Slice 3.
 
 ### Slice 4 — End-to-end verification and documentation
