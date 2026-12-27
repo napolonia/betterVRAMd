@@ -134,7 +134,7 @@ Implementation record:
 
 ### Slice 3.a — Library page search and preview fix (independent WebUI work)
 
-**Status:** Implemented; awaiting user-run regression tests and live WebUI verification. This remains an independent UI slice, unrelated to Tool-result summarisation and Context Management.
+**Status:** Implemented, regression-tested, and live-verified by the user; closed. This remains an independent UI slice, unrelated to Tool-result summarisation and Context Management.
 
 **Scope and implementation:**
 
@@ -147,7 +147,8 @@ Implementation record:
 - [x] Guard overlapping preview requests with a sequence ID. Track the displayed file separately from a pending preview request so deleting either invalidates the relevant preview safely.
 - [x] Release image object URLs after detaching the image source when closing the preview, switching to a text preview, deleting the previewed/requested file, navigating away from Library, or leaving the page. When replacing an image preview, assign the new URL before revoking the previous URL so the displayed image is not invalidated.
 - [x] Add focused WebUI regression contracts for search and preview lifecycle, plus an API static-asset test for the CSP directive.
-- [ ] User runs the focused regression tests and verifies Library search and actual image previews in the running WebUI.
+- [x] User ran the focused regression tests: `node --test tests/test_webui_chat_interactions.js` (86 passed) and `.venv/bin/python -m pytest tests/test_api_server.py -k static_web_assets_are_served_with_security_headers` (1 passed, 252 deselected).
+- [x] User confirmed Library search and image previews work in the running WebUI.
 
 **Implementation record:**
 
