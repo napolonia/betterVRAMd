@@ -1929,7 +1929,7 @@
       summaryEnabled.dataset.componentId = tool.component_id;
       summaryLabel.append(
         summaryEnabled,
-        toolboxElement("span", "", "Summarise this Tool's results when needed")
+        toolboxElement("span", "", "Summarise this Tool's results")
       );
       const summaryReset = document.createElement("button");
       summaryReset.type = "button";
@@ -1946,7 +1946,7 @@
         "p",
         "muted compact",
         "Manifest default: " + (tool.summary_enabled_default ? "enabled" : "disabled")
-          + ". When enabled, this Tool's results may be summarised only when Context Management needs to reduce an oversized inference context."
+          + ". When enabled, each successful result is summarised and saved. Context Management uses the compact summary when it needs to reduce the inference context; the original result remains unchanged."
       ));
       if (!tool.dependencies_ready) {
         details.append(toolboxElement("p", "muted compact", "Global availability is disabled because required dependencies are not ready. Resolve dependencies before enabling this Tool."));
