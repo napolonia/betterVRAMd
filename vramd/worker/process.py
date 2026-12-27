@@ -8,6 +8,7 @@ import os
 import signal
 import socket
 import subprocess
+import threading
 import time
 import uuid
 from collections.abc import Mapping
@@ -59,6 +60,8 @@ class WorkerProcess:
         context_database_provider=None,
     ):
         self.config = config
+        self._active_tool_summary_preferences: dict[tuple[str, str], bool] = {}
+        self._active_tool_summary_preferences_lock = threading.RLock()
         self._context_session_store: ManagedContextSessionStore | None = None
         self._context_database_provider = context_database_provider
         self._context_summary_persistence = None
@@ -114,8 +117,9 @@ class WorkerProcess:
                     message_summaries_enabled=self._message_summary_strategy_enabled,
                     message_summary_aggregation_enabled=self._message_summary_aggregation_enabled,
                     summarization_enabled=False,
+                    active_tool_summarization_enabled=True,
                 )
-                context_event_handler = self._context_session_store.handle_event
+                context_event_handler = self._handle_managed_context_event
             else:
                 context_event_handler = None
         self._context_event_handler = context_event_handler
@@ -1175,6 +1179,13 @@ class WorkerProcess:
         finally:
             # run_model_turn spans the full native logical turn, including
             # every Tool pause/resume. Do not retain candidate state beyond it.
+            if isinstance(turn_id, str) and turn_id:
+                with self._active_tool_summary_preferences_lock:
+                    for key in [
+                        key for key in self._active_tool_summary_preferences
+                        if key[0] == turn_id
+                    ]:
+                        self._active_tool_summary_preferences.pop(key, None)
             if session_store is not None:
                 session_store.discard_turn(turn_id)
 
@@ -1186,7 +1197,29 @@ class WorkerProcess:
         submit = getattr(backend, "submit_tool_result", None)
         if not callable(submit):
             raise WorkerProcessError("The Worker backend cannot receive Tool results.")
-        return submit(payload)
+        native_payload = dict(payload)
+        summary_enabled = native_payload.pop("summary_enabled", False)
+        if type(summary_enabled) is not bool:
+            raise ValueError("summary_enabled must be a boolean.")
+        turn_id = native_payload.get("turn_id")
+        tool_call_id = native_payload.get("tool_call_id")
+        preference_key = (
+            (turn_id, tool_call_id)
+            if isinstance(turn_id, str) and turn_id
+            and isinstance(tool_call_id, str) and tool_call_id
+            else None
+        )
+        if preference_key is not None:
+            with self._active_tool_summary_preferences_lock:
+                self._active_tool_summary_preferences[preference_key] = summary_enabled
+        try:
+            return submit(native_payload)
+        except BaseException:
+            if preference_key is not None:
+                with self._active_tool_summary_preferences_lock:
+                    if self._active_tool_summary_preferences.get(preference_key) is summary_enabled:
+                        self._active_tool_summary_preferences.pop(preference_key, None)
+            raise
 
     def submit_context_prepared(self, payload):
         """Deliver a prepared Context candidate to the native model turn."""
@@ -1350,6 +1383,39 @@ class WorkerProcess:
 
         self._clear_state()
 
+
+    def _handle_managed_context_event(self, model_turn_request_id, event):
+        """Attach trusted per-Tool preferences before Context derives provenance."""
+        session_store = self._context_session_store
+        if session_store is None:
+            raise WorkerProcessError("Managed Context session store is unavailable.")
+        prepared_event = copy.deepcopy(dict(event)) if isinstance(event, Mapping) else event
+        if isinstance(prepared_event, dict) and prepared_event.get("type") == "context_prepare":
+            turn_id = prepared_event.get("turn_id")
+            outcomes = prepared_event.get("active_tool_results", [])
+            if isinstance(turn_id, str) and isinstance(outcomes, list):
+                with self._active_tool_summary_preferences_lock:
+                    preferences = {
+                        call_id: enabled
+                        for (preference_turn_id, call_id), enabled
+                        in self._active_tool_summary_preferences.items()
+                        if preference_turn_id == turn_id
+                    }
+                enriched_outcomes = []
+                for outcome in outcomes:
+                    if isinstance(outcome, Mapping):
+                        enriched = dict(outcome)
+                        call_id = enriched.get("tool_call_id")
+                        # Never trust a preference supplied by the native payload.
+                        enriched["summary_enabled"] = (
+                            preferences.get(call_id, False) is True
+                            if isinstance(call_id, str) else False
+                        )
+                        enriched_outcomes.append(enriched)
+                    else:
+                        enriched_outcomes.append(outcome)
+                prepared_event["active_tool_results"] = enriched_outcomes
+        return session_store.handle_event(model_turn_request_id, prepared_event)
 
     def _handle_context_transport_failure(self, error: BaseException) -> None:
         """Break the IPC peer connection so native Context waiters cannot strand."""
