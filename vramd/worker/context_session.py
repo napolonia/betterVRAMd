@@ -167,6 +167,14 @@ class ManagedContextSessionStore:
                 entry["message_id"] for entry in entries
                 if isinstance(entry.get("message_id"), str)
             ],
+            "tool_event_ids": list(dict.fromkeys(
+                entry["tool_event_id"] for entry in entries
+                if isinstance(entry.get("tool_event_id"), str)
+            )),
+            "tool_call_ids": list(dict.fromkeys(
+                entry["tool_call_id"] for entry in entries
+                if isinstance(entry.get("tool_call_id"), str)
+            )),
             "position": entries[0].get("position", 0),
             "selection_kind": "aggregated_historical_context",
             "role": "user",
@@ -1744,7 +1752,7 @@ class ManagedContextSessionStore:
             if not progress_reported and self._summary_progress_callback is not None:
                 self._summary_progress_callback(
                     "active_tool_result_summary",
-                    "Summarizing Tool exchange.",
+                    "Summarizing Tool result.",
                 )
                 progress_reported = True
 
