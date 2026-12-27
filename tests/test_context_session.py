@@ -1274,6 +1274,105 @@ def test_managed_session_rejects_missing_candidate_or_source_contract():
 
 
 
+def test_opted_in_tool_result_is_summarized_and_saved_even_when_context_fits(caplog):
+    turn_id = "turn-tool-summary-proactive"
+    original_call = {
+        "role": "assistant",
+        "content": None,
+        "tool_calls": [{
+            "id": "call-proactive",
+            "type": "function",
+            "function": {"name": "lookup_records", "arguments": '{"limit": 5}'},
+        }],
+    }
+    original_result = {
+        "role": "tool",
+        "tool_call_id": "call-proactive",
+        "content": {"records": [{"id": "record-1", "status": "ready"}]},
+    }
+    messages = [
+        {"role": "user", "content": "Inspect the records."},
+        original_call,
+        original_result,
+    ]
+    provenance = [
+        {
+            "kind": "canonical_history", "message_id": "source-proactive",
+            "position": 0, "selection_kind": "current_user",
+            "source_fingerprint": "a" * 64, "role": "user",
+        },
+        {
+            "kind": "active_turn_addition", "origin": "native_tool_call",
+            "turn_id": turn_id, "message_index": 1, "role": "assistant",
+            "tool_call_ids": ["call-proactive"],
+        },
+        {
+            "kind": "active_turn_addition", "origin": "native_tool_result",
+            "turn_id": turn_id, "status": "completed", "summary_enabled": True,
+            "tool_event_id": "event-proactive", "message_index": 2, "role": "tool",
+            "tool_call_ids": ["call-proactive"],
+        },
+    ]
+
+    class SummaryPersistence:
+        def __init__(self):
+            self.loaded = []
+            self.published = []
+
+        def load_active_tool_result_summary(self, event_id, identity):
+            self.loaded.append((event_id, identity))
+            return None
+
+        def publish_active_tool_result_summary(self, **kwargs):
+            self.published.append(kwargs)
+            return True
+
+    persistence = SummaryPersistence()
+    generated = []
+
+    def generate(summary_messages, **kwargs):
+        generated.append((summary_messages, kwargs))
+        return InferenceResult(
+            text="CONTEXT\nOne record is ready.\n\nRETAIN\n- record-1 is ready.",
+            completion_tokens=24,
+            finish_reason="stop",
+        )
+
+    caplog.set_level("DEBUG")
+    store = ManagedContextSessionStore(
+        active_tool_summarization_enabled=True,
+        summary_generator=generate,
+        summary_persistence=persistence,
+    )
+    store.handle_event(91, prepare_event(
+        turn_id, messages=messages, provenance=provenance,
+    ))
+
+    outcome = store.handle_event(
+        91,
+        validate_event(turn_id, model_position_count=15),
+    )
+
+    assert outcome["decision"] == "accept"
+    assert outcome["messages"] == messages
+    assert outcome["messages"][1] == original_call
+    assert outcome["messages"][2] == original_result
+    assert len(generated) == 1
+    assert len(persistence.loaded) == 1
+    assert persistence.loaded[0][0] == "event-proactive"
+    assert len(persistence.published) == 1
+    saved = persistence.published[0]
+    assert saved["tool_event_id"] == "event-proactive"
+    assert saved["tool_call_id"] == "call-proactive"
+    assert saved["tool_name"] == "lookup_records"
+    assert json.loads(saved["result_content"]) == original_result["content"]
+    assert saved["artifact"]["summary"] == "One record is ready."
+    assert saved["source_identity"]["source_sha256"]
+    assert "[TOOL_SUMMARY_TRACE] decision=generation_started" in caplog.text
+    assert "[TOOL_SUMMARY_TRACE] decision=saved" in caplog.text
+    assert "record-1" not in caplog.text
+
+
 def test_context_pressure_summarizes_only_completed_active_tool_results_from_original_content():
     turn_id = "turn-1"
     original_result = {
