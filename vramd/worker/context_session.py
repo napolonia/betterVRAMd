@@ -878,21 +878,7 @@ class ManagedContextSessionStore:
                             "summary_source_manifest": copy.deepcopy(session["summary_source_manifest"]),
                         }
 
-                # A cache lookup is allowed when summarization is explicitly
-                # enabled, even if the full candidate fits. A cache hit above
-                # substitutes verified history; after a miss, keep a fitting
-                # candidate intact and skip summary generation.
-                if measurements["model_position_count"] <= usable_budget:
-                    logger.debug(
-                        "[CONTEXT_TRACE] phase=decision request=%s turn=%s stage=%s sequence=%s revision=%s decision=accept positions=%s usable_budget=%s requested_output=%s effective_output=%s safety_margin=%s",
-                        model_turn_request_id, turn_id, session["stage_id"],
-                        session["stage_sequence"], session["candidate_revision"],
-                        measurements["model_position_count"], usable_budget,
-                        measurements["output_token_limit"], effective_output_token_limit,
-                        safety_margin,
-                    )
-                    return accept_decision
-
+                # Optional whole-history summary/cache paths are also overflow-only.
                 if (
                     self._message_summary_aggregation_enabled
                     and session.get("aggregated_history_entries")
