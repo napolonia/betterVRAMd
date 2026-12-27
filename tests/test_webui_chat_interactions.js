@@ -1382,3 +1382,44 @@ test("System Terminal and Logs views expose live read-only console and managed f
   assert.match(apiServer, /stat\.S_ISLNK/);
   assert.match(css, /\.system-console-output/);
 });
+
+
+test("Library search filters the loaded files by filename and image/document type without changing source rows", () => {
+  assert.match(html, /id="library-search"[^>]*type="search"/);
+  assert.match(app, /byId\("library-search"\)\.addEventListener\("input"/);
+  assert.match(app, /librarySearchQuery = byId\("library-search"\)\.value/);
+  const matchStart = app.indexOf("function libraryFileMatchesSearch(");
+  const renderStart = app.indexOf("function renderLibraryFiles()", matchStart);
+  const renderEnd = app.indexOf("\n  const LIBRARY_PAGE_SIZE", renderStart);
+  assert.notEqual(matchStart, -1);
+  assert.notEqual(renderStart, -1);
+  assert.notEqual(renderEnd, -1);
+  const matcher = app.slice(matchStart, renderStart);
+  const renderer = app.slice(renderStart, renderEnd);
+  assert.match(matcher, /file\.filename/);
+  assert.match(matcher, /file\.extension/);
+  assert.match(matcher, /file\.mime_type/);
+  assert.match(matcher, /startsWith\("image\/"\) \? "image" : "document"/);
+  assert.match(matcher, /toLowerCase\(\)/);
+  assert.match(renderer, /if \(!libraryRows\.length\)/);
+  assert.match(renderer, /Your Library is empty/);
+  assert.match(renderer, /No Library files match this search/);
+  assert.match(renderer, /libraryRows\.filter\(\(file\) => libraryFileMatchesSearch\(file, query\)\)/);
+  assert.doesNotMatch(renderer, /libraryRows\s*=|libraryRows\.(?:splice|shift|pop)/);
+});
+
+test("Library image previews allow blob CSP and release object URLs only after detaching the image", () => {
+  const previewStart = app.indexOf("function releaseLibraryPreviewImage()");
+  const previewEnd = app.indexOf('byId("library-files-body").addEventListener("click"', previewStart);
+  assert.notEqual(previewStart, -1);
+  assert.notEqual(previewEnd, -1);
+  const preview = app.slice(previewStart, previewEnd);
+  assert.match(preview, /libraryPreviewSequence/);
+  assert.match(preview, /requestId !== libraryPreviewSequence/);
+  assert.match(preview, /image\.removeAttribute\("src"\)/);
+  assert.match(preview, /URL\.revokeObjectURL\(objectUrl\)/);
+  assert.match(preview, /image\.src = objectUrl;[\s\S]*?URL\.revokeObjectURL\(previousObjectUrl\)/);
+  assert.match(preview, /libraryPreviewRequestFileId/);
+  assert.match(preview, /window\.addEventListener\("pagehide", closeLibraryPreview\)/);
+  assert.match(app, /libraryPreviewFileId === file\.id \|\| libraryPreviewRequestFileId === file\.id/);
+});
