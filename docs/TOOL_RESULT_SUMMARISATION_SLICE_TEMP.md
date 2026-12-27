@@ -165,25 +165,25 @@ Implementation record:
 
 **Status:** Planned; implementation not started.
 
-**Goal:** Replace the Strategy 4 name with **Dedicated IPC** consistently across the project. This is a terminology and identifier cleanup for the existing optional dedicated summary-generation route, not a change to how that route works.
+**Goal:** Replace the Strategy 4 name with **Dedicated IPC** consistently across the project, and make Tool-exchange summary generation honour that setting. When Dedicated IPC is enabled and the Tool-summary source meets its eligibility requirements, generate the Tool summary through llama.cpp's dedicated `summary` IPC command instead of the normal chat-completion IPC route. When Dedicated IPC is disabled or the source is ineligible (including unsupported multimodal input), retain the normal chat-completion summary route as the fallback. This must use the existing Dedicated IPC implementation and contract, not create a parallel Tool-specific IPC mechanism.
 
 - [ ] Audit every Strategy 4 reference across application code, configuration/defaults/schema, API and settings surfaces, WebUI labels/help text, progress events, diagnostics/logging, tests/fixtures, comments, and all permanent and temporary documentation.
 - [ ] Rename the configuration setting from the Strategy 4-specific name to a clear Dedicated IPC name (proposed: `context.dedicated_ipc_enabled`), updating every reader, writer, default, validation rule, API representation, and UI control consistently.
 - [ ] Rename internal variables, constants, helper names, and test descriptions that encode the old Strategy 4 name, where doing so improves clarity and does not obscure historical context.
 - [ ] Use **Dedicated IPC** as the consistent human-readable name. Remove user-facing references to “Strategy 4”.
 - [ ] Preserve the existing dedicated llama.cpp `summary` IPC command and its wire contract. This slice renames the application feature/setting, not the underlying IPC command or protocol.
-- [ ] Preserve current behaviour exactly: opt-in/default state, text-only eligibility, multimodal fallback to normal chat-completion summarisation, prompt ownership, output adaptation, validation, persistence, metrics, and failure handling must not change.
+- [ ] Integrate Tool-exchange summary generation with the Dedicated IPC selection: enabled + eligible uses the dedicated `summary` IPC command; disabled or ineligible uses normal chat-completion IPC. Preserve text-only eligibility and multimodal fallback, prompt ownership, output adaptation, validation, persistence, metrics, and failure handling.
 - [ ] Preserve existing user configuration values when the setting is renamed. Define and test compatibility/migration from the old key so an existing enabled or disabled preference is not silently reset; remove the compatibility path only if the project has no persisted user configuration to preserve.
 - [ ] Update architecture, IPC, configuration, implementation, and relevant feature documentation so the new name is authoritative and no stale active reference remains. Historical records may retain the old term only where explicitly labelled as historical.
-- [ ] Add focused regression coverage for renamed configuration loading/saving, defaults, API/UI exposure, progress/diagnostic naming, and unchanged dedicated-IPC routing/fallback behaviour.
+- [ ] Add focused regression coverage for renamed configuration loading/saving, defaults, API/UI exposure, progress/diagnostic naming, and Tool-summary routing: Dedicated IPC when enabled and eligible, normal chat-completion fallback when disabled or ineligible.
 - [ ] Search the repository again for the old Strategy 4 identifier and wording; review every remaining match and explain any intentionally retained historical reference.
 - [ ] Review the complete rename and targeted test results with the user before closing Slice 3.b.
 
 **Boundaries:**
 
 - Do not change the dedicated `summary` IPC command name, request/response fields, native prompt, token accounting, or completion semantics.
-- Do not change which message types are eligible, when Dedicated IPC is selected, or the normal chat-completion fallback.
-- Do not couple Tool-exchange summaries to Dedicated IPC. Tool-exchange summaries retain their separate source type and generation lifecycle.
+- Preserve the existing Dedicated IPC eligibility rules and normal chat-completion fallback for unsupported or disabled cases.
+- Tool-exchange summaries retain their own source identity, artifact purpose, persistence, and lifecycle, but their summary-generation transport must honour the shared Dedicated IPC setting.
 - Do not change Strategy 1 per-message summary lifecycle, Strategy 3 aggregation, Strategy 0 trimming, or Tool summary persistence.
 - Do not treat this rename as permission for unrelated summary architecture changes.
 
@@ -207,7 +207,7 @@ Implementation record:
 - Slice 3 adds a separate proactive summary lifecycle: when enabled for the Tool, a completed exchange is summarised from the original call arguments and result, and the derived artifact is saved against its durable Tool event even when the inference candidate already fits. The original Tool call and result remain unchanged.
 - The existing overflow candidate substitution remains a separate Context-reduction behavior. Slice 3 does not change its trigger, ordering, or require other Context strategies to consume the saved summary.
 - `vramd/worker/process.py` constructs the production `ManagedContextSessionStore` with historical `summarization_enabled=False` and `active_tool_summarization_enabled=True`. The active Tool-result strategy therefore has its own production gate and is independently enabled; historical-chat summarisation remains separately gated.
-- The summary generator is bound to the owning native model-turn request through `_summary_generator_for_session`, preserving request correlation for summary IPC.
+- The summary generator is bound to the owning native model-turn request through `_summary_generator_for_session`, preserving request correlation. Slice 3.b must route this Tool-summary generation through the shared Dedicated IPC dispatcher when enabled and eligible, rather than always using normal chat-completion IPC.
 
 ### Source identity, validation, persistence, and provenance
 
