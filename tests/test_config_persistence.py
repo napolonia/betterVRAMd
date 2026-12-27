@@ -289,6 +289,12 @@ def test_legacy_strategy4_config_names_migrate_to_dedicated_ipc(
     assert stored == {"context_dedicated_ipc_enabled": True}
     assert load_config(base).context_dedicated_ipc_enabled is True
 
+    # Existing launch scripts using the old environment-variable name remain valid.
+    monkeypatch.setenv("VRAMD_CONTEXT_SUMMARY_STRATEGY4_ENABLED", "false")
+    assert load_config(base).context_dedicated_ipc_enabled is False
+    monkeypatch.setenv("VRAMD_CONTEXT_DEDICATED_IPC_ENABLED", "true")
+    assert load_config(base).context_dedicated_ipc_enabled is True
+
 
 def test_message_summary_master_switch_loads_persists_and_is_described(
     monkeypatch, tmp_path
@@ -335,4 +341,4 @@ def test_message_summary_master_switch_loads_persists_and_is_described(
     assert dedicated_ipc["default"] is False
     assert dedicated_ipc["editable"] is False
     assert dedicated_ipc["disposition"] == "restart_required"
-    assert "dedicated summary IPC" in dedicated_ipc["description"]
+    assert "Dedicated IPC" in dedicated_ipc["description"] and "Tool-result" in dedicated_ipc["description"]
