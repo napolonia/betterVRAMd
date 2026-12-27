@@ -256,12 +256,46 @@ def test_context_management_mode_is_loaded_persisted_and_exposed_as_advanced_set
     with pytest.raises(ValueError):
         save_user_config_overrides({"context_protected_recent_turns": -1}, override)
 
+
+
+def test_legacy_strategy4_config_names_migrate_to_dedicated_ipc(
+    monkeypatch, tmp_path
+):
+    base = tmp_path / "default.toml"
+    base.write_text(
+        '[context]\\nmanagement_mode = "managed"\\n'
+        'message_summaries_enabled = true\\n'
+        'summary_strategy4_enabled = true\\n',
+        encoding="utf-8",
+    )
+    override = tmp_path / "user" / "config-overrides.json"
+    override.parent.mkdir(parents=True)
+    override.write_text(
+        json.dumps({"context_summary_strategy4_enabled": False}),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(config_module, "DEFAULT_CONFIG", base)
+    monkeypatch.setattr(config_module, "USER_CONFIG_OVERRIDE_FILE", override)
+
+    # The legacy persisted override takes precedence over the legacy TOML key.
+    loaded = load_config(base)
+    assert loaded.context_dedicated_ipc_enabled is False
+
+    # A subsequent save stores only the canonical field name.
+    save_user_config_overrides(
+        {"context_dedicated_ipc_enabled": True}, override
+    )
+    stored = json.loads(override.read_text(encoding="utf-8"))
+    assert stored == {"context_dedicated_ipc_enabled": True}
+    assert load_config(base).context_dedicated_ipc_enabled is True
+
+
 def test_message_summary_master_switch_loads_persists_and_is_described(
     monkeypatch, tmp_path
 ):
     base = tmp_path / "default.toml"
     base.write_text(
-        '[context]\nmanagement_mode = "managed"\nmessage_summaries_enabled = true\nsummary_strategy4_enabled = true\n',
+        '[context]\nmanagement_mode = "managed"\nmessage_summaries_enabled = true\ndedicated_ipc_enabled = true\n',
         encoding="utf-8",
     )
     override = tmp_path / "user" / "config-overrides.json"
@@ -270,18 +304,18 @@ def test_message_summary_master_switch_loads_persists_and_is_described(
 
     loaded = load_config(base)
     assert loaded.context_message_summaries_enabled is True
-    assert loaded.context_summary_strategy4_enabled is True
+    assert loaded.context_dedicated_ipc_enabled is True
 
     save_user_config_overrides(
         {
             "context_message_summaries_enabled": False,
-            "context_summary_strategy4_enabled": False,
+            "context_dedicated_ipc_enabled": False,
         },
         override,
     )
     reloaded = load_config(base)
     assert reloaded.context_message_summaries_enabled is False
-    assert reloaded.context_summary_strategy4_enabled is False
+    assert reloaded.context_dedicated_ipc_enabled is False
 
     setting = {
         item["name"]: item
@@ -293,10 +327,10 @@ def test_message_summary_master_switch_loads_persists_and_is_described(
     assert setting["disposition"] == "restart_required"
     assert "Disabling restores the full-history context path." in setting["description"]
 
-    strategy4 = {
+    dedicated_ipc = {
         item["name"]: item
         for item in config_module.get_config_field_inventory()
-    }["context_summary_strategy4_enabled"]
+    }["context_dedicated_ipc_enabled"]
     assert strategy4["group"] == "Context Management"
     assert strategy4["default"] is False
     assert strategy4["editable"] is False
