@@ -111,16 +111,21 @@ Implementation record:
 - `deleteSelectedHistoryConversations` now starts the established operation popup after confirmation, updates progress for each conversation, and reports completion or partial failure through the same feedback mechanism used by Current chats deletion. Existing confirmation, active-chat/preview handling, and successful-ID cleanup are preserved.
 - User validation: `node --test tests/test_webui_chat_interactions.js` → **84 passed, 0 failed**. User confirmed the live WebUI behaviour. The assistant did not run tests.
 
-### Slice 3 — Context-budget fallback and inference candidate behaviour
+### Slice 3 — Integrate Tool-call/result flow into Context summary strategies
 
-- [ ] Confirm the intended trigger for Tool-result summarisation against the existing implementation: use it as a context-budget reduction path, not an unconditional extra summary step unless separately agreed.
-- [ ] When the next inference candidate exceeds its usable context budget, select eligible completed Tool results whose effective setting is enabled.
-- [ ] Generate valid summaries when needed and substitute only the derived representation in the temporary inference candidate; do not add an active Tool-result summary cache.
-- [ ] Keep the original Tool results intact in canonical conversation history and available for later reconstruction/audit.
-- [ ] If no eligible summary can be produced or the candidate still exceeds budget, retain the existing explicit budget-failure behaviour; do not silently discard protected content.
-- [ ] Verify ordering and interactions with existing trimming, message summaries, aggregation, historical summaries, and Dedicated Summary.
-- [ ] Add focused tests for oversized results, mixed Tool preferences, generation failure, regeneration from the pinned original across stages, and still-over-budget outcomes.
+**Agreed scope:** Add the existing active Tool-result summarisation flow to the Context summary-strategy integration. This is additive integration only. Preserve the current trigger, fallback ordering, reduction behaviour, source handling, candidate substitution, and failure behaviour. Do not redesign or reorder the existing strategies.
+
+- [ ] Trace the existing summary-strategy integration and identify the precise missing Tool-call/result wiring.
+- [ ] Add the active Tool-result strategy to that integration, reusing the existing implementation and per-Tool effective-setting gate.
+- [ ] Preserve the existing overflow-only trigger and current position in the fallback sequence; do not move it ahead of output clamping or history trimming.
+- [ ] Preserve pinned-original source handling, exact source identity, candidate-only substitution, and canonical Tool results.
+- [ ] Preserve current behaviour when no eligible result exists, summary generation fails, or the candidate remains over budget.
+- [ ] Keep active Tool-result summaries uncached. Completed-chat history summaries remain the existing reuse mechanism after inference terminates.
+- [ ] Keep Dedicated Summary independent from active inference-context summarisation.
+- [ ] Add only focused tests needed to cover the newly integrated strategy flow, including enabled/disabled and mixed Tool preferences, generation failure, and source preservation.
 - [ ] Review and verify Slice 3 before considering the feature complete.
+
+**Explicitly out of scope:** changing strategy priority/order, changing the overflow trigger, moving Tool-result summarisation ahead of existing fallback paths, adding a cache, changing canonical history, or redesigning the summary-generation/reduction algorithm.
 
 **Summary reuse decision:** Active Tool-result summaries are not cached. Within an active inference, each required summary is generated from the pinned original result. Once inference terminates completely, the completed chat summary is retained in history; a newly started Worker for that chat can reuse that persisted history summary. This existing history-level reuse is sufficient and does not justify a separate active Tool-result summary cache.
 
@@ -143,7 +148,7 @@ Implementation record:
 - Tool continuation is accepted as the next managed Context stage. `_extend_active_turn_provenance` derives trusted provenance for newly appended assistant Tool-call and Tool-result messages from active Tool outcome metadata; caller-supplied descriptors for those new rows are provisional.
 - The session pins the original Tool result separately in `active_tool_result_sources`. Candidate substitution changes only the inference candidate message and provenance. The pinned original remains available for later stages, and a later summary is generated from that original rather than from a prior summary.
 - Active Tool-result summarisation is an overflow-only reduction path. It runs after earlier Context reduction paths have been attempted, and only completed Tool results are eligible. Failed/denied Tool outcomes are not summarised.
-- `vramd/worker/process.py` constructs the production `ManagedContextSessionStore` with `summarization_enabled=False`. This is the explicit production gate that currently keeps both historical and active-Tool summarisation dormant. The active Tool path itself is exercised by unit tests with explicit opt-in.
+- `vramd/worker/process.py` constructs the production `ManagedContextSessionStore` with historical `summarization_enabled=False` and `active_tool_summarization_enabled=True`. The active Tool-result strategy therefore has its own production gate and is independently enabled; historical-chat summarisation remains separately gated.
 - The summary generator is bound to the owning native model-turn request through `_summary_generator_for_session`, preserving request correlation for summary IPC.
 
 ### Source identity, validation, persistence, and provenance
