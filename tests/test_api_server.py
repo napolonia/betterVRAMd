@@ -5194,6 +5194,7 @@ def test_native_worker_tool_call_dispatches_and_delivers_result(api_server, monk
         "tool_call_id": "call-weather",
         "status": "completed",
         "content": '{"temperature":18}',
+        "summary_enabled": False,
     }]
     assert [item[0] for item in activity] == ["tool_activity", "tool_activity"]
     assert [item[1]["status"] for item in activity] == ["running", "completed"]
@@ -5251,6 +5252,7 @@ def test_native_worker_tool_call_registers_pending_approval(api_server, monkeypa
         "tool_call_id": "call-approved",
         "status": "completed",
         "content": '{"ok":true}',
+        "summary_enabled": False,
     }]
 
 
@@ -5344,6 +5346,77 @@ def test_toolbox_auto_start_settings_api_reads_and_persists_master_switch(api_se
     )
     assert status == 400
     assert "boolean" in error["error"]["message"]
+
+
+
+def test_native_worker_tool_call_passes_effective_summary_preference(api_server, monkeypatch):
+    from types import SimpleNamespace
+
+    _manager, api, _base = api_server
+    submitted = []
+    api._live_worker_turns.register_turn(
+        request_id="43",
+        turn_id="turn-native-43",
+        submit_tool_result=submitted.append,
+    )
+    api._queued_tool_catalogs[43] = SimpleNamespace(
+        resolve=lambda function_name: (
+            SimpleNamespace(plugin_id="sample.plugin", component_id="sample_tool")
+            if function_name == "trusted-tool-name" else None
+        )
+    )
+    manifest = {
+        "plugin": {"id": "sample.plugin", "name": "Sample"},
+        "components": [{
+            "id": "sample_tool", "type": "tool", "summary_enabled": True,
+        }],
+    }
+    monkeypatch.setattr(api, "_resolve_installed_plugin_manifest", lambda _plugin_id: manifest)
+    monkeypatch.setattr(
+        api, "dispatch_model_tool_calls",
+        lambda _request_id, calls: [{
+            "tool_call_id": calls[0].id,
+            "status": "completed",
+            "result": {"value": "result"},
+        }],
+    )
+
+    api._handle_native_worker_tool_call(
+        43,
+        {
+            "type": "tool_call",
+            "turn_id": "turn-native-43",
+            "tool_call_id": "call-enabled",
+            "name": "trusted-tool-name",
+            "arguments": {},
+        },
+        lambda *_args: None,
+    )
+
+    assert submitted[0]["summary_enabled"] is True
+    api.plugin_tool_summary_preferences.set_override(
+        "sample.plugin", "sample_tool", False
+    )
+    assert api._tool_result_summary_enabled("sample.plugin", "sample_tool") is False
+    api.plugin_tool_summary_preferences.set_override(
+        "sample.plugin", "sample_tool", None
+    )
+    assert api._tool_result_summary_enabled("sample.plugin", "sample_tool") is True
+
+
+def test_tool_summary_preference_without_manifest_field_defaults_disabled(api_server, monkeypatch):
+    _manager, api, _base = api_server
+    manifest = {
+        "plugin": {"id": "sample.plugin", "name": "Sample"},
+        "components": [{"id": "sample_tool", "type": "tool"}],
+    }
+    monkeypatch.setattr(api, "_resolve_installed_plugin_manifest", lambda _plugin_id: manifest)
+
+    assert api._tool_result_summary_enabled("sample.plugin", "sample_tool") is False
+    api.plugin_tool_summary_preferences.set_override(
+        "sample.plugin", "sample_tool", True
+    )
+    assert api._tool_result_summary_enabled("sample.plugin", "sample_tool") is True
 
 
 def test_tool_summary_preference_api_resolves_manifest_default_and_user_override(api_server, monkeypatch):
