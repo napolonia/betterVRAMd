@@ -37,6 +37,7 @@ def test_approval_result_is_delivered_to_original_turn_and_tool_call():
         "status": "completed",
         "content": '{"forecast":"sunny"}',
         "summary_enabled": True,
+        "tool_event_id": "event-7",
     }]
     assert not registry.deliver_approval_result(
         request_id="request-7",
@@ -264,8 +265,10 @@ def test_immediate_tool_result_preserves_explicit_summary_opt_in():
         status="completed",
         content="result",
         summary_enabled=True,
+        tool_event_id="event-opt-in",
     )
     assert received[0]["summary_enabled"] is True
+    assert received[0]["tool_event_id"] == "event-opt-in"
 
 
 def test_immediate_tool_result_cannot_cross_request_or_target_missing_turn():
