@@ -1395,7 +1395,7 @@ class ManagedContextSessionStore:
         provenance: list[dict[str, Any]],
         turn_id: str,
     ) -> dict[str, dict[str, Any]]:
-        """Capture original completed Tool results before any candidate substitution."""
+        """Capture original completed Tool calls and results before any candidate substitution."""
         if len(messages) != len(provenance):
             return {}
         tool_calls: dict[str, dict[str, Any]] = {}
