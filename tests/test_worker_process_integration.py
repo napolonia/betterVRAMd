@@ -234,7 +234,7 @@ def test_worker_tool_result_keeps_summary_preference_out_of_native_payload():
         "turn_id": "turn-1",
         "tool_call_id": "call-1",
         "status": "completed",
-        "content": "{\\"value\\":1}",
+        "content": '{"value":1}',
         "summary_enabled": True,
     })
 
@@ -243,7 +243,7 @@ def test_worker_tool_result_keeps_summary_preference_out_of_native_payload():
         "turn_id": "turn-1",
         "tool_call_id": "call-1",
         "status": "completed",
-        "content": "{\\"value\\":1}",
+        "content": '{"value":1}',
     })
     assert worker._active_tool_summary_preferences[("turn-1", "call-1")] is True
 
