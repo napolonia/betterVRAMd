@@ -56,6 +56,7 @@ class ManagedContextSessionStore:
         message_summaries_enabled: bool = False,
         message_summary_aggregation_enabled: bool = False,
         summarization_enabled: bool = False,
+        active_tool_summarization_enabled: bool | None = None,
     ) -> None:
         self._lock = threading.RLock()
         self._sessions: dict[str, dict[str, Any]] = {}
@@ -68,9 +69,14 @@ class ManagedContextSessionStore:
             raise ValueError(
                 "Message-summary aggregation requires per-message summaries to be enabled."
             )
-        # Historical and active-Tool summarization is dormant unless explicitly
-        # enabled by a caller. The production Worker currently uses trimming only.
+        # Historical summaries retain their own switch. Active Tool-result
+        # summaries can be enabled independently and still require per-Tool opt-in.
         self._summarization_enabled = bool(summarization_enabled)
+        self._active_tool_summarization_enabled = bool(
+            summarization_enabled
+            if active_tool_summarization_enabled is None
+            else active_tool_summarization_enabled
+        )
         self._policy = {
             "safety_margin_percent": safety_margin_percent,
             "history_retention": history_retention,
@@ -1026,7 +1032,22 @@ class ManagedContextSessionStore:
                 # With no enabled context strategy, preserve the complete
                 # conversation and report the overflow instead of silently reducing
                 # output or trimming history.
-                if not self._message_summaries_enabled and not self._summarization_enabled:
+                has_enabled_active_tool_results = (
+                    self._active_tool_summarization_enabled
+                    and any(
+                        isinstance(source, Mapping)
+                        and isinstance(source.get("provenance"), Mapping)
+                        and source["provenance"].get("summary_enabled") is True
+                        for source in session.get("active_tool_result_sources", {}).values()
+                    )
+                    if isinstance(session.get("active_tool_result_sources"), Mapping)
+                    else False
+                )
+                if (
+                    not self._message_summaries_enabled
+                    and not self._summarization_enabled
+                    and not has_enabled_active_tool_results
+                ):
                     return self._budget_exceeded(
                         session, measurements, usable_budget, safety_margin
                     )
@@ -1161,7 +1182,7 @@ class ManagedContextSessionStore:
                 # Active Tool results are the final optional reduction source.
                 active_summary_candidate = (
                     self._generate_active_tool_result_candidate(session, measurements)
-                    if self._summarization_enabled else None
+                    if self._active_tool_summarization_enabled else None
                 )
                 if active_summary_candidate is not None:
                     revised_messages, revised_provenance, summarized_call_ids = active_summary_candidate
@@ -1255,7 +1276,7 @@ class ManagedContextSessionStore:
         if not isinstance(active_tool_results, list):
             raise ContextSessionError("Active Tool outcomes must be supplied as an array.")
 
-        result_statuses: dict[str, str] = {}
+        result_metadata: dict[str, dict[str, Any]] = {}
         for result in active_tool_results:
             if not isinstance(result, Mapping):
                 raise ContextSessionError("An active Tool outcome is malformed.")
@@ -1267,7 +1288,11 @@ class ManagedContextSessionStore:
                 or status not in {"completed", "denied", "failed"}
             ):
                 raise ContextSessionError("An active Tool outcome has invalid identity or status.")
-            result_statuses[call_id] = status
+            result_metadata[call_id] = {
+                "status": status,
+                # Missing or malformed metadata is deliberately disabled.
+                "summary_enabled": result.get("summary_enabled") is True,
+            }
 
         # Only the previous candidate's provenance is authoritative. New
         # entries supplied alongside Tool messages are provisional; derive
@@ -1297,7 +1322,8 @@ class ManagedContextSessionStore:
                 })
             elif role == "tool":
                 call_id = message.get("tool_call_id")
-                status = result_statuses.get(call_id)
+                result = result_metadata.get(call_id)
+                status = result.get("status") if isinstance(result, Mapping) else None
                 if not isinstance(call_id, str) or not call_id or status is None:
                     raise ContextSessionError(
                         "An active Tool result has no matching Tool outcome metadata."
@@ -1307,6 +1333,7 @@ class ManagedContextSessionStore:
                     "origin": "native_tool_result",
                     "turn_id": turn_id,
                     "status": status,
+                    "summary_enabled": result.get("summary_enabled") is True,
                     "message_index": message_index,
                     "role": "tool",
                     "tool_call_ids": [call_id],
@@ -1422,6 +1449,8 @@ class ManagedContextSessionStore:
             if isinstance(call_id, str)
             and f"{stage_sequence}:{call_id}" not in attempted_stage_keys
             and isinstance(source, Mapping)
+            and isinstance(source.get("provenance"), Mapping)
+            and source["provenance"].get("summary_enabled") is True
         ]
         if not eligible:
             return None
