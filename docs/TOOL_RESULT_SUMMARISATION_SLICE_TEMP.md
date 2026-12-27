@@ -1,7 +1,7 @@
 # Tool-result Summarisation — Slice Plan (TEMP)
 
 **Branch:** `vmm-sleep-wake`  
-**Status:** Slice 0 and Slice 1 complete. Slice 2 implementation is committed and awaiting user validation. Independent Slice 2.a is complete and user-confirmed. Independent History UI work is recorded as Slice 2.b.
+**Status:** Slices 0, 1, 2, and independent Slice 2.a are complete and user-validated. Independent History UI work is recorded as Slice 2.b.
 
 ## Goal
 
@@ -68,7 +68,7 @@ The feature must allow each Tool to opt into Tool-result summarisation, with the
 - [x] Preserve call IDs, Tool names, exact source identity, original result content, canonical history, and candidate provenance.
 - [x] Add focused tests for enabled, disabled, absent-manifest-setting, and mixed enabled/disabled Tools in one turn, plus Worker and approval handoff.
 - [x] Verify there is no active Tool-result summary cache to reuse: each generation uses the pinned original result and its exact SHA-256 source identity, so cross-result cache reuse is not possible.
-- [ ] User runs the focused tests and reviews the implementation before Slice 3 is authorised.
+- [x] User ran the focused Context/Worker tests: **61 passed**. User also ran the focused API preference tests: **5 passed, 248 deselected**. Slice 2 is validated and closed; Slice 3 remains a separate slice requiring review/authorisation.
 
 Implementation record:
 - `vramd/api/server.py` resolves the model-facing function name through the request's private Tool catalog, then reads the effective preference from the installed Tool manifest and dedicated override store. Lookup failures fail closed to disabled.
@@ -76,7 +76,7 @@ Implementation record:
 - `WorkerProcess` keeps the preference in an ephemeral `(turn_id, tool_call_id)` map. It strips this application-only field before sending the existing native Tool-result IPC payload, then enriches the next managed `context_prepare` event from that trusted map. The map is cleared when the logical turn ends.
 - `ManagedContextSessionStore` records the preference in derived Tool-result provenance and only considers explicitly enabled completed results. Active Tool summarisation has an independent production gate; historical-chat summarisation remains disabled.
 - Active Tool-result summaries are still generated from the pinned original result. Their existing source identity includes the exact result hash; no active Tool-result summary cache exists.
-- Focused tests were added/updated in `tests/test_context_session.py`, `tests/test_worker_process_integration.py`, `tests/test_worker_turn_registry.py`, and `tests/test_api_server.py`. Tests have **not** been run by the assistant; the user performs verification.
+- Focused tests were added/updated in `tests/test_context_session.py`, `tests/test_worker_process_integration.py`, `tests/test_worker_turn_registry.py`, and `tests/test_api_server.py`. Tests have **not** been run by the assistant; the user performs verification. User validation: `tests/test_context_session.py`, `tests/test_worker_process_integration.py`, and `tests/test_worker_turn_registry.py` → **61 passed in 2.25s**; focused `tests/test_api_server.py` preference selection → **5 passed, 248 deselected in 10.91s**.
 
 ### Slice 2.a — Preserve expanded Toolbox Tool settings after refresh (independent UI fix)
 
