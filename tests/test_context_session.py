@@ -1295,24 +1295,12 @@ def test_opted_in_tool_result_is_summarized_and_saved_even_when_context_fits(cap
         original_call,
         original_result,
     ]
-    provenance = [
-        {
-            "kind": "canonical_history", "message_id": "source-proactive",
-            "position": 0, "selection_kind": "current_user",
-            "source_fingerprint": "a" * 64, "role": "user",
-        },
-        {
-            "kind": "active_turn_addition", "origin": "native_tool_call",
-            "turn_id": turn_id, "message_index": 1, "role": "assistant",
-            "tool_call_ids": ["call-proactive"],
-        },
-        {
-            "kind": "active_turn_addition", "origin": "native_tool_result",
-            "turn_id": turn_id, "status": "completed", "summary_enabled": True,
-            "tool_event_id": "event-proactive", "message_index": 2, "role": "tool",
-            "tool_call_ids": ["call-proactive"],
-        },
-    ]
+    initial_messages = [messages[0]]
+    initial_provenance = [{
+        "kind": "canonical_history", "message_id": "source-proactive",
+        "position": 0, "selection_kind": "current_user",
+        "source_fingerprint": "a" * 64, "role": "user",
+    }]
 
     class SummaryPersistence:
         def __init__(self):
@@ -1344,19 +1332,32 @@ def test_opted_in_tool_result_is_summarized_and_saved_even_when_context_fits(cap
         summary_generator=generate,
         summary_persistence=persistence,
     )
-    store.handle_event(91, prepare_event(
-        turn_id, messages=messages, provenance=provenance,
-    ))
-
-    outcome = store.handle_event(
-        91,
-        validate_event(turn_id, model_position_count=15),
+    first_stage = prepare_event(
+        turn_id, messages=initial_messages, provenance=initial_provenance,
     )
+    store.handle_event(91, first_stage)
+    store.handle_event(91, validate_event(turn_id, model_position_count=15))
 
-    assert outcome["decision"] == "accept"
-    assert outcome["messages"] == messages
-    assert outcome["messages"][1] == original_call
-    assert outcome["messages"][2] == original_result
+    continuation = prepare_event(
+        turn_id,
+        stage_id="stage-2",
+        stage_sequence=2,
+        messages=messages,
+        provenance=initial_provenance,
+        source_manifest=first_stage["source_manifest"],
+    )
+    continuation["active_tool_results"] = [{
+        "tool_call_id": "call-proactive",
+        "status": "completed",
+        "summary_enabled": True,
+        "tool_event_id": "event-proactive",
+    }]
+    store.handle_event(91, continuation)
+
+    snapshot = store.get_session(turn_id)
+    assert snapshot["messages"] == messages
+    assert snapshot["messages"][1] == original_call
+    assert snapshot["messages"][2] == original_result
     assert len(generated) == 1
     assert len(persistence.loaded) == 1
     assert persistence.loaded[0][0] == "event-proactive"
@@ -1371,6 +1372,17 @@ def test_opted_in_tool_result_is_summarized_and_saved_even_when_context_fits(cap
     assert "[TOOL_SUMMARY_TRACE] decision=generation_started" in caplog.text
     assert "[TOOL_SUMMARY_TRACE] decision=saved" in caplog.text
     assert "record-1" not in caplog.text
+
+    # A fitting inference candidate is accepted unchanged. Proactive summary
+    # persistence is independent of the overflow-only substitution decision.
+    outcome = store.handle_event(
+        91,
+        validate_event(
+            turn_id, stage_id="stage-2", stage_sequence=2, model_position_count=15,
+        ),
+    )
+    assert outcome["decision"] == "accept"
+    assert store.get_session(turn_id)["messages"] == messages
 
 
 def test_context_pressure_summarizes_only_completed_active_tool_results_from_original_content():
