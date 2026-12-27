@@ -119,7 +119,7 @@ Temporary next-session checklist. Implement remaining items in small slices, val
 
 ## 12. Summary output quality validation
 
-<badge>OPEN · NEXT CONTEXT TASK</badge>
+<badge color="success">CLOSED · QUALITY REFINEMENTS DEFERRED</badge>
 
 - Reject semantically unusable placeholder output such as `No content provided.` even when native generation completed normally and stayed within its token budget.
 - Keep this separate from technical completion, token-budget validation, and source-fingerprint validation. A normally terminated generation is not automatically a useful summary.
@@ -139,16 +139,7 @@ Temporary next-session checklist. Implement remaining items in small slices, val
 
 - The Context architecture and IPC documentation describe the implemented summary route and Strat3 fallback behavior. No separate integration-validation task remains open here.
 
-## 14. Resume the Toolbox phase (P6)
-
-<badge>NEXT PROJECT PHASE · BACKLOG EXISTS</badge>
-
-- P8 Context Management is closed. P6 Toolbox work is the next planned phase to resume.
-- Reconcile the active `docs/TOOLBOX_NEXT_TASKS_TEMP.md` backlog against the current code, then implement one independently verifiable slice at a time.
-- The backlog already tracks Integration configuration/adapters, workspace-restricted read-only Files Tool, dependency/effective-policy explanation, operation cancellation and Force Quit, CLI Tool interaction parity, VRAM-intensive Tool coordination, Memory Tool, and platform enforcement/acceptance. Keep the detailed task definitions there rather than duplicating them in this handover.
-- P6-specific CLI Tool interaction remains part of P6. The broader P9 CLI capability review is planned after P6, not before it.
-
-## 16. Tool-result summarisation
+## 14. Tool-result summarisation
 
 <badge>NEXT CONTEXT / TOOLBOX TASK · DECISIONS RECORDED</badge>
 
@@ -169,3 +160,13 @@ Temporary next-session checklist. Implement remaining items in small slices, val
 - P7 Library/PDF browser acceptance remains deferred by the user's earlier decision. Do not schedule it unless the user reauthorizes it.
 - Summary expressiveness and inference-presentation refinements (for example repeated facts, weak `OPEN` entries, and unreliable model interpretation of `#n` references) remain quality refinements after the focused summary-output validation above.
 - Do not reopen Strategy 2 map/reduce or the broader deferred scopes listed in the permanent Context and project documents without an explicit reprioritization.
+
+## 16. Resume the Toolbox phase (P6)
+
+<badge>NEXT PROJECT PHASE · BACKLOG EXISTS</badge>
+
+- P8 Context Management is closed. P6 Toolbox work is the next planned phase to resume.
+- Reconcile the active `docs/TOOLBOX_NEXT_TASKS_TEMP.md` backlog against the current code, then implement one independently verifiable slice at a time.
+- The backlog already tracks Integration configuration/adapters, workspace-restricted read-only Files Tool, dependency/effective-policy explanation, operation cancellation and Force Quit, CLI Tool interaction parity, VRAM-intensive Tool coordination, Memory Tool, and platform enforcement/acceptance. Keep the detailed task definitions there rather than duplicating them in this handover.
+- P6-specific CLI Tool interaction remains part of P6. The broader P9 CLI capability review is planned after P6, not before it.
+
