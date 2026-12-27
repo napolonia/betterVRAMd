@@ -1446,10 +1446,14 @@ class WorkerProcess:
                             preferences.get(call_id, False) is True
                             if isinstance(call_id, str) else False
                         )
-                        enriched["tool_event_id"] = (
+                        event_id = (
                             event_ids.get(call_id)
                             if isinstance(call_id, str) else None
                         )
+                        if isinstance(event_id, str) and event_id:
+                            enriched["tool_event_id"] = event_id
+                        else:
+                            enriched.pop("tool_event_id", None)
                         enriched_outcomes.append(enriched)
                     else:
                         enriched_outcomes.append(outcome)
