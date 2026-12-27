@@ -85,7 +85,7 @@ class VRAMdConfig(BaseModel):
     context_protected_recent_turns: int = Field(default=0, ge=0, le=1000)
     context_message_summaries_enabled: bool = False
     context_message_summary_aggregation_enabled: bool = False
-    context_summary_strategy4_enabled: bool = Field(
+    context_dedicated_ipc_enabled: bool = Field(
         default=False,
         description=(
             "Use llama.cpp dedicated summary IPC for text-only per-message and Tool-result summaries; "
@@ -263,7 +263,7 @@ TOML_MAPPING = {
         "protected_recent_turns": "context_protected_recent_turns",
         "message_summaries_enabled": "context_message_summaries_enabled",
         "message_summary_aggregation_enabled": "context_message_summary_aggregation_enabled",
-        "summary_strategy4_enabled": "context_summary_strategy4_enabled",
+        "dedicated_ipc_enabled": "context_dedicated_ipc_enabled",
     },
     "worker": {
         "use_separate_process": "use_separate_process",
@@ -567,7 +567,7 @@ def get_config_field_inventory() -> list[dict]:
                 "the normal oldest-first history trimming policy. Disabling restores the "
                 "full-history context path. Changes require a Worker restart."
             )
-        if name == "context_summary_strategy4_enabled":
+        if name == "context_dedicated_ipc_enabled":
             description = (
                 "When enabled, text-only per-message summaries use llama.cpp's dedicated "
                 "summary IPC command instead of the normal chat-completion summary path. "
