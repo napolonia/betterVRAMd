@@ -1,7 +1,7 @@
 # Tool-result Summarisation — Slice Plan (TEMP)
 
 **Branch:** `vmm-sleep-wake`  
-**Status:** Planning only. No implementation is authorised until the first slice is reviewed and agreed.
+**Status:** Slice 0 inspection complete. Slice 1 is ready for discussion; no implementation is authorised yet.
 
 ## Goal
 
@@ -27,12 +27,12 @@ The feature must allow each Tool to opt into Tool-result summarisation, with the
 
 ### Slice 0 — Reconcile existing work (inspection only)
 
-- [ ] Inspect the current branch implementation, tests, and documentation for the previously built active Tool-result summarisation path.
-- [ ] Identify exactly what was implemented before it was disabled, why it is disabled, and which paths are currently production-wired.
-- [ ] Trace how a completed Tool result reaches the Worker and how Context Management rebuilds the next inference candidate after a Tool result.
-- [ ] Verify existing source identity/fingerprint, summary artifact validation, persistence/cache behaviour, and candidate provenance.
-- [ ] Identify the existing Toolbox per-Tool settings persistence and Settings UI extension points.
-- [ ] Record reusable code, gaps, stale tests, and any design conflicts. Do not change code in this slice.
+- [x] Inspect the current branch implementation, tests, and documentation for the previously built active Tool-result summarisation path.
+- [x] Identify exactly what was implemented before it was disabled, why it is disabled, and which paths are currently production-wired.
+- [x] Trace how a completed Tool result reaches the Worker and how Context Management rebuilds the next inference candidate after a Tool result.
+- [x] Verify existing source identity/fingerprint, summary artifact validation, persistence/cache behaviour, and candidate provenance.
+- [x] Identify the existing Toolbox per-Tool settings persistence and Settings UI extension points.
+- [x] Record reusable code, gaps, stale tests, and any design conflicts. Do not change code in this slice.
 
 ### Slice 1 — Manifest default and per-Tool Toolbox setting
 
@@ -79,6 +79,43 @@ The feature must allow each Tool to opt into Tool-result summarisation, with the
 - [ ] Run targeted tests first, then the agreed broader test set.
 - [ ] Reconcile permanent architecture/design documentation and remove this temporary slice document only when its decisions and results have been transferred.
 
+## Slice 0 findings - inspection complete
+
+### Existing active Tool-result path
+
+- `vramd/worker/context_session.py` captures completed active-turn Tool results in `_collect_active_tool_result_sources`. It links each result to the assistant Tool-call name, Tool-call ID, turn ID, completion status, original message, and provenance.
+- Tool continuation is accepted as the next managed Context stage. `_extend_active_turn_provenance` derives trusted provenance for newly appended assistant Tool-call and Tool-result messages from active Tool outcome metadata; caller-supplied descriptors for those new rows are provisional.
+- The session pins the original Tool result separately in `active_tool_result_sources`. Candidate substitution changes only the inference candidate message and provenance. The pinned original remains available for later stages, and a later summary is generated from that original rather than from a prior summary.
+- Active Tool-result summarisation is an overflow-only reduction path. It runs after earlier Context reduction paths have been attempted, and only completed Tool results are eligible. Failed/denied Tool outcomes are not summarised.
+- `vramd/worker/process.py` constructs the production `ManagedContextSessionStore` with `summarization_enabled=False`. This is the explicit production gate that currently keeps both historical and active-Tool summarisation dormant. The active Tool path itself is exercised by unit tests with explicit opt-in.
+- The summary generator is bound to the owning native model-turn request through `_summary_generator_for_session`, preserving request correlation for summary IPC.
+
+### Source identity, validation, persistence, and provenance
+
+- `active_tool_result_source_identity` binds a summary to the logical turn ID, Tool-call ID, Tool name, completed status, and SHA-256 of canonical JSON containing the exact result content.
+- `active_tool_result_source_material` serializes the Tool name and exact result content as summary input. The summarizer prompt treats source material as untrusted data.
+- The shared `ContextSummarizer` and `validate_summary_artifact` support the `active_tool_result` source type and validate generated/persisted artifact shape, purpose, source type, and exact source identity.
+- The current active Tool-result path does **not** persist or cache active-result summary artifacts. It generates summaries in the active Worker session and records source hash and summary request ID in candidate provenance. The existing `ContextSummaryPersistenceAdapter`/summary persistence flow is for historical canonical-chat summaries, not active Tool-result summaries.
+- Candidate provenance changes from `native_tool_result` to `native_tool_result_summary`, retaining Tool-call correlation and completed status and adding Tool name, source SHA-256, and summary request ID. The canonical Tool result is not overwritten by this candidate substitution.
+- Existing tests cover exact-source preservation, repeat summarisation from the original source, multiple Tool results, oversized results reduced in stages, generation failure preserving the original, and exclusion of failed Tool results. Relevant tests are in `tests/test_context_session.py`; shared identity/artifact tests are in `tests/test_context_summarization.py`.
+
+### Toolbox settings extension points
+
+- Manifest validation is in `vramd/plugins/validation.py`. Tool component fields are explicitly allow-listed and normalized; `summary_enabled` is not currently accepted or surfaced.
+- The component catalog in `vramd/plugins/components.py` currently carries Tool identity and ordinary `config_schema`, but no summary preference.
+- Toolbox exposes installed Tool rows through `GET /v1/plugins/tools`, ordinary per-plugin configuration through `GET/POST /v1/plugins/{plugin_id}/config`, and the separate global Auto-start master through `/v1/plugins/settings`.
+- Ordinary Tool settings are persisted by `PluginConfigStore` in a per-plugin `config.json`. Current ordinary settings are component-declared, but values are read/written in the plugin-wide configuration object. Auto-start preferences use the separate `bettervramd_auto_start_tools` key in that same plugin configuration object.
+- The Settings UI is in `vramd/web/app.js`, in `renderToolboxSettings`, `refreshToolboxSettings`, and related save handlers. It already renders a list of Tool rows with global availability and per-Tool Auto-start controls, making this the correct UI location to extend. Ordinary manifest `config_schema` controls are rendered separately from those preference controls.
+- Existing focused coverage is in `tests/test_plugin_manifest.py`, `tests/test_plugin_config_schema.py`, `tests/test_plugin_configuration.py`, and `tests/test_toolbox_navigation.js`.
+
+### Gaps and design points carried into Slice 1
+
+- No per-Tool `summary_enabled` manifest field, normalized component property, Toolbox API field, persisted user override, or Settings control exists yet.
+- The existing active Tool-result summary machinery has no per-Tool eligibility input. Its current gate is the one session-wide `summarization_enabled` boolean.
+- Active Tool-result summary artifacts have no persistence/cache path. The current implementation regenerates from the pinned original source when a later stage needs another reduction. This is existing behaviour, not a requirement to add a cache in Slice 1.
+- The existing plugin-wide ordinary config file and Auto-start map must not be mistaken for a suitable per-Tool summary preference contract. Slice 1 must define a separate, stable `(plugin_id, component_id)` override representation and precedence without coupling it to ordinary Tool settings, Tool availability, or Auto-start.
+- Existing active Tool-result tests validate the dormant mechanism, but they do not validate per-Tool opt-in/opt-out or mixed Tool preferences. Those tests belong to later Worker integration slices.
+- No implementation files were changed during Slice 0.
 ## Explicit non-goals
 
 - Do not change Tool execution, approval, activation, or auto-start semantics.
