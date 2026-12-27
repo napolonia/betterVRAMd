@@ -678,8 +678,6 @@ class WorkerProcess:
                 or len(fingerprint) != 64
             ):
                 raise WorkerProcessError("Per-message Context summary source identity is invalid.")
-            if persistence.load_message_summary(message_id, fingerprint) is not None:
-                continue
             try:
                 summary = self._summarize_conversation_message(
                     message_id=message_id,
