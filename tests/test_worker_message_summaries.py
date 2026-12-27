@@ -161,7 +161,7 @@ def test_worker_does_not_split_or_retry_actual_h5_message_after_input_budget_err
     assert len(generation_calls) == 1
     assert generation_calls[0][2]["max_tokens"] == 512
     assert generation_calls[0][2]["max_input_tokens"] == 3379
-    assert generation_calls[0][1].split("MESSAGE ROLE: user\n\n", 1)[1] == content
+    assert generation_calls[0][1] == content
     assert content.count("Register ") == 52
     assert "Register 001:" in content
     assert "Register 052:" in content
@@ -518,7 +518,7 @@ def test_worker_builds_compact_summary_prompt_for_actual_h5_sized_message(monkey
         request_tag=79,
     )
 
-    assert captured["source"].split("MESSAGE ROLE: user\n\n", 1)[1] == content
+    assert captured["source"] == content
     assert len(captured["prompt"]) - len(captured["source"]) < 1200
     assert captured["kwargs"]["max_input_tokens"] == 3379
     assert captured["kwargs"]["max_tokens"] == 512
