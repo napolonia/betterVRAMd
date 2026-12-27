@@ -111,20 +111,20 @@ The feature must allow each Tool to opt into Tool-result summarisation, with the
 
 ### Toolbox settings extension points
 
-- Manifest validation is in `vramd/plugins/validation.py`. Tool component fields are explicitly allow-listed and normalized; `summary_enabled` is not currently accepted or surfaced.
-- The component catalog in `vramd/plugins/components.py` currently carries Tool identity and ordinary `config_schema`, but no summary preference.
+- At the Slice 0 inspection point, manifest validation did not accept or surface `summary_enabled`. Slice 1 has now added it to the Tool allow-list and normalized manifest data.
+- The component catalog in `vramd/plugins/components.py` still does not carry this preference. The Toolbox Tool-list API reads the validated manifest directly, so extending the general component catalog was not necessary for Slice 1.
 - Toolbox exposes installed Tool rows through `GET /v1/plugins/tools`, ordinary per-plugin configuration through `GET/POST /v1/plugins/{plugin_id}/config`, and the separate global Auto-start master through `/v1/plugins/settings`.
 - Ordinary Tool settings are persisted by `PluginConfigStore` in a per-plugin `config.json`. Current ordinary settings are component-declared, but values are read/written in the plugin-wide configuration object. Auto-start preferences use the separate `bettervramd_auto_start_tools` key in that same plugin configuration object.
 - The Settings UI is in `vramd/web/app.js`, in `renderToolboxSettings`, `refreshToolboxSettings`, and related save handlers. It already renders a list of Tool rows with global availability and per-Tool Auto-start controls, making this the correct UI location to extend. Ordinary manifest `config_schema` controls are rendered separately from those preference controls.
 - Existing focused coverage is in `tests/test_plugin_manifest.py`, `tests/test_plugin_config_schema.py`, `tests/test_plugin_configuration.py`, and `tests/test_toolbox_navigation.js`.
 
-### Gaps and design points carried into Slice 1
+### Slice 0 gaps and design points - reconciled by Slice 1
 
-- No per-Tool `summary_enabled` manifest field, normalized component property, Toolbox API field, persisted user override, or Settings control exists yet.
-- The existing active Tool-result summary machinery has no per-Tool eligibility input. Its current gate is the one session-wide `summarization_enabled` boolean.
+- The missing manifest field, normalized Tool property, Toolbox API values, dedicated user override, and per-Tool Settings control identified in Slice 0 have been implemented in Slice 1.
+- The existing active Tool-result summary machinery still has no per-Tool eligibility input. Its current gate remains the session-wide `summarization_enabled` boolean; per-Tool Worker integration is intentionally deferred to Slice 2.
 - Active Tool-result summary artifacts have no persistence/cache path. The current implementation regenerates from the pinned original source when a later stage needs another reduction. This is existing behaviour, not a requirement to add a cache in Slice 1.
-- The existing plugin-wide ordinary config file and Auto-start map must not be mistaken for a suitable per-Tool summary preference contract. Slice 1 must define a separate, stable `(plugin_id, component_id)` override representation and precedence without coupling it to ordinary Tool settings, Tool availability, or Auto-start.
-- Existing active Tool-result tests validate the dormant mechanism, but they do not validate per-Tool opt-in/opt-out or mixed Tool preferences. Those tests belong to later Worker integration slices.
+- Slice 1 implements the separate stable `(plugin_id, component_id)` override in `tool-summary-preferences.sqlite3`, without coupling it to ordinary Tool settings, Tool availability, or Auto-start.
+- Existing active Tool-result tests still validate the dormant summarisation mechanism. Slice 1 adds preference persistence/API/UI tests; per-Tool opt-in/opt-out and mixed-Tool inference-path tests belong to Slice 2.
 - No implementation files were changed during Slice 0.
 ## Explicit non-goals
 
