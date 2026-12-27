@@ -7074,11 +7074,31 @@
     const toolSection = addText(content, "section", "", "context-tool-result-summary-section");
     addText(toolSection, "h2", "Tool-result summaries", "context-message-summary-section-title");
     if (!toolResults.length) {
-      addText(
+      const card = addText(
         toolSection,
-        "p",
-        "No Tool-result summaries have been saved. Only completed results from opted-in Tools are summarised.",
-        "context-message-summary-empty"
+        "article",
+        "",
+        "context-message-summary-card context-tool-result-summary-card"
+      );
+      const heading = addText(card, "div", "", "context-message-summary-heading");
+      addText(
+        heading,
+        "h3",
+        "No Tool-result summaries",
+        "context-message-summary-identity"
+      );
+      const status = addText(
+        heading,
+        "span",
+        "missing",
+        "context-message-summary-status status-missing"
+      );
+      status.setAttribute("aria-label", "Tool-result summary status: missing");
+      addText(
+        card,
+        "div",
+        "Only completed results from opted-in Tools are summarised.",
+        "context-message-summary-body"
       );
       return;
     }
