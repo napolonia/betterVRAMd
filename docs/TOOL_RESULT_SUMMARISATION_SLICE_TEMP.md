@@ -92,16 +92,24 @@ Implementation record:
 - User validation: JavaScript regression suite **20 passed, 0 failed, 0 skipped**; user also confirmed the behaviour live in the WebUI. Slice 2.a is closed.
 ### Slice 2.b — History page delete progress and per-day selection (independent UI fix)
 
-**Status:** Recorded for implementation; not yet started. This is unrelated to Tool-result summarisation and must remain a separate UI slice.
+**Status:** Implemented and committed; awaiting user validation. This is unrelated to Tool-result summarisation and remains a separate UI slice.
 
-- [ ] In **History menu → History page**, update the existing popup/notice progressively while a delete action is running, rather than showing the user an update only when deletion finishes.
-- [ ] Inspect and reuse the progress-feedback behaviour already implemented for the **current chat delete button**. Match its user-visible timing and progress style instead of introducing a separate notification pattern.
-- [ ] Add a **Select all** checkbox/control for each individual day group in the History page.
-- [ ] Selecting a day's control selects only the history entries belonging to that day; it must not select entries from other days.
-- [ ] Keep the per-day selection state accurate when individual entries are selected/deselected, when a day is fully selected, and when only some entries are selected.
+**Grouping decision:** Keep the existing recency buckets (Today, Yesterday, Previous 7 days, Earlier this month, Earlier this year, and year groups). Each displayed group gets its own Select all control. This does not change grouping to individual calendar dates; a more detailed History filtering/grouping system can be considered separately in the future.
+
+- [x] In **History menu → History page**, update the existing operation popup progressively while a delete action is running, rather than showing the user an update only when deletion finishes.
+- [x] Reuse the progress-feedback behaviour already implemented for **Current chats** bulk deletion, including per-conversation progress and completion/failure feedback.
+- [x] Add a **Select all** checkbox/control for each currently displayed History recency group.
+- [x] Selecting a group's control selects only the history entries belonging to that displayed group; it must not select entries from other groups.
+- [x] Keep each group's selection state accurate when individual entries are selected/deselected, when a group is fully selected, and when only some entries are selected.
 - [ ] Preserve existing delete confirmation, selection, and deletion semantics; this slice changes progress feedback and per-day selection only.
-- [ ] Add focused WebUI regression coverage and user-verifiable acceptance checks.
+- [x] Add focused WebUI regression coverage for group selection state and progressive bulk-delete feedback.
 - [ ] User validates the targeted tests and confirms both behaviours live in the WebUI.
+
+Implementation record:
+- `renderConversationHistory` retains the existing recency buckets and adds a Select all checkbox to each group heading. Each checkbox selects only the rows rendered in its own group; checked and indeterminate states are recalculated from the shared selected-ID set after every render.
+- The existing top-level Select all remains scoped to the current filtered results and continues to work alongside group-level and individual selection.
+- `deleteSelectedHistoryConversations` now starts the established operation popup after confirmation, updates progress for each conversation, and reports completion or partial failure through the same feedback mechanism used by Current chats deletion. Existing confirmation, active-chat/preview handling, and successful-ID cleanup are preserved.
+- User validation is pending. The assistant has not run tests.
 
 ### Slice 3 — Context-budget fallback and inference candidate behaviour
 
