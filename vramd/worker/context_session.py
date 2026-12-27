@@ -1373,7 +1373,11 @@ class ManagedContextSessionStore:
                     "turn_id": turn_id,
                     "status": status,
                     "summary_enabled": result.get("summary_enabled") is True,
-                    "tool_event_id": result.get("tool_event_id"),
+                    **(
+                        {"tool_event_id": result["tool_event_id"]}
+                        if isinstance(result.get("tool_event_id"), str)
+                        and result["tool_event_id"] else {}
+                    ),
                     "message_index": message_index,
                     "role": "tool",
                     "tool_call_ids": [call_id],
