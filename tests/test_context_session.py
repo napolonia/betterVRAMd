@@ -184,8 +184,13 @@ def test_tool_continuation_provenance_is_derived_by_context_manager():
 
 def test_message_summary_strategy_uses_summaries_for_history_and_full_current_user_message(caplog):
     caplog.set_level("DEBUG")
+
     class MessageSummaryPersistence:
+        def __init__(self):
+            self.load_calls = []
+
         def load_message_summary(self, message_id, source_fingerprint):
+            self.load_calls.append(message_id)
             return {
                 "old-user": "Summary of the earlier user request.",
                 "old-assistant": "Summary of the earlier assistant answer.",
@@ -225,38 +230,48 @@ def test_message_summary_strategy_uses_summaries_for_history_and_full_current_us
         ],
         "dependencies": [],
     }
+    persistence = MessageSummaryPersistence()
     store = ManagedContextSessionStore(
-        summary_persistence=MessageSummaryPersistence(),
+        summary_persistence=persistence,
         message_summaries_enabled=True,
     )
-    event = prepare_event(
+    prepared = store.handle_event(91, prepare_event(
         "turn-message-summaries",
         messages=messages,
         provenance=provenance,
         source_manifest=source_manifest,
+    ))
+
+    assert prepared["messages"] == messages
+    assert prepared["provenance"] == provenance
+    assert persistence.load_calls == []
+    snapshot = store.get_session("turn-message-summaries")
+    assert snapshot["per_message_summary_lookup_attempted"] is False
+
+    revised = store.handle_event(
+        91,
+        validate_event("turn-message-summaries", model_position_count=2000),
     )
 
-    outcome = store.handle_event(91, event)
-
-    assert [item["content"] for item in outcome["messages"]] == [
+    assert revised["decision"] == "revise"
+    assert [item["content"] for item in revised["messages"]] == [
         "Summary of the earlier user request.",
         "Summary of the earlier assistant answer.",
         "FULL CURRENT USER PROMPT",
     ]
-    assert [item["kind"] for item in outcome["provenance"]] == [
+    assert [item["kind"] for item in revised["provenance"]] == [
         "message_summary", "message_summary", "canonical_history",
     ]
     snapshot = store.get_session("turn-message-summaries")
     assert snapshot["original_messages"] == messages
-    assert snapshot["messages"] == outcome["messages"]
     assert snapshot["per_message_summary_lookup_attempted"] is True
     assert snapshot["per_message_summary_checked_ids"] == ["old-user", "old-assistant"]
     assert snapshot["per_message_summary_hit_ids"] == ["old-user", "old-assistant"]
     assert snapshot["per_message_summary_missing_ids"] == []
     assert snapshot["per_message_summary_substituted_ids"] == ["old-user", "old-assistant"]
+    assert persistence.load_calls == ["old-user", "old-assistant"]
     assert "phase=per_message_summary_lookup" in caplog.text
     assert "substituted_ids=old-user,old-assistant" in caplog.text
-
 
 def test_message_summary_strategy_accepts_candidate_that_already_fits(caplog):
     caplog.set_level("DEBUG")
@@ -316,14 +331,13 @@ def test_message_summary_strategy_accepts_candidate_that_already_fits(caplog):
 
     assert result == {"decision": "accept"}
     snapshot = store.get_session("turn-message-fit")
-    assert [item["content"] for item in snapshot["messages"]] == [
-        "Summary for old-user.",
-        "Summary for old-assistant.",
-        "Current full user prompt",
-    ]
+    assert snapshot["messages"] == messages
+    assert snapshot["provenance"] == provenance
+    assert snapshot["per_message_summary_lookup_attempted"] is False
+    assert snapshot["per_message_summary_checked_ids"] == []
     assert snapshot["compacted_message_ids"] == []
     assert "phase=inference_context_ready" in caplog.text
-    assert "summary_message_ids=old-user,old-assistant" in caplog.text
+    assert "summary_message_ids=" in caplog.text
     assert "current_user_message_ids=current-user" in caplog.text
 
 
@@ -464,16 +478,17 @@ def test_message_summary_strategy_keeps_original_when_stored_summary_is_missing(
     assert prepared["messages"] == messages
     assert prepared["provenance"] == provenance
     snapshot = store.get_session("turn-summary-missing")
-    assert snapshot["per_message_summary_lookup_attempted"] is True
-    assert snapshot["per_message_summary_checked_ids"] == ["old-user"]
+    assert snapshot["per_message_summary_lookup_attempted"] is False
+    assert snapshot["per_message_summary_checked_ids"] == []
     assert snapshot["per_message_summary_hit_ids"] == []
-    assert snapshot["per_message_summary_missing_ids"] == ["old-user"]
+    assert snapshot["per_message_summary_missing_ids"] == []
     assert snapshot["per_message_summary_substituted_ids"] == []
     result = store.handle_event(
         93,
         validate_event("turn-summary-missing", model_position_count=1000),
     )
     assert result == {"decision": "accept"}
+    assert store.get_session("turn-summary-missing")["per_message_summary_lookup_attempted"] is False
 
 
 def test_managed_session_retains_detached_candidate_and_pinned_request_context():
@@ -3062,7 +3077,16 @@ def test_message_summary_aggregation_builds_one_compact_history_context():
         source_manifest=source_manifest,
     ))
 
-    assert prepared["messages"] == [
+    assert prepared["messages"] == messages
+    assert prepared["provenance"] == provenance
+    assert store.get_session("turn-summary-aggregation")["per_message_summary_checked_ids"] == []
+
+    revised = store.handle_event(
+        94,
+        validate_event("turn-summary-aggregation", model_position_count=2000),
+    )
+    assert revised["decision"] == "revise"
+    assert revised["messages"] == [
         {
             "role": "user",
             "content": (
@@ -3078,7 +3102,7 @@ def test_message_summary_aggregation_builds_one_compact_history_context():
         },
         messages[-1],
     ]
-    assert [item["kind"] for item in prepared["provenance"]] == [
+    assert [item["kind"] for item in revised["provenance"]] == [
         "aggregated_message_summaries",
         "canonical_history",
     ]
@@ -3217,12 +3241,20 @@ def test_message_summary_aggregation_is_preserved_across_context_stages():
         message_summaries_enabled=True,
         message_summary_aggregation_enabled=True,
     )
-    first = store.handle_event(96, prepare_event(
+    prepared = store.handle_event(96, prepare_event(
         "turn-summary-aggregation-stages",
         messages=messages,
         provenance=provenance,
         source_manifest=source_manifest,
     ))
+    assert prepared["messages"] == messages
+    assert persistence.load_calls == []
+
+    first = store.handle_event(
+        96,
+        validate_event("turn-summary-aggregation-stages", model_position_count=2000),
+    )
+    assert first["decision"] == "revise"
     assert len(first["messages"]) == 2
     assert len(persistence.load_calls) == 2
 
@@ -3289,6 +3321,27 @@ def test_message_summary_aggregation_falls_back_to_original_when_summary_is_inva
     )
 
     prepared = store.handle_event(97, prepare_event(
+        "turn-summary-aggregation-invalid",
+        messages=messages,
+        provenance=provenance,
+        source_manifest=source_manifest,
+    ))
+    assert prepared["messages"] == messages
+
+    revised = store.handle_event(
+        97,
+        validate_event("turn-summary-aggregation-invalid", model_position_count=2000),
+    )
+    assert revised["decision"] == "revise"
+    aggregate = revised["messages"][0]["content"]
+    assert "#1 Original user message survives invalid summary." in aggregate
+    assert "#1 No summary available." not in aggregate
+    assert "#2 A valid saved summary." in aggregate
+    snapshot = store.get_session("turn-summary-aggregation-invalid")
+    assert snapshot["per_message_summary_missing_ids"] == ["history-user"]
+    assert snapshot["per_message_summary_aggregated_ids"] == ["history-assistant"]
+
+
         "turn-summary-aggregation-invalid",
         messages=messages,
         provenance=provenance,
