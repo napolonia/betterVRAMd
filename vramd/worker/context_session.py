@@ -363,118 +363,9 @@ class ManagedContextSessionStore:
             current.get("message_summary_aggregation_applied", False)
             if current is not None else False
         )
-        per_message_summaries: dict[str, dict[str, Any]] = {}
-
-        if self._message_summaries_enabled:
-            if self._summary_persistence is None:
-                raise ContextSessionError(
-                    "Per-message summary strategy is enabled but summary storage is unavailable."
-                )
-            messages = copy.deepcopy(messages)
-            provenance = copy.deepcopy(provenance)
-            for index, (message, source) in enumerate(zip(messages, provenance)):
-                if (
-                    not isinstance(message, Mapping)
-                    or message.get("role") not in {"user", "assistant"}
-                    or not isinstance(source, Mapping)
-                    or source.get("kind") != "canonical_history"
-                    or source.get("selection_kind") == "current_user"
-                    or source.get("component") == "persisted_tool_protocol"
-                ):
-                    continue
-                message_id = source.get("message_id")
-                source_fingerprint = source.get("source_fingerprint")
-                if not isinstance(message_id, str) or not isinstance(source_fingerprint, str):
-                    raise ContextSessionError(
-                        "Historical message summary provenance is incomplete."
-                    )
-                if (
-                    self._message_summary_aggregation_enabled
-                    and message_summary_aggregation_applied
-                    and message_id in aggregated_history_source_ids
-                ):
-                    continue
-                per_message_lookup_attempted = True
-                if message_id not in per_message_checked_ids:
-                    per_message_checked_ids.append(message_id)
-                summary = self._summary_persistence.load_message_summary(
-                    message_id, source_fingerprint
-                )
-                # A missing summary remains canonical in Strategy 1. Strategy 3
-                # records the gap in CONTEXT when it builds the aggregate below.
-                if not isinstance(summary, str) or not summary.strip():
-                    if message_id not in per_message_missing_ids:
-                        per_message_missing_ids.append(message_id)
-                    continue
-                if self._message_summary_aggregation_enabled:
-                    try:
-                        parsed_summary = parse_message_summary(summary)
-                    except ValueError:
-                        if message_id not in per_message_missing_ids:
-                            per_message_missing_ids.append(message_id)
-                        logger.warning(
-                            "Stored per-message summary for %s could not be aggregated; "
-                            "falling back to the original message.",
-                            message_id,
-                        )
-                        continue
-                    per_message_summaries[message_id] = parsed_summary
-                    if message_id not in per_message_hit_ids:
-                        per_message_hit_ids.append(message_id)
-                    if message_id not in per_message_aggregated_ids:
-                        per_message_aggregated_ids.append(message_id)
-                    continue
-                if message_id not in per_message_hit_ids:
-                    per_message_hit_ids.append(message_id)
-                messages[index] = copy.deepcopy(dict(message))
-                messages[index]["content"] = summary
-                provenance[index] = {
-                    **dict(source),
-                    "kind": "message_summary",
-                    "original_kind": "canonical_history",
-                }
-                if message_id not in per_message_substituted_ids:
-                    per_message_substituted_ids.append(message_id)
-
-        if self._message_summary_aggregation_enabled and not message_summary_aggregation_applied:
-            entries = []
-            ordinal = 0
-            for message, source in zip(original_candidate_messages, original_candidate_provenance):
-                if not self._is_eligible_historical_message(message, source):
-                    continue
-                ordinal += 1
-                message_id = source.get("message_id")
-                parsed = per_message_summaries.get(message_id)
-                original_content = message.get("content")
-                fallback_context = (
-                    original_content
-                    if isinstance(original_content, str) and original_content.strip()
-                    else "No summary available."
-                )
-                entries.append({
-                    "message_id": message_id,
-                    "position": source.get("position", ordinal - 1),
-                    "ordinal": ordinal,
-                    "context": (
-                        parsed["context"] if isinstance(parsed, Mapping)
-                        else fallback_context
-                    ),
-                    "retain": list(parsed["retain"]) if isinstance(parsed, Mapping) else [],
-                    "open": list(parsed["open"]) if isinstance(parsed, Mapping) else [],
-                })
-            aggregated_history_entries = entries
-            aggregated_history_source_ids = [
-                entry["message_id"] for entry in entries
-                if isinstance(entry.get("message_id"), str)
-            ]
-            message_summary_aggregation_applied = bool(entries)
-
-        if self._message_summary_aggregation_enabled and message_summary_aggregation_applied:
-            messages, provenance = self._apply_aggregated_history_context(
-                messages,
-                provenance,
-                aggregated_history_entries,
-                aggregated_history_source_ids,
+        if self._message_summaries_enabled and self._summary_persistence is None:
+            raise ContextSessionError(
+                "Per-message summary strategy is enabled but summary storage is unavailable."
             )
 
         if per_message_lookup_attempted:
@@ -734,9 +625,7 @@ class ManagedContextSessionStore:
                     session["summary_lookup_attempted"], session["summary_generation_attempted"],
                     session["summary_applied"],
                 )
-                if self._message_summaries_enabled and (
-                    measurements["model_position_count"] <= usable_budget
-                ):
+                if measurements["model_position_count"] <= usable_budget:
                     # Summary substitution is only an optimisation. A candidate
                     # that fits must be accepted without trimming any history.
                     summary_message_ids = [
@@ -787,6 +676,157 @@ class ManagedContextSessionStore:
                         safety_margin,
                     )
                     return accept_decision
+
+                # Per-message summaries are only consulted after the original
+                # candidate exceeds its usable input budget.
+                if (
+                    self._message_summaries_enabled
+                    and not session["per_message_summary_lookup_attempted"]
+                ):
+                    original_messages = session["original_messages"]
+                    original_provenance = session["original_provenance"]
+                    revised_messages = copy.deepcopy(session["messages"])
+                    revised_provenance = copy.deepcopy(session["provenance"])
+                    parsed_summaries: dict[str, dict[str, Any]] = {}
+                    entries: list[dict[str, Any]] = []
+                    ordinal = 0
+
+                    for index, (message, source) in enumerate(
+                        zip(original_messages, original_provenance)
+                    ):
+                        if not self._is_eligible_historical_message(message, source):
+                            continue
+                        message_id = source.get("message_id")
+                        source_fingerprint = source.get("source_fingerprint")
+                        if (
+                            not isinstance(message_id, str)
+                            or not isinstance(source_fingerprint, str)
+                        ):
+                            raise ContextSessionError(
+                                "Historical message summary provenance is incomplete."
+                            )
+
+                        session["per_message_summary_lookup_attempted"] = True
+                        if message_id not in session["per_message_summary_checked_ids"]:
+                            session["per_message_summary_checked_ids"].append(message_id)
+                        summary = self._summary_persistence.load_message_summary(
+                            message_id, source_fingerprint
+                        )
+                        parsed = None
+                        if isinstance(summary, str) and summary.strip():
+                            try:
+                                parsed = parse_message_summary(summary)
+                            except ValueError:
+                                logger.warning(
+                                    "Stored per-message summary for %s could not be used; "
+                                    "falling back to the original message.",
+                                    message_id,
+                                )
+                        if isinstance(parsed, Mapping):
+                            parsed_summaries[message_id] = parsed
+                            if message_id not in session["per_message_summary_hit_ids"]:
+                                session["per_message_summary_hit_ids"].append(message_id)
+                        elif message_id not in session["per_message_summary_missing_ids"]:
+                            session["per_message_summary_missing_ids"].append(message_id)
+
+                        if self._message_summary_aggregation_enabled:
+                            ordinal += 1
+                            original_content = message.get("content")
+                            fallback_context = (
+                                original_content
+                                if isinstance(original_content, str) and original_content.strip()
+                                else "No summary available."
+                            )
+                            entries.append({
+                                "message_id": message_id,
+                                "position": source.get("position", ordinal - 1),
+                                "ordinal": ordinal,
+                                "context": (
+                                    parsed["context"] if isinstance(parsed, Mapping)
+                                    else fallback_context
+                                ),
+                                "retain": list(parsed["retain"]) if isinstance(parsed, Mapping) else [],
+                                "open": list(parsed["open"]) if isinstance(parsed, Mapping) else [],
+                            })
+                            if (
+                                isinstance(parsed, Mapping)
+                                and message_id not in session["per_message_summary_aggregated_ids"]
+                            ):
+                                session["per_message_summary_aggregated_ids"].append(message_id)
+                        elif isinstance(parsed, Mapping):
+                            # Strategy 1's individual summaries may replace
+                            # historical messages only when the original context
+                            # has exceeded the input budget.
+                            for candidate_index, candidate_source in enumerate(revised_provenance):
+                                if (
+                                    isinstance(candidate_source, Mapping)
+                                    and candidate_source.get("message_id") == message_id
+                                    and candidate_source.get("kind") == "canonical_history"
+                                ):
+                                    revised_messages[candidate_index] = copy.deepcopy(
+                                        dict(revised_messages[candidate_index])
+                                    )
+                                    revised_messages[candidate_index]["content"] = summary
+                                    revised_provenance[candidate_index] = {
+                                        **dict(candidate_source),
+                                        "kind": "message_summary",
+                                        "original_kind": "canonical_history",
+                                    }
+                                    if message_id not in session["per_message_summary_substituted_ids"]:
+                                        session["per_message_summary_substituted_ids"].append(message_id)
+                                    break
+
+                    if self._message_summary_aggregation_enabled and entries:
+                        source_ids = [
+                            entry["message_id"] for entry in entries
+                            if isinstance(entry.get("message_id"), str)
+                        ]
+                        revised_messages, revised_provenance = self._apply_aggregated_history_context(
+                            revised_messages,
+                            revised_provenance,
+                            entries,
+                            source_ids,
+                        )
+                        session["aggregated_history_entries"] = entries
+                        session["aggregated_history_source_ids"] = source_ids
+                        session["message_summary_aggregation_applied"] = True
+                    elif not self._message_summary_aggregation_enabled:
+                        session["aggregated_history_entries"] = []
+                        session["aggregated_history_source_ids"] = []
+
+                    if revised_messages != session["messages"]:
+                        self.replace_candidate(
+                            turn_id,
+                            stage_id=session["stage_id"],
+                            stage_sequence=session["stage_sequence"],
+                            current_revision=session["candidate_revision"],
+                            messages=revised_messages,
+                            provenance=revised_provenance,
+                        )
+                        if session["per_message_summary_lookup_attempted"]:
+                            logger.debug(
+                                "[CONTEXT_TRACE] phase=per_message_summary_lookup request=%s turn=%s stage=%s sequence=%s checked_ids=%s hit_ids=%s missing_ids=%s substituted_ids=%s aggregated_ids=%s",
+                                model_turn_request_id, turn_id, session["stage_id"],
+                                session["stage_sequence"],
+                                ",".join(session["per_message_summary_checked_ids"]),
+                                ",".join(session["per_message_summary_hit_ids"]),
+                                ",".join(session["per_message_summary_missing_ids"]),
+                                ",".join(session["per_message_summary_substituted_ids"]),
+                                ",".join(session["per_message_summary_aggregated_ids"]),
+                            )
+                        if self._message_summary_aggregation_enabled and entries:
+                            logger.debug(
+                                "[CONTEXT_TRACE] phase=message_summary_aggregation request=%s turn=%s stage=%s sequence=%s message_ids=%s entry_count=%s",
+                                model_turn_request_id, turn_id, session["stage_id"],
+                                session["stage_sequence"],
+                                ",".join(source_ids),
+                                len(entries),
+                            )
+                        return {
+                            "decision": "revise",
+                            "messages": copy.deepcopy(revised_messages),
+                            "provenance": copy.deepcopy(revised_provenance),
+                        }
 
                 canonical_source_available = (
                     isinstance(session.get("canonical_history_source_manifest"), Mapping)
