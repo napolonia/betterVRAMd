@@ -115,14 +115,15 @@ Implementation record:
 
 **Agreed scope:** Add the existing active Tool-result summarisation flow to the Context summary-strategy integration. This is additive integration only. Preserve the current trigger, fallback ordering, reduction behaviour, source handling, candidate substitution, and failure behaviour. Do not redesign or reorder the existing strategies.
 
-- [ ] Trace the existing summary-strategy integration and identify the precise missing Tool-call/result wiring.
-- [ ] Add the active Tool-result strategy to that integration, reusing the existing implementation and per-Tool effective-setting gate.
+- [x] Trace the existing summary-strategy integration and identify the precise missing Tool-call/result wiring: the active Tool-result reduction already occupied the agreed fallback position, but had no strategy-specific progress event.
+- [x] Add the active Tool-result strategy to that integration, reusing the existing implementation and per-Tool effective-setting gate.
+- [x] Emit the Tool-result summary progress event only after the overflow fallback reaches the strategy, the global gate is enabled, and an eligible completed Tool result has passed source validation and is about to be summarized.
 - [ ] Preserve the existing overflow-only trigger and current position in the fallback sequence; do not move it ahead of output clamping or history trimming.
 - [ ] Preserve pinned-original source handling, exact source identity, candidate-only substitution, and canonical Tool results.
 - [ ] Preserve current behaviour when no eligible result exists, summary generation fails, or the candidate remains over budget.
 - [ ] Keep active Tool-result summaries uncached. Completed-chat history summaries remain the existing reuse mechanism after inference terminates.
 - [ ] Keep Dedicated Summary independent from active inference-context summarisation.
-- [ ] Add only focused tests needed to cover the newly integrated strategy flow, including enabled/disabled and mixed Tool preferences, generation failure, and source preservation.
+- [ ] Add only focused tests needed to cover the newly integrated strategy flow, including enabled/disabled and mixed Tool preferences, generation failure, and source preservation. A focused regression assertion now verifies the strategy-specific progress event on each actual summarisation stage.
 - [ ] Review and verify Slice 3 before considering the feature complete.
 
 **Explicitly out of scope:** changing strategy priority/order, changing the overflow trigger, moving Tool-result summarisation ahead of existing fallback paths, adding a cache, changing canonical history, or redesigning the summary-generation/reduction algorithm.
