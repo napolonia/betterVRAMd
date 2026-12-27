@@ -183,7 +183,19 @@ def test_tool_result_summary_is_saved_separately_and_bound_to_original_event(tmp
     ) is False
     assert len(database.list_tool_result_summaries(conversation_id)) == 1
 
-
+    # Upgrade existing Slice 3 databases: result summaries already carried the
+    # Tool-call identity, so migration can recover their original call JSON.
+    with sqlite3.connect(database.database_file) as connection:
+        connection.execute(
+            "DELETE FROM conversation_tool_call_summaries WHERE tool_event_id = ?",
+            (event["id"],),
+        )
+        connection.execute("PRAGMA user_version = 16")
+    migrated = ConversationDatabase(database.database_file)
+    migrated_catalog = migrated.list_tool_call_summaries(conversation_id)
+    assert len(migrated_catalog) == 1
+    assert migrated_catalog[0]["call"]["function"]["arguments"] == arguments
+    assert migrated_catalog[0]["result_summary"] == "README.md is ready."
 
 
 def test_tool_exchange_summary_persists_string_result_content(tmp_path):
