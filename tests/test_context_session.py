@@ -485,10 +485,16 @@ def test_message_summary_strategy_keeps_original_when_stored_summary_is_missing(
     assert snapshot["per_message_summary_substituted_ids"] == []
     result = store.handle_event(
         93,
-        validate_event("turn-summary-missing", model_position_count=1000),
+        validate_event("turn-summary-missing", model_position_count=2000),
     )
-    assert result == {"decision": "accept"}
-    assert store.get_session("turn-summary-missing")["per_message_summary_lookup_attempted"] is False
+    assert result["decision"] == "revise"
+    snapshot = store.get_session("turn-summary-missing")
+    assert snapshot["per_message_summary_lookup_attempted"] is True
+    assert snapshot["per_message_summary_checked_ids"] == ["old-user"]
+    assert snapshot["per_message_summary_hit_ids"] == []
+    assert snapshot["per_message_summary_missing_ids"] == ["old-user"]
+    assert snapshot["original_messages"] == messages
+    assert result["messages"] == [messages[-1]]
 
 
 def test_managed_session_retains_detached_candidate_and_pinned_request_context():
@@ -3177,13 +3183,13 @@ def test_message_summary_aggregation_uses_oldest_message_trim_as_fallback():
 
     assert first["decision"] == "revise"
     assert len(first["messages"]) == 2
-    assert "#1 Summary for oldest." not in first["messages"][0]["content"]
+    assert "#1 Summary for oldest." in first["messages"][0]["content"]
     assert "#2 Summary for newer." in first["messages"][0]["content"]
     assert first["messages"][-1] == messages[-1]
     snapshot = store.get_session("turn-summary-aggregation-trim")
-    assert snapshot["compacted_message_ids"] == ["oldest"]
+    assert snapshot["compacted_message_ids"] == []
     assert [entry["message_id"] for entry in snapshot["aggregated_history_entries"]] == [
-        "newer",
+        "oldest", "newer",
     ]
 
     second = store.handle_event(
@@ -3191,10 +3197,27 @@ def test_message_summary_aggregation_uses_oldest_message_trim_as_fallback():
         validate_event(
             "turn-summary-aggregation-trim",
             revision=1,
+            model_position_count=2000,
+        ),
+    )
+    assert second["decision"] == "revise"
+    assert "#1 Summary for oldest." not in second["messages"][0]["content"]
+    assert "#2 Summary for newer." in second["messages"][0]["content"]
+    snapshot = store.get_session("turn-summary-aggregation-trim")
+    assert snapshot["compacted_message_ids"] == ["oldest"]
+    assert [entry["message_id"] for entry in snapshot["aggregated_history_entries"]] == [
+        "newer",
+    ]
+
+    third = store.handle_event(
+        95,
+        validate_event(
+            "turn-summary-aggregation-trim",
+            revision=2,
             model_position_count=1000,
         ),
     )
-    assert second == {"decision": "accept"}
+    assert third == {"decision": "accept"}
 
 
 def test_message_summary_aggregation_is_preserved_across_context_stages():
