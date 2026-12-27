@@ -176,6 +176,8 @@ Do not investigate or change implementation today. Resume this slice tomorrow an
 - [ ] Keep this slice diagnostic and narrowly scoped. Do not introduce new security restrictions, arbitrary summary-size limits, or inference gates. Do not weaken existing source-identity validation to make publication succeed.
 
 
+- [ ] **Revisit summary persistence association requirements:** The user's hypothesis is that saving summaries may be unnecessarily constrained by associations beyond the chat itself. Investigate removing any such limitation: Tool-call JSON summaries and Tool-result summaries should not require associations beyond their owning chat. Review the data model, source identity checks, and publication/look-up paths before changing them. Preserve the association to the chat, but do not require extra linkage between a summary and a particular Tool call/result unless it is genuinely required by the intended design. Confirm the intended ownership model with the user before implementation if the existing schema or behaviour makes this ambiguous. This is a proposed direction to investigate tomorrow, not authorization to weaken validation blindly.
+
 ## 15. Parked / deferred work
 
 - P7 Library/PDF browser acceptance remains deferred by the user's earlier decision. Do not schedule it unless the user reauthorizes it.
