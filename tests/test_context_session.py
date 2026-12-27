@@ -3521,6 +3521,33 @@ def test_message_summary_aggregation_includes_tool_call_json_and_result_summary(
         if entry.get("tool_event_id")
     ] == ["event-tool-1", "event-tool-1"]
 
+    second = store.handle_event(
+        97,
+        validate_event(
+            "turn-tool-summary-aggregation",
+            revision=1,
+            model_position_count=2000,
+        ),
+    )
+    assert second["decision"] == "revise"
+
+    third = store.handle_event(
+        97,
+        validate_event(
+            "turn-tool-summary-aggregation",
+            revision=2,
+            model_position_count=2000,
+        ),
+    )
+    assert third["decision"] == "revise"
+    trimmed = store.get_session("turn-tool-summary-aggregation")
+    assert trimmed["compacted_tool_summary_count"] == 1
+    assert trimmed["compacted_tool_event_ids"] == ["event-tool-1"]
+    assert not any(
+        entry.get("tool_event_id") == "event-tool-1"
+        for entry in trimmed["aggregated_history_entries"]
+    )
+
 
 def test_message_summary_aggregation_is_preserved_across_context_stages():
     class MessageSummaryPersistence:
