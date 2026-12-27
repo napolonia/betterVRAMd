@@ -199,7 +199,7 @@ def test_historical_summarizer_can_disable_map_reduce_fallback():
         raise InferenceContextBudgetError("measured overflow")
 
     groups = [
-        [{"type": "text", "text": f"[CANONICAL USER MESSAGE id={index}]\\n" + ("detail " * 100)}]
+        [{"type": "text", "text": f"[CANONICAL USER MESSAGE id={index}]\n" + ("detail " * 100)}]
         for index in range(1, 4)
     ]
     with pytest.raises(InferenceContextBudgetError, match="measured overflow"):
@@ -506,7 +506,7 @@ def test_conversation_message_prompt_uses_one_shared_instruction_with_author_met
         source_type="conversation_message",
         source_identity={"message_id": "message-1", "role": role},
         purpose="conversation_message",
-        source_material=f"MESSAGE ROLE: {role}\\n\\n{source}",
+        source_material=f"MESSAGE ROLE: {role}\n\n{source}",
     )
 
     prompt = messages[1]["content"]
