@@ -1189,9 +1189,9 @@ class WorkerProcess:
                         if key[0] == turn_id
                     ]:
                         self._active_tool_summary_preferences.pop(key, None)
+            self._context_progress_callback = None
             if session_store is not None:
                 session_store.discard_turn(turn_id)
-            self._context_progress_callback = None
 
     def submit_tool_result(self, payload):
         """Deliver a Toolbox outcome to the logical turn running in this Worker."""
