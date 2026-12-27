@@ -88,7 +88,7 @@ class VRAMdConfig(BaseModel):
     context_summary_strategy4_enabled: bool = Field(
         default=False,
         description=(
-            "Use llama.cpp dedicated summary IPC for text-only per-message summaries; "
+            "Use llama.cpp dedicated summary IPC for text-only per-message and Tool-result summaries; "
             "when disabled, keep the existing normal chat-completion summary path."
         ),
     )
