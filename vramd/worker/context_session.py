@@ -687,13 +687,10 @@ class ManagedContextSessionStore:
                     original_provenance = session["original_provenance"]
                     revised_messages = copy.deepcopy(session["messages"])
                     revised_provenance = copy.deepcopy(session["provenance"])
-                    parsed_summaries: dict[str, dict[str, Any]] = {}
                     entries: list[dict[str, Any]] = []
                     ordinal = 0
 
-                    for index, (message, source) in enumerate(
-                        zip(original_messages, original_provenance)
-                    ):
+                    for message, source in zip(original_messages, original_provenance):
                         if not self._is_eligible_historical_message(message, source):
                             continue
                         message_id = source.get("message_id")
@@ -723,7 +720,6 @@ class ManagedContextSessionStore:
                                     message_id,
                                 )
                         if isinstance(parsed, Mapping):
-                            parsed_summaries[message_id] = parsed
                             if message_id not in session["per_message_summary_hit_ids"]:
                                 session["per_message_summary_hit_ids"].append(message_id)
                         elif message_id not in session["per_message_summary_missing_ids"]:
@@ -832,9 +828,9 @@ class ManagedContextSessionStore:
                     isinstance(session.get("canonical_history_source_manifest"), Mapping)
                     and isinstance(session.get("canonical_history_source_messages"), list)
                 )
-                # Reuse a verified persisted summary before accepting the full
-                # candidate. A cache hit is a context substitution, not summary
-                # generation; native measures the revised candidate next.
+                # Reuse a verified persisted summary only after the original
+                # candidate exceeds budget. A cache hit is a context substitution,
+                # not summary generation; native measures the revised candidate next.
                 if self._summarization_enabled and not session["summary_lookup_attempted"]:
                     session["summary_lookup_attempted"] = True
                     logger.debug(
