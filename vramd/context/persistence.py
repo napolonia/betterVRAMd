@@ -71,6 +71,15 @@ class ContextSummaryPersistenceAdapter:
             logger.warning("Per-message summary publication failed.", exc_info=True)
             return False
 
+    def list_tool_call_summaries(self, conversation_id: str) -> list[dict[str, Any]]:
+        """Load source-verified Tool-call JSON and any saved result summaries."""
+        try:
+            database = self._database_provider()
+            return database.list_tool_call_summaries(conversation_id)
+        except Exception:
+            logger.warning("Tool-call summary lookup failed; treating it as unavailable.")
+            return []
+
     def load_active_tool_result_summary(
         self,
         tool_event_id: str,
