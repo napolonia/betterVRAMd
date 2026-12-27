@@ -358,7 +358,7 @@ def _read_user_config_overrides(path: Path | None = None) -> dict:
         raise ValueError("The user configuration override file is unreadable or invalid.") from exc
     if not isinstance(data, dict):
         raise ValueError("The user configuration override file must contain an object.")
-    # Migrate the persisted Strategy 4 field name in memory. The next settings
+    # Migrate the persisted pre-rename field name in memory. The next settings
     # save writes only the canonical Dedicated IPC field name.
     legacy_key = "context_summary_strategy4_enabled"
     canonical_key = "context_dedicated_ipc_enabled"
