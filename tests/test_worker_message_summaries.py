@@ -101,8 +101,9 @@ def test_worker_prepares_only_the_current_user_message_summary(monkeypatch):
     assert database.lookup_calls == []
     assert database.summaries.get("user-1") is None
     assert database.summaries.get("assistant-1") is None
+    # The generated summary is longer than the incoming message, so retain the source.
     assert database.summaries.get("current-user") == (
-        "d" * 64, "A compact per-message summary."
+        "d" * 64, "Incoming prompt."
     )
     assert database.summaries.get("not-selected") is None
 
@@ -729,7 +730,8 @@ def test_worker_bounds_summary_budget_to_parallel_slot_when_chat_limit_exceeds_i
     assert captured["context_capacity"] == 2048
     assert captured["max_tokens"] == 512
     assert captured["max_input_tokens"] == 1433
-    assert result == "A compact summary."
+    # The formatted summary is longer than "Hello", so retain the original.
+    assert result == "Hello"
 
 
 
