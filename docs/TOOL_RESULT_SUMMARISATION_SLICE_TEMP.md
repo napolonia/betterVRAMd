@@ -113,6 +113,8 @@ Implementation record:
 
 ### Slice 3 — Integrate Tool-call/result flow into Context summary strategies
 
+**Status:** Implemented, reviewed, and user-validated; closed.
+
 **Agreed scope:** Add the existing active Tool-result summarisation flow to the Context summary-strategy integration. This is additive integration only. Preserve the current trigger, fallback ordering, reduction behaviour, source handling, candidate substitution, and failure behaviour. Do not redesign or reorder the existing strategies.
 
 - [x] Trace the existing summary-strategy integration and identify the precise missing Tool-call/result wiring: the active Tool-result reduction already occupied the agreed fallback position, but had no strategy-specific progress event.
@@ -123,8 +125,8 @@ Implementation record:
 - [x] Preserve current behaviour when no eligible result exists, summary generation fails, or the candidate remains over budget; existing tests cover ineligible/failed results and generation failure.
 - [x] Keep active Tool-result summaries uncached. Completed-chat history summaries remain the existing reuse mechanism after inference terminates; reviewed the active path and confirmed it has no cache.
 - [x] Keep Dedicated Summary independent from active inference-context summarisation; the Worker configuration and execution paths remain separate.
-- [ ] Add only focused tests needed to cover the newly integrated strategy flow, including enabled/disabled and mixed Tool preferences, generation failure, and source preservation. Existing tests cover those behaviours; a new regression also verifies the global active-strategy gate suppresses both generation and progress when disabled. The focused progress assertion verifies the event on each actual summarisation stage. Awaiting the user's run of the new gate test.
-- [ ] Review and verify Slice 3 before considering the feature complete.
+- [x] Add only focused tests needed to cover the newly integrated strategy flow, including enabled/disabled and mixed Tool preferences, generation failure, and source preservation. Existing tests cover those behaviours; the global active-strategy gate regression verifies disabled mode suppresses both generation and progress. The focused progress regression verifies the event on each actual summarisation stage. User validation: both focused tests passed.
+- [x] Review and verify Slice 3 before considering the feature complete. User validation: progress-event regression **1 passed**; global-gate-off regression **1 passed**. Code review confirmed the agreed fallback order, original-source preservation, candidate-only substitution, failure handling, uncached active summaries, and separation from Dedicated Summary. Slice 3 is closed.
 
 **Explicitly out of scope:** changing strategy priority/order, changing the overflow trigger, moving Tool-result summarisation ahead of existing fallback paths, adding a cache, changing canonical history, or redesigning the summary-generation/reduction algorithm.
 
