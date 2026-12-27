@@ -129,6 +129,26 @@ Implementation record:
 
 **Summary reuse decision:** Active Tool-result summaries are not cached. Within an active inference, each required summary is generated from the pinned original result. Once inference terminates completely, the completed chat summary is retained in history; a newly started Worker for that chat can reuse that persisted history summary. This existing history-level reuse is sufficient and does not justify a separate active Tool-result summary cache.
 
+### Slice 3.a — Library page search and preview fix (independent WebUI work)
+
+**Status:** Planned as an independent UI slice. It is unrelated to Tool-result summarisation and must not alter Slice 3 or Context Management behaviour.
+
+**Scope:**
+
+- [ ] Add a search field to the **Library** page that filters the displayed image/document list by name and type.
+- [ ] Make matching case-insensitive and update the visible list as the user types.
+- [ ] Ensure the filter searches the item's displayed name and its actual type/category (for example, image or document), without changing the underlying Library contents or selection state.
+- [ ] Preserve the existing empty-library state and provide a clear no-matches state when a query returns no items.
+- [ ] Investigate the Library preview URL lifecycle and the server's Content Security Policy.
+- [ ] Fix image previews that currently use a `blob:` object URL but are blocked by `img-src 'self' data:`. The example browser error identifies the missing `blob:` source allowance; verify the correct CSP directive and preview lifecycle before choosing the smallest safe fix.
+- [ ] Ensure preview works for supported Library image types and that object URLs are released/revoked at the appropriate lifecycle point, without invalidating an image while it is still displayed.
+- [ ] Add focused WebUI/API regression coverage for filtering and preview behaviour, including the CSP policy where appropriate.
+- [ ] User verifies the Library search and actual image preview in the running WebUI.
+
+**Explicitly out of scope:** changes to Library storage/API semantics, document parsing/rendering redesign, unrelated Library UI changes, and all Tool-result summarisation or Context Management behaviour.
+
+**Acceptance:** Users can quickly find images and documents by name or type, and selecting Preview displays the actual image instead of a broken/blocked preview. The browser console has no CSP violation for the preview image.
+
 ### Slice 4 — End-to-end verification and documentation
 
 - [ ] Exercise a complete chat turn with an enabled Tool and a large result.
