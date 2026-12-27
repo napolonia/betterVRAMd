@@ -191,6 +191,63 @@ def test_worker_subprocess_receives_cancel_and_is_reaped(monkeypatch, tmp_path, 
 
 
 
+
+def test_worker_context_event_uses_trusted_per_tool_summary_preferences():
+    worker = WorkerProcess(VRAMdConfig(context_management_mode="managed"))
+    captured = []
+    worker._context_session_store = SimpleNamespace(
+        handle_event=lambda request_id, event: captured.append((request_id, event)) or event
+    )
+    worker._active_tool_summary_preferences[("turn-1", "call-enabled")] = True
+    worker._active_tool_summary_preferences[("turn-1", "call-disabled")] = False
+
+    event = {
+        "type": "context_prepare",
+        "turn_id": "turn-1",
+        "active_tool_results": [
+            {"tool_call_id": "call-enabled", "status": "completed", "summary_enabled": False},
+            {"tool_call_id": "call-disabled", "status": "completed", "summary_enabled": True},
+            {"tool_call_id": "call-unknown", "status": "completed", "summary_enabled": True},
+        ],
+    }
+    result = worker._handle_managed_context_event(91, event)
+
+    assert result["active_tool_results"] == [
+        {"tool_call_id": "call-enabled", "status": "completed", "summary_enabled": True},
+        {"tool_call_id": "call-disabled", "status": "completed", "summary_enabled": False},
+        {"tool_call_id": "call-unknown", "status": "completed", "summary_enabled": False},
+    ]
+    assert event["active_tool_results"][0]["summary_enabled"] is False
+    assert captured[0][0] == 91
+
+
+def test_worker_tool_result_keeps_summary_preference_out_of_native_payload():
+    worker = WorkerProcess(VRAMdConfig())
+    backend = SimpleNamespace(
+        is_ready=lambda: True,
+        submit_tool_result=Mock(return_value={"accepted": True}),
+    )
+    worker._process = SimpleNamespace(poll=lambda: None)
+    worker._backend = backend
+
+    result = worker.submit_tool_result({
+        "turn_id": "turn-1",
+        "tool_call_id": "call-1",
+        "status": "completed",
+        "content": "{\\"value\\":1}",
+        "summary_enabled": True,
+    })
+
+    assert result == {"accepted": True}
+    backend.submit_tool_result.assert_called_once_with({
+        "turn_id": "turn-1",
+        "tool_call_id": "call-1",
+        "status": "completed",
+        "content": "{\\"value\\":1}",
+    })
+    assert worker._active_tool_summary_preferences[("turn-1", "call-1")] is True
+
+
 def test_worker_readiness_requires_live_process_awake_state_and_ready_backend():
     config = VRAMdConfig()
     worker = WorkerProcess(config)
@@ -230,6 +287,7 @@ def test_logical_turn_cleanup_discards_transient_context_state(dispatch_error):
     turn_id = "turn-cleanup"
     store = worker._context_session_store
     assert store is not None
+    worker._active_tool_summary_preferences[(turn_id, "call-1")] = True
     store._sessions[turn_id] = {
         "turn_id": turn_id,
         "policy": {
@@ -270,3 +328,4 @@ def test_logical_turn_cleanup_discards_transient_context_state(dispatch_error):
 
     assert store.get_session(turn_id) is None
     assert turn_id not in store.active_turn_ids
+    assert (turn_id, "call-1") not in worker._active_tool_summary_preferences
