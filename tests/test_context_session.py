@@ -276,9 +276,14 @@ def test_message_summary_strategy_uses_summaries_for_history_and_full_current_us
 def test_message_summary_strategy_accepts_candidate_that_already_fits(caplog):
     caplog.set_level("DEBUG")
     class MessageSummaryPersistence:
+        def __init__(self):
+            self.load_calls = []
+
         def load_message_summary(self, message_id, source_fingerprint):
+            self.load_calls.append(message_id)
             return f"Summary for {message_id}."
 
+    persistence = MessageSummaryPersistence()
     messages = [
         {"role": "user", "content": "Oldest full user prompt"},
         {"role": "assistant", "content": "Oldest full assistant answer"},
@@ -314,8 +319,9 @@ def test_message_summary_strategy_accepts_candidate_that_already_fits(caplog):
         "dependencies": [],
     }
     store = ManagedContextSessionStore(
-        summary_persistence=MessageSummaryPersistence(),
+        summary_persistence=persistence,
         message_summaries_enabled=True,
+        message_summary_aggregation_enabled=True,
     )
     store.handle_event(92, prepare_event(
         "turn-message-fit",
@@ -335,6 +341,8 @@ def test_message_summary_strategy_accepts_candidate_that_already_fits(caplog):
     assert snapshot["provenance"] == provenance
     assert snapshot["per_message_summary_lookup_attempted"] is False
     assert snapshot["per_message_summary_checked_ids"] == []
+    assert persistence.load_calls == []
+    assert snapshot["message_summary_aggregation_applied"] is False
     assert snapshot["compacted_message_ids"] == []
     assert "phase=inference_context_ready" in caplog.text
     assert "summary_message_ids=" in caplog.text
@@ -834,7 +842,7 @@ def test_context_pressure_without_enabled_strategy_fails_without_trimming_or_gen
 
     decision = store.handle_event(
         41,
-        validate_event(model_position_count=4096),
+        validate_event(model_position_count=1900),
     )
 
     assert decision["decision"] == "fail"
