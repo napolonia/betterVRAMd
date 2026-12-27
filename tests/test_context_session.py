@@ -2349,6 +2349,7 @@ def test_canonical_summary_is_generated_before_pruning_and_replaces_exact_histor
             "origin": "native_tool_result",
             "turn_id": turn_id,
             "status": "completed",
+            "summary_enabled": True,
             "message_index": 4,
             "role": "tool",
             "tool_call_ids": ["active-call"],
