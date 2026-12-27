@@ -210,10 +210,9 @@ def test_startup_repairs_legacy_tool_event_table_without_cascade(tmp_path):
     # constraint, even though its schema version is already current.
     with sqlite3.connect(database.database_file) as connection:
         connection.execute("PRAGMA foreign_keys = OFF")
-        connection.execute("ALTER TABLE tool_events RENAME TO tool_events_current")
         connection.execute(
             """
-            CREATE TABLE tool_events (
+            CREATE TABLE tool_events_legacy (
                 id TEXT PRIMARY KEY,
                 conversation_id TEXT NOT NULL,
                 request_id TEXT,
@@ -231,7 +230,7 @@ def test_startup_repairs_legacy_tool_event_table_without_cascade(tmp_path):
         )
         connection.execute(
             """
-            INSERT INTO tool_events (
+            INSERT INTO tool_events_legacy (
                 id, conversation_id, request_id, plugin_id, component_id,
                 action_id, status, arguments_json, result_json, error_json,
                 created_at, updated_at
@@ -240,18 +239,19 @@ def test_startup_repairs_legacy_tool_event_table_without_cascade(tmp_path):
                 id, conversation_id, request_id, plugin_id, component_id,
                 action_id, status, arguments_json, result_json, error_json,
                 created_at, updated_at
-            FROM tool_events_current
+            FROM tool_events
             """
         )
         connection.execute(
             """
-            INSERT INTO tool_events
+            INSERT INTO tool_events_legacy
             SELECT ?, ?, NULL, 'sample.plugin', 'sample_tool', 'read',
                    'completed', '{}', '{}', NULL, 1.0, 1.0
             """,
             (orphan_id, "deleted-conversation"),
         )
-        connection.execute("DROP TABLE tool_events_current")
+        connection.execute("DROP TABLE tool_events")
+        connection.execute("ALTER TABLE tool_events_legacy RENAME TO tool_events")
 
     repaired = ConversationDatabase(database.database_file)
     assert repaired.list_tool_events(conversation_id) == [event]
