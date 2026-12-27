@@ -796,7 +796,7 @@ class LlamaCppBackend(InferenceBackend):
         except InferenceRequestError as exc:
             details = getattr(exc, "details", None)
             logger.debug(
-                "[SUMMARY_TRACE] strategy=4 IPC error code=%r message=%r details=%s",
+                "[SUMMARY_TRACE] dedicated_ipc error code=%r message=%r details=%s",
                 getattr(exc, "code", None),
                 str(exc),
                 json.dumps(dict(details), ensure_ascii=False, sort_keys=True, default=str)
@@ -896,7 +896,7 @@ class LlamaCppBackend(InferenceBackend):
             raise mark_generation_failed(exc) from exc
 
         logger.debug(
-            "[SUMMARY_TRACE] strategy=4 IPC response=%s",
+            "[SUMMARY_TRACE] dedicated_ipc response=%s",
             json.dumps(dict(response), ensure_ascii=False, sort_keys=True, default=str),
         )
         summary = response.get("summary")
