@@ -174,17 +174,17 @@ def test_worker_does_not_split_or_retry_actual_h5_message_after_input_budget_err
     [
         (
             "H5-CACHE-REUSE-COMPLETE",
-            "Preserve exact short answers and completion strings verbatim.",
+            "Keep exact titles, names, quotations, identifiers, and values.",
             "CONTEXT\n- H5-CACHE-REUSE-COMPLETE",
         ),
         (
             "The story is titled The Whispering Willow.",
-            "Preserve titles, named entities, quoted wording, and exact identifiers.",
+            "Keep exact titles, names, quotations, identifiers, and values.",
             "CONTEXT\n- The story is titled The Whispering Willow.",
         ),
     ],
 )
-def test_worker_assistant_summary_prompt_preserves_short_answers_and_titles(
+def test_worker_assistant_summary_uses_shared_message_prompt_and_preserves_source_details(
     monkeypatch, assistant_text, required_prompt_text, summary_text
 ):
     config = SimpleNamespace(
@@ -218,7 +218,8 @@ def test_worker_assistant_summary_prompt_preserves_short_answers_and_titles(
 
     prompt = captured["prompt"]
     assert "Summarize this single message" in prompt
-    assert "Summarize only what the assistant actually said" in prompt
+    assert "Source author: assistant." in prompt
+    assert "Summarize only this source message, regardless of who authored it." in prompt
     assert required_prompt_text in prompt
     assert assistant_text in prompt
     assert result == summary_text.split("\n", 1)[1].removeprefix("- ")
