@@ -3002,10 +3002,6 @@ class ManagedContextSessionStore:
                 "summary": summary_diagnostics,
                 "compacted_message_count": session.get("compacted_message_count", 0),
                 "compacted_message_count": compacted_message_count,
-                "compacted_tool_summary_count": session.get("compacted_tool_summary_count", 0),
-                "compacted_tool_event_ids": copy.deepcopy(
-                    session.get("compacted_tool_event_ids", [])
-                ),
                 # Message-granular compaction no longer counts whole turns.
                 "compacted_turn_count": 0,
                 "last_stage": None,
