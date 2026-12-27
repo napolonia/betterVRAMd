@@ -363,11 +363,6 @@ class ManagedContextSessionStore:
             current.get("message_summary_aggregation_applied", False)
             if current is not None else False
         )
-        if self._message_summaries_enabled and self._summary_persistence is None:
-            raise ContextSessionError(
-                "Per-message summary strategy is enabled but summary storage is unavailable."
-            )
-
         if per_message_lookup_attempted:
             logger.debug(
                 "[CONTEXT_TRACE] phase=per_message_summary_lookup request=%s turn=%s stage=%s sequence=%s checked_ids=%s hit_ids=%s missing_ids=%s substituted_ids=%s aggregated_ids=%s",
@@ -683,6 +678,10 @@ class ManagedContextSessionStore:
                     self._message_summaries_enabled
                     and not session["per_message_summary_lookup_attempted"]
                 ):
+                    if self._summary_persistence is None:
+                        raise ContextSessionError(
+                            "Per-message summary strategy is enabled but summary storage is unavailable."
+                        )
                     original_messages = session["original_messages"]
                     original_provenance = session["original_provenance"]
                     revised_messages = copy.deepcopy(session["messages"])
