@@ -506,7 +506,7 @@ def test_conversation_message_prompt_uses_shared_compaction_instructions_without
         source_type="conversation_message",
         source_identity={"message_id": "message-1", "role": role},
         purpose="conversation_message",
-        source_material=f"MESSAGE ROLE: {role}\n\n{source}",
+        source_material=source,
     )
 
     prompt = messages[1]["content"]
@@ -518,6 +518,7 @@ def test_conversation_message_prompt_uses_shared_compaction_instructions_without
     assert "Omit empty sections entirely." in prompt
     assert "preserve its exact wording rather than expanding it" in prompt
     assert "Source author:" not in prompt
+    assert "MESSAGE ROLE:" not in prompt
     assert source in prompt
 
 
