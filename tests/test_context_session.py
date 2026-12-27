@@ -1322,6 +1322,7 @@ def test_context_pressure_summarizes_only_completed_active_tool_results_from_ori
         },
     ]
     generated = []
+    progress_events = []
 
     def generate(summary_messages, **kwargs):
         prompt = summary_messages[1]["content"]
@@ -1335,6 +1336,7 @@ def test_context_pressure_summarizes_only_completed_active_tool_results_from_ori
     store = ManagedContextSessionStore(
         summarization_enabled=True,  # Explicit opt-in for active Tool-result summary tests.
         summary_generator=generate,
+        summary_progress_callback=lambda stage, message: progress_events.append((stage, message)),
     )
     prepared = prepare_event(turn_id, messages=messages, provenance=provenance)
     store.handle_event(71, prepared)
@@ -1346,6 +1348,10 @@ def test_context_pressure_summarizes_only_completed_active_tool_results_from_ori
 
     assert outcome["decision"] == "revise"
     assert len(generated) == 1
+    assert progress_events == [(
+        "active_tool_result_summary",
+        "Summarizing Tool results.",
+    )]
     assert generated[0][1]["request_tag"] == 71
     assert outcome["messages"][2]["role"] == "tool"
     assert outcome["messages"][2]["tool_call_id"] == "call-1"
@@ -1387,6 +1393,10 @@ def test_context_pressure_summarizes_only_completed_active_tool_results_from_ori
     )
     assert second_outcome["decision"] == "revise"
     assert len(generated) == 2
+    assert progress_events == [
+        ("active_tool_result_summary", "Summarizing Tool results."),
+        ("active_tool_result_summary", "Summarizing Tool results."),
+    ]
     assert second_outcome["provenance"][2]["origin"] == "native_tool_result_summary"
     assert second_outcome["provenance"][2]["source_sha256"] == (
         outcome["provenance"][2]["source_sha256"]
