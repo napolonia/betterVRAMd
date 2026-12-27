@@ -57,8 +57,12 @@ class ManagedContextSessionStore:
         message_summary_aggregation_enabled: bool = False,
         summarization_enabled: bool = False,
         active_tool_summarization_enabled: bool | None = None,
+        summary_progress_callback: Any | None = None,
     ) -> None:
         self._lock = threading.RLock()
+        self._summary_progress_callback = (
+            summary_progress_callback if callable(summary_progress_callback) else None
+        )
         self._sessions: dict[str, dict[str, Any]] = {}
         self._canonical_history_sources: dict[str, dict[str, Any]] = {}
         self._summary_persistence = summary_persistence
@@ -1495,6 +1499,7 @@ class ManagedContextSessionStore:
         replacements: dict[int, tuple[dict[str, Any], dict[str, Any]]] = {}
         summarized_call_ids: list[str] = []
         attempted_count = 0
+        progress_reported = False
         try:
             for call_id, source in eligible:
                 index = candidate_positions.get(call_id)
@@ -1542,6 +1547,12 @@ class ManagedContextSessionStore:
                     result_content=original_message["content"],
                 )
                 attempted_count += 1
+                if not progress_reported and self._summary_progress_callback is not None:
+                    self._summary_progress_callback(
+                        "active_tool_result_summary",
+                        "Summarizing Tool results.",
+                    )
+                    progress_reported = True
                 summarizer = ContextSummarizer(self._summary_generator_for_session(session))
 
                 def summarize_material(material: str):
