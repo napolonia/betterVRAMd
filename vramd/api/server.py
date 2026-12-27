@@ -3552,6 +3552,7 @@ class BetterVRAMdAPI:
             status=result_status,
             content=content,
             summary_enabled=summary_enabled,
+            tool_event_id=tool_event_id if isinstance(tool_event_id, str) else None,
         )
         if not delivered:
             raise RuntimeError("The originating live Worker turn is no longer registered.")
