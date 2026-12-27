@@ -1,7 +1,7 @@
 # Tool-result Summarisation — Slice Plan (TEMP)
 
 **Branch:** `vmm-sleep-wake`  
-**Status:** Slices 0, 1, 2, and independent Slice 2.a are complete and user-validated. Independent History UI work is recorded as Slice 2.b. Slice 3 is undergoing final verification; Slice 3.b is planned for the Dedicated IPC rename.
+**Status:** Slices 0, 1, 2, 2.a, 2.b, and 3 are complete and user-validated. Slice 3.b is the next planned implementation slice for the Dedicated IPC rename.
 
 ## Goal
 
@@ -116,7 +116,7 @@ Implementation record:
 
 ### Slice 3 — Save Tool-call JSON and Tool-result summaries
 
-**Status:** Implementation updated; awaiting user validation.
+**Status:** Implemented, regression-tested, and user-validated; closed.
 
 **Required flow:**
 
@@ -157,15 +157,28 @@ Implementation record:
 
 **Remaining verification checklist:**
 
-- [ ] Verify a Tool-call JSON summary is saved before execution, including calls awaiting approval.
-- [ ] Verify call JSON is saved even when `summary_enabled` is false or absent.
-- [ ] Verify only completed results from opted-in Tools generate result summaries.
-- [ ] Verify result summaries contain result-derived content and remain bound to the exact original call arguments and result.
-- [ ] Verify the catalog shows call JSON and result summaries separately, linked by Tool event and call ID.
-- [ ] Verify aggregation includes both records in the correct conversation order without changing its existing trigger.
-- [ ] Verify Dedicated IPC is used for Tool-result summaries when Strategy 4 is enabled and normal chat IPC is used otherwise.
-- [ ] Verify canonical Tool-call messages, Tool-result messages, and durable Tool events remain unchanged.
-- [ ] User runs the agreed targeted tests and reviews the results before Slice 3 is closed.
+- [x] Verify a Tool-call JSON summary is saved before execution, including calls awaiting approval.
+- [x] Verify call JSON is saved even when `summary_enabled` is false or absent.
+- [x] Verify only completed results from opted-in Tools generate result summaries.
+- [x] Verify result summaries contain result-derived content and remain bound to the exact original call arguments and result.
+- [x] Verify the catalog shows call JSON and result summaries separately, linked by Tool event and call ID.
+- [x] Verify aggregation includes both records in the correct conversation order without changing its existing trigger.
+- [x] Verify Dedicated IPC is used for Tool-result summaries when Strategy 4 is enabled and normal chat IPC is used otherwise.
+- [x] Verify canonical Tool-call messages, Tool-result messages, and durable Tool events remain unchanged.
+- [x] User ran the agreed focused regression command (392 passed) and reviewed the result; Slice 3 is closed.
+
+**User validation record:**
+
+```bash
+.venv/bin/python -m pytest \
+  tests/test_conversation_tool_events.py \
+  tests/test_context_session.py \
+  tests/test_worker_process_integration.py \
+  tests/test_api_server.py \
+  tests/test_conversation_database.py
+```
+
+Result: **392 passed in 160.30s**. The previously reported 8 failures are resolved. The user also reports the JavaScript regression suite passed **86/86** in the preceding validation run. The assistant did not execute tests.
 
 ### Slice 3.b — Rename Strategy 4 to Dedicated IPC everywhere
 
