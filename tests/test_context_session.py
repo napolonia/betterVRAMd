@@ -2528,7 +2528,7 @@ def test_worker_trims_oldest_historical_message_one_at_a_time_until_summary_fits
 
     fits = store.handle_event(91, validate_event(turn_id))
     assert fits == {"decision": "accept"}
-    assert persistence.load_calls == [(conversation_id, 42)]
+    assert persistence.load_calls == []
     assert persistence.published == []
 
     pressure = store.handle_event(
@@ -2536,6 +2536,7 @@ def test_worker_trims_oldest_historical_message_one_at_a_time_until_summary_fits
         validate_event(turn_id, model_position_count=4096),
     )
     assert pressure["decision"] == "revise"
+    assert persistence.load_calls == [(conversation_id, 42)]
     assert pressure["provenance"][2]["kind"] == "historical_summary"
     assert pressure["provenance"][2]["source_message_ids"] == ["old-assistant"]
     assert pressure["messages"][:2] == messages[:2]
@@ -2689,7 +2690,7 @@ def test_canonical_cached_summary_reuses_verified_prefix_without_generation():
     store.handle_event(91, event)
 
     outcome = store.handle_event(
-        91, validate_event(turn_id)
+        91, validate_event(turn_id, model_position_count=4096)
     )
 
     assert outcome["decision"] == "revise"
