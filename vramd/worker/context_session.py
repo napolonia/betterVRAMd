@@ -1034,6 +1034,14 @@ class ManagedContextSessionStore:
                         session, measurements, usable_budget, safety_margin
                     )
 
+                # With no enabled context strategy, preserve the complete
+                # conversation and report the overflow instead of silently reducing
+                # output or trimming history.
+                if not self._message_summaries_enabled and not self._summarization_enabled:
+                    return self._budget_exceeded(
+                        session, measurements, usable_budget, safety_margin
+                    )
+
                 # Preserve the opt-in summary/cache/trim strategy when the
                 # prompt exceeds the input budget. Dynamic output clamping is the
                 # fallback only after those existing context-management paths.
@@ -1047,13 +1055,6 @@ class ManagedContextSessionStore:
                         safety_margin,
                     )
                     return accept_decision
-
-                # With no enabled context strategy, preserve the complete
-                # conversation and report the overflow instead of silently trimming it.
-                if not self._message_summaries_enabled and not self._summarization_enabled:
-                    return self._budget_exceeded(
-                        session, measurements, usable_budget, safety_margin
-                    )
 
                 # The active trim strategy is deliberately message-granular.
                 # Apply it to canonical and legacy sessions alike, then let native
