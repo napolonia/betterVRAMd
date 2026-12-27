@@ -128,7 +128,15 @@ Implementation record:
 
 **Out of scope:** Tool-call summarisation, changes to ordinary user/assistant message summaries, changes to Dedicated Summary, changes to Context Management triggers or strategy ordering, and requiring Context Management to substitute or otherwise consume the Tool-result summary.
 
-**Implementation checklist:**
+**Implementation and regression coverage added (not yet run):**
+
+- [x] Add a context-session test proving an opted-in result is summarised and persisted while the original conversation candidate already fits.
+- [x] Add a database test proving the separate summary is stored, source-bound, retrievable, and does not mutate Tool arguments or result.
+- [x] Extend the Chat Summaries UI test to cover the Tool-result summary section and Tool identity fields.
+- [x] Add `[TOOL_SUMMARY_TRACE]` diagnostics for feature gating, eligibility, cache hit/miss, generation start, saved/not-saved, reuse, and failure.
+- [x] Add a Worker handoff diagnostic showing turn, call, event, and effective preference without logging arguments or result content.
+
+**Remaining verification checklist:**
 
 - [ ] Verify durable Tool-call and original Tool-result records remain unchanged.
 - [ ] Verify opted-in completed Tool results generate a separate summary regardless of context pressure.
@@ -137,7 +145,9 @@ Implementation record:
 - [ ] Verify disabled/default/override behaviour.
 - [ ] Verify the Chat Summaries popup displays the saved summary with the correct Tool identity.
 - [ ] Verify summary generation or persistence failure does not alter the original Tool records or fail the chat.
-- [ ] Add focused regression coverage for the above and review results with the user before closing Slice 3.
+- [x] Add focused regression coverage for proactive generation, separate persistence, source binding, canonical record preservation, and popup rendering.
+- [ ] Add/confirm any missing coverage for explicit Toolbox override and approval-resumed handoff.
+- [ ] Run the agreed targeted tests and review results with the user before closing Slice 3.
 
 ### Slice 4 — End-to-end verification and documentation
 
@@ -155,7 +165,9 @@ Implementation record:
 - `vramd/worker/context_session.py` captures completed active-turn Tool results in `_collect_active_tool_result_sources`. It links each result to the assistant Tool-call name, Tool-call ID, turn ID, completion status, original message, and provenance.
 - Tool continuation is accepted as the next managed Context stage. `_extend_active_turn_provenance` derives trusted provenance for newly appended assistant Tool-call and Tool-result messages from active Tool outcome metadata; caller-supplied descriptors for those new rows are provisional.
 - The session pins the original Tool result separately in `active_tool_result_sources`. Candidate substitution changes only the inference candidate message and provenance. The pinned original remains available for later stages, and a later summary is generated from that original rather than from a prior summary.
-- Active Tool-result summarisation is an overflow-only reduction path. It runs after earlier Context reduction paths have been attempted, and only completed Tool results are eligible. Failed/denied Tool outcomes are not summarised.
+- The original active Tool-result implementation was an overflow-only reduction path. It generated a compact candidate representation only when Context pressure reached that fallback; that is the earlier work, not the new Slice 3 requirement.
+- Slice 3 adds a separate proactive summary lifecycle: when enabled for the Tool, a completed result is summarised and the derived artifact is saved against its durable Tool event even when the inference candidate already fits. The original Tool call and result remain unchanged.
+- The existing overflow candidate substitution remains a separate Context-reduction behavior. Slice 3 does not change its trigger, ordering, or require other Context strategies to consume the saved summary.
 - `vramd/worker/process.py` constructs the production `ManagedContextSessionStore` with historical `summarization_enabled=False` and `active_tool_summarization_enabled=True`. The active Tool-result strategy therefore has its own production gate and is independently enabled; historical-chat summarisation remains separately gated.
 - The summary generator is bound to the owning native model-turn request through `_summary_generator_for_session`, preserving request correlation for summary IPC.
 
