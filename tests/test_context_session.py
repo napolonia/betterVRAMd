@@ -1464,7 +1464,7 @@ def test_context_pressure_summarizes_only_completed_active_tool_results_from_ori
     assert len(generated) == 1
     assert progress_events == [(
         "active_tool_result_summary",
-        "Summarizing Tool results.",
+        "Summarizing Tool exchange.",
     )]
     assert generated[0][1]["request_tag"] == 71
     assert outcome["messages"][2]["role"] == "tool"
@@ -1509,8 +1509,8 @@ def test_context_pressure_summarizes_only_completed_active_tool_results_from_ori
     assert len(generated) == 2
     assert store.get_session(turn_id)["active_tool_summary_attempted_call_ids"] == ["call-1"]
     assert progress_events == [
-        ("active_tool_result_summary", "Summarizing Tool results."),
-        ("active_tool_result_summary", "Summarizing Tool results."),
+        ("active_tool_result_summary", "Summarizing Tool exchange."),
+        ("active_tool_result_summary", "Summarizing Tool exchange."),
     ]
     assert second_outcome["provenance"][2]["origin"] == "native_tool_result_summary"
     assert second_outcome["provenance"][2]["source_sha256"] == (
