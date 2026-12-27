@@ -434,29 +434,36 @@ class ConversationDatabase:
                         """
                     ).fetchall()
                     for legacy in legacy_rows:
-                        arguments = json.loads(legacy["arguments_json"])
-                        call_summary_json = self._serialize_tool_event_json(
-                            {
-                                "id": legacy["tool_call_id"],
-                                "type": "function",
-                                "function": {
-                                    "name": legacy["tool_name"],
-                                    "arguments": arguments,
+                        try:
+                            arguments = json.loads(legacy["arguments_json"])
+                            call_summary_json = self._serialize_tool_event_json(
+                                {
+                                    "id": legacy["tool_call_id"],
+                                    "type": "function",
+                                    "function": {
+                                        "name": legacy["tool_name"],
+                                        "arguments": arguments,
+                                    },
                                 },
-                            },
-                            limit=512 * 1024,
-                            field="legacy Tool-call summary",
-                        )
-                        source_identity_json = self._serialize_tool_event_json(
-                            {
-                                "tool_event_id": legacy["tool_event_id"],
-                                "tool_call_id": legacy["tool_call_id"],
-                                "tool_name": legacy["tool_name"],
-                                "call_arguments": arguments,
-                            },
-                            limit=512 * 1024,
-                            field="legacy Tool-call summary source",
-                        )
+                                limit=512 * 1024,
+                                field="legacy Tool-call summary",
+                            )
+                            source_identity_json = self._serialize_tool_event_json(
+                                {
+                                    "tool_event_id": legacy["tool_event_id"],
+                                    "tool_call_id": legacy["tool_call_id"],
+                                    "tool_name": legacy["tool_name"],
+                                    "call_arguments": arguments,
+                                },
+                                limit=512 * 1024,
+                                field="legacy Tool-call summary source",
+                            )
+                        except (TypeError, ValueError, json.JSONDecodeError):
+                            logger.warning(
+                                "Skipping legacy Tool-call summary backfill for event %s.",
+                                legacy["tool_event_id"],
+                            )
+                            continue
                         connection.execute(
                             """
                             INSERT OR IGNORE INTO conversation_tool_call_summaries(
