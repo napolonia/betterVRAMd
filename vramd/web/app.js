@@ -6990,7 +6990,7 @@
     addText(
       content,
       "p",
-      "Read-only view of persisted summaries. Tool calls and original Tool results remain unchanged. Each opted-in completed Tool result has a separate saved summary linked to its Tool call.",
+      "Read-only view of persisted summaries. Tool calls and original Tool results remain unchanged. Each opted-in completed Tool result has a separate saved summary linked to its Tool call. This view does not track whether a saved summary was selected for a particular inference.",
       "context-message-summary-explainer"
     );
 
