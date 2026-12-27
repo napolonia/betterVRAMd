@@ -1488,7 +1488,7 @@ def test_context_pressure_summarizes_only_completed_active_tool_results_from_ori
     store.handle_event(71, continuation)
     continued = store.get_session(turn_id)
     assert continued["active_tool_result_sources"]["call-1"]["message"]["content"] == original_result
-    assert continued["active_tool_summary_attempted_call_ids"] == ["call-1"]
+    assert continued["active_tool_summary_attempted_call_ids"] == []
     assert continued["provenance"][2]["origin"] == "native_tool_result_summary"
 
     # A later Tool-resumed stage may need a different level of detail. It must
@@ -1504,6 +1504,7 @@ def test_context_pressure_summarizes_only_completed_active_tool_results_from_ori
     )
     assert second_outcome["decision"] == "revise"
     assert len(generated) == 2
+    assert store.get_session(turn_id)["active_tool_summary_attempted_call_ids"] == ["call-1"]
     assert progress_events == [
         ("active_tool_result_summary", "Summarizing Tool results."),
         ("active_tool_result_summary", "Summarizing Tool results."),
