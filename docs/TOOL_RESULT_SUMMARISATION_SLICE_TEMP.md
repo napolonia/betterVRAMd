@@ -111,83 +111,44 @@ Implementation record:
 - `deleteSelectedHistoryConversations` now starts the established operation popup after confirmation, updates progress for each conversation, and reports completion or partial failure through the same feedback mechanism used by Current chats deletion. Existing confirmation, active-chat/preview handling, and successful-ID cleanup are preserved.
 - User validation: `node --test tests/test_webui_chat_interactions.js` → **84 passed, 0 failed**. User confirmed the live WebUI behaviour. The assistant did not run tests.
 
-### Slice 3 — Complete Tool-result summary lifecycle
+### Slice 3 — Save Tool-result summaries
 
-**Status:** Implementation in progress; reopened after the previous overflow-only closure was found incomplete.
+**Status:** Implementation in progress; scope corrected.
 
-**Corrected scope:** Complete the Tool-result summary lifecycle. This is a Tool-specific derived summary path, not an expansion of ordinary user/assistant per-message summaries or Dedicated Summary. The existing per-message and aggregation strategies retain their current eligibility and triggers.
+**Requirement:** Save the original Tool call unchanged and save a separate summary of its result.
 
-**Decisions carried forward from TODO section 14:**
+- The assistant's Tool-call message is retained unchanged, including Tool name, arguments, call ID, and protocol relationship. Do not summarise or rewrite the call.
+- The original Tool result is retained unchanged.
+- When the Tool's effective `summary_enabled` preference is enabled, generate a summary from the completed Tool result.
+- Save the generated summary as a separate record associated with the durable Tool event and exact source identity. The summary must not replace or modify the original call or result.
+- Reuse a saved summary only when it matches the exact Tool-result source.
+- Show the saved Tool-result summary in the Chat **Summaries** popup, identified by its Tool name and call ID.
+- If summary generation or saving fails, preserve the original Tool call/result and do not fail the chat.
+- Manifest omission defaults to disabled; an explicit Toolbox override takes precedence.
 
-- Preserve every assistant Tool-call message exactly as emitted, including structured call JSON, name, arguments, call ID, and protocol relationship. Tool calls themselves are not rewritten or summarised.
-- A Tool's effective `summary_enabled` preference controls whether its successful completed result is summarised. Manifest omission defaults to disabled; an explicit Toolbox override takes precedence.
-- Generate the Tool-result summary after successful completion, before the resumed inference proceeds, whether or not the current context is near its budget limit.
-- Persist the derived summary against the durable Tool event and exact source identity. It is additional data, never a replacement for the canonical Tool result.
-- Keep the original Tool result in the inference candidate when it fits. If the existing Context fallback sequence reaches active Tool-result reduction, substitute the already-generated/reused summary at that existing position. Do not change Strategy 1/3/0 ordering or triggers.
-- Expose persisted Tool-result summaries in the Chat **Summaries** popup, linked to the Tool name, call ID, and durable Tool event.
-- Keep final assistant-response summarisation independent. Do not require the final assistant summary to repeat Tool details already represented by a Tool-result summary.
+**Out of scope:** Tool-call summarisation, changes to ordinary user/assistant message summaries, changes to Dedicated Summary, changes to Context Management triggers or strategy ordering, and requiring Context Management to substitute or otherwise consume the Tool-result summary.
 
 **Implementation checklist:**
 
-- [ ] Carry durable Tool-event identity through immediate and approval-resumed Worker handoffs into trusted Context provenance.
-- [ ] Generate a bounded summary for each opted-in successful completed Tool result before resumed inference, regardless of context pressure. Fail open: summary failure must not block the chat or alter the original result.
-- [ ] Persist and validate the summary against the durable Tool event and exact source identity; reuse only a matching artifact.
-- [ ] Use the saved artifact for active inference-candidate substitution only when the existing overflow fallback reaches the active Tool-result path. Preserve the existing fallback position and source-pinned candidate-only replacement.
-- [ ] Keep Tool calls, Tool arguments, canonical Tool results, and canonical conversation history unchanged.
-- [ ] Extend the existing conversation Summaries API and popup with a separate Tool-result summaries section.
-- [ ] Add content-free diagnostics for generated, reused, skipped, failed, and substituted Tool-result summaries, including reason, stage, call/event identity, and source hash.
-- [ ] Add focused regression coverage for immediate and approval-resumed identity handoff, proactive generation when context fits, disabled/default/override behaviour, persistence and source mismatch, reuse, overflow substitution, popup rendering, and canonical source preservation.
-- [ ] Review the complete lifecycle and test results with the user before closing Slice 3.
-
-**Explicitly unchanged:** ordinary user/assistant Strategy 1 eligibility, Strategy 3 deterministic aggregation, Strategy 0 ordering, Dedicated Summary, Tool execution/approval semantics, and canonical Tool-call/result history.
-
-**Partial work already present before this correction:** per-Tool effective-setting resolution, original Tool-result pinning, source identity validation, candidate-only substitution, and the previous overflow fallback path. The earlier implementation generated only when that fallback reached the Tool result and did not persist the summary; those limitations are what this slice completes.
-
-### Slice 3.a — Library page search and preview fix (independent WebUI work)
-
-**Status:** Implemented, regression-tested, and live-verified by the user; closed. This remains an independent UI slice, unrelated to Tool-result summarisation and Context Management.
-
-**Scope and implementation:**
-
-- [x] Add a search field to the **Library** page that filters the currently loaded image/document rows by name and type.
-- [x] Make matching case-insensitive and update the visible list as the user types.
-- [x] Search the filename, extension, MIME type, and derived `image`/`document` category without changing the underlying `libraryRows` data.
-- [x] Preserve the existing empty-library state and provide a distinct no-matches state.
-- [x] Inspect the Library preview URL lifecycle and both server Content Security Policy declarations.
-- [x] Allow `blob:` in `img-src` while keeping the other CSP directives unchanged.
-- [x] Guard overlapping preview requests with a sequence ID. Track the displayed file separately from a pending preview request so deleting either invalidates the relevant preview safely.
-- [x] Release image object URLs after detaching the image source when closing the preview, switching to a text preview, deleting the previewed/requested file, navigating away from Library, or leaving the page. When replacing an image preview, assign the new URL before revoking the previous URL so the displayed image is not invalidated.
-- [x] Add focused WebUI regression contracts for search and preview lifecycle, plus an API static-asset test for the CSP directive.
-- [x] User ran the focused regression tests: `node --test tests/test_webui_chat_interactions.js` (86 passed) and `.venv/bin/python -m pytest tests/test_api_server.py -k static_web_assets_are_served_with_security_headers` (1 passed, 252 deselected).
-- [x] User confirmed Library search and image previews work in the running WebUI.
-
-**Implementation record:**
-
-- Search is client-side over the rows currently loaded in the Library list. Rows loaded through **Load more** are included as they are appended. Matching checks filename, extension, MIME type, and the derived image/document category; it does not mutate the source rows or affect Library storage.
-- The empty Library message remains tied to there being no stored rows. A non-empty Library with zero visible matches displays **No Library files match this search.**
-- Both HTML/static and JSON responses now send `img-src 'self' data: blob:`; scripts, styles, connections, objects, base URI, and frame ancestor restrictions are unchanged.
-- Preview request sequencing prevents a slower earlier fetch from replacing a newer preview. Object URLs are revoked only after the image is detached or a replacement URL is assigned.
-- Regression coverage was added to `tests/test_webui_chat_interactions.js` and `tests/test_api_server.py`. The assistant has not run tests.
-
-**Explicitly out of scope:** changes to Library storage/API semantics, document parsing/rendering redesign, unrelated Library UI changes, and all Tool-result summarisation or Context Management behaviour.
-
-**Acceptance:** Users can find loaded images and documents by name or type, and selecting Preview displays the actual image without a CSP violation.
+- [ ] Verify durable Tool-call and original Tool-result records remain unchanged.
+- [ ] Verify opted-in completed Tool results generate a separate summary regardless of context pressure.
+- [ ] Verify the summary is saved against the correct Tool event and exact source identity.
+- [ ] Verify matching summaries can be reused and mismatched summaries are not reused.
+- [ ] Verify disabled/default/override behaviour.
+- [ ] Verify the Chat Summaries popup displays the saved summary with the correct Tool identity.
+- [ ] Verify summary generation or persistence failure does not alter the original Tool records or fail the chat.
+- [ ] Add focused regression coverage for the above and review results with the user before closing Slice 3.
 
 ### Slice 4 — End-to-end verification and documentation
 
 **Status:** Blocked until corrected Slice 3 is complete and reviewed.
 
-- [ ] Exercise complete chat turns covering each applicable Tool-call/result summary strategy and its actual trigger.
-- [ ] Exercise a Tool with no manifest declaration and verify it remains disabled by default.
-- [ ] Exercise a user override in Toolbox Settings and verify it survives restart.
-- [ ] Verify generated/reused Tool-call/result summaries appear in the Summaries popup with correct call/result identity.
-- [ ] Verify the original Tool call/result remain unchanged in persisted canonical history.
-- [ ] Verify each strategy runs only when its own trigger and effective Tool preference permit it; verify skip reasons when it does not run.
-- [ ] Verify final assistant-response summarisation remains independent.
-- [ ] Run targeted tests first, then the agreed broader test set.
-- [ ] Reconcile permanent architecture/design documentation and remove this temporary slice document only when its decisions and results have been transferred.
-
-## Slice 0 findings - inspection complete
+- [ ] Verify the original Tool call and Tool result are saved unchanged.
+- [ ] Verify opted-in completed Tool results have a separate saved summary linked to the correct Tool event.
+- [ ] Verify default-disabled and explicit Toolbox override behaviour.
+- [ ] Verify saved summaries appear in the Chat Summaries popup with the correct Tool identity.
+- [ ] Run the agreed targeted tests.
+- [ ] Reconcile permanent documentation and remove this temporary slice document only when its decisions and results have been transferred.
 
 ### Existing active Tool-result path
 
