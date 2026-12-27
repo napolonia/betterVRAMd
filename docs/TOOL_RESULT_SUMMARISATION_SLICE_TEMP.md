@@ -1,7 +1,7 @@
 # Tool-result Summarisation — Slice Plan (TEMP)
 
 **Branch:** `vmm-sleep-wake`  
-**Status:** Slice 0 and Slice 1 complete. Slice 2 implementation is committed and awaiting user validation. Independent Slice 2.a implementation is committed; its JavaScript regression suite passed (20/20), with manual WebUI confirmation still pending.
+**Status:** Slice 0 and Slice 1 complete. Slice 2 implementation is committed and awaiting user validation. Independent Slice 2.a is complete and user-confirmed. Independent History UI work is recorded as Slice 2.b.
 
 ## Goal
 
@@ -84,12 +84,25 @@ Implementation record:
 - [x] Restore expansion state by stable `(plugin_id, component_id)` identity after refresh.
 - [x] Add a focused WebUI regression contract for capture-before-rebuild and identity-based restoration.
 - [x] User-reported JavaScript regression suite: **20 passed, 0 failed, 0 skipped**.
-- [ ] User confirms in the WebUI that changing a Tool setting leaves that Tool's settings panel open.
+- [x] User confirmed live in the WebUI that changing a Tool setting leaves that Tool's settings panel open.
 
 Implementation record:
 - `renderToolboxSettings` now captures open Tool disclosure keys before `list.replaceChildren()` and restores each panel's `open` state when its Tool row is recreated.
 - The fix is isolated from Worker/Context Management integration and does not change any Tool setting or refresh semantics.
-- Tests were added but have **not** been run; the user performs the test pass.
+- User validation: JavaScript regression suite **20 passed, 0 failed, 0 skipped**; user also confirmed the behaviour live in the WebUI. Slice 2.a is closed.
+### Slice 2.b — History page delete progress and per-day selection (independent UI fix)
+
+**Status:** Recorded for implementation; not yet started. This is unrelated to Tool-result summarisation and must remain a separate UI slice.
+
+- [ ] In **History menu → History page**, update the existing popup/notice progressively while a delete action is running, rather than showing the user an update only when deletion finishes.
+- [ ] Inspect and reuse the progress-feedback behaviour already implemented for the **current chat delete button**. Match its user-visible timing and progress style instead of introducing a separate notification pattern.
+- [ ] Add a **Select all** checkbox/control for each individual day group in the History page.
+- [ ] Selecting a day's control selects only the history entries belonging to that day; it must not select entries from other days.
+- [ ] Keep the per-day selection state accurate when individual entries are selected/deselected, when a day is fully selected, and when only some entries are selected.
+- [ ] Preserve existing delete confirmation, selection, and deletion semantics; this slice changes progress feedback and per-day selection only.
+- [ ] Add focused WebUI regression coverage and user-verifiable acceptance checks.
+- [ ] User validates the targeted tests and confirms both behaviours live in the WebUI.
+
 ### Slice 3 — Context-budget fallback and inference candidate behaviour
 
 - [ ] Confirm the intended trigger for Tool-result summarisation against the existing implementation: use it as a context-budget reduction path, not an unconditional extra summary step unless separately agreed.
