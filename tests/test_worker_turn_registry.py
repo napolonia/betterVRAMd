@@ -22,6 +22,7 @@ def test_approval_result_is_delivered_to_original_turn_and_tool_call():
         turn_id="turn-7",
         tool_call_id="call-7",
         approval_request_id="request-7",
+        summary_enabled=True,
     )
 
     assert registry.deliver_approval_result(
@@ -35,6 +36,7 @@ def test_approval_result_is_delivered_to_original_turn_and_tool_call():
         "tool_call_id": "call-7",
         "status": "completed",
         "content": '{"forecast":"sunny"}',
+        "summary_enabled": True,
     }]
     assert not registry.deliver_approval_result(
         request_id="request-7",
@@ -241,7 +243,29 @@ def test_immediate_tool_result_is_delivered_to_its_live_turn(status):
         "tool_call_id": "call-3",
         "status": status,
         "content": '{"value":"result"}',
+        "summary_enabled": False,
     }]
+
+
+
+def test_immediate_tool_result_preserves_explicit_summary_opt_in():
+    registry = LiveWorkerTurnRegistry()
+    received = []
+    registry.register_turn(
+        request_id="request-opt-in",
+        turn_id="turn-opt-in",
+        submit_tool_result=received.append,
+    )
+
+    assert registry.deliver_tool_result(
+        request_id="request-opt-in",
+        turn_id="turn-opt-in",
+        tool_call_id="call-opt-in",
+        status="completed",
+        content="result",
+        summary_enabled=True,
+    )
+    assert received[0]["summary_enabled"] is True
 
 
 def test_immediate_tool_result_cannot_cross_request_or_target_missing_turn():
