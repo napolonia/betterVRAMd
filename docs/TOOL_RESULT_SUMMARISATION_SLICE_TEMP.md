@@ -90,7 +90,7 @@ Implementation record:
 - `renderToolboxSettings` now captures open Tool disclosure keys before `list.replaceChildren()` and restores each panel's `open` state when its Tool row is recreated.
 - The fix is isolated from Worker/Context Management integration and does not change any Tool setting or refresh semantics.
 - User validation: JavaScript regression suite **20 passed, 0 failed, 0 skipped**; user also confirmed the behaviour live in the WebUI. Slice 2.a is closed.
-### Slice 2.b — History page delete progress and per-day selection (independent UI fix)
+### Slice 2.b — History page delete progress and recency-group selection (independent UI fix)
 
 **Status:** Implemented and committed; awaiting user validation. This is unrelated to Tool-result summarisation and remains a separate UI slice.
 
@@ -101,7 +101,7 @@ Implementation record:
 - [x] Add a **Select all** checkbox/control for each currently displayed History recency group.
 - [x] Selecting a group's control selects only the history entries belonging to that displayed group; it must not select entries from other groups.
 - [x] Keep each group's selection state accurate when individual entries are selected/deselected, when a group is fully selected, and when only some entries are selected.
-- [ ] Preserve existing delete confirmation, selection, and deletion semantics; this slice changes progress feedback and per-day selection only.
+- [x] Preserve existing delete confirmation, selection, and deletion semantics; this slice changes progress feedback and group-level selection only.
 - [x] Add focused WebUI regression coverage for group selection state and progressive bulk-delete feedback.
 - [ ] User validates the targeted tests and confirms both behaviours live in the WebUI.
 
