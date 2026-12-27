@@ -263,6 +263,8 @@ TOML_MAPPING = {
         "protected_recent_turns": "context_protected_recent_turns",
         "message_summaries_enabled": "context_message_summaries_enabled",
         "message_summary_aggregation_enabled": "context_message_summary_aggregation_enabled",
+        # Keep loading existing local TOML files written before the rename.
+        "summary_strategy4_enabled": "context_dedicated_ipc_enabled",
         "dedicated_ipc_enabled": "context_dedicated_ipc_enabled",
     },
     "worker": {
@@ -356,6 +358,13 @@ def _read_user_config_overrides(path: Path | None = None) -> dict:
         raise ValueError("The user configuration override file is unreadable or invalid.") from exc
     if not isinstance(data, dict):
         raise ValueError("The user configuration override file must contain an object.")
+    # Migrate the persisted Strategy 4 field name in memory. The next settings
+    # save writes only the canonical Dedicated IPC field name.
+    legacy_key = "context_summary_strategy4_enabled"
+    canonical_key = "context_dedicated_ipc_enabled"
+    if legacy_key in data:
+        legacy_value = data.pop(legacy_key)
+        data.setdefault(canonical_key, legacy_value)
     unknown = set(data) - _CONFIG_PERSISTENT_FIELDS
     if unknown:
         raise ValueError("The user configuration override file contains unsupported settings.")
@@ -624,6 +633,12 @@ def load_config(
     # Persistent user overrides take precedence over the shipped/local TOML.
     if include_user_overrides and Path(config_path).resolve() == DEFAULT_CONFIG.resolve():
         values.update(_read_user_config_overrides())
+
+    # Preserve the old environment-variable spelling for existing launch scripts.
+    legacy_env_name = "VRAMD_CONTEXT_SUMMARY_STRATEGY4_ENABLED"
+    canonical_env_name = "VRAMD_CONTEXT_DEDICATED_IPC_ENABLED"
+    if legacy_env_name in os.environ and canonical_env_name not in os.environ:
+        values["context_dedicated_ipc_enabled"] = os.environ[legacy_env_name]
 
     # Environment variables take precedence over TOML and user overrides.
     for field_name in VRAMdConfig.model_fields:
