@@ -1,7 +1,7 @@
 # Tool-result Summarisation — Slice Plan (TEMP)
 
 **Branch:** `vmm-sleep-wake`  
-**Status:** Slice 0 inspection complete. Slice 1 is ready for discussion; no implementation is authorised yet.
+**Status:** Slice 0 complete. Slice 1 implementation committed; user testing/review is pending. Slice 2 is not yet authorised.
 
 ## Goal
 
@@ -36,16 +36,26 @@ The feature must allow each Tool to opt into Tool-result summarisation, with the
 
 ### Slice 1 — Manifest default and per-Tool Toolbox setting
 
-- [ ] Add optional boolean `summary_enabled` to Tool component manifest validation and normalized manifest data.
-- [ ] Treat an omitted field as `false`; reject invalid non-boolean values.
-- [ ] Surface the manifest default and effective value through the Toolbox Tool data/API contract.
-- [ ] Add a per-Tool setting under **Menu → Toolbox → Settings → [Tool] settings**.
-- [ ] Persist the user's override per plugin/component identity, separately from Tool activation, auto-start, and ordinary Tool configuration.
-- [ ] Define and test precedence: explicit user override wins; otherwise use the manifest value; if the manifest field is absent, use `false`.
-- [ ] Ensure existing Tools without the field remain disabled by default and existing Toolbox preferences migrate/continue safely.
-- [ ] Add focused manifest, persistence/API, and UI tests.
+- [x] Add optional boolean `summary_enabled` to Tool component manifest validation and normalized manifest data.
+- [x] Treat an omitted field as `false`; reject invalid non-boolean values.
+- [x] Surface the manifest default and effective value through the Toolbox Tool data/API contract.
+- [x] Add a per-Tool setting under **Menu → Toolbox → Settings → [Tool] settings**.
+- [x] Persist the user's override per plugin/component identity, separately from Tool activation, auto-start, and ordinary Tool configuration.
+- [x] Define and test precedence: explicit user override wins; otherwise use the manifest value; if the manifest field is absent, use `false`.
+- [x] Ensure existing Tools without the field remain disabled by default and existing Toolbox preferences migrate/continue safely.
+- [x] Add focused manifest, persistence/API, and UI tests.
 - [ ] Review and verify Slice 1 before authorising Slice 2.
 
+### Slice 1 implementation record
+
+- Added optional Tool manifest field `summary_enabled`. Validation accepts only an actual JSON boolean and normalizes omission to `false`.
+- Added `ToolSummaryPreferenceStore` in its own SQLite database (`tool-summary-preferences.sqlite3`), keyed by `(plugin_id, component_id)`. A stored boolean is an explicit user override; deleting the row (`null`) restores the current manifest default.
+- Existing plugin `config.json`, ordinary Tool settings, global availability, chat selection, and Auto-start storage/behaviour are unchanged. No migration of those existing preferences is required because the new preference is isolated.
+- `GET /v1/plugins/tools` now returns `summary_enabled_default`, `summary_enabled_override`, and effective `summary_enabled`. `POST /v1/plugins/tools/summary-preference` validates the installed Tool identity and sets or clears its override.
+- Toolbox Settings now exposes a per-Tool checkbox and a **Use manifest default** reset control. The UI explains that the setting is used only when Context Management needs to reduce an oversized inference context.
+- Added manifest validation tests, dedicated preference-store tests, API tests for default/override/reset and Tool-list values, and Toolbox UI contract tests.
+- No Worker or Context Management code was changed. No summary generation was enabled by this slice.
+- Tests have been added but have **not** been run, as the user will perform the test pass.
 ### Slice 2 — Worker effective-setting integration
 
 - [ ] Pass or expose the effective per-Tool `summary_enabled` preference to the Worker/Context Management path for each completed Tool call.
