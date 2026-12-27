@@ -82,8 +82,8 @@ class WorkerProcess:
             )
         if self._summary_strategy4_enabled:
             logger.info(
-                "[SUMMARY_TRACE] strategy=4 enabled; text-only per-message summaries "
-                "will use llama.cpp summary IPC."
+                "[SUMMARY_TRACE] strategy=4 enabled; text-only per-message and Tool-result "
+                "summaries will use llama.cpp dedicated summary IPC."
             )
         if self._message_summary_aggregation_enabled and not self._message_summary_strategy_enabled:
             raise ValueError(
