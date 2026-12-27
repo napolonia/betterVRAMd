@@ -514,10 +514,13 @@ def active_tool_result_source_material(
     """Serialize a completed Tool exchange as untrusted, bounded summary material."""
     if not isinstance(tool_name, str) or not tool_name:
         raise ContextSummaryError("Active Tool-result source has no Tool name.")
+    # The Tool-call JSON is catalogued separately at dispatch. This
+    # generation source contains only the Tool result; call arguments remain
+    # part of the source identity so a summary cannot be reused for a different
+    # call that happens to return the same result.
     return _canonical_json(
         {
             "tool_name": tool_name,
-            "call_arguments": call_arguments,
             "result_content": result_content,
         },
         label="Active Tool-result source material",
