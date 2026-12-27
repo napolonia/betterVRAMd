@@ -242,7 +242,7 @@ def test_worker_keeps_original_message_when_summary_is_longer(monkeypatch, role)
     )
     source = "Short."
     verbose_summary = (
-        "CONTEXT\\n- This generated summary is substantially longer than the original."
+        "CONTEXT\n- This generated summary is substantially longer than the original."
     )
 
     monkeypatch.setattr(
