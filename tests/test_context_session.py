@@ -1367,7 +1367,9 @@ def test_opted_in_tool_result_is_summarized_and_saved_even_when_context_fits(cap
     assert saved["tool_call_id"] == "call-proactive"
     assert saved["tool_name"] == "lookup_records"
     assert saved["call_arguments"] == {"limit": 5}
-    assert '"call_arguments":{"limit":5}' in repr(generated[0][0])
+    generated_source = repr(generated[0][0])
+    assert '"result_content":' in generated_source
+    assert '"call_arguments":' not in generated_source
     assert json.loads(saved["result_content"]) == original_result["content"]
     assert saved["source_identity"]["call_arguments_sha256"]
     assert saved["artifact"]["summary"] == "One record is ready."
