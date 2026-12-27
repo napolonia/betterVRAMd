@@ -2413,8 +2413,7 @@ class ManagedContextSessionStore:
             "error": {
                 "code": "context_budget_exceeded",
                 "message": (
-                    "The current request and protected context exceed the usable model "
-                    "input budget after all eligible historical turns were compacted."
+                    "The current request and protected context exceed the usable model input budget."
                 ),
                 "details": {
                     "model_position_count": measurements["model_position_count"],
