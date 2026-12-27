@@ -1313,6 +1313,7 @@ def test_context_pressure_summarizes_only_completed_active_tool_results_from_ori
             "origin": "native_tool_result",
             "turn_id": turn_id,
             "status": "completed",
+            "summary_enabled": True,
             "message_index": 2,
             "role": "tool",
             "tool_call_ids": ["call-1"],
@@ -1451,7 +1452,8 @@ def test_oversized_active_tool_result_is_reduced_in_stages_from_original_source(
         },
         {
             "kind": "active_turn_addition", "origin": "native_tool_result", "turn_id": turn_id,
-            "status": "completed", "message_index": 2, "role": "tool",
+            "status": "completed",
+            "summary_enabled": True, "message_index": 2, "role": "tool",
             "tool_call_ids": ["call-large"],
         },
     ]
@@ -1550,6 +1552,7 @@ def test_multiple_completed_active_tool_results_keep_distinct_sources_and_summar
             "origin": "native_tool_result",
             "turn_id": turn_id,
             "status": "completed",
+            "summary_enabled": True,
             "message_index": 2,
             "role": "tool",
             "tool_call_ids": ["call-records"],
@@ -1559,6 +1562,7 @@ def test_multiple_completed_active_tool_results_keep_distinct_sources_and_summar
             "origin": "native_tool_result",
             "turn_id": turn_id,
             "status": "completed",
+            "summary_enabled": True,
             "message_index": 3,
             "role": "tool",
             "tool_call_ids": ["call-status"],
@@ -1675,6 +1679,7 @@ def test_active_tool_summary_failure_preserves_original_after_history_compaction
             "origin": "native_tool_result",
             "turn_id": turn_id,
             "status": "completed",
+            "summary_enabled": True,
             "message_index": 4,
             "role": "tool",
             "tool_call_ids": ["call-1"],
@@ -1741,6 +1746,102 @@ def test_active_tool_summary_failure_preserves_original_after_history_compaction
     )
     assert diagnostics["candidate_revision"] == 2
     assert repr(original_result) not in repr(diagnostics)
+
+
+
+def test_active_tool_summaries_only_include_explicitly_enabled_tools():
+    turn_id = "turn-mixed-tool-summary"
+    messages = [
+        {"role": "user", "content": "Inspect both sources."},
+        {"role": "assistant", "content": None, "tool_calls": [
+            {"id": "call-enabled", "type": "function",
+             "function": {"name": "lookup_enabled", "arguments": "{}"}},
+            {"id": "call-disabled", "type": "function",
+             "function": {"name": "lookup_disabled", "arguments": "{}"}},
+        ]},
+        {"role": "tool", "tool_call_id": "call-enabled", "content": {"value": "enabled-source"}},
+        {"role": "tool", "tool_call_id": "call-disabled", "content": {"value": "disabled-source"}},
+    ]
+    provenance = [
+        {"kind": "canonical_history", "message_id": "source-mixed", "position": 0,
+         "selection_kind": "current_user", "source_fingerprint": "c" * 64, "role": "user"},
+        {"kind": "active_turn_addition", "origin": "native_tool_call", "turn_id": turn_id,
+         "message_index": 1, "role": "assistant",
+         "tool_call_ids": ["call-enabled", "call-disabled"]},
+        {"kind": "active_turn_addition", "origin": "native_tool_result", "turn_id": turn_id,
+         "status": "completed", "summary_enabled": True, "message_index": 2,
+         "role": "tool", "tool_call_ids": ["call-enabled"]},
+        {"kind": "active_turn_addition", "origin": "native_tool_result", "turn_id": turn_id,
+         "status": "completed", "summary_enabled": False, "message_index": 3,
+         "role": "tool", "tool_call_ids": ["call-disabled"]},
+    ]
+    generated = []
+
+    def generate(summary_messages, **_kwargs):
+        generated.append(summary_messages[1]["content"])
+        return InferenceResult(
+            text="CONTEXT\\nEnabled Tool result summary.",
+            completion_tokens=12,
+            finish_reason="stop",
+        )
+
+    store = ManagedContextSessionStore(
+        active_tool_summarization_enabled=True,
+        summary_generator=generate,
+    )
+    store.handle_event(75, prepare_event(turn_id, messages=messages, provenance=provenance))
+    outcome = store.handle_event(
+        75, validate_event(turn_id, model_position_count=5000)
+    )
+
+    assert outcome["decision"] == "revise"
+    assert len(generated) == 1
+    assert "lookup_enabled" in generated[0]
+    assert outcome["messages"][2]["content"].startswith(
+        "Completed Tool result summary"
+    )
+    assert outcome["messages"][3]["content"] == {"value": "disabled-source"}
+    assert outcome["provenance"][2]["origin"] == "native_tool_result_summary"
+    assert outcome["provenance"][3]["origin"] == "native_tool_result"
+    assert store.get_session(turn_id)["active_tool_summary_attempted_call_ids"] == [
+        "call-enabled"
+    ]
+
+
+def test_active_tool_summary_defaults_to_disabled_without_explicit_preference():
+    turn_id = "turn-tool-summary-default-off"
+    messages = [
+        {"role": "user", "content": "Inspect the source."},
+        {"role": "assistant", "content": None, "tool_calls": [{
+            "id": "call-default", "type": "function",
+            "function": {"name": "lookup_default", "arguments": "{}"},
+        }]},
+        {"role": "tool", "tool_call_id": "call-default", "content": {"value": "original"}},
+    ]
+    provenance = [
+        {"kind": "canonical_history", "message_id": "source-default", "position": 0,
+         "selection_kind": "current_user", "source_fingerprint": "d" * 64, "role": "user"},
+        {"kind": "active_turn_addition", "origin": "native_tool_call", "turn_id": turn_id,
+         "message_index": 1, "role": "assistant", "tool_call_ids": ["call-default"]},
+        {"kind": "active_turn_addition", "origin": "native_tool_result", "turn_id": turn_id,
+         "status": "completed", "message_index": 2, "role": "tool",
+         "tool_call_ids": ["call-default"]},
+    ]
+    generated = []
+    store = ManagedContextSessionStore(
+        active_tool_summarization_enabled=True,
+        summary_generator=lambda *_args, **_kwargs: generated.append(True),
+    )
+    store.handle_event(76, prepare_event(turn_id, messages=messages, provenance=provenance))
+    outcome = store.handle_event(
+        76, validate_event(turn_id, model_position_count=5000)
+    )
+
+    assert outcome["decision"] == "fail"
+    assert generated == []
+    snapshot = store.get_session(turn_id)
+    assert snapshot["provenance"][-1]["origin"] == "native_tool_result"
+    assert snapshot["active_tool_summary_attempted_call_ids"] == []
 
 
 def test_failed_active_tool_result_is_never_sent_to_summary_generator():
