@@ -183,7 +183,7 @@ Temporary next-session checklist. Implement remaining items in small slices, val
 
 ## 17. Optional KV-cache placement in system RAM
 
-<badge>IN PROGRESS</badge>
+<badge color="success">CLOSED · RUNTIME VERIFIED</badge>
 
 - Add a user-selectable KV-cache placement setting with `GPU` and `System RAM` choices. Preserve GPU placement as the default.
 - Expose the setting in all three existing model-configuration surfaces: Global model settings under **Models & Inference** (not Resources), each model's Advanced settings, and the model's saved Auto-Init options.
@@ -193,6 +193,8 @@ Temporary next-session checklist. Implement remaining items in small slices, val
 - The custom llama.cpp branch supports `--kv-offload` and `--no-kv-offload`; the latter keeps KV cache in host memory. Preserve the existing `--kv-offload` behavior for the default GPU choice.
 - Carry the selected placement through worker launch, model admission/resource estimation, no-allocation fit estimation, and runtime diagnostics. KV-cache RAM/VRAM estimates must reflect the selected placement independently of model-weight and recurrent-state placement.
 - Add focused config validation/persistence, per-model load, registry/Auto-Init round-trip, launch-command, estimator, and runtime-diagnostic regression coverage.
+- Runtime verification completed with the same model and launch configuration in both modes (4,096 context, 25 GPU layers, 4 threads, 2 parallel slots): GPU cache used `--kv-offload`; System RAM cache used `--no-kv-offload`. The model weights remained GPU-offloaded in both cases; only KV-cache placement changed. The observed model size was 1.98 GiB on a 4 GiB VRAM GPU.
+- The user confirmed the slice is complete and approved closing it. The global KV-cache placement control is located under **Models & Inference**, not **Resources**.
 
 
 ## 18. Toolbox per-Tool permission to use in any chat
