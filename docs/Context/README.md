@@ -20,4 +20,6 @@ The accepted production strategy combination is **Strategy 0 + Strategy 1 + Stra
 
 Strategy 2 map/reduce remains in the codebase but is disabled in the production Worker path.
 
-Canonical conversation history is authoritative. Summaries are derived records; the aggregate and trimmed candidates are temporary inference representations. See [DESIGN.md](DESIGN.md) for the exact behavior and configuration gates.
+Persisted Tool-call JSON summaries are associated with their durable Tool events and participate in historical aggregation. Tool-result summaries are a separate, overflow-only reduction for completed results from opted-in Tools; they are generated from the pinned original result and used only in the current inference candidate, never persisted.
+
+Canonical conversation history is authoritative. Summaries are derived representations; the aggregate, Tool-result substitutions, and trimmed candidates are temporary inference representations. See [DESIGN.md](DESIGN.md) for the exact behavior and configuration gates.
