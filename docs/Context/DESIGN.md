@@ -114,6 +114,7 @@ The relevant settings live under `[context]` and map to the following applicatio
 | `protected_recent_turns` | Number of newest completed exchanges protected from ordinary history trimming. |
 | `message_summaries_enabled` | Strategy 1 master switch. Gates per-message generation, lookup/use, and persistence integration. |
 | `message_summary_aggregation_enabled` | Strategy 3 switch; requires Strategy 1 to be enabled. |
+| `dedicated_ipc_enabled` | Selects the dedicated native `summary` IPC transport for eligible text-only per-message and transient Tool-result summaries. It does not change summary lifecycle or persistence. |
 
 When `message_summaries_enabled` is off, the per-message strategy is fully disabled: no summary generation, historical lookup/use, Strategy 3 aggregate construction, or summary persistence integration is performed. Strategy 3 cannot be enabled independently. The shipped template defaults both summary switches to disabled, history retention to `maximum`, and protected recent turns to zero. The actual live settings are user configuration and may differ from the template.
 
