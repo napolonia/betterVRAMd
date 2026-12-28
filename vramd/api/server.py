@@ -2550,7 +2550,8 @@ class BetterVRAMdAPI:
             "integration_unavailable", "integration_type_mismatch",
             "integration_instance_cardinality_invalid", "instance_exists",
             "integration_instance_in_use", "instance_catalog_mismatch",
-            "integration_instance_cardinality_exceeded",
+            "integration_instance_cardinality_exceeded", "invalid_selection",
+            "selection_resolution_failed",
             "configuration_invalid", "configuration_migration_required",
             "integration_disabled",
             "too_many_instances", "unsafe_store_directory", "unsafe_store_file",
@@ -8044,6 +8045,122 @@ class BetterVRAMdAPI:
                         return {"data": records}
                     except (IntegrationConfigError, IntegrationInUseError) as exc:
                         owner._raise_integration_instance_api_error(exc)
+                if path == "/v1/plugins/integrations/selections":
+                    parameters = parse_qs(query, keep_blank_values=True)
+                    if set(parameters) - {"conversation_id"}:
+                        raise ApiRequestError(400, "Integration selection listing accepts only conversation_id.")
+                    conversation_ids = parameters.get("conversation_id", [])
+                    if len(conversation_ids) > 1:
+                        raise ApiRequestError(400, "Specify at most one conversation_id.")
+                    conversation_id = unquote(conversation_ids[0]) if conversation_ids else None
+                    if conversation_id is not None:
+                        if not conversation_id.strip():
+                            raise ApiRequestError(400, "'conversation_id' cannot be empty.")
+                        try:
+                            owner.manager.conversation_database.get_conversation(conversation_id)
+                        except ConversationNotFoundError as exc:
+                            raise ApiRequestError(404, "Conversation not found.") from exc
+                    try:
+                        catalog = owner._build_integration_component_catalog()
+                        selections = []
+                        for tool_resolution in catalog.resolutions:
+                            tool = tool_resolution.component
+                            if tool.component_type != "tool":
+                                continue
+                            for integration_ref in tool.dependencies:
+                                integration_resolution = catalog.get(integration_ref)
+                                if (
+                                    integration_resolution is None
+                                    or integration_resolution.component.component_type != "integration"
+                                ):
+                                    continue
+                                records = owner.integration_config_store.list_instances_for_component(
+                                    catalog, integration_ref
+                                )
+                                instances = [{
+                                    "instance_id": record.instance.ref.instance_id,
+                                    "enabled": record.instance.enabled,
+                                    "config_valid": record.config_valid,
+                                    "config_needs_migration": record.config_needs_migration,
+                                } for record in records]
+                                global_result = owner.integration_config_store.resolve_selection(
+                                    catalog, tool=tool.ref, integration=integration_ref
+                                )
+                                effective_result = (
+                                    owner.integration_config_store.resolve_selection(
+                                        catalog, tool=tool.ref, integration=integration_ref,
+                                        chat_id=conversation_id,
+                                    ) if conversation_id is not None else global_result
+                                )
+                                def selection_data(result):
+                                    return {
+                                        "status": result.status,
+                                        "instance_id": (
+                                            result.selected.instance_id if result.selected is not None else None
+                                        ),
+                                        "source": result.source,
+                                        "error": result.error,
+                                    }
+                                selections.append({
+                                    "tool": {
+                                        "plugin_id": tool.ref.plugin_id,
+                                        "component_id": tool.ref.component_id,
+                                        "name": tool.component_name,
+                                        "plugin_name": tool.plugin_name,
+                                        "status": tool_resolution.status,
+                                        "error": tool_resolution.error,
+                                    },
+                                    "integration": {
+                                        "plugin_id": integration_ref.plugin_id,
+                                        "component_id": integration_ref.component_id,
+                                        "name": integration_resolution.component.component_name,
+                                        "status": integration_resolution.status,
+                                        "error": integration_resolution.error,
+                                    },
+                                    "instances": instances,
+                                    "global_selection": selection_data(global_result),
+                                    "effective_selection": selection_data(effective_result),
+                                    "chat_override_active": (
+                                        conversation_id is not None and effective_result.source == "chat"
+                                    ),
+                                })
+                        return {"data": selections}
+                    except (IntegrationConfigError, IntegrationInUseError) as exc:
+                        owner._raise_integration_instance_api_error(exc)
+                if path == "/v1/plugins/integrations/selections":
+                    required = {
+                        "tool_plugin_id", "tool_component_id",
+                        "integration_plugin_id", "integration_component_id",
+                    }
+                    allowed = required | {"conversation_id"}
+                    payload = payload or {}
+                    if not required.issubset(payload) or set(payload) - allowed:
+                        raise ApiRequestError(
+                            400,
+                            "Clearing an Integration selection requires Tool and Integration identifiers; conversation_id is optional.",
+                        )
+                    for field in required:
+                        if not isinstance(payload[field], str) or not payload[field].strip():
+                            raise ApiRequestError(400, f"'{field}' must be non-empty text.")
+                    conversation_id = payload.get("conversation_id")
+                    if conversation_id is not None:
+                        if not isinstance(conversation_id, str) or not conversation_id.strip() or len(conversation_id) > 128:
+                            raise ApiRequestError(400, "'conversation_id' must be non-empty text of at most 128 characters.")
+                        try:
+                            owner.manager.conversation_database.get_conversation(conversation_id)
+                        except ConversationNotFoundError as exc:
+                            raise ApiRequestError(404, "Conversation not found.") from exc
+                    try:
+                        removed = owner.integration_config_store.clear_selection(
+                            tool=ComponentRef(payload["tool_plugin_id"], payload["tool_component_id"]),
+                            integration=ComponentRef(
+                                payload["integration_plugin_id"], payload["integration_component_id"]
+                            ),
+                            chat_id=conversation_id,
+                        )
+                        return {"data": {"cleared": removed, "conversation_id": conversation_id}}
+                    except (IntegrationConfigError, IntegrationInUseError) as exc:
+                        owner._raise_integration_instance_api_error(exc)
                 if path.startswith("/v1/plugins/integrations/instances/"):
                     plugin_id, component_id, instance_id = owner._parse_integration_instance_path(path)
                     try:
@@ -8449,6 +8566,59 @@ class BetterVRAMdAPI:
                             max_instances_for_component=1 if cardinality == "single" else None,
                         )
                         return {"data": owner._integration_instance_api_data(stored)}
+                    except (IntegrationConfigError, IntegrationInUseError) as exc:
+                        owner._raise_integration_instance_api_error(exc)
+                if path == "/v1/plugins/integrations/selections":
+                    required = {
+                        "tool_plugin_id", "tool_component_id",
+                        "integration_plugin_id", "integration_component_id", "instance_id",
+                    }
+                    allowed = required | {"conversation_id"}
+                    if not required.issubset(payload) or set(payload) - allowed:
+                        raise ApiRequestError(
+                            400,
+                            "Integration selection requires Tool, Integration, and instance identifiers; conversation_id is optional.",
+                        )
+                    for field in required:
+                        if not isinstance(payload[field], str) or not payload[field].strip():
+                            raise ApiRequestError(400, f"'{field}' must be non-empty text.")
+                    if (
+                        not re.fullmatch(r"[a-z][a-z0-9._-]{1,63}", payload["tool_plugin_id"])
+                        or not re.fullmatch(r"[a-z][a-z0-9._-]{0,63}", payload["tool_component_id"])
+                        or not re.fullmatch(r"[a-z][a-z0-9._-]{1,63}", payload["integration_plugin_id"])
+                        or not re.fullmatch(r"[a-z][a-z0-9._-]{0,63}", payload["integration_component_id"])
+                        or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}", payload["instance_id"])
+                    ):
+                        raise ApiRequestError(400, "Integration selection identifiers contain invalid characters.")
+                    conversation_id = payload.get("conversation_id")
+                    if conversation_id is not None:
+                        if not isinstance(conversation_id, str) or not conversation_id.strip() or len(conversation_id) > 128:
+                            raise ApiRequestError(400, "'conversation_id' must be non-empty text of at most 128 characters.")
+                        try:
+                            owner.manager.conversation_database.get_conversation(conversation_id)
+                        except ConversationNotFoundError as exc:
+                            raise ApiRequestError(404, "Conversation not found.") from exc
+                    try:
+                        catalog = owner._build_integration_component_catalog()
+                        tool_ref = ComponentRef(payload["tool_plugin_id"], payload["tool_component_id"])
+                        integration_ref = ComponentRef(
+                            payload["integration_plugin_id"], payload["integration_component_id"]
+                        )
+                        instance_ref = IntegrationInstanceRef(integration_ref, payload["instance_id"])
+                        owner.integration_config_store.set_selection(
+                            catalog, tool=tool_ref, integration=integration_ref,
+                            instance=instance_ref, chat_id=conversation_id,
+                        )
+                        result = owner.integration_config_store.resolve_selection(
+                            catalog, tool=tool_ref, integration=integration_ref,
+                            chat_id=conversation_id,
+                        )
+                        return {"data": {
+                            "saved": True,
+                            "instance_id": result.selected.instance_id if result.selected is not None else None,
+                            "source": result.source,
+                            "conversation_id": conversation_id,
+                        }}
                     except (IntegrationConfigError, IntegrationInUseError) as exc:
                         owner._raise_integration_instance_api_error(exc)
                 if path == "/v1/plugins/tools/any-chat-authorization":
