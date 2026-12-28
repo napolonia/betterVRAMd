@@ -1665,18 +1665,6 @@ class ManagedContextSessionStore:
                 )
                 continue
 
-            logger.debug(
-                "[TOOL_SUMMARY_TRACE] decision=generation_started request=%s turn=%s stage=%s call=%s source_sha256=%s",
-                session.get("model_turn_request_id"), session.get("turn_id"),
-                session.get("stage_id"), call_id, identity["source_sha256"],
-            )
-            if not progress_reported and self._summary_progress_callback is not None:
-                self._summary_progress_callback(
-                    "active_tool_result_summary",
-                    "Summarizing Tool result for context.",
-                )
-                progress_reported = True
-
             try:
                 source_material = active_tool_result_source_material(
                     tool_name=tool_name,
@@ -1734,6 +1722,17 @@ class ManagedContextSessionStore:
                         )
                         return summarize_material(combined)
 
+                logger.debug(
+                    "[TOOL_SUMMARY_TRACE] decision=generation_started request=%s turn=%s stage=%s call=%s source_sha256=%s",
+                    session.get("model_turn_request_id"), session.get("turn_id"),
+                    session.get("stage_id"), call_id, identity["source_sha256"],
+                )
+                if not progress_reported and self._summary_progress_callback is not None:
+                    self._summary_progress_callback(
+                        "active_tool_result_summary",
+                        "Summarizing Tool result for context.",
+                    )
+                    progress_reported = True
                 artifact = summarize_material(source_material)
                 summaries[call_id] = artifact.to_dict()
                 logger.debug(
