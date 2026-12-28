@@ -631,7 +631,7 @@ def test_schema_v11_migration_preserves_existing_conversation_backups(tmp_path: 
     assert migrated.get_conversation(conversation["id"])["title"] == "Existing backup"
 
 
-def test_schema_v14_migration_creates_per_message_summary_storage(tmp_path: Path):
+def test_schema_v14_migration_keeps_message_summaries_and_drops_tool_result_storage(tmp_path: Path):
     database_file = tmp_path / "conversations.sqlite3"
     database = ConversationDatabase(database_file)
     conversation = database.create_conversation("Message summaries")
@@ -650,8 +650,9 @@ def test_schema_v14_migration_creates_per_message_summary_storage(tmp_path: Path
             )
         }
 
-    assert version == migrated.SCHEMA_VERSION == 17
+    assert version == migrated.SCHEMA_VERSION == 18
     assert "conversation_message_summaries" in tables
+    assert "conversation_tool_result_summaries" not in tables
     assert migrated.get_conversation(conversation["id"])["title"] == "Message summaries"
 
     # Reopening an already migrated database leaves the new table available.
@@ -1077,7 +1078,7 @@ def test_retry_inputs_survive_database_reopen(tmp_path):
     reopened = ConversationDatabase(database_path)
     restored = reopened.get_conversation(conversation["id"])["messages"][0]
 
-    assert reopened.SCHEMA_VERSION == 17
+    assert reopened.SCHEMA_VERSION == 18
     assert saved["retry_context"] == context
     assert restored["retry_context"] == context
     assert restored["generation_options"] == options
