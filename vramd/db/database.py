@@ -2917,6 +2917,13 @@ class ConversationDatabase:
                            ORDER BY m.position DESC LIMIT 1
                        ) AS request_position,
                        (
+                           SELECT m.id FROM messages AS m
+                           WHERE m.conversation_id = e.conversation_id
+                             AND m.request_id = e.request_id
+                             AND m.role = 'assistant' AND m.is_backup = 0
+                           ORDER BY m.position DESC LIMIT 1
+                       ) AS assistant_message_id,
+                       (
                            SELECT m.position FROM messages AS m
                            WHERE m.conversation_id = e.conversation_id
                              AND m.request_id = e.request_id
@@ -2973,6 +2980,7 @@ class ConversationDatabase:
                 "tool_created_at": row["tool_created_at"],
                 "request_id": row["request_id"],
                 "request_position": row["request_position"],
+                "assistant_message_id": row["assistant_message_id"],
                 "assistant_position": row["assistant_position"],
                 "plugin_id": row["plugin_id"],
                 "component_id": row["component_id"],
