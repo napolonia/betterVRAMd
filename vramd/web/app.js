@@ -3156,6 +3156,12 @@
       } else {
         addText(placementCell, "span", "Not loaded", "muted");
       }
+      addText(
+        placementCell,
+        "span",
+        "KV cache: " + (model.kv_cache_placement === "ram" ? "System RAM" : "GPU memory"),
+        "worker-detail"
+      );
       addText(row.insertCell(), "span", model.is_default ? "Default" : "—", model.is_default ? "default-label" : "muted");
       const actions = addText(row.insertCell(), "div", "", "actions");
       if (!model.is_default) actions.appendChild(actionButton("Set default", "default", name));
@@ -5117,6 +5123,7 @@
     const values = [
       ["Placement", estimate.mode],
       ["GPU layers", estimate.gpu_layers + " / " + estimate.total_layers],
+      ["KV-cache placement", estimate.kv_cache_placement === "ram" ? "System RAM" : "GPU memory"],
       ["Estimated RAM", mb(estimate.estimated_ram_mb)],
       ["Estimated VRAM", mb(estimate.estimated_vram_mb)],
       ["KV cache RAM", mb(estimate.estimated_kv_ram_mb)],
@@ -5149,6 +5156,7 @@
         panel,
         "p",
         "Estimate inputs · GPU offload: " + gpuLabel
+          + " · KV cache: " + (workerOptions.kv_cache_placement === "ram" ? "System RAM" : "GPU memory")
           + " · Context: " + workerOptions.context_size
           + " · Parallel slots: " + workerOptions.parallel_requests,
         "estimate-options-note"
