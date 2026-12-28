@@ -14,7 +14,7 @@
 ## Workstream A: Integration configuration experience
 
 ### Slice A1: Multiple Integration instance selection at runtime
-<badge color="warning">IMPLEMENTED · AWAITING USER VALIDATION</badge>
+<badge color="success">IMPLEMENTED · VALIDATED</badge>
 
 **Goal**
 Allow Tools whose Integration dependency declares `instances.cardinality: "multiple"` to resolve the correct configured Integration instance using the existing global selection and per-chat override model.
@@ -31,9 +31,10 @@ Allow Tools whose Integration dependency declares `instances.cardinality: "multi
 - `8ab0b7bc9cd2a39c8ca82f79188683193d800d2b` initial regression tests.
 - `21c1c19a9c72b308f25aff1132a90ed8202728c8` use the precise authorization exception in assertions.
 
-**Validation pending**
-- User to run focused cardinality tests and relevant Integration configuration suites.
-- If failures occur, diagnose against actual runtime and test contracts; do not weaken assertions to make tests pass.
+**Validation**
+- User-reported focused API/cardinality tests: **3 passed, 259 deselected in 6.01s**.
+- User-reported Integration configuration suite: **49 passed in 0.80s**.
+- A1 is validated. Proceed to Slice A2; do not reopen A1 unless a regression is found.
 
 ### Slice A2: Integration instance management API
 <badge>NOT STARTED</badge>
@@ -192,4 +193,4 @@ Allow Tools whose Integration dependency declares `instances.cardinality: "multi
 
 ## Session log
 
-- 2026-12-28: P6 resumed by user request. Started Workstream A with Slice A1. Runtime and regression-test changes committed; awaiting local validation.
+- 2026-12-28: P6 resumed by user request. Slice A1 runtime and regression-test changes committed and validated by user: 3 focused API/cardinality tests passed (259 deselected), followed by 49 Integration configuration tests passed. Next: Slice A2, Integration instance management API.
