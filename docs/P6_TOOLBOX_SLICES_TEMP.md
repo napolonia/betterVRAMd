@@ -84,17 +84,20 @@ Allow Tools whose Integration dependency declares `instances.cardinality: "multi
 - Connection rows place the connection name on the left and state/action controls together on the right. Enabled state uses green, disabled state neutral grey; Disable and Enable use restrained red and green treatments respectively, with responsive layout.
 - WebUI regression coverage verifies navigation, component discovery, schema-driven fields, readiness/cardinality behavior, per-connection enablement, preserved configuration, and status/action styling.
 - **User validation:** `node --check vramd/web/app.js` passed; `node --test tests/test_toolbox_navigation.js` passed **22/22**. Browser validation confirmed the single-cardinality SearXNG Integration exposes its existing `default` connection without an Add connection form; a test-only multiple-cardinality Integration accepted two independent named connections (`north-test` and `south-test`) with separate configuration; enabling/disabling a connection updated its state without losing configuration; and the final status/action layout was visually accepted.
-- The next UI slice is A4, which adds global default and per-chat Integration instance selection. Field-level per-chat configuration-value overlays remain separate follow-up work.
+- A4 is closed and user-validated. Field-level per-chat configuration-value overlays remain separate follow-up work.
 
 ### Slice A4: Global and per-chat Integration instance selection UI
-<badge>NOT STARTED</badge>
+<badge color="success">CLOSED · LIVE VALIDATED</badge>
 
-- Expose global default instance selection for each Tool → Integration dependency.
-- Expose a per-chat override in the chat's Tool/Integration configuration surface.
-- Make inheritance visible: chat override when set, otherwise global selection.
-- Keep selection separate from configuration-value overrides.
-- Handle no selection, unavailable instance, removed instance and changed dependency states explicitly.
-- Add API and WebUI tests for global fallback, chat override, reset-to-global and stale selection handling.
+- Toolbox → Integrations exposes a global default selector for every declared Tool → Integration dependency. Only enabled, schema-valid instances that do not require migration are offered. The selector distinguishes a saved global default from automatic selection, which is permitted only when exactly one eligible instance exists.
+- Per-chat Integration instance selection lives in **Chat → Configure → Tools → Integrations**, not in the composer Tools picker. Each dependency has a full-width connection selector, shows the effective connection and its source, and offers **Use global default** when a chat override is active.
+- Selection precedence remains chat override → global default → automatic only when exactly one eligible instance exists. Explicit invalid, disabled, stale, or ambiguous selections fail closed; the UI exposes unavailable/selection-required states rather than silently falling back.
+- The composer Tools picker remains Tools-only. Integration connection controls are kept in Configure.
+- Existing chats persist a changed override immediately. New-chat choices are held pending and applied to the conversation after its first message creates the conversation, before that first turn is dispatched. The UI wording is **“Choice saved for new chat”**.
+- The API exposes `GET /v1/plugins/integrations/selections` to list dependencies, eligible connection metadata, global selection, and effective selection (optionally scoped by `conversation_id`); `POST` saves a global or chat selection; `DELETE` clears it and restores inheritance.
+- API regression tests cover global defaults, chat overrides, reset-to-global, and rejection of disabled or undeclared instances. User ran `pytest tests/test_api_server.py -k integration_selection_api -q`: **2 passed, 265 deselected**. JavaScript syntax was checked after the pending-new-chat persistence fix. Two focused WebUI source-contract tests were added in `tests/test_toolbox_navigation.js`; their local run is pending.
+- **User live validation:** with one eligible connection, only that connection is offered; with both `north-test` and `south-test` enabled, both are offered. Selecting `north-test` sets the global default. New-chat selection of `south-test` is persisted when the first message is sent. Existing-chat selection of `south-test` persists and displays **Chat override**; resetting returns to the global default.
+- A4 is complete. A5 remains the separate field-level chat-specific configuration-value overlay slice.
 
 ### Slice A5: Chat-specific configuration-value overlays
 <badge>NOT STARTED</badge>
@@ -223,4 +226,4 @@ Allow Tools whose Integration dependency declares `instances.cardinality: "multi
 
 ## Session log
 
-- 2026-12-28: P6 resumed by user request. Slice A1 runtime and regression-test changes committed and validated by user: 3 focused API/cardinality tests passed (259 deselected), followed by 49 Integration configuration tests passed. Slice A2 Integration instance management API/store implementation is committed and validated by user: all 4 focused API/store tests passed in 8.25s. Slice A3 was subsequently implemented and user-validated: the Integrations subview supports schema-driven named connections, single/multiple cardinality, independent per-connection enablement, and the accepted responsive status/action layout. Focused WebUI checks passed (22/22), and live browser checks covered the existing single-cardinality SearXNG connection plus two independent connections on a test-only multiple-cardinality Integration. A3 is closed; A4 is next.
+- 2026-12-28: P6 resumed by user request. Slice A1 runtime and regression-test changes committed and validated by user: 3 focused API/cardinality tests passed (259 deselected), followed by 49 Integration configuration tests passed. Slice A2 Integration instance management API/store implementation is committed and validated by user: all 4 focused API/store tests passed in 8.25s. Slice A3 was subsequently implemented and user-validated: the Integrations subview supports schema-driven named connections, single/multiple cardinality, independent per-connection enablement, and the accepted responsive status/action layout. Focused WebUI checks passed (22/22), and live browser checks covered the existing single-cardinality SearXNG connection plus two independent connections on a test-only multiple-cardinality Integration. A3 is closed. A4 is now also implemented and live-validated: global defaults, per-chat overrides, precedence, reset-to-global, eligible-instance filtering, and new-chat persistence on first send all worked in the user's browser. The focused API selection tests passed (2/265 deselected); two focused WebUI source-contract tests were added and await the user's local run. A5 field-level configuration-value overlays remain next.
