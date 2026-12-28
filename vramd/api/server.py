@@ -1181,6 +1181,11 @@ class BetterVRAMdAPI:
         self.plugin_action_authorization = ActionAuthorizationService(
             approval_store=self.plugin_action_approval_store,
             manifest_resolver=self._resolve_installed_plugin_manifest,
+            automatic_action=lambda plugin_id, component_id, _action_id: (
+                self.plugin_tool_availability.any_chat_authorized(
+                    plugin_id, component_id
+                )
+            ),
         )
         self.plugin_tool_availability_store = ToolAvailabilityStore(
             approval_root / "tool-availability.sqlite3"
@@ -8202,6 +8207,32 @@ class BetterVRAMdAPI:
                 raise ApiRequestError(404, "Endpoint not found.")
 
             def _post(self, path: str, payload: dict[str, Any]) -> Any:
+                if path == "/v1/plugins/tools/any-chat-authorization":
+                    required = {"plugin_id", "component_id", "enabled"}
+                    if set(payload) != required:
+                        raise ApiRequestError(
+                            400,
+                            "Any-chat authorization requires plugin_id, component_id, and enabled.",
+                        )
+                    plugin_id, component_id = payload["plugin_id"], payload["component_id"]
+                    if not isinstance(plugin_id, str) or not plugin_id.strip():
+                        raise ApiRequestError(400, "'plugin_id' must be non-empty text.")
+                    if not isinstance(component_id, str) or not component_id.strip():
+                        raise ApiRequestError(400, "'component_id' must be non-empty text.")
+                    if type(payload["enabled"]) is not bool:
+                        raise ApiRequestError(400, "'enabled' must be a boolean.")
+                    try:
+                        state = owner.plugin_tool_availability.set_any_chat_authorized(
+                            plugin_id, component_id, payload["enabled"]
+                        )
+                    except ActionAuthorizationError as exc:
+                        status = 404 if exc.code in {
+                            "plugin_manifest_unavailable", "unknown_plugin_component"
+                        } else 409
+                        raise ApiRequestError(status, str(exc), exc.code) from exc
+                    except ValueError as exc:
+                        raise ApiRequestError(400, str(exc)) from exc
+                    return {"data": state}
                 if path == "/v1/plugins/tools/summary-preference":
                     required = {"plugin_id", "component_id", "summary_enabled"}
                     if set(payload) != required:
