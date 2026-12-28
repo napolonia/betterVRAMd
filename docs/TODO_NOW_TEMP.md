@@ -161,19 +161,6 @@ Temporary next-session checklist. Implement remaining items in small slices, val
 - Slice 3.b's rename-only implementation is complete and committed. The configuration field is now `context_dedicated_ipc_enabled` / `context.dedicated_ipc_enabled`; the old TOML, persisted JSON override, and environment-variable names remain accepted for compatibility. Dedicated IPC routing, Tool-exchange integration, eligibility, fallback, and multimodal behaviour were left unchanged. Await the user's full test run before closing the slice.
 
 
-### Slice 4.A — Summary display and persistence defects
-
-<badge>OPEN · DEFERRED TO TOMORROW</badge>
-
-Do not investigate or change implementation today. Resume this slice tomorrow and diagnose each issue before changing behaviour.
-
-- [ ] **Tool-call JSON summary display:** The conversation summary view shows “No Tool-call JSON summaries have been saved” even in a conversation where no Tool call was made. Determine why the empty-state section is displayed when there is no Tool-call event, and make the section accurately reflect whether a Tool call exists.
-- [ ] **Tool-result summary display and persistence removal:** Remove the Tool-result summary section/state from the conversation summary view, along with Tool-result summary database publication, persistence, lookup, and reuse paths. Tool-result summaries are transient context output only; there is no saved Tool-result summary to display.
-- [ ] **Per-message summary persistence:** The 23:01 log also showed a generated, non-empty summary (`SOURCE B`) rejected by `publish_message_summary` with `Message summary must contain 1 to 65536 characters.` The displayed generated value should satisfy that check. Trace the value passed from generation through publication and identify why the database receives a value that fails validation. Preserve the Tool-call JSON summary persistence path.
-- [ ] **Transient Tool-result context flow:** When a Tool result fits the available context, send the original result to the model. When it does not fit, generate a transient summary only if the originating Tool's effective `summary_enabled` is true, and send that summary to the model without saving it. If summarisation is disabled, retain the existing non-summary result/context handling. Verify the actual context handoff and fallback behaviour.
-- [ ] Preserve canonical Tool-call JSON and original Tool results. Persist the Tool-call JSON summary; never persist or later look up a Tool-result summary. Do not rewrite or discard canonical conversation history.
-- [ ] Keep this slice diagnostic and narrowly scoped. Do not introduce new security restrictions, arbitrary summary-size limits, or inference gates.
-
 ## 15. Parked / deferred work
 
 - P7 Library/PDF browser acceptance remains deferred by the user's earlier decision. Do not schedule it unless the user reauthorizes it.
