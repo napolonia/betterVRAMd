@@ -100,7 +100,29 @@ Allow Tools whose Integration dependency declares `instances.cardinality: "multi
 - A4 is closed. A5 remains the separate field-level chat-specific configuration-value overlay slice.
 
 ### Slice A5: Chat-specific configuration-value overlays
-<badge>NOT STARTED</badge>
+<badge>NOT STARTED · INITIAL AUDIT RECORDED</badge>
+
+**Goal**
+Implement field-level chat-specific configuration-value overlays for Integration instances, keeping them distinct from per-chat instance selection.
+
+**Initial audit (2026-12-28)**
+- Inspected `vramd/plugins/integration_config.py`, the Tool→Integration dispatch path in `vramd/api/server.py`, `vramd/plugins/managed_integration_process.py`, and the permanent Toolbox Architecture and Design documents.
+- Existing Integration instance configuration is persisted per instance. Chat-specific instance selection is implemented, but chat-specific configuration-value overlays and their merge/persistence behavior are not.
+- **Runtime handoff requires verification before overlay design or implementation:** the inspected dispatch path resolves and binds the selected instance and acquires its usage lease, but the inspected Integration process-start boundary does not accept or pass an effective configuration object or conversation context. This suggests that saved instance configuration may not currently reach the Integration process. This is an audit finding to verify, not yet a confirmed end-to-end conclusion.
+- The initial audit did not establish how the Integration launcher delivers non-secret instance configuration or credentials. Do not implement an overlay API or UI before tracing that path.
+
+**Next audit**
+- Inspect `vramd/plugins/integration_launch.py`, concrete launcher implementations, private credential-channel wiring, `IntegrationConnectionManager` connection identity/rebinding and active-use behavior, and relevant launch/dispatch tests.
+- Confirm exactly how (or whether) non-secret instance configuration and credentials reach the Integration process, and what happens with concurrent chats or instance switches.
+- Use the verified runtime contract to determine whether A5 needs a configuration handoff change, connection identity change, or both. Preserve credential isolation and instance-owned credential bindings.
+
+**Design decisions still required**
+- Define overlay persistence identity and lifecycle, effective-configuration resolution, schema validation, API shape, and Configure UI only after the runtime audit.
+- Candidate behavior discussed but **not yet approved**: key overlays by conversation and selected Integration instance; inherit fields not overridden from that instance's saved configuration; validate the fully resolved configuration against the current schema; switching instances activates that instance's own overlay rather than transferring values; never mutate global/base instance configuration.
+- Confirm field-level and nested-object merge semantics with the user before implementation. Keep secrets and credential references out of overlays, chat records, browser state, diagnostics and logs.
+
+**Validation**
+- No A5 implementation or tests have been added. Continue from this audit checkpoint; do not treat candidate merge semantics as approved.
 
 - Implement field-level chat-specific configuration overlays for Integration instances.
 - Define merge semantics precisely: base instance configuration plus explicitly overridden fields for the chat; unspecified fields inherit.
