@@ -2519,7 +2519,12 @@ class BetterVRAMdAPI:
                 "Integration instance path must contain plugin_id, component_id, and instance_id.",
             )
         decoded = tuple(unquote(part) for part in parts)
-        if any(not part or "/" in part or "\\" in part for part in decoded):
+        plugin_id, component_id, instance_id = decoded
+        if (
+            not re.fullmatch(r"[a-z][a-z0-9._-]{1,63}", plugin_id)
+            or not re.fullmatch(r"[a-z][a-z0-9._-]{0,63}", component_id)
+            or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}", instance_id)
+        ):
             raise ApiRequestError(400, "Integration instance path contains an invalid identifier.")
         return decoded
 
@@ -2530,7 +2535,9 @@ class BetterVRAMdAPI:
             if isinstance(exc, IntegrationInUseError)
             else getattr(exc, "code", "integration_instance_failed")
         )
-        if code in {"plugin_not_found", "integration_component_not_found", "instance_not_found"}:
+        if code in {
+            "plugin_not_found", "integration_component_not_found", "instance_not_found"
+        }:
             status = 404
         elif code == "config_too_large":
             status = 413
@@ -2543,6 +2550,7 @@ class BetterVRAMdAPI:
             "integration_unavailable", "integration_type_mismatch",
             "integration_instance_cardinality_invalid", "instance_exists",
             "integration_instance_in_use", "instance_catalog_mismatch",
+            "integration_instance_cardinality_exceeded",
             "config_schema_invalid", "configuration_invalid",
             "configuration_migration_required", "integration_disabled",
             "too_many_instances", "unsafe_store_directory", "unsafe_store_file",
@@ -8400,6 +8408,12 @@ class BetterVRAMdAPI:
                     for field in ("plugin_id", "component_id", "instance_id"):
                         if not isinstance(payload[field], str) or not payload[field].strip():
                             raise ApiRequestError(400, f"'{field}' must be non-empty text.")
+                    if (
+                        not re.fullmatch(r"[a-z][a-z0-9._-]{1,63}", payload["plugin_id"])
+                        or not re.fullmatch(r"[a-z][a-z0-9._-]{0,63}", payload["component_id"])
+                        or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}", payload["instance_id"])
+                    ):
+                        raise ApiRequestError(400, "Integration instance identifiers contain invalid characters.")
                     config = payload.get("config", {})
                     enabled = payload.get("enabled", True)
                     if not isinstance(config, dict):
@@ -8424,12 +8438,13 @@ class BetterVRAMdAPI:
                             )
                         if cardinality == "single" and records:
                             raise IntegrationConfigError(
-                                "integration_instance_cardinality_invalid",
+                                "integration_instance_cardinality_exceeded",
                                 "Single-cardinality Integration already has a configured instance.",
                             )
                         ref = IntegrationInstanceRef(component_ref, payload["instance_id"])
                         stored = owner.integration_config_store.put_instance(
-                            catalog, ref, integration_type, config=config, enabled=enabled
+                            catalog, ref, integration_type, config=config, enabled=enabled,
+                            max_instances_for_component=1 if cardinality == "single" else None,
                         )
                         return {"data": owner._integration_instance_api_data(stored)}
                     except (IntegrationConfigError, IntegrationInUseError) as exc:
