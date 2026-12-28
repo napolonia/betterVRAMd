@@ -73,14 +73,16 @@ Allow Tools whose Integration dependency declares `instances.cardinality: "multi
 - A2 is validated. Proceed to Slice A3; do not reopen A2 unless a regression is found.
 
 ### Slice A3: Toolbox Integration instance UI
-<badge>NOT STARTED</badge>
+<badge color="warning">IN PROGRESS · AWAITING VALIDATION</badge>
 
-- Add a clear Integration connections/instances view in Toolbox.
-- Support creating and naming multiple instances for a declared multiple-cardinality Integration.
-- Expose only configuration fields declared by the Integration contract; do not expose arbitrary package-authored UI or code.
-- Show readiness/connection state and useful validation errors.
-- Preserve the distinction between Integration instances and Tools that depend on them.
-- Add focused WebUI interaction/source tests; user browser validation follows.
+- Added a dedicated **Integrations** subview to the Toolbox navigation, separate from package lifecycle in Manage and global Tool preferences in Settings.
+- The view discovers installed manifest-declared Integration components and requests their configured instances from the A2 API. Components that are not enabled/dependency-ready remain visible with the API's readiness error; connection creation is disabled until they are ready.
+- Added named connection creation. The instance ID is the user-visible connection name and follows the API's identifier constraints.
+- Configuration inputs are generated only from the Integration component's declared `config_schema`; no package-authored UI or code is loaded. Scalar fields, booleans, enums, numeric bounds, and JSON-valued structured fields are supported. The API remains authoritative for schema validation.
+- Existing connections show enabled/disabled state, schema validity/migration state, validation issues, and their non-secret configuration.
+- Single-cardinality Integrations cannot create a second instance; multiple-cardinality Integrations can create additional named instances.
+- Added WebUI source regressions for navigation, component discovery, schema-driven fields, readiness and cardinality behavior.
+- **Not yet user-validated.** Next: run `node --check vramd/web/app.js` and `node --test tests/test_toolbox_navigation.js`, then browser-check creation and readiness/error display.
 
 ### Slice A4: Global and per-chat Integration instance selection UI
 <badge>NOT STARTED</badge>
