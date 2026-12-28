@@ -80,7 +80,7 @@ class ModelRegistry:
                 if type(startup_initialize) is not bool:
                     raise ValueError("invalid startup initialization preference")
                 if not isinstance(startup_options, dict) or set(startup_options) - {
-                    "gpu", "context_size", "parallel_requests"
+                    "gpu", "context_size", "parallel_requests", "kv_cache_placement"
                 }:
                     raise ValueError("invalid startup initialization options")
                 gpu_option = startup_options.get("gpu")
@@ -105,6 +105,9 @@ class ModelRegistry:
                     or parallel_option < 1
                 ):
                     raise ValueError("invalid startup parallel-requests option")
+                kv_cache_option = startup_options.get("kv_cache_placement")
+                if kv_cache_option is not None and kv_cache_option not in {"gpu", "ram"}:
+                    raise ValueError("invalid startup KV-cache placement option")
                 if multimodal_calibration is not None:
                     if not isinstance(multimodal_calibration, dict):
                         raise ValueError("invalid multimodal calibration record")
@@ -514,7 +517,7 @@ class ModelRegistry:
             raise TypeError("startup initialization preference must be a boolean")
         if options is not None:
             if not isinstance(options, dict) or set(options) - {
-                "gpu", "context_size", "parallel_requests"
+                "gpu", "context_size", "parallel_requests", "kv_cache_placement"
             }:
                 raise ValueError("invalid startup initialization options")
             gpu_option = options.get("gpu")
@@ -539,6 +542,9 @@ class ModelRegistry:
                 or parallel_option < 1
             ):
                 raise ValueError("invalid startup parallel-requests option")
+            kv_cache_option = options.get("kv_cache_placement")
+            if kv_cache_option is not None and kv_cache_option not in {"gpu", "ram"}:
+                raise ValueError("invalid startup KV-cache placement option")
         model = self.get(name)
         previous_enabled = model.startup_initialize
         previous_options = dict(model.startup_initialization_options or {})
