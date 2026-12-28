@@ -54,10 +54,10 @@ def test_default_override_path_is_resolved_at_call_time(monkeypatch, tmp_path):
 def test_persistent_overrides_merge_without_losing_existing_values(tmp_path):
     path = tmp_path / "config-overrides.json"
     save_user_config_overrides({"max_vram_mb": 2200}, path)
-    save_user_config_overrides({"threads": 8}, path)
+    save_user_config_overrides({"threads": 8, "kv_cache_placement": "ram"}, path)
 
     stored = json.loads(path.read_text(encoding="utf-8"))
-    assert stored == {"max_vram_mb": 2200, "threads": 8}
+    assert stored == {"max_vram_mb": 2200, "threads": 8, "kv_cache_placement": "ram"}
 
 
 def test_persistent_overrides_reject_invalid_or_internal_settings(tmp_path):
