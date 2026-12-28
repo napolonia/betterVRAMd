@@ -162,7 +162,7 @@ test("Toolbox Settings separates the global auto-start master from per-Tool sett
   assert.match(app, /JSON\.stringify\(\{plugin_id: pluginId, component_id: componentId, enabled\}\)/);
   assert.match(app, /refreshToolboxSettings\(\), refreshChatToolSelector\(\)/);
   assert.match(app, /selectedToolboxView === "toolbox-settings"\) void refreshToolboxSettings\(\)/);
-  assert.match(html, /These controls do not automatically activate a Tool in a conversation/);
+  assert.match(html, /Global availability controls whether chats can select it; per-chat selection and runtime readiness still apply/);
   assert.match(server, /mutation_guard\(plugin_id, stop_if_active=True\)/);
   assert.match(server, /summary_enabled_default/);
   assert.match(server, /summary_enabled_override/);
