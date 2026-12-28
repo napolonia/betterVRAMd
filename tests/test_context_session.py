@@ -3425,6 +3425,7 @@ def test_message_summary_aggregation_includes_tool_call_json_only():
                 "tool_status": "completed",
                 "tool_created_at": 10.0,
                 "request_position": 0,
+                "assistant_position": 1,
             }]
 
     messages = [
@@ -3476,14 +3477,16 @@ def test_message_summary_aggregation_includes_tool_call_json_only():
     assert result["decision"] == "revise"
     aggregate = result["messages"][0]["content"]
     assert "Summary for history-user." in aggregate
+    assert "Summary for history-assistant." in aggregate
     assert "Tool call JSON:" in aggregate
     assert '"lookup_records"' in aggregate
+    assert aggregate.index("Summary for history-assistant.") < aggregate.index("Tool call JSON:")
     snapshot = store.get_session("turn-tool-summary-aggregation")
     assert snapshot["original_messages"] == messages
     assert [
-        entry.get("tool_event_id") for entry in snapshot["aggregated_history_entries"]
-        if entry.get("tool_event_id")
-    ] == ["event-tool-1"]
+        entry.get("message_id") or entry.get("tool_event_id")
+        for entry in snapshot["aggregated_history_entries"]
+    ] == ["history-user", "history-assistant", "event-tool-1"]
 
     second = store.handle_event(
         97,
