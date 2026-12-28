@@ -112,7 +112,10 @@ class LlamaCppMemoryEstimator:
         mmproj_path: str | Path | None = None,
         parallel_requests: int = 1,
         threads: int | None = None,
+        kv_cache_placement: str = "gpu",
     ) -> dict[str, Any]:
+        if kv_cache_placement not in {"gpu", "ram"}:
+            raise ValueError("kv_cache_placement must be 'gpu' or 'ram'.")
         effective_threads = (
             getattr(self.config, "threads", 4) if threads is None else threads
         )
@@ -125,6 +128,7 @@ class LlamaCppMemoryEstimator:
             gpu_layers,
             parallel_requests,
             effective_threads,
+            kv_cache_placement,
             getattr(self.config, "device_index", 0),
         )
         with self._cache_lock:
@@ -139,6 +143,7 @@ class LlamaCppMemoryEstimator:
             mmproj_path=mmproj_path,
             parallel_requests=parallel_requests,
             threads=effective_threads,
+            kv_cache_placement=kv_cache_placement,
         )
         with self._cache_lock:
             if len(self._cache) >= 64:
@@ -155,6 +160,7 @@ class LlamaCppMemoryEstimator:
         mmproj_path: str | Path | None = None,
         parallel_requests: int = 1,
         threads: int | None = None,
+        kv_cache_placement: str = "gpu",
     ) -> dict[str, Any]:
         """Estimate main-model and optional MTMD projector memory without weights allocation.
 
@@ -195,13 +201,15 @@ class LlamaCppMemoryEstimator:
             "--n-gpu-layers", str(gpu_layers),
             "--cache-type-k", "f16",
             "--cache-type-v", "f16",
-            "--kv-offload",
             "--no-kv-unified",
             "--threads", str(getattr(self.config, "threads", 4) if threads is None else threads),
             "--device", f"CUDA{getattr(self.config, 'device_index', 0)}",
             "--parallel", str(parallel_requests),
             "--fit-print", "on",
         ]
+        command.append(
+            "--no-kv-offload" if kv_cache_placement == "ram" else "--kv-offload"
+        )
         if projector is not None:
             command.extend(["--mmproj", str(projector.resolve())])
             if gpu_layers == 0:
