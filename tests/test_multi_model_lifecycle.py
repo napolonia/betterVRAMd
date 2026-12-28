@@ -130,6 +130,7 @@ def test_switching_models_sleeps_previous_worker_before_loading_next():
         context_size=2048,
         parallel_requests=1,
         threads=4,
+        kv_cache_placement="gpu",
     )
 
 
@@ -690,6 +691,7 @@ def test_per_model_context_and_threads_are_forwarded_to_worker_creation():
         context_size=8192,
         parallel_requests=1,
         threads=8,
+        kv_cache_placement="gpu",
     )
     controller._load_with_recovery.assert_called_once_with(
         name="alpha",
@@ -698,6 +700,7 @@ def test_per_model_context_and_threads_are_forwarded_to_worker_creation():
         context_size=8192,
         parallel_requests=1,
         threads=8,
+        kv_cache_placement="gpu",
     )
 
 
