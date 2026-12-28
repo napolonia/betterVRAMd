@@ -252,7 +252,7 @@ Strategy 0 is the normal fallback when the prepared candidate exceeds the usable
 - Once the aggregate has no remaining entries, ordinary history trimming removes the oldest eligible historical message from the inference candidate.
 - Rebuild and remeasure after each removal. Stop at the first candidate that fits.
 - The current user message and protected active-turn protocol material are not ordinary history-trim targets.
-- If no eligible history remains and the required candidate still exceeds the usable budget, fail before inference submission.
+- If no eligible history remains and the required candidate still exceeds the usable budget, proceed to the final optional active-Tool-result reduction in Section 6.5; fail before inference submission if that path is ineligible, disabled, unsuccessful, or insufficient.
 
 Both aggregate reduction and ordinary history trimming affect only the current inference representation. Canonical conversation rows and saved per-message summaries remain unchanged.
 
