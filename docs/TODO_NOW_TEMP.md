@@ -180,3 +180,10 @@ Temporary next-session checklist. Implement remaining items in small slices, val
 - The backlog already tracks Integration configuration/adapters, workspace-restricted read-only Files Tool, dependency/effective-policy explanation, operation cancellation and Force Quit, CLI Tool interaction parity, VRAM-intensive Tool coordination, Memory Tool, and platform enforcement/acceptance. Keep the detailed task definitions there rather than duplicating them in this handover.
 - P6-specific CLI Tool interaction remains part of P6. The broader P9 CLI capability review is planned after P6, not before it.
 
+
+## 17. Optional KV-cache placement in system RAM
+
+- Add a user-selectable option to keep the KV cache in system RAM instead of VRAM, while allowing the model weights to remain loaded in VRAM. KV-cache placement must be independent of model-weight placement; selecting RAM for the cache must not implicitly move the model to CPU.
+- Preserve the current GPU-offloaded KV-cache behavior as the existing/default mode unless the user selects RAM.
+- During implementation, verify the exact llama.cpp backend/launch option and its interaction with GPU layer offload, K/V cache types, parallel slots, and the VMM allocation path. Reflect the selected placement in resource estimates and runtime diagnostics so VRAM and RAM usage are represented accurately.
+- Decide whether the setting belongs per model or at application level after inspecting the existing model/runtime configuration structure. Add focused configuration, launch-command, and runtime regression coverage.
