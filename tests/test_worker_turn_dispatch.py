@@ -181,7 +181,7 @@ def test_worker_selects_managed_context_session_only_for_managed_mode():
         context_protected_recent_turns=4,
     ))
     assert isinstance(managed_worker._context_session_store, ManagedContextSessionStore)
-    assert managed_worker._context_event_handler == managed_worker._context_session_store.handle_event
+    assert managed_worker._context_event_handler == managed_worker._handle_managed_context_event
     assert managed_worker._context_session_store._policy == {
         "safety_margin_percent": 8.5,
         "history_retention": "protect_recent",
