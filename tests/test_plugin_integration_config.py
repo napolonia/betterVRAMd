@@ -654,3 +654,28 @@ def test_failed_credential_resolution_releases_instance_usage_lease(tmp_path: Pa
         store.resolve_credentials(catalog, ref, FakeBoundCredentialStore({}))
     assert error.value.code == "credential_resolution_failed"
     assert store.remove_instance(ref) is True
+
+
+def test_put_instance_enforces_component_cardinality_inside_store_transaction(tmp_path: Path):
+    catalog, _, integration_ref = setup_catalog()
+    store = IntegrationConfigStore(tmp_path / "integrations.json")
+    store.put_instance(
+        catalog,
+        instance_ref(integration_ref, "primary"),
+        "web.search",
+        max_instances_for_component=1,
+    )
+
+    with pytest.raises(IntegrationConfigError) as error:
+        store.put_instance(
+            catalog,
+            instance_ref(integration_ref, "secondary"),
+            "web.search",
+            max_instances_for_component=1,
+        )
+
+    assert error.value.code == "integration_instance_cardinality_exceeded"
+    assert [
+        item.instance.ref.instance_id
+        for item in store.list_instances(catalog)
+    ] == ["primary"]
