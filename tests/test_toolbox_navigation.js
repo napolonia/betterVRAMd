@@ -157,6 +157,9 @@ test("Toolbox Integrations lists installed components and creates schema-driven 
   assert.match(app, /data-integration-config-key/);
   assert.match(app, /data-integration-operation='create'/);
   assert.match(app, /method: "POST"/);
+  assert.match(app, /component\.provides \|\| \[\]/);
+  assert.match(app, /provided\?\.kind === "integration"/);
+  assert.match(app, /integrationProvider\?\.instances\?\.cardinality === "single"/);
   assert.match(app, /cardinality === "single"/);
   assert.match(app, /item\.readiness_error/);
 });
