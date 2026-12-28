@@ -9394,7 +9394,9 @@ class BetterVRAMdAPI:
                             400, "'context_size' must be an integer of at least 512."
                         )
                     kv_cache_option = startup_options.get("kv_cache_placement")
-                    if kv_cache_option is not None and kv_cache_option not in {"gpu", "ram"}:
+                    if kv_cache_option is not None and (
+                        not isinstance(kv_cache_option, str) or kv_cache_option not in {"gpu", "ram"}
+                    ):
                         raise ApiRequestError(400, "'kv_cache_placement' must be gpu or ram.")
                     parallel_option = startup_options.get("parallel_requests")
                     if parallel_option is not None and (
@@ -9436,7 +9438,9 @@ class BetterVRAMdAPI:
                         raise ApiRequestError(400, "'name' must be a non-empty string.")
                     if not isinstance(force, bool):
                         raise ApiRequestError(400, "'force' must be a boolean.")
-                    if kv_cache_placement is not None and kv_cache_placement not in {"gpu", "ram"}:
+                    if kv_cache_placement is not None and (
+                        not isinstance(kv_cache_placement, str) or kv_cache_placement not in {"gpu", "ram"}
+                    ):
                         raise ApiRequestError(400, "'kv_cache_placement' must be gpu or ram.")
                     if context_size is not None and (
                         isinstance(context_size, bool)
