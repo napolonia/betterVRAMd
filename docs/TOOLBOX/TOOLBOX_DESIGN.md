@@ -391,13 +391,13 @@ The following decisions are established and should not be reopened during visual
 
 The following areas require additional product/UI design or implementation before they can be described as complete:
 
-- **Integration selection UI:** choose the global default Integration instance and a per-chat override among multiple eligible instances. The Integrations subview for creating/configuring named connections and managing their enabled state is implemented and user-verified. The instance-management API and runtime selection foundation are implemented; field-level chat-specific configuration-value overlays remain open.
+- **Integration configuration overlays:** field-level chat-specific configuration-value overlays and their merge/persistence behavior remain to be designed and implemented. Global defaults and per-chat Integration instance selection are implemented; the former is managed in Toolbox → Integrations and the latter in Chat → Configure → Tools → Integrations.
 - **Dependency and policy explanation:** a clear user-facing explanation of why a component is unavailable, including dependency readiness and effective sandbox permissions. Persistent global sandbox defaults and per-plugin overrides also need their own controls and explicit inheritance presentation.
 - **Operation controls:** user-facing Cancel and Force Quit for individual Tool operations, plus the distinct dependent-component Force Shutdown flow, including confirmation, affected-operation reporting, and cleanup/error outcomes.
 - **CLI interaction:** per-conversation Tool selection, interactive approvals, activity/results, non-interactive approval behavior, cancellation, and the decision about whether Tool-enabled CLI conversations remain non-persistent.
 - **VRAM-intensive Tools:** user-facing feedback for application-managed resource acquisition, model Sleep/Wake, release, and recovery once the resource coordinator exists. Such Tools remain unsupported until that coordinator is implemented and accepted.
 - **Initial built-in capabilities:** Web Search and workspace-restricted read-only Files need their Integration/Tool implementations and end-to-end chat experience. Their detailed settings and activity presentation should be finalized with those implementations.
-- **Visual detail:** remaining responsive refinements for other Toolbox surfaces and detailed layouts for the future global/per-chat Integration selection and operation-control dialogs.
+- **Visual detail:** remaining responsive refinements for other Toolbox surfaces and detailed layouts for future operation-control dialogs.
 
 These are not permission to imply unfinished features exist in the current UI. Where the product surface is not implemented, the design and status documentation must say so plainly.
 
