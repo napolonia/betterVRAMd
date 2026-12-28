@@ -411,6 +411,7 @@ class ModelMemoryEstimator:
         metadata: dict,
         block_count: int,
         gpu_layers: int,
+        kv_cache_placement: str = "gpu",
     ) -> tuple[int, int] | None:
         dimensions = self._get_kv_dimensions(metadata)
         layout = self._get_layer_cache_layout(metadata, block_count)
@@ -446,6 +447,8 @@ class ModelMemoryEstimator:
             * self.effective_context_size
             * gpu_attention_count
         )
+        if kv_cache_placement == "ram":
+            gpu_bytes = 0
         return total_bytes - gpu_bytes, gpu_bytes
 
     def _estimate_recurrent_state(
@@ -531,11 +534,14 @@ class ModelMemoryEstimator:
         gpu_layers: int = 0,
         *,
         allow_gpu_overcommit: bool = False,
+        kv_cache_placement: str = "gpu",
     ) -> ModelMemoryEstimate:
         if isinstance(gpu_layers, bool) or not isinstance(gpu_layers, int):
             raise TypeError("gpu_layers must be an integer.")
         if not isinstance(allow_gpu_overcommit, bool):
             raise TypeError("allow_gpu_overcommit must be a boolean.")
+        if kv_cache_placement not in {"gpu", "ram"}:
+            raise ValueError("kv_cache_placement must be 'gpu' or 'ram'.")
 
         if not isinstance(metadata, dict):
             raise ValueError("Model metadata must be a dictionary.")
@@ -716,6 +722,7 @@ class ModelMemoryEstimator:
             metadata=metadata,
             block_count=block_count,
             gpu_layers=gpu_layers,
+            kv_cache_placement=kv_cache_placement,
         )
         kv_cache_estimated = kv_estimate is not None
         if kv_estimate is None:
@@ -873,6 +880,7 @@ class ModelMemoryEstimator:
 
         return ModelMemoryEstimate(
             mode=mode,
+            kv_cache_placement=kv_cache_placement,
             gpu_layers=gpu_layers,
             total_layers=total_layers,
             context_size=self.context_size,
