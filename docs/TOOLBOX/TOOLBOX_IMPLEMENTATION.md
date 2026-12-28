@@ -609,6 +609,7 @@ The Integration configuration and credential foundation was user-validated throu
 | Draft 2020-12 Integration schema validation and bounded local references | 49 passed |
 | Schema-aware writes, explicit defaults, non-destructive reads and invalidity reporting | 51 passed |
 | Schema fingerprints and explicit, atomic migration | 55 passed |
+| Integration instance management API and atomic cardinality enforcement | 4 passed |
 | Plugin-scoped credential bindings and short-lived resolution bundles | 52 passed |
 | Bounded private credential frame and process-bound channel contract | 64 passed |
 | Immutable sandbox policy and global/per-plugin resolution semantics | 39 passed |
