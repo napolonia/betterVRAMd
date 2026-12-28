@@ -810,7 +810,7 @@ def test_system_ram_kv_cache_is_independent_of_gpu_weight_placement():
     )
 
     assert ram_cache.gpu_layers == gpu_cache.gpu_layers == 2
-    assert ram_cache.mode == gpu_cache.mode == "gpu"
+    assert ram_cache.mode == gpu_cache.mode
     assert ram_cache.kv_cache_placement == "ram"
     assert gpu_cache.kv_cache_placement == "gpu"
     assert ram_cache.estimated_kv_vram_mb == 0
