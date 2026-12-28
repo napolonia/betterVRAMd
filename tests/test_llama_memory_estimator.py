@@ -53,7 +53,8 @@ def test_llama_estimator_parses_device_and_host_breakdown(tmp_path, monkeypatch)
     assert command[command.index("--n-gpu-layers") + 1] == "17"
     assert command[command.index("--cache-type-k") + 1] == "f16"
     assert command[command.index("--parallel") + 1] == "2"
-    assert command[-2:] == ["--fit-print", "on"]
+    assert command[command.index("--fit-print"):command.index("--fit-print") + 2] == ["--fit-print", "on"]
+    assert command[-1] == "--kv-offload"
     assert kwargs["timeout"] == estimator.TIMEOUT_SECONDS
 
 
