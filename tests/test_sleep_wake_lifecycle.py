@@ -4812,7 +4812,8 @@ def test_mmproj_wake_reconstruction_failure_quarantines_and_reloads_pool_worker(
     assert pool.get("example") is None
     controller.cache.unload.assert_called_once_with("example")
     controller._load_with_recovery.assert_called_once_with(
-        name="example", budget=budget, gpu="auto"
+        name="example", budget=budget, gpu="auto",
+        kv_cache_placement="gpu"
     )
 
 
