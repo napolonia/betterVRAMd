@@ -2701,79 +2701,84 @@
     }
   });
 
-  function appendChatIntegrationSelectionControls(container) {
-    if (!chatIntegrationSelections.length) return;
-    const section = document.createElement("section");
-    section.className = "chat-integration-selections";
-    const heading = document.createElement("strong");
-    heading.textContent = "Integration connections";
-    section.append(heading);
-    for (const selection of chatIntegrationSelections) {
-      const row = document.createElement("label");
-      row.className = "chat-integration-selection";
-      const identity = document.createElement("span");
-      const name = document.createElement("strong");
-      name.textContent = selection.tool?.name || selection.tool?.component_id || "Tool";
-      const detail = document.createElement("small");
-      detail.textContent = "Uses " + (selection.integration?.name || selection.integration?.component_id || "Integration");
-      identity.append(name, detail);
-      const select = document.createElement("select");
-      select.dataset.chatIntegrationSelection = "true";
-      select.dataset.toolPluginId = selection.tool?.plugin_id || "";
-      select.dataset.toolComponentId = selection.tool?.component_id || "";
-      select.dataset.integrationPluginId = selection.integration?.plugin_id || "";
-      select.dataset.integrationComponentId = selection.integration?.component_id || "";
-      const useGlobal = document.createElement("option");
-      useGlobal.value = "";
-      useGlobal.textContent = "Use global default";
-      select.append(useGlobal);
-      const candidates = (selection.instances || []).filter((instance) =>
-        instance.enabled && instance.config_valid && !instance.config_needs_migration
-      );
-      for (const instance of candidates) {
-        const option = document.createElement("option");
-        option.value = instance.instance_id;
-        option.textContent = instance.instance_id;
-        select.append(option);
-      }
-      const effective = selection.effective_selection || {};
-      if (selection.chat_override_active) {
-        const currentId = effective.instance_id || "";
-        if (currentId && candidates.some((instance) => instance.instance_id === currentId)) {
-          select.value = currentId;
-        } else {
-          const unavailable = document.createElement("option");
-          unavailable.value = "__unavailable__";
-          unavailable.textContent = currentId
-            ? "Unavailable saved override: " + currentId
-            : "Unavailable saved override";
-          unavailable.selected = true;
-          select.insertBefore(unavailable, select.children[1] || null);
-        }
-      } else {
-        select.value = "";
-      }
-      if (!activeConversationId) select.disabled = true;
-      else if (!candidates.length && !selection.chat_override_active) select.disabled = true;
-      row.append(identity, select);
-      section.append(row);
-      const note = document.createElement("small");
-      note.className = "chat-integration-selection-note";
-      if (!activeConversationId) {
-        note.textContent = "Save this chat before setting a connection override.";
-      } else if (selection.chat_override_active && effective.status !== "selected") {
-        note.textContent = effective.error || "The saved chat override is unavailable. Choose a valid connection or use the global default.";
-      } else if (selection.chat_override_active) {
-        note.textContent = "This chat overrides the global default.";
-      } else if (effective.status === "selected") {
-        note.textContent = "Using " + (effective.instance_id || "the global default")
-          + (effective.source === "automatic" ? " (automatic selection)." : " (global default).");
-      } else {
-        note.textContent = effective.error || "No eligible Integration connection is currently available.";
-      }
-      section.append(note);
+  function appendChatIntegrationSelectionControl(tool, copy) {
+    const selection = chatIntegrationSelections.find((item) =>
+      item.tool?.plugin_id === tool.plugin_id
+      && item.tool?.component_id === tool.component_id
+    );
+    if (!selection) return;
+
+    const section = document.createElement("div");
+    section.className = "chat-tool-integration-connection";
+    const row = document.createElement("div");
+    row.className = "chat-integration-selection";
+    const identity = document.createElement("span");
+    const title = document.createElement("strong");
+    title.textContent = "Connection";
+    const detail = document.createElement("small");
+    detail.textContent = "Choose which connection this Tool uses in this chat.";
+    identity.append(title, detail);
+
+    const select = document.createElement("select");
+    select.setAttribute("aria-label", "Connection for " + (tool.name || tool.component_id));
+    select.dataset.chatIntegrationSelection = "true";
+    select.dataset.toolPluginId = selection.tool?.plugin_id || "";
+    select.dataset.toolComponentId = selection.tool?.component_id || "";
+    select.dataset.integrationPluginId = selection.integration?.plugin_id || "";
+    select.dataset.integrationComponentId = selection.integration?.component_id || "";
+    const useGlobal = document.createElement("option");
+    useGlobal.value = "";
+    useGlobal.textContent = "Use global default";
+    select.append(useGlobal);
+
+    const candidates = (selection.instances || []).filter((instance) =>
+      instance.enabled && instance.config_valid && !instance.config_needs_migration
+    );
+    for (const instance of candidates) {
+      const option = document.createElement("option");
+      option.value = instance.instance_id;
+      option.textContent = instance.instance_id;
+      select.append(option);
     }
-    container.append(section);
+
+    const effective = selection.effective_selection || {};
+    if (selection.chat_override_active) {
+      const currentId = effective.instance_id || "";
+      if (currentId && candidates.some((instance) => instance.instance_id === currentId)) {
+        select.value = currentId;
+      } else {
+        const unavailable = document.createElement("option");
+        unavailable.value = "__unavailable__";
+        unavailable.textContent = currentId
+          ? "Unavailable saved override: " + currentId
+          : "Unavailable saved override";
+        unavailable.selected = true;
+        select.insertBefore(unavailable, select.children[1] || null);
+      }
+    } else {
+      select.value = "";
+    }
+    if (!activeConversationId) select.disabled = true;
+    else if (!candidates.length && !selection.chat_override_active) select.disabled = true;
+    row.append(identity, select);
+    section.append(row);
+
+    const note = document.createElement("small");
+    note.className = "chat-integration-selection-note";
+    if (!activeConversationId) {
+      note.textContent = "Save this chat before setting a connection override.";
+    } else if (selection.chat_override_active && effective.status !== "selected") {
+      note.textContent = effective.error || "The saved chat override is unavailable. Choose a valid connection or use the global default.";
+    } else if (selection.chat_override_active) {
+      note.textContent = "This chat overrides the global default.";
+    } else if (effective.status === "selected") {
+      note.textContent = "Currently using " + (effective.instance_id || "the global default")
+        + (effective.source === "automatic" ? " (automatic selection)." : " (global default).");
+    } else {
+      note.textContent = effective.error || "No eligible connection is currently available.";
+    }
+    section.append(note);
+    copy.append(section);
   }
 
   async function saveChatIntegrationSelection(select) {
@@ -2821,7 +2826,6 @@
       const container = byId(id);
       if (!container) continue;
       container.replaceChildren();
-      appendChatIntegrationSelectionControls(container);
       if (!chatToolRows.length) {
         addText(container, "p", "No installed Tools found.", "muted compact");
         continue;
@@ -2854,6 +2858,7 @@
           + (!tool.dependencies_ready ? " · dependencies not ready" : "")
           + (canStart && !runtimeRunning ? " · stopped globally, click to start" : "");
         copy.append(name, detail);
+        appendChatIntegrationSelectionControl(tool, copy);
         const toggle = document.createElement("span");
         toggle.className = "chat-tool-switch";
         toggle.setAttribute("aria-hidden", "true");
