@@ -122,7 +122,7 @@ Tool-call JSON and Tool-result summaries have deliberately different lifecycles.
 
 ### Persisted Tool-call JSON summaries
 
-- When the model emits a Tool call, betterVRAMd persists a compact JSON representation of that call against its durable Tool event and owning Chat. It is stored independently of the Tool's `summary_enabled` preference.
+- When the model emits a Tool call, betterVRAMd persists a deterministic compact JSON representation of that call against its durable Tool event and owning Chat. It is not LLM-generated and is stored independently of the Tool's `summary_enabled` preference.
 - No Tool-call summary is created when the model did not emit a Tool call.
 - The original assistant Tool-call message, arguments, and durable Tool event remain canonical and unchanged.
 - The Summary Catalog places each Tool-call summary immediately after the assistant message that issued it. Strategy 3 includes these records in conversation order alongside historical message summaries. If ordinary history trimming removes the originating assistant message, its Tool-call summary is removed from that inference aggregate with it.
