@@ -2519,7 +2519,7 @@ class BetterVRAMdAPI:
                 "Integration instance path must contain plugin_id, component_id, and instance_id.",
             )
         decoded = tuple(unquote(part) for part in parts)
-        if any(not part or "/" in part or "\\\\" in part for part in decoded):
+        if any(not part or "/" in part or "\\" in part for part in decoded):
             raise ApiRequestError(400, "Integration instance path contains an invalid identifier.")
         return decoded
 
@@ -2535,8 +2535,8 @@ class BetterVRAMdAPI:
         elif code == "config_too_large":
             status = 413
         elif code.startswith("invalid_") or code in {
-            "integration_type_invalid", "integration_instance_cardinality_invalid",
-            "secret_in_plaintext_config", "config_too_deep",
+            "integration_type_invalid", "secret_in_plaintext_config",
+            "config_too_deep",
         }:
             status = 400
         elif code in {
@@ -8430,44 +8430,6 @@ class BetterVRAMdAPI:
                         ref = IntegrationInstanceRef(component_ref, payload["instance_id"])
                         stored = owner.integration_config_store.put_instance(
                             catalog, ref, integration_type, config=config, enabled=enabled
-                        )
-                        return {"data": owner._integration_instance_api_data(stored)}
-                    except (IntegrationConfigError, IntegrationInUseError) as exc:
-                        owner._raise_integration_instance_api_error(exc)
-                if path.startswith("/v1/plugins/integrations/instances/"):
-                    plugin_id, component_id, instance_id = owner._parse_integration_instance_path(path)
-                    if set(payload) != {"config", "enabled"}:
-                        raise ApiRequestError(
-                            400, "Integration instance update requires a complete config object and enabled boolean."
-                        )
-                    if not isinstance(payload["config"], dict):
-                        raise ApiRequestError(400, "'config' must be an object.")
-                    if type(payload["enabled"]) is not bool:
-                        raise ApiRequestError(400, "'enabled' must be a boolean.")
-                    try:
-                        catalog, _component, component_ref, integration_type, cardinality = (
-                            owner._integration_instance_component(plugin_id, component_id)
-                        )
-                        records = owner.integration_config_store.list_instances_for_component(
-                            catalog, component_ref
-                        )
-                        existing = next(
-                            (item for item in records if item.instance.ref.instance_id == instance_id),
-                            None,
-                        )
-                        if existing is None:
-                            raise IntegrationConfigError(
-                                "instance_not_found", "Integration instance was not found."
-                            )
-                        if cardinality == "single" and len(records) > 1:
-                            raise IntegrationConfigError(
-                                "integration_instance_cardinality_invalid",
-                                "Single-cardinality Integration has multiple configured instances.",
-                            )
-                        ref = IntegrationInstanceRef(component_ref, instance_id)
-                        stored = owner.integration_config_store.put_instance(
-                            catalog, ref, integration_type,
-                            config=payload["config"], enabled=payload["enabled"],
                         )
                         return {"data": owner._integration_instance_api_data(stored)}
                     except (IntegrationConfigError, IntegrationInUseError) as exc:
