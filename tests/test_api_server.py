@@ -4946,6 +4946,20 @@ def test_plugin_tool_availability_api_persists_global_and_chat_state(api_server,
     )
     assert status == 200
     assert chat_b["data"][0]["available"] is True
+    assert chat_b["data"][0]["any_chat_authorized"] is True
+
+    status, disabled = request_json(
+        base + "/v1/plugins/tools/any-chat-authorization",
+        method="POST",
+        payload={
+            "plugin_id": "sample.plugin",
+            "component_id": "sample_tool",
+            "enabled": False,
+        },
+    )
+    assert status == 200
+    assert disabled["data"]["any_chat_authorized"] is False
+    assert disabled["data"]["global_enabled"] is True
 
 
 def test_plugin_tool_availability_api_rejects_chat_enable_when_global_disabled(api_server, tmp_path, monkeypatch):
