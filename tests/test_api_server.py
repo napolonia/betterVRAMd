@@ -4018,7 +4018,7 @@ def test_context_summary_inspection_is_read_only_from_chat_and_history():
     assert '"/message-summaries"' in script
     assert 'Read-only view of derived summaries.' in script
     assert 'Tool-call JSON summaries' in script
-    assert 'Tool-result summaries' not in script
+    assert 'context-tool-result-summary-section' not in script
     assert 'if (toolCalls.length)' in script
     assert 'api("/v1/conversations/" + encodeURIComponent(conversationId) + "/summary")' not in script
     assert '.context-summary-dialog' in styles
