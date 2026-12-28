@@ -204,7 +204,7 @@
       const current = pending;
       pending = null;
       overlay.hidden = true;
-      statusSuppressed = false;
+      statusSuppressed = current.activityChanged ? false : current.previousStatusSuppressed;
       restoreConfirmationPresentation();
       current.resolve(result);
       if (current.returnFocus?.isConnected) current.returnFocus.focus();
@@ -214,6 +214,7 @@
     function open(text, options, mode, initialValue = "") {
       if (pending) return Promise.resolve(mode === "confirm" ? false : null);
 
+      const previousStatusSuppressed = statusSuppressed;
       statusSuppressed = true;
       clearStatusTimer();
       restoreConfirmationPresentation();
@@ -238,6 +239,8 @@
           returnFocus,
           mode,
           input,
+          previousStatusSuppressed,
+          activityChanged: false,
         };
       });
       if (mode === "prompt") {
@@ -265,10 +268,15 @@
       settle(pending?.mode === "prompt" || pending?.mode === "choose" ? null : false);
     }
 
+    function markActivityChanged() {
+      if (pending) pending.activityChanged = true;
+      statusSuppressed = false;
+    }
+
     function startOperation(operationTitle, initialMessage) {
       const id = ++nextOperationId;
       clearStatusTimer();
-      statusSuppressed = false;
+      markActivityChanged();
       visibleOperationId = id;
       operations.set(id, {
         id,
@@ -291,6 +299,7 @@
       if (!current || !current.active) return false;
       current.message = String(nextMessage || "Working…");
       current.percentage = Number.isFinite(percentage) ? percentage : null;
+      markActivityChanged();
       current.updatedSequence = ++updateSequence;
       visibleOperationId = id;
       renderStatus();
@@ -306,6 +315,7 @@
       current.error = Boolean(error);
       current.percentage = null;
       current.updatedSequence = ++updateSequence;
+      markActivityChanged();
       visibleOperationId = id;
       pruneFinishedOperations();
       renderStatus();
@@ -324,7 +334,7 @@
     function notify(notificationMessage, error = false) {
       const id = ++nextOperationId;
       clearStatusTimer();
-      statusSuppressed = false;
+      markActivityChanged();
       visibleOperationId = id;
       operations.set(id, {
         id,
