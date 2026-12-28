@@ -417,21 +417,21 @@ class LifecycleController:
             return getattr(self, "_model_kv_cache_placement", {}).get(name)
 
     def get_model_context_size(self, name: str) -> int | None:
-        """Return the model's selected context, falling back to its Worker."""
+        """Return the retained Worker's effective context, then the saved selection."""
         with self._lock:
-            value = getattr(self, "_model_context_size", {}).get(name)
+            worker = self._worker_for(name, create=False)
+            worker_config = (
+                getattr(worker, "config", None)
+                if worker is not None and getattr(worker, "is_running", False)
+                else None
+            )
+            value = getattr(worker_config, "context_size", None)
             if (
                 isinstance(value, bool)
                 or not isinstance(value, int)
                 or value < 512
             ):
-                worker = self._worker_for(name, create=False)
-                worker_config = (
-                    getattr(worker, "config", None)
-                    if worker is not None and getattr(worker, "is_running", False)
-                    else None
-                )
-                value = getattr(worker_config, "context_size", None)
+                value = getattr(self, "_model_context_size", {}).get(name)
             if (
                 isinstance(value, bool)
                 or not isinstance(value, int)
