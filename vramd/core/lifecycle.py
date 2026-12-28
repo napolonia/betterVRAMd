@@ -302,7 +302,7 @@ class LifecycleController:
                     "parallel_requests": runtime_config.worker_max_parallel_requests,
                     "threads": runtime_config.threads,
                     "gpu_offload": runtime_config.gpu_offload,
-                "kv_cache_placement": getattr(runtime_config, "kv_cache_placement", "gpu"),
+                    "kv_cache_placement": getattr(runtime_config, "kv_cache_placement", "gpu"),
                     "device_index": runtime_config.device_index,
                     "max_vram_mb": runtime_config.max_vram_mb,
                     "minimum_free_vram_mb": runtime_config.minimum_free_vram_mb,
