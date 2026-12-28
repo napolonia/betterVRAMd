@@ -295,13 +295,13 @@ For every resume:
 - Recalculate the complete formatted request and generation reserve.
 - Compact only eligible completed history outside the active exchange.
 - Preserve call/result pairing, identifiers, status, protocol structure, and ordering. If the original result fits, send it unchanged. Only after eligible historical context reduction still leaves an overflow may a completed result be summarised, and only when its originating Tool's effective `summary_enabled` preference is true.
-- Generate a transient summary from the pinned original result and original call arguments. Substitute it only in the current inference candidate; never persist, publish, display as a saved record, look up, reuse across turns, or aggregate Tool-result summaries.
+- Generate a transient summary from the pinned original result and bind its source identity to the original call arguments. Substitute it only in the current inference candidate; never persist, publish, display as a saved record, look up, reuse across turns, or aggregate Tool-result summaries.
 - If a later stage needs another reduction, generate again from the preserved original result, not from an earlier summary. If summarisation is disabled or fails, preserve the original result and continue the existing non-summary fallback.
 - Validate before backend submission.
 
 This must support any number of Tool-call/pause/result/resume cycles. Do not special-case the second Tool call or assume the request size from the previous inference remains valid.
 
-Pending calls, approvals, results, and continuation state must remain recoverable in the canonical conversation/execution state. A summary must never replace active protocol messages required to resume correctly.
+Pending calls, approvals, results, and continuation state must remain recoverable in the canonical conversation/execution state. A summary may replace only the model-facing Tool-result content in the inference candidate. It must never replace canonical history or remove the Tool-call message, Tool-result role, call ID, status, pairing, or protocol ordering.
 
 ## 8. Model and modality compatibility
 
@@ -364,7 +364,7 @@ Summary publication verifies that the canonical source message still matches the
 
 A Chat remains usable when summaries are missing or stale. Inference preparation uses the available valid summaries and the configured request-only trimming path; it does not require a conversation-level summary record.
 
-Persisted Tool-call JSON summaries live in `conversation_tool_call_summaries`, associated with the durable Tool event and owning conversation. Their source digest binds the Tool event, call ID, Tool name, and original arguments. They are created only for model-generated Tool calls, independently of `summary_enabled`, and are included in historical aggregation at the originating assistant-message position. Tool-result summaries have no persistence table or saved-summary lookup path; they exist only in the active Context session while preparing the current logical turn.
+Persisted Tool-call JSON summaries live in `conversation_tool_call_summaries`, associated with the durable Tool event and owning conversation. Their source digest binds the Tool event, call ID, Tool name, and original arguments. They are created only for model-generated Tool calls, independently of `summary_enabled`, and are included in historical aggregation at the originating assistant-message position. Schema migration 18 removes the former `conversation_tool_result_summaries` table after preserving recoverable Tool-call JSON summaries from legacy records. Tool-result summaries have no persistence table or saved-summary lookup path; they exist only in the active Context session while preparing the current logical turn.
 
 ## 12. Implementation status and progression
 
