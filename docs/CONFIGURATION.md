@@ -82,11 +82,15 @@ The RAM budget is not a promise that Linux will retain file-backed pages. The ap
 | `inference.default_gpu_layers` | `default_gpu_layers` | `10` | Legacy/default layer value; the current selector can derive placement from `gpu_offload`. |
 | `inference.threads` | `threads` | `4` | CPU thread setting. |
 | `inference.gpu_offload` | `gpu_offload` | `auto` | Accepts `auto`, `off`, `max`, or a numeric ratio from 0.0 to 1.0. |
+| `inference.kv_cache_placement` | `kv_cache_placement` | `gpu` | `gpu` enables KV-cache offload alongside GPU-resident model layers; `ram` disables KV-cache GPU offload and keeps the cache in system RAM. Independent of model-weight placement. |
 | `inference.worker_startup_timeout_seconds` | `worker_startup_timeout_seconds` | `60` | Private IPC ready-event timeout. |
 | `inference.worker_request_timeout_seconds` | `worker_request_timeout_seconds` | `300` | Worker command/inference request timeout. |
 | `inference.worker_max_parallel_requests` | `worker_max_parallel_requests` | `1` | Worker command/inference parallelism setting; the current private IPC command channel is single-flight. |
 
 The one-active-worker limit and retained-sleeping-worker limit are different controls. The latter does not authorize concurrent inference.
+
+The KV-cache placement setting is independent of `gpu_offload`: `gpu` preserves the existing `--kv-offload` behavior, while `ram` selects llama.cpp `--no-kv-offload`. GPU offload follows GPU-resident model layers; CPU-only models therefore keep their KV cache in system RAM even when the policy is `gpu`. Changing this setting does not move model weights. Settings exposes it as a global model default, Models → Manage → Advanced can override it for one load, and Auto-Init saves an explicit per-model choice alongside the other startup options. A blank per-model value inherits the current global default. Resource preflight reports the resulting KV-cache RAM/VRAM split.
+
 
 ## Context message summaries and aggregation
 
