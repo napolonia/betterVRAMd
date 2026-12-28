@@ -2488,23 +2488,24 @@ class BetterVRAMdAPI:
             records = self.integration_config_store.list_instances_for_component(
                 catalog, integration_ref
             )
-            if cardinality != "single":
+            if cardinality not in {"single", "multiple"}:
                 raise ActionAuthorizationError(
-                    "This Integration runtime currently requires a single-cardinality instance declaration.",
-                    code="integration_instance_runtime_unsupported",
-                )
-            if len(records) > 1:
-                raise ActionAuthorizationError(
-                    "A single-cardinality Integration has multiple configured instances.",
+                    "The Integration must declare single or multiple instance cardinality.",
                     code="integration_instance_cardinality_invalid",
                 )
-            if not records:
-                default_ref = IntegrationInstanceRef(integration_ref, "default")
-                self.integration_config_store.put_instance(
-                    catalog,
-                    default_ref,
-                    component.integration_type or "",
-                )
+            if cardinality == "single":
+                if len(records) > 1:
+                    raise ActionAuthorizationError(
+                        "A single-cardinality Integration has multiple configured instances.",
+                        code="integration_instance_cardinality_invalid",
+                    )
+                if not records:
+                    default_ref = IntegrationInstanceRef(integration_ref, "default")
+                    self.integration_config_store.put_instance(
+                        catalog,
+                        default_ref,
+                        component.integration_type or "",
+                    )
             selection = self.integration_config_store.resolve_selection(
                 catalog,
                 tool=tool_ref,
