@@ -2796,3 +2796,14 @@ footer { max-width: 1160px; margin: 0 auto; }
   .toolbox-integration-instance-heading { flex-direction: column; }
   .toolbox-integration-instance-controls { width: 100%; justify-content: space-between; }
 }
+
+
+.toolbox-integration-defaults { margin: 18px 0 24px; padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: rgba(17,23,32,.55); }
+.toolbox-integration-defaults h4 { margin: 0 0 6px; font-size: 13px; }
+.toolbox-integration-selection-list { display: grid; gap: 10px; margin-top: 12px; }
+.toolbox-integration-selection { display: grid; grid-template-columns: minmax(0,1fr) minmax(180px,280px); align-items: center; gap: 12px; padding: 12px; border: 1px solid var(--line); border-radius: 10px; }
+.toolbox-integration-selection-identity strong, .toolbox-integration-selection-identity small { display: block; }
+.toolbox-integration-selection-identity small { margin-top: 4px; color: var(--muted); font-size: 11px; }
+.toolbox-integration-selection .toolbox-plugin-setting { margin: 0; }
+.toolbox-integration-selection > p { grid-column: 1 / -1; margin: 0; }
+@media (max-width: 680px) { .toolbox-integration-selection { grid-template-columns: 1fr; } }
