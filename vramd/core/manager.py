@@ -3352,7 +3352,7 @@ class VRAMdManager:
                 config_updates["context_size"] = options["context_size"]
             if "parallel_requests" in options:
                 config_updates["worker_max_parallel_requests"] = options["parallel_requests"]
-            if "kv_cache_placement" in options:
+            if options.get("kv_cache_placement") is not None:
                 config_updates["kv_cache_placement"] = options["kv_cache_placement"]
             VRAMdConfig.model_validate({
                 **self.config.model_dump(mode="python"),
