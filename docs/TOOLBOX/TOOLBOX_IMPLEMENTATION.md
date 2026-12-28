@@ -398,7 +398,11 @@ Tool component `config_schema` is validated by `vramd/plugins/config_schema.py` 
 
 Stored instance records include the exact plugin/component/instance reference, Integration type, enabled state, non-secret configuration, schema fingerprint, and opaque credential bindings. The store rejects secret-looking configuration keys/values; secret values belong only in the native credential store.
 
-Selection precedence is chat-specific override, then global default, then automatic selection only when exactly one eligible enabled instance exists. Missing, disabled, stale, invalid, or ambiguous explicit selection fails closed. Chat-specific instance selection is implemented. Field-level chat configuration-value overlays and complete Integration/MCP connection management UI remain open.
+Selection precedence is chat-specific override, then global default, then automatic selection only when exactly one eligible enabled instance exists. Missing, disabled, stale, invalid, or ambiguous explicit selection fails closed. Chat-specific instance selection is implemented.
+
+The API in `vramd/api/server.py` exposes list, create, inspect, complete-replacement update, and removal operations for Integration instances. It derives the Integration type and cardinality from the installed component manifest, requires the component to be enabled and dependency-ready for writes, and rejects unsupported list-filter combinations. `single` cardinality is checked at the API boundary and enforced again atomically by `IntegrationConfigStore.put_instance`, preventing concurrent writes from exceeding the declared limit. Update preserves existing credential bindings while replacing non-secret configuration and enabled state. API responses omit credential-binding names and opaque references. Active-use leases block update/removal; removal prunes global selections and per-chat overrides that referenced the instance in the same store transaction.
+
+Field-level chat configuration-value overlays and the Toolbox UI for creating/configuring Integration instances and managing connections remain open.
 
 Integration configuration schemas use JSON Schema Draft 2020-12. Defaults are applied only during explicit writes or migration, not silently on reads. The store fingerprints the normalized schema; a changed/missing fingerprint requires an explicit migration even if existing values still validate. Migration is blocked while the instance is in use, and failed migration preserves the prior record. Plugin-supplied migration code is not executed.
 
