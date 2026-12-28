@@ -58,8 +58,17 @@ Allow Tools whose Integration dependency declares `instances.cardinality: "multi
 - `ea1f6152` test atomic cardinality enforcement.
 - `ade5c0b8` reject unsupported list filters.
 
+**Focused validation command**
+```bash
+.venv/bin/python -m pytest \
+    tests/test_api_server.py::test_integration_instance_api_create_inspect_update_and_remove \
+    tests/test_api_server.py::test_integration_instance_api_enforces_manifest_cardinality_and_component_type \
+    tests/test_api_server.py::test_integration_instance_api_rejects_unavailable_component_and_active_mutation \
+    tests/test_plugin_integration_config.py::test_put_instance_enforces_component_cardinality_inside_store_transaction
+```
+
 **Validation pending**
-- User to run the focused API and IntegrationConfigStore tests listed in the handover.
+- User to run the focused command above.
 - Do not mark A2 validated until local results are reported.
 
 ### Slice A3: Toolbox Integration instance UI
