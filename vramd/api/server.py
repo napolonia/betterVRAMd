@@ -8129,40 +8129,6 @@ class BetterVRAMdAPI:
                         return {"data": selections}
                     except (IntegrationConfigError, IntegrationInUseError) as exc:
                         owner._raise_integration_instance_api_error(exc)
-                if path == "/v1/plugins/integrations/selections":
-                    required = {
-                        "tool_plugin_id", "tool_component_id",
-                        "integration_plugin_id", "integration_component_id",
-                    }
-                    allowed = required | {"conversation_id"}
-                    payload = payload or {}
-                    if not required.issubset(payload) or set(payload) - allowed:
-                        raise ApiRequestError(
-                            400,
-                            "Clearing an Integration selection requires Tool and Integration identifiers; conversation_id is optional.",
-                        )
-                    for field in required:
-                        if not isinstance(payload[field], str) or not payload[field].strip():
-                            raise ApiRequestError(400, f"'{field}' must be non-empty text.")
-                    conversation_id = payload.get("conversation_id")
-                    if conversation_id is not None:
-                        if not isinstance(conversation_id, str) or not conversation_id.strip() or len(conversation_id) > 128:
-                            raise ApiRequestError(400, "'conversation_id' must be non-empty text of at most 128 characters.")
-                        try:
-                            owner.manager.conversation_database.get_conversation(conversation_id)
-                        except ConversationNotFoundError as exc:
-                            raise ApiRequestError(404, "Conversation not found.") from exc
-                    try:
-                        removed = owner.integration_config_store.clear_selection(
-                            tool=ComponentRef(payload["tool_plugin_id"], payload["tool_component_id"]),
-                            integration=ComponentRef(
-                                payload["integration_plugin_id"], payload["integration_component_id"]
-                            ),
-                            chat_id=conversation_id,
-                        )
-                        return {"data": {"cleared": removed, "conversation_id": conversation_id}}
-                    except (IntegrationConfigError, IntegrationInUseError) as exc:
-                        owner._raise_integration_instance_api_error(exc)
                 if path.startswith("/v1/plugins/integrations/instances/"):
                     plugin_id, component_id, instance_id = owner._parse_integration_instance_path(path)
                     try:
@@ -10711,6 +10677,40 @@ class BetterVRAMdAPI:
                 raise ApiRequestError(404, "Endpoint not found.")
 
             def _delete(self, path: str, payload: dict[str, Any] | None = None) -> Any:
+                if path == "/v1/plugins/integrations/selections":
+                    required = {
+                        "tool_plugin_id", "tool_component_id",
+                        "integration_plugin_id", "integration_component_id",
+                    }
+                    allowed = required | {"conversation_id"}
+                    payload = payload or {}
+                    if not required.issubset(payload) or set(payload) - allowed:
+                        raise ApiRequestError(
+                            400,
+                            "Clearing an Integration selection requires Tool and Integration identifiers; conversation_id is optional.",
+                        )
+                    for field in required:
+                        if not isinstance(payload[field], str) or not payload[field].strip():
+                            raise ApiRequestError(400, f"'{field}' must be non-empty text.")
+                    conversation_id = payload.get("conversation_id")
+                    if conversation_id is not None:
+                        if not isinstance(conversation_id, str) or not conversation_id.strip() or len(conversation_id) > 128:
+                            raise ApiRequestError(400, "'conversation_id' must be non-empty text of at most 128 characters.")
+                        try:
+                            owner.manager.conversation_database.get_conversation(conversation_id)
+                        except ConversationNotFoundError as exc:
+                            raise ApiRequestError(404, "Conversation not found.") from exc
+                    try:
+                        removed = owner.integration_config_store.clear_selection(
+                            tool=ComponentRef(payload["tool_plugin_id"], payload["tool_component_id"]),
+                            integration=ComponentRef(
+                                payload["integration_plugin_id"], payload["integration_component_id"]
+                            ),
+                            chat_id=conversation_id,
+                        )
+                        return {"data": {"cleared": removed, "conversation_id": conversation_id}}
+                    except (IntegrationConfigError, IntegrationInUseError) as exc:
+                        owner._raise_integration_instance_api_error(exc)
                 if path.startswith("/v1/plugins/integrations/instances/"):
                     plugin_id, component_id, instance_id = owner._parse_integration_instance_path(path)
                     if payload:
