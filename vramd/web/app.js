@@ -2952,6 +2952,7 @@
     } catch (error) {
       if (sequence !== chatToolRefreshSequence) return;
       chatToolRows = [];
+      chatIntegrationSelections = [];
       renderChatToolSelector();
       const status = byId("chat-tools-status");
       if (status) status.textContent = "Could not load Tools: " + formatError(error);
@@ -10754,6 +10755,7 @@
     pendingNewChatToolOverrides.clear();
     newChatToolDefaultsPending = true;
     chatToolRows = [];
+    chatIntegrationSelections = [];
     chatToolRowsLoaded = false;
     void refreshChatToolSelector();
     updateChatHeader();
