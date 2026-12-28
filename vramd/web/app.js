@@ -2934,6 +2934,9 @@
       }
       options.parallel_requests = value;
     }
+
+    const kvCachePlacement = advanced.querySelector("[data-load-kv-cache-placement]")?.value || "";
+    if (kvCachePlacement) options.kv_cache_placement = kvCachePlacement;
     return options;
   }
 
@@ -3008,7 +3011,8 @@
     const focusedAdvancedControl = document.activeElement;
     if (
       focusedAdvancedControl?.matches(
-        "select[data-load-gpu-policy], input[type=number][data-load-gpu-ratio], "
+        "select[data-load-gpu-policy], select[data-load-kv-cache-placement], "
+        + "input[type=number][data-load-gpu-ratio], "
         + "input[type=number][data-load-context-size], "
         + "input[type=number][data-load-parallel-requests]"
       )
@@ -3025,6 +3029,7 @@
         gpuRatio: details.querySelector("[data-load-gpu-ratio]")?.value || "",
         contextSize: details.querySelector("[data-load-context-size]")?.value || "",
         parallelRequests: details.querySelector("[data-load-parallel-requests]")?.value || "",
+        kvCachePlacement: details.querySelector("[data-load-kv-cache-placement]")?.value || "",
       });
     });
     loadBody.replaceChildren();
@@ -3293,6 +3298,20 @@
       contextLabel.appendChild(contextInput);
       loadAdvancedFields.appendChild(contextLabel);
 
+      const kvCacheLabel = document.createElement("label");
+      kvCacheLabel.textContent = "KV-cache placement";
+      const kvCachePlacement = document.createElement("select");
+      kvCachePlacement.dataset.loadKvCachePlacement = "true";
+      for (const [value, label] of [
+        ["", "Global default"],
+        ["gpu", "GPU memory"],
+        ["ram", "System RAM"],
+      ]) {
+        kvCachePlacement.add(new Option(label, value));
+      }
+      kvCacheLabel.appendChild(kvCachePlacement);
+      loadAdvancedFields.appendChild(kvCacheLabel);
+
       const parallelLabel = document.createElement("label");
       parallelLabel.textContent = "Parallel slots";
       const parallelInput = document.createElement("input");
@@ -3318,6 +3337,7 @@
         gpuRatio.value = previousAdvanced.gpuRatio;
         contextInput.value = previousAdvanced.contextSize;
         parallelInput.value = previousAdvanced.parallelRequests;
+        kvCachePlacement.value = previousAdvanced.kvCachePlacement || "";
       } else {
         const startupOptions = model.startup_initialization_options || {};
         const savedGpu = startupOptions.gpu;
@@ -3327,6 +3347,7 @@
           ? "" : String(startupOptions.context_size);
         parallelInput.value = startupOptions.parallel_requests == null
           ? "" : String(startupOptions.parallel_requests);
+        kvCachePlacement.value = startupOptions.kv_cache_placement || "";
       }
       gpuRatioLabel.hidden = gpuPolicy.value !== "ratio";
       if (active || model.worker_retained || model.cached || state === "cleanup_required") {
@@ -4592,6 +4613,7 @@
       byId("config-gpu-offload").value = ratio ? "ratio" : String(policy);
       byId("config-gpu-ratio").value = ratio ? policy : 0.5;
       byId("config-gpu-ratio-wrap").hidden = !ratio && byId("config-gpu-offload").value !== "ratio";
+      byId("config-kv-cache-placement").value = config.kv_cache_placement ?? "gpu";
       byId("config-context-size").value = config.context_size ?? 2048;
       byId("config-threads").value = config.threads ?? 4;
       byId("config-max-vram").value = config.max_vram_mb ?? 1800;
@@ -8913,6 +8935,7 @@
     const policy = byId("config-gpu-offload").value;
     const settings = {
       gpu_offload: policy === "ratio" ? Number(byId("config-gpu-ratio").value) : policy,
+      kv_cache_placement: byId("config-kv-cache-placement").value,
       context_size: Number(byId("config-context-size").value),
       threads: Number(byId("config-threads").value),
       max_vram_mb: Number(byId("config-max-vram").value),
@@ -8954,6 +8977,7 @@
     const policy = byId("config-gpu-offload").value;
     const settings = {
       gpu_offload: policy === "ratio" ? Number(byId("config-gpu-ratio").value) : policy,
+      kv_cache_placement: byId("config-kv-cache-placement").value,
       context_size: Number(byId("config-context-size").value),
       threads: Number(byId("config-threads").value),
       max_vram_mb: Number(byId("config-max-vram").value),
