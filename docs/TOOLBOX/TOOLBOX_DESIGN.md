@@ -57,7 +57,7 @@ The existing application-wide **Settings → Advanced Configuration → Plugins*
 ### Navigation boundaries
 
 - Toolbox does not provide a separate Mock-test or direct plugin-invocation destination.
-- Integration connection management belongs within the Toolbox component/Integration experience when that UI is implemented; it does not introduce a third top-level Toolbox destination in the current information architecture.
+- Integration connection management lives in the dedicated **Integrations** subview within Toolbox. It does not introduce a third top-level Toolbox destination in the current information architecture.
 - Chat Tools selection, per-chat activation, approvals, and conversation activity remain in the chat experience.
 - Package installation/removal and global component management remain in Toolbox Manage; chat controls cannot install, update, start, stop, or uninstall packages.
 
@@ -183,7 +183,7 @@ The following values must remain visibly and behaviorally distinct:
 
 Changing a setting updates its own persisted value only. In particular, changing availability or Auto-start preferences does not itself start or stop the package runtime. The global master and per-Tool Auto-start preferences are evaluated together by manager-owned application startup orchestration; multiple Auto-start Tools in one package still result in one package runtime start.
 
-Tool configuration fields are stored through the plugin configuration path and validated against the Tool's declared schema. Auto-start uses its reserved host-managed preference and must not overwrite unrelated plugin configuration. Integration instance configuration and credentials are separate concerns, not ordinary Tool settings; their full configuration UI remains part of the unfinished Integration experience.
+Tool configuration fields are stored through the plugin configuration path and validated against the Tool's declared schema. Auto-start uses its reserved host-managed preference and must not overwrite unrelated plugin configuration. Integration instance configuration and credentials are separate concerns, not ordinary Tool settings. Named Integration instances and their non-secret schema-declared configuration are managed in the dedicated Integrations subview; credential values remain within the separate credential boundary.
 
 ### Scope boundary
 
@@ -390,7 +390,7 @@ The following decisions are established and should not be reopened during visual
 
 The following areas require additional product/UI design or implementation before they can be described as complete:
 
-- **Integration management UI:** presentation of Integration instances, connection status, credentials, and configuration; creating and managing instances through the new application API; and the UI for choosing among multiple eligible instances. The instance-management API and runtime selection foundation are implemented; the Toolbox UI and chat-specific configuration-value overlays remain open.
+- **Integration selection UI:** choose the global default Integration instance and a per-chat override among multiple eligible instances. The Integrations subview for creating/configuring named connections and managing their enabled state is implemented and user-verified. The instance-management API and runtime selection foundation are implemented; field-level chat-specific configuration-value overlays remain open.
 - **Dependency and policy explanation:** a clear user-facing explanation of why a component is unavailable, including dependency readiness and effective sandbox permissions. Persistent global sandbox defaults and per-plugin overrides also need their own controls and explicit inheritance presentation.
 - **Operation controls:** user-facing Cancel and Force Quit for individual Tool operations, plus the distinct dependent-component Force Shutdown flow, including confirmation, affected-operation reporting, and cleanup/error outcomes.
 - **CLI interaction:** per-conversation Tool selection, interactive approvals, activity/results, non-interactive approval behavior, cancellation, and the decision about whether Tool-enabled CLI conversations remain non-persistent.
