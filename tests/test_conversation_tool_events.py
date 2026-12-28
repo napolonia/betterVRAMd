@@ -116,6 +116,7 @@ def test_tool_call_summary_position_tracks_the_assistant_message_that_called_it(
     assert len(listed) == 1
     assert listed[0]["tool_event_id"] == event["id"]
     assert listed[0]["request_position"] == user_message["position"]
+    assert listed[0]["assistant_message_id"] == assistant_message["id"]
     assert listed[0]["assistant_position"] == assistant_message["position"]
 
 
