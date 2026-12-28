@@ -214,7 +214,7 @@ Result: **392 passed in 160.30s**. The previously reported 8 failures are resolv
 - [x] Preserve existing user configuration values: legacy TOML key, persisted JSON override key, and legacy environment variable are accepted and mapped to the new field. New saves use only the canonical Dedicated IPC field name.
 - [x] Update the Context architecture and configuration documentation. The IPC protocol document required no change because the command name and wire contract are unchanged.
 - [x] Update the existing Worker routing regression tests to use the renamed setting and progress text without changing their tested routing behaviour. Add configuration tests for the new field, inventory description, and legacy-key compatibility.
-- [ ] Complete the final repository-wide search for old identifiers and review any remaining active references. Known intentional matches are the legacy TOML/JSON/environment aliases and their migration tests.
+- [x] Complete the final audit of the active configuration, Worker, documentation, and focused-test references. The remaining legacy identifiers are intentional: TOML/JSON/environment compatibility aliases and the migration tests that prove they remain readable.
 - [ ] User reviews the rename and runs the full test set. Slice 3.b closes after that validation.
 
 **Boundaries:**
