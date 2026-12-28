@@ -209,8 +209,8 @@ def test_worker_does_not_split_or_retry_actual_h5_message_after_input_budget_err
     assert content.count("Register ") == 52
     assert "Register 001:" in content
     assert "Register 052:" in content
-    assert database.published == []
-    assert database.get_message_summary("user-h5", "a" * 64) is None
+    assert database.published == [("user-h5", "a" * 64, content)]
+    assert database.get_message_summary("user-h5", "a" * 64) == content
 
 
 @pytest.mark.parametrize(
@@ -607,7 +607,8 @@ def test_worker_continues_when_optional_message_summary_cannot_be_generated(monk
         request_tag=76,
     )
 
-    assert database.published == []
+    assert database.published == [("user-1", "b" * 64, "A valid prompt.")]
+    assert database.get_message_summary("user-1", "b" * 64) == "A valid prompt."
 
 def test_worker_initializes_message_summary_strategy_from_master_switch():
     disabled_config = SimpleNamespace(
@@ -872,8 +873,14 @@ def test_worker_keeps_unevaluable_summary_diagnostic_but_continues_with_canonica
         request_tag=92,
     )
 
-    assert database.published == []
-    assert database.get_message_summary("current-user", "a" * 64) is None
+    assert database.published == [(
+        "current-user",
+        "a" * 64,
+        "The original user message remains authoritative.",
+    )]
+    assert database.get_message_summary("current-user", "a" * 64) == (
+        "The original user message remains authoritative."
+    )
     assert "result could not be evaluated" in caplog.text
     assert "CONTEXT: A partial generated summary." in caplog.text
     assert "Continuing with the canonical message." in caplog.text
