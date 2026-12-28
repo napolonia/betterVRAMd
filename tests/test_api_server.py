@@ -617,7 +617,11 @@ def test_model_estimate_endpoint_forwards_kv_cache_placement(api_server):
             parallel_requests=parallel_requests,
             kv_cache_placement=kv_cache_placement,
         )
-        return {"estimated_vram_mb": 100, "estimated_ram_mb": 200}
+        return {
+            "estimated_vram_mb": 100,
+            "estimated_ram_mb": 200,
+            "kv_cache_placement": kv_cache_placement,
+        }
 
     manager.estimate_model_memory = estimate_model_memory
     status, payload = request_json(
