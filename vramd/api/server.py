@@ -2541,6 +2541,8 @@ class BetterVRAMdAPI:
             status = 404
         elif code == "config_too_large":
             status = 413
+        elif code == "invalid_selection":
+            status = 409
         elif code.startswith("invalid_") or code in {
             "integration_type_invalid", "secret_in_plaintext_config",
             "config_too_deep", "config_schema_invalid",
@@ -2550,7 +2552,7 @@ class BetterVRAMdAPI:
             "integration_unavailable", "integration_type_mismatch",
             "integration_instance_cardinality_invalid", "instance_exists",
             "integration_instance_in_use", "instance_catalog_mismatch",
-            "integration_instance_cardinality_exceeded", "invalid_selection",
+            "integration_instance_cardinality_exceeded",
             "selection_resolution_failed",
             "configuration_invalid", "configuration_migration_required",
             "integration_disabled",
