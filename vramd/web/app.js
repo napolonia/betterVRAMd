@@ -1994,7 +1994,8 @@
           }
           card.append(row);
         }
-        const cardinality = component.instances?.cardinality === "single" ? "single" : "multiple";
+        const integrationProvider = (component.provides || []).find((provided) => provided?.kind === "integration");
+        const cardinality = integrationProvider?.instances?.cardinality === "single" ? "single" : "multiple";
         if (cardinality === "single" && item.instances.length) {
           card.append(toolboxElement("p", "muted compact", "This Integration allows one configured instance."));
         } else {
