@@ -6549,3 +6549,243 @@ def test_managed_logs_api_does_not_follow_symlinked_log_files(api_server, tmp_pa
 
     status, error = request_json(base + "/v1/system/logs/vramd.log.1")
     assert status == 404
+
+
+def _configure_integration_instance_api(api, tmp_path, monkeypatch, *, cardinality="multiple", blocked=False):
+    plugin_id = "sample.plugin"
+    integration_id = "search"
+    tool_id = "web-search"
+    integration_ref = ComponentRef(plugin_id, integration_id)
+    dependency = (
+        [{"plugin_id": "missing.plugin", "component_id": "missing-service"}]
+        if blocked else []
+    )
+    components = [
+        {
+            "id": integration_id,
+            "type": "integration",
+            "name": "Search Integration",
+            "description": "Integration API fixture",
+            "integration_type": "mcp.stdio",
+            "dependencies": dependency,
+            "provides": [{
+                "id": "sample.search",
+                "kind": "integration",
+                "instances": {"cardinality": cardinality, "sharing": "shared"},
+            }],
+        },
+        {
+            "id": tool_id,
+            "type": "tool",
+            "name": "Search Tool",
+            "description": "Tool API fixture",
+            "dependencies": [{
+                "plugin_id": plugin_id,
+                "component_id": integration_id,
+            }],
+            "actions": [],
+        },
+    ]
+    installed = SimpleNamespace(
+        status="installed",
+        entry=SimpleNamespace(plugin_id=plugin_id),
+        manifest={
+            "plugin": {"id": plugin_id, "name": "Sample"},
+            "components": components,
+        },
+    )
+    discovery = SimpleNamespace(plugins=(installed,))
+    monkeypatch.setattr(
+        api_server_module,
+        "discover_installed_plugins",
+        lambda *_args: discovery,
+    )
+    api.plugin_registry = object()
+    api.plugin_root = tmp_path
+    api.managed_service_runtime = None
+    api.integration_config_store = IntegrationConfigStore(
+        tmp_path / "integrations.json"
+    )
+    return (
+        api._build_integration_component_catalog(),
+        ComponentRef(plugin_id, tool_id),
+        integration_ref,
+        plugin_id,
+        integration_id,
+    )
+
+
+def test_integration_instance_api_create_inspect_update_and_remove(api_server, tmp_path, monkeypatch):
+    _manager, api, base = api_server
+    catalog, tool_ref, integration_ref, plugin_id, component_id = (
+        _configure_integration_instance_api(api, tmp_path, monkeypatch)
+    )
+    collection_url = base + "/v1/plugins/integrations/instances"
+    instance_url = collection_url + f"/{plugin_id}/{component_id}/personal"
+    created = request_json(
+        collection_url,
+        method="POST",
+        payload={
+            "plugin_id": plugin_id,
+            "component_id": component_id,
+            "instance_id": "personal",
+            "config": {"region": "eu"},
+        },
+    )
+    assert created[0] == 200
+    assert created[1]["data"]["integration_type"] == "mcp.stdio"
+    assert created[1]["data"]["config"] == {"region": "eu"}
+    assert "credential_bindings" not in created[1]["data"]
+
+    ref = IntegrationInstanceRef(integration_ref, "personal")
+
+    class CredentialStore:
+        def retrieve_secret(self, _plugin_id, _reference):
+            return b"secret-value"
+
+    api.integration_config_store.bind_credential(
+        ref, "api_key", "bvr1_" + "A" * 32, CredentialStore()
+    )
+    api.integration_config_store.set_selection(
+        catalog, tool=tool_ref, integration=integration_ref, instance=ref
+    )
+    api.integration_config_store.set_selection(
+        catalog, tool=tool_ref, integration=integration_ref,
+        instance=ref, chat_id="chat-work",
+    )
+
+    listed = request_json(collection_url)
+    assert listed[0] == 200
+    assert [item["instance_id"] for item in listed[1]["data"]] == ["personal"]
+    inspected = request_json(instance_url)
+    assert inspected[0] == 200
+    assert inspected[1]["data"]["config"] == {"region": "eu"}
+    assert "credential_bindings" not in inspected[1]["data"]
+    assert "A" * 32 not in json.dumps(inspected[1])
+
+    updated = request_json(
+        instance_url,
+        method="PUT",
+        payload={"config": {"region": "us"}, "enabled": False},
+    )
+    assert updated[0] == 200
+    assert updated[1]["data"]["config"] == {"region": "us"}
+    assert updated[1]["data"]["enabled"] is False
+    stored = api.integration_config_store.list_instances_for_component(
+        catalog, integration_ref
+    )[0]
+    assert stored.credential_bindings == (("api_key", "bvr1_" + "A" * 32),)
+
+    removed = request_json(instance_url, method="DELETE")
+    assert removed[0] == 200
+    assert removed[1]["data"] == {
+        "removed": True,
+        "selections_cleared": True,
+    }
+    assert request_json(instance_url)[0] == 404
+    assert api.integration_config_store.resolve_selection(
+        catalog, tool=tool_ref, integration=integration_ref
+    ).status == "unavailable"
+    assert api.integration_config_store.resolve_selection(
+        catalog, tool=tool_ref, integration=integration_ref, chat_id="chat-work"
+    ).status == "unavailable"
+
+
+def test_integration_instance_api_enforces_manifest_cardinality_and_component_type(
+    api_server, tmp_path, monkeypatch
+):
+    _manager, api, base = api_server
+    _catalog, _tool_ref, _integration_ref, plugin_id, component_id = (
+        _configure_integration_instance_api(
+            api, tmp_path, monkeypatch, cardinality="single"
+        )
+    )
+    collection_url = base + "/v1/plugins/integrations/instances"
+    first = request_json(
+        collection_url,
+        method="POST",
+        payload={
+            "plugin_id": plugin_id,
+            "component_id": component_id,
+            "instance_id": "primary",
+        },
+    )
+    assert first[0] == 200
+    second = request_json(
+        collection_url,
+        method="POST",
+        payload={
+            "plugin_id": plugin_id,
+            "component_id": component_id,
+            "instance_id": "secondary",
+        },
+    )
+    assert second[0] == 409
+    wrong_type = request_json(
+        collection_url,
+        method="POST",
+        payload={
+            "plugin_id": plugin_id,
+            "component_id": component_id,
+            "instance_id": "other",
+            "integration_type": "different.type",
+        },
+    )
+    assert wrong_type[0] == 400
+    unknown = request_json(
+        collection_url,
+        method="POST",
+        payload={
+            "plugin_id": plugin_id,
+            "component_id": "missing",
+            "instance_id": "other",
+        },
+    )
+    assert unknown[0] == 404
+
+
+def test_integration_instance_api_rejects_unavailable_component_and_active_mutation(
+    api_server, tmp_path, monkeypatch
+):
+    _manager, api, base = api_server
+    _catalog, _tool_ref, _integration_ref, plugin_id, component_id = (
+        _configure_integration_instance_api(
+            api, tmp_path, monkeypatch, blocked=True
+        )
+    )
+    collection_url = base + "/v1/plugins/integrations/instances"
+    unavailable = request_json(
+        collection_url,
+        method="POST",
+        payload={
+            "plugin_id": plugin_id,
+            "component_id": component_id,
+            "instance_id": "blocked",
+        },
+    )
+    assert unavailable[0] == 409
+
+    catalog, _tool_ref, integration_ref, plugin_id, component_id = (
+        _configure_integration_instance_api(api, tmp_path, monkeypatch)
+    )
+    created = request_json(
+        collection_url,
+        method="POST",
+        payload={
+            "plugin_id": plugin_id,
+            "component_id": component_id,
+            "instance_id": "active",
+        },
+    )
+    assert created[0] == 200
+    instance_url = collection_url + f"/{plugin_id}/{component_id}/active"
+    ref = IntegrationInstanceRef(integration_ref, "active")
+    with api.integration_config_store.lease_instance(catalog, ref):
+        update = request_json(
+            instance_url,
+            method="PUT",
+            payload={"config": {"region": "eu"}, "enabled": True},
+        )
+        remove = request_json(instance_url, method="DELETE")
+    assert update[0] == 409
+    assert remove[0] == 409
