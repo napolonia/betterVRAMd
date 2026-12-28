@@ -87,6 +87,8 @@ default_gpu_layers = 10 # Legacy, used for llama.cpp
 threads = 4
 # GPU offload policy: "auto", "off", "max", or a ratio (0.0–1.0)
 gpu_offload = "auto"
+# KV cache placement is independent of model-weight placement: "gpu" or "ram".
+kv_cache_placement = "gpu"
 
 
 # Owned llama.cpp worker; internal control and inference use private IPC.
