@@ -838,10 +838,19 @@ class VRAMdManager:
             )
             effective_threads = self.config.threads if threads is None else threads
             effective_gpu = self.config.gpu_offload if gpu is None else gpu
-            effective_kv_cache_placement = (
-                self.config.kv_cache_placement
-                if kv_cache_placement is None else kv_cache_placement
-            )
+            effective_kv_cache_placement = kv_cache_placement
+            if effective_kv_cache_placement is None:
+                kv_cache_getter = getattr(
+                    self.lifecycle, "get_model_kv_cache_placement", None
+                )
+                retained_kv_cache_placement = (
+                    kv_cache_getter(name) if callable(kv_cache_getter) else None
+                )
+                effective_kv_cache_placement = (
+                    retained_kv_cache_placement
+                    if retained_kv_cache_placement in {"gpu", "ram"}
+                    else self.config.kv_cache_placement
+                )
 
             budget = self.get_resource_budget()
             estimate = self.lifecycle.select_model_configuration(
