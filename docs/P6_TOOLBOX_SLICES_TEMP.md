@@ -57,6 +57,7 @@ Allow Tools whose Integration dependency declares `instances.cardinality: "multi
 - `e274df67` enforce cardinality atomically in the store.
 - `ea1f6152` test atomic cardinality enforcement.
 - `ade5c0b8` reject unsupported list filters.
+- `1e672bf8` map invalid configuration input to a client error.
 
 **Focused validation command**
 ```bash
