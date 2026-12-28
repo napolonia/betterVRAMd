@@ -378,7 +378,7 @@ test("Integration global defaults are managed in Toolbox Integrations", () => {
   const renderer = app.slice(renderStart, renderEnd);
   assert.match(renderer, /Global default connection/);
   assert.match(renderer, /global_selection/);
-  assert.match(renderer, /if (!instance.enabled || !instance.config_valid || instance.config_needs_migration) continue/);
+  assert.ok(renderer.includes("if (!instance.enabled || !instance.config_valid || instance.config_needs_migration) continue"));
   assert.match(app, /async function saveToolboxGlobalIntegrationSelection/);
   assert.match(app, /\/v1\/plugins\/integrations\/selections/);
 });
