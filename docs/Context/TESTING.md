@@ -2,13 +2,24 @@
 
 ## Last recorded acceptance
 
-User-run on 2026-12-24, branch `vmm-sleep-wake`:
+The Context baseline was user-run on 2026-12-24, branch `vmm-sleep-wake`:
 
 - Focused Context/Worker/configuration set: **77 passed**.
 - Full Python suite: **2,790 passed in 275.92s**.
 - Live model testing confirmed that Strategies 1 + 3 + 0 work together, including per-message summary persistence and temporary deterministic aggregation.
 
 The live run also confirmed the intended bounded-summary behavior: an individual source message that cannot fit the summary-generation budget receives no summary; its canonical message remains intact. A short completed assistant response was summarized and persisted. Later historical summaries were reused by the aggregation path.
+
+## Tool summary lifecycle acceptance
+
+User-run on 2026-12-28, after Slice 4.A:
+
+- Full Python regression suite: **403 passed**.
+- JavaScript regression suite: **176 passed**.
+- Live testing confirmed the corrected Tool-result flow: original results are retained canonically; only oversized completed results from Tools with effective `summary_enabled: true` are summarised; generated result summaries are used transiently in the current inference candidate and are not persisted.
+- Tool-call JSON summaries remain persisted separately against their durable Tool events and are independent of `summary_enabled`.
+
+The Summary Catalog chronological-placement correction was implemented after that recorded suite. Its browser validation remains a separate follow-up and is not covered by the counts above.
 
 The read-only summary viewer reports saved/missing/stale persistence status. It does not indicate whether a saved summary was selected for a particular inference. Use the Context trace diagnostics for that evidence.
 
