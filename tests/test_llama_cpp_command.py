@@ -22,6 +22,7 @@ def test_worker_command_enables_jinja_for_template_aware_tool_calls(tmp_path):
 def test_system_ram_kv_cache_does_not_change_weight_gpu_placement(tmp_path):
     executable = tmp_path / "llama-server"
     executable.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+    executable.chmod(0o755)
     model = tmp_path / "model.gguf"
     model.write_bytes(b"test")
 
