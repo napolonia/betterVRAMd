@@ -396,7 +396,7 @@ The following areas require additional product/UI design or implementation befor
 - **CLI interaction:** per-conversation Tool selection, interactive approvals, activity/results, non-interactive approval behavior, cancellation, and the decision about whether Tool-enabled CLI conversations remain non-persistent.
 - **VRAM-intensive Tools:** user-facing feedback for application-managed resource acquisition, model Sleep/Wake, release, and recovery once the resource coordinator exists. Such Tools remain unsupported until that coordinator is implemented and accepted.
 - **Initial built-in capabilities:** Web Search and workspace-restricted read-only Files need their Integration/Tool implementations and end-to-end chat experience. Their detailed settings and activity presentation should be finalized with those implementations.
-- **Visual detail:** exact responsive breakpoints and detailed layouts for future Integration management and operation-control dialogs.
+- **Visual detail:** remaining responsive refinements for other Toolbox surfaces and detailed layouts for the future global/per-chat Integration selection and operation-control dialogs.
 
 These are not permission to imply unfinished features exist in the current UI. Where the product surface is not implemented, the design and status documentation must say so plainly.
 
