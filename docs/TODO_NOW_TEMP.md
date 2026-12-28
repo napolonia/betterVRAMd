@@ -183,7 +183,8 @@ Temporary next-session checklist. Implement remaining items in small slices, val
 
 ## 17. Optional KV-cache placement in system RAM
 
-- Add a user-selectable option to keep the KV cache in system RAM instead of VRAM, while allowing the model weights to remain loaded in VRAM. KV-cache placement must be independent of model-weight placement; selecting RAM for the cache must not implicitly move the model to CPU.
+- Add a user-selectable option to place the KV cache in system RAM or VRAM, independently of model-weight placement.
+- Model weights retain their existing placement options: VRAM, system RAM, or split across both. KV-cache placement must work with every one of those configurations; changing cache placement must not implicitly move or reload model weights to a different device, and changing model-weight placement must not implicitly change cache placement.
 - Preserve the current GPU-offloaded KV-cache behavior as the existing/default mode unless the user selects RAM.
 - During implementation, verify the exact llama.cpp backend/launch option and its interaction with GPU layer offload, K/V cache types, parallel slots, and the VMM allocation path. Reflect the selected placement in resource estimates and runtime diagnostics so VRAM and RAM usage are represented accurately.
 - Decide whether the setting belongs per model or at application level after inspecting the existing model/runtime configuration structure. Add focused configuration, launch-command, and runtime regression coverage.
