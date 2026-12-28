@@ -1210,7 +1210,7 @@ test("chat Tool availability controls render as accessible switches without chan
   const resetEnd = app.indexOf("\n  byId(\"new-chat\").addEventListener", resetStart);
   assert.match(app.slice(resetStart, resetEnd), /pendingNewChatToolOverrides\.clear\(\);[\s\S]*?chatToolRowsLoaded = false/);
   assert.match(app.slice(resetStart, resetEnd), /newChatToolDefaultsPending = true/);
-  assert.match(app, /pendingNewChatToolOverrides\.clear\(\);\s*newChatToolDefaultsPending = false;/);
+  assert.match(app, /pendingNewChatToolOverrides\.clear\(\);\s*(?:pendingNewChatIntegrationSelections\.clear\(\);\s*)?newChatToolDefaultsPending = false;/);
   assert.match(renderer, /stopped globally, click to start/);
   assert.match(renderer, /toggle\.className = "chat-tool-switch"/);
   assert.match(app, /api\("\/v1\/plugins\/runtime"\)/);
