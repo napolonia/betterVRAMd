@@ -5,7 +5,6 @@ import sqlite3
 
 import pytest
 
-from vramd.context.summarization import active_tool_result_source_identity
 from vramd.db import (
     ConversationDatabase,
     ConversationDatabaseError,
@@ -76,8 +75,8 @@ def test_tool_call_json_summary_is_saved_before_tool_execution(tmp_path):
         },
     }
     assert json.loads(listed[0]["summary"]) == listed[0]["call"]
-    assert listed[0]["result_summary"] is None
-    assert database.list_tool_result_summaries(conversation_id) == []
+    assert "result_summary" not in listed[0]
+    assert "result_artifact" not in listed[0]
 
 
 def test_tool_event_lifecycle_persists_result_and_rejects_terminal_replay(tmp_path):
@@ -95,7 +94,7 @@ def test_tool_event_lifecycle_persists_result_and_rejects_terminal_replay(tmp_pa
         database.update_tool_event(conversation_id, event["id"], "running")
 
 
-def test_tool_result_summary_is_saved_separately_and_bound_to_original_event(tmp_path):
+def test_legacy_result_summary_migration_keeps_call_json_and_drops_result_storage(tmp_path):
     database, conversation_id = _database(tmp_path)
     arguments = {"path": "README.md", "limit": 5}
     result = {"matches": [{"path": "README.md", "status": "ready"}]}
@@ -104,131 +103,79 @@ def test_tool_result_summary_is_saved_separately_and_bound_to_original_event(tmp
         conversation_id,
         status="running",
         arguments=arguments,
-        tool_call_id="call-summary-db",
+        tool_call_id="call-legacy-summary",
         tool_name="sample_tool",
     )
-    completed = database.update_tool_event(
-        conversation_id,
-        event["id"],
-        "completed",
-        result=result,
+    database.update_tool_event(
+        conversation_id, event["id"], "completed", result=result,
     )
-    source_identity = active_tool_result_source_identity(
-        turn_id="turn-summary-db",
-        tool_call_id="call-summary-db",
-        tool_name="sample_tool",
-        call_arguments=arguments,
-        result_content=result,
-    )
-    artifact = {
-        "schema_version": 1,
-        "request_id": 41,
-        "source_type": "active_tool_result",
-        "source_identity": source_identity,
-        "purpose": "active_tool_result",
-        "summary": "README.md is ready.",
-        "key_facts": ["README.md is ready."],
-        "uncertainties": [],
-    }
 
-    assert database.publish_tool_result_summary(
-        event["id"],
-        conversation_id,
-        "call-summary-db",
-        "sample_tool",
-        json.dumps(result, ensure_ascii=False, allow_nan=False, separators=(",", ":")),
-        source_identity,
-        artifact,
-        call_arguments=arguments,
-    ) is True
-
-    # Saving the derived summary must not mutate either the call arguments or
-    # the original Tool result stored on the canonical event.
-    restored_event = database.list_tool_events(conversation_id)[0]
-    assert restored_event["arguments"] == arguments
-    assert restored_event["result"] == result
-    assert restored_event["status"] == "completed"
-
-    assert database.get_tool_result_summary(event["id"], source_identity) == artifact
-    stale_identity = {**source_identity, "source_sha256": "0" * 64}
-    assert database.get_tool_result_summary(event["id"], stale_identity) is None
-
-    listed = database.list_tool_result_summaries(conversation_id)
-    assert len(listed) == 1
-    assert listed[0]["tool_event_id"] == event["id"]
-    assert listed[0]["tool_call_id"] == "call-summary-db"
-    assert listed[0]["tool_name"] == "sample_tool"
-    assert listed[0]["summary"] == "README.md is ready."
-
-    call_catalog = database.list_tool_call_summaries(conversation_id)
-    assert len(call_catalog) == 1
-    assert call_catalog[0]["call"]["function"]["arguments"] == arguments
-    assert call_catalog[0]["result_summary"] == "README.md is ready."
-    assert call_catalog[0]["result_artifact"] == artifact
-
-    mismatched_arguments = {"path": "different.md", "limit": 5}
-    mismatched_identity = active_tool_result_source_identity(
-        turn_id="turn-summary-db",
-        tool_call_id="call-summary-db",
-        tool_name="sample_tool",
-        call_arguments=mismatched_arguments,
-        result_content=result,
-    )
-    mismatched_artifact = {**artifact, "source_identity": mismatched_identity}
-    assert database.publish_tool_result_summary(
-        event["id"], conversation_id, "call-summary-db", "sample_tool",
-        json.dumps(result, ensure_ascii=False, allow_nan=False, separators=(",", ":")),
-        mismatched_identity, mismatched_artifact,
-        call_arguments=mismatched_arguments,
-    ) is False
-    assert len(database.list_tool_result_summaries(conversation_id)) == 1
-
-    # Upgrade existing Slice 3 databases: result summaries already carried the
-    # Tool-call identity, so migration can recover their original call JSON.
+    # Recreate the version-16 schema state: the call JSON had not yet been
+    # stored independently, while the result-summary table still existed.
     with sqlite3.connect(database.database_file) as connection:
         connection.execute(
             "DELETE FROM conversation_tool_call_summaries WHERE tool_event_id = ?",
             (event["id"],),
         )
+        connection.execute(
+            """
+            CREATE TABLE conversation_tool_result_summaries (
+                tool_event_id TEXT PRIMARY KEY
+                    REFERENCES tool_events(id) ON DELETE CASCADE,
+                conversation_id TEXT NOT NULL
+                    REFERENCES conversations(id) ON DELETE CASCADE,
+                tool_call_id TEXT NOT NULL,
+                tool_name TEXT NOT NULL,
+                source_identity_json TEXT NOT NULL,
+                source_sha256 TEXT NOT NULL CHECK(length(source_sha256) = 64),
+                artifact_json TEXT NOT NULL,
+                created_at REAL NOT NULL,
+                updated_at REAL NOT NULL
+            )
+            """
+        )
+        connection.execute(
+            """
+            INSERT INTO conversation_tool_result_summaries(
+                tool_event_id, conversation_id, tool_call_id, tool_name,
+                source_identity_json, source_sha256, artifact_json,
+                created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                event["id"], conversation_id, "call-legacy-summary", "sample_tool",
+                "{}", "0" * 64, json.dumps({"summary": "Legacy result summary"}),
+                10.0, 10.0,
+            ),
+        )
         connection.execute("PRAGMA user_version = 16")
+
     migrated = ConversationDatabase(database.database_file)
-    migrated_catalog = migrated.list_tool_call_summaries(conversation_id)
-    assert len(migrated_catalog) == 1
-    assert migrated_catalog[0]["call"]["function"]["arguments"] == arguments
-    assert migrated_catalog[0]["result_summary"] == "README.md is ready."
-
-
-def test_tool_exchange_summary_persists_string_result_content(tmp_path):
-    database, conversation_id = _database(tmp_path)
-    arguments = {"query": "status"}
-    result = "The service is ready."
-    event = _create(
-        database, conversation_id, status="running", arguments=arguments,
-    )
-    database.update_tool_event(
-        conversation_id, event["id"], "completed", result=result,
-    )
-    identity = active_tool_result_source_identity(
-        turn_id="turn-string-result",
-        tool_call_id="call-string-result",
-        tool_name="sample_tool",
-        call_arguments=arguments,
-        result_content=result,
-    )
-    artifact = {
-        "schema_version": 1,
-        "request_id": "4" * 32,
-        "source_type": "active_tool_result",
-        "source_identity": identity,
-        "purpose": "active_tool_result",
-        "summary": "The service is ready.",
+    catalog = migrated.list_tool_call_summaries(conversation_id)
+    assert len(catalog) == 1
+    assert catalog[0]["tool_call_id"] == "call-legacy-summary"
+    assert catalog[0]["call"]["function"] == {
+        "name": "sample_tool",
+        "arguments": arguments,
     }
-    assert database.publish_tool_result_summary(
-        event["id"], conversation_id, "call-string-result", "sample_tool",
-        json.dumps(result, ensure_ascii=False, allow_nan=False, separators=(",", ":")),
-        identity, artifact, call_arguments=arguments,
-    ) is True
-    assert database.list_tool_events(conversation_id)[0]["result"] == result
+    assert "result_summary" not in catalog[0]
+    assert "result_artifact" not in catalog[0]
+
+    restored_event = migrated.list_tool_events(conversation_id)[0]
+    assert restored_event["arguments"] == arguments
+    assert restored_event["result"] == result
+    assert restored_event["status"] == "completed"
+
+    with sqlite3.connect(database.database_file) as connection:
+        tables = {
+            row[0]
+            for row in connection.execute(
+                "SELECT name FROM sqlite_master WHERE type = 'table'"
+            )
+        }
+        assert "conversation_tool_result_summaries" not in tables
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 18
+
 
 def test_tool_event_failure_and_cancellation_are_terminal(tmp_path):
     database, conversation_id = _database(tmp_path)
