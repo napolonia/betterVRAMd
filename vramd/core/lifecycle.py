@@ -1135,7 +1135,7 @@ class LifecycleController:
                 getattr(self.config, "kv_cache_placement", "gpu")
                 if kv_cache_placement is None else kv_cache_placement
             )
-            if effective_kv_cache_placement not in {"gpu", "ram"}:
+            if not isinstance(effective_kv_cache_placement, str) or effective_kv_cache_placement not in {"gpu", "ram"}:
                 raise ValueError("kv_cache_placement must be 'gpu' or 'ram'.")
             if (
                 effective_context_size != original_estimator.context_size
