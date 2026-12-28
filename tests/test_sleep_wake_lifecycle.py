@@ -30,6 +30,13 @@ def controller():
         threads=4,
     )
     instance.worker = Mock()
+    instance.worker.config = SimpleNamespace(
+        gpu_offload="auto",
+        context_size=2048,
+        worker_max_parallel_requests=1,
+        threads=4,
+        kv_cache_placement="gpu",
+    )
     instance.worker.is_running = True
     instance.worker.is_quarantined = False
     instance.worker.backend = object()
