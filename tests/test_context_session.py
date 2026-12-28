@@ -3425,6 +3425,7 @@ def test_message_summary_aggregation_includes_tool_call_json_only():
                 "tool_status": "completed",
                 "tool_created_at": 10.0,
                 "request_position": 0,
+                "assistant_message_id": "history-assistant",
                 "assistant_position": 1,
             }]
 
@@ -3508,10 +3509,12 @@ def test_message_summary_aggregation_includes_tool_call_json_only():
     )
     assert third["decision"] == "revise"
     trimmed = store.get_session("turn-tool-summary-aggregation")
+    assert trimmed["compacted_message_ids"] == ["history-user", "history-assistant"]
     assert trimmed["compacted_tool_summary_count"] == 1
     assert trimmed["compacted_tool_event_ids"] == ["event-tool-1"]
     assert not any(
-        entry.get("tool_event_id") == "event-tool-1"
+        entry.get("message_id") == "history-assistant"
+        or entry.get("tool_event_id") == "event-tool-1"
         for entry in trimmed["aggregated_history_entries"]
     )
 
