@@ -2808,10 +2808,9 @@ footer { max-width: 1160px; margin: 0 auto; }
 .toolbox-integration-selection > p { grid-column: 1 / -1; margin: 0; }
 @media (max-width: 680px) { .toolbox-integration-selection { grid-template-columns: 1fr; } }
 
-.chat-integration-selections { display: grid; gap: 8px; margin: 0 0 14px; padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: rgba(17,23,32,.45); }
-.chat-integration-selections > strong { font-size: 12px; }
+.chat-tool-integration-connection { display: grid; gap: 4px; margin-top: 7px; padding-top: 7px; border-top: 1px solid var(--line); }
 .chat-integration-selection { display: grid; grid-template-columns: minmax(0,1fr) minmax(130px,190px); align-items: center; gap: 10px; }
 .chat-integration-selection strong, .chat-integration-selection small { display: block; }
 .chat-integration-selection small, .chat-integration-selection-note { color: var(--muted); font-size: 10px; }
-.chat-integration-selection-note { margin: -4px 0 4px; }
+.chat-integration-selection-note { margin: 0; }
 @media (max-width: 560px) { .chat-integration-selection { grid-template-columns: 1fr; } }
