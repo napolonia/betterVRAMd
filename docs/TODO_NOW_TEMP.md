@@ -173,10 +173,10 @@ Temporary next-session checklist. Implement remaining items in small slices, val
 
 ## 16. P6 Toolbox phase backlog
 
-<badge>PARKED · DEFERRED</badge>
+<badge color="success">ACTIVE · RESUMED</badge>
 
-- P6 Toolbox work is intentionally parked while other functionality is prioritised.
-- Keep the existing backlog in `docs/TOOLBOX_NEXT_TASKS_TEMP.md`; do not start or schedule those tasks until the user explicitly resumes this phase.
+- P6 Toolbox work resumed on 2026-12-28 after the user explicitly reprioritised this phase.
+- Work from the existing backlog in `docs/TOOLBOX_NEXT_TASKS_TEMP.md`, implementing small, independently verifiable slices and reconciling accepted capabilities into permanent `docs/TOOLBOX/` documentation.
 - The backlog tracks Integration configuration/adapters, workspace-restricted read-only Files Tool, dependency/effective-policy explanation, operation cancellation and Force Quit, CLI Tool interaction parity, VRAM-intensive Tool coordination, Memory Tool, and platform enforcement/acceptance.
 - P6-specific CLI Tool interaction remains part of P6. The broader P9 CLI capability review is planned after P6, not before it.
 
