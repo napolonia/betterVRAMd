@@ -1,0 +1,195 @@
+# P6 Toolbox Implementation Slices
+
+**Status:** Active working plan. This is a temporary execution checklist for resumed P6 work. It records the current slice, implementation decisions, validation evidence, and the remaining sequence. Permanent accepted behavior belongs in `docs/TOOLBOX/`; remove completed slice detail here only after reconciling the useful decisions and evidence.
+
+**Working rules**
+- Work on `napolonia/betterVRAMd`, branch `vmm-sleep-wake`.
+- Implement one small, independently testable slice at a time.
+- Inspect current code and permanent Toolbox docs before each change. Do not infer behavior from old slice notes.
+- Preserve the existing Integration process isolation, provider lifecycle, Service endpoint injection, and authorized Tool-dispatch boundaries.
+- Keep chat-specific Integration instance selection separate from chat-specific configuration-value overlays.
+- Do not claim validation until the user supplies the local test results.
+- After each accepted slice, update permanent Toolbox documentation and this checklist before moving on.
+
+## Workstream A: Integration configuration experience
+
+### Slice A1: Multiple Integration instance selection at runtime
+<badge color="warning">IMPLEMENTED · AWAITING USER VALIDATION</badge>
+
+**Goal**
+Allow Tools whose Integration dependency declares `instances.cardinality: "multiple"` to resolve the correct configured Integration instance using the existing global selection and per-chat override model.
+
+**Changes committed**
+- Runtime cardinality validation now accepts `single` and `multiple`.
+- The implicit `default` instance is created only for `single` cardinality. Multiple-cardinality Integrations must use configured instances and explicit selection when more than one eligible instance exists.
+- Existing selection resolution is retained, including global selection and chat-specific override.
+- Single-cardinality Integrations still reject more than one configured instance.
+- Added API regression tests for missing selection with multiple instances, global selection plus chat override, and rejection of multiple instances for a single-cardinality Integration.
+
+**Commits**
+- `bf2b482a6c046341a7b6ba7f7407787fd2604249` runtime cardinality behavior.
+- `8ab0b7bc9cd2a39c8ca82f79188683193d800d2b` initial regression tests.
+- `21c1c19a9c72b308f25aff1132a90ed8202728c8` use the precise authorization exception in assertions.
+
+**Validation pending**
+- User to run focused cardinality tests and relevant Integration configuration suites.
+- If failures occur, diagnose against actual runtime and test contracts; do not weaken assertions to make tests pass.
+
+### Slice A2: Integration instance management API
+<badge>NOT STARTED</badge>
+
+- Inspect the existing IntegrationConfigStore operations and current API route conventions.
+- Add/complete API operations to create, inspect, update and remove configured Integration instances, with manifest-declared Integration type validation.
+- Ensure instance IDs and ownership are validated; reject unknown, disabled, incompatible or unavailable Integration components.
+- Define safe behavior when an instance is referenced by global or chat-specific selection. Do not silently leave dangling selections.
+- Keep credentials out of ordinary list/read responses and logs. Use the existing protected credential storage/delivery boundary.
+- Add focused API, persistence, invalid-input and reference-integrity tests.
+
+### Slice A3: Toolbox Integration instance UI
+<badge>NOT STARTED</badge>
+
+- Add a clear Integration connections/instances view in Toolbox.
+- Support creating and naming multiple instances for a declared multiple-cardinality Integration.
+- Expose only configuration fields declared by the Integration contract; do not expose arbitrary package-authored UI or code.
+- Show readiness/connection state and useful validation errors.
+- Preserve the distinction between Integration instances and Tools that depend on them.
+- Add focused WebUI interaction/source tests; user browser validation follows.
+
+### Slice A4: Global and per-chat Integration instance selection UI
+<badge>NOT STARTED</badge>
+
+- Expose global default instance selection for each Tool → Integration dependency.
+- Expose a per-chat override in the chat's Tool/Integration configuration surface.
+- Make inheritance visible: chat override when set, otherwise global selection.
+- Keep selection separate from configuration-value overrides.
+- Handle no selection, unavailable instance, removed instance and changed dependency states explicitly.
+- Add API and WebUI tests for global fallback, chat override, reset-to-global and stale selection handling.
+
+### Slice A5: Chat-specific configuration-value overlays
+<badge>NOT STARTED</badge>
+
+- Implement field-level chat-specific configuration overlays for Integration instances.
+- Define merge semantics precisely: base instance configuration plus explicitly overridden fields for the chat; unspecified fields inherit.
+- Keep secrets protected and avoid copying credential values into chat records, browser state, diagnostics or logs.
+- Ensure overlays are scoped to the chat and do not mutate the global/base Integration configuration.
+- Define behavior for instance changes, removed fields and invalid overlay values.
+- Add persistence, resolution, isolation, credential-redaction and API/UI regression tests.
+
+### Slice A6: Additional built-in and direct HTTP/API Integration adapters
+<badge>NOT STARTED</badge>
+
+- Inspect the existing adapter contract and native MCP STDIO implementation before extending it.
+- Implement only the next explicitly selected adapter(s); keep each adapter independently testable.
+- Preserve process isolation and application-owned connection/credential handling.
+- Do not reimplement native MCP STDIO lifecycle or authorized dispatch, which are already implemented.
+- Add adapter contract and end-to-end dispatch coverage.
+
+## Workstream B: Tool capability and policy UX
+
+### Slice B1: Dependency and effective-policy explanation
+<badge>NOT STARTED</badge>
+
+- Explain dependency readiness, effective Tool availability and effective sandbox permissions in Toolbox Manage/Settings.
+- Distinguish declared policy, global defaults, per-plugin overrides and runtime-enforced effective policy.
+- Avoid presenting a configured policy as enforced when the platform cannot enforce it.
+- Add focused policy-resolution and WebUI tests.
+
+### Slice B2: Persistent global sandbox defaults and per-plugin overrides
+<badge>NOT STARTED</badge>
+
+- Define application-owned persistent global sandbox defaults and per-plugin overrides.
+- Provide user-facing controls and an understandable effective-policy view.
+- Preserve fail-closed behavior; unsupported platforms or missing required controls must not fall back to unrestricted execution.
+- Add persistence, precedence, enforcement-boundary and UI tests.
+
+## Workstream C: Operations and CLI parity
+
+### Slice C1: Operation cancellation and Force Quit
+<badge>NOT STARTED</badge>
+
+- Complete user-facing operation cancellation and Force Quit.
+- Define operation-level cancellation, cleanup and durable terminal event outcomes.
+- Preserve cleanup ordering and report partial/failed cleanup accurately.
+- Add lifecycle, API and UI regression coverage.
+
+### Slice C2: Dependent-component Force Shutdown
+<badge>NOT STARTED</badge>
+
+- Implement the distinct dependent-component Force Shutdown flow, confirmation, interruption behavior and cleanup/error contract.
+- Normal shutdown must remain blocked while active-use leases exist.
+- Add lease, dependency, interruption and cleanup tests.
+
+### Slice C3: CLI Tool interaction parity
+<badge>NOT STARTED</badge>
+
+- Complete interactive CLI Tool selection, approval/denial, activity/result presentation, cancellation and Force Quit.
+- CLI message submission and streaming through Manager are already verified; do not rewrite the shared Worker-turn lifecycle.
+- Preserve the P6 Manager → Scheduler → Worker ownership model.
+- Add focused CLI interaction and lifecycle tests.
+
+## Workstream D: Resource coordination
+
+### Slice D1: VRAM-intensive Tool coordinator
+<badge>NOT STARTED</badge>
+
+- Implement application-owned Sleep → resource grant → Tool execution → resource release → Wake coordination.
+- Cover normal completion, Tool failure, cancellation, release failure and same-turn continuation.
+- Plugins must not control model residency directly.
+- VRAM-intensive Tools remain unsupported until this coordinator is implemented and accepted.
+- Add focused scheduler/worker/toolbox integration tests.
+
+## Workstream E: Memory Tool
+
+### Slice E1: Memory Tool contract and design
+<badge>NOT STARTED</badge>
+
+- Define actions for proposing, saving, reviewing, updating and forgetting durable memories.
+- Every action must return an explicit result; the assistant must not claim a change succeeded unless confirmed.
+- Define representation, persistence, relevance, staleness, correction and provenance.
+- Define sensitive/consequential change authorization and privacy/retention semantics before implementation.
+
+### Slice E2: Memory Tool implementation and controls
+<badge>NOT STARTED</badge>
+
+- Implement persistence and relevant-memory retrieval, separate from conversation history and ordinary plugin state.
+- Add user controls to inspect, correct and remove stored memory.
+- Explain source-material deletion implications accurately.
+- Add contract, persistence, retrieval, edits, forget/delete, provenance, authorization and failure tests.
+
+## Workstream F: Platform enforcement and acceptance
+
+### Slice F1: Linux delegated cgroup v2 enforcement
+<badge>NOT STARTED</badge>
+
+- Demonstrate real memory and process-count enforcement through a writable delegated cgroup v2 subtree in the user's WSL environment.
+- Fixture tests and controller discovery alone do not prove kernel enforcement.
+
+### Slice F2: CPU quota decision and implementation
+<badge>NOT STARTED</badge>
+
+- Decide whether CPU percentage/quota enforcement is required.
+- Do not describe `RLIMIT_CPU` as a scheduler quota; it limits cumulative CPU time.
+
+### Slice F3: Windows sandbox and credential delivery
+<badge>NOT STARTED</badge>
+
+- Implement Windows plugin sandbox enforcement and protected process-bound credential delivery.
+- AppContainer, ACL, Job Object and named-pipe concepts are design direction until implemented and tested.
+
+### Slice F4: Cross-platform sandbox acceptance
+<badge>NOT STARTED</badge>
+
+- Complete broader cross-platform sandbox acceptance.
+- Preserve fail-closed behavior on unsupported platforms or when required controls are unavailable.
+
+## Deferred / explicitly out of current slices
+
+- Online package catalogue/download distribution, publisher identity verification, package signing/provenance and update trust infrastructure.
+- Agent-specific availability, permissions, settings and approval review. A chat-created agent remains bounded by its parent chat.
+- Capability-based matching across different Integration components beyond exact manifest-v1 component references.
+- General filesystem access beyond the initial workspace-restricted read-only Files capability.
+- VRAM-intensive Tool execution before Slice D1 is implemented and accepted.
+
+## Session log
+
+- 2026-12-28: P6 resumed by user request. Started Workstream A with Slice A1. Runtime and regression-test changes committed; awaiting local validation.
