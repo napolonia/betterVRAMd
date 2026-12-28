@@ -2824,9 +2824,20 @@ footer { max-width: 1160px; margin: 0 auto; }
 .toolbox-integration-selection > p { grid-column: 1 / -1; margin: 0; }
 @media (max-width: 680px) { .toolbox-integration-selection { grid-template-columns: 1fr; } }
 
-.chat-tool-integration-connection { display: grid; gap: 4px; margin-top: 7px; padding-top: 7px; border-top: 1px solid var(--line); }
-.chat-integration-selection { display: grid; grid-template-columns: minmax(0,1fr) minmax(130px,190px); align-items: center; gap: 10px; }
-.chat-integration-selection strong, .chat-integration-selection small { display: block; }
-.chat-integration-selection small, .chat-integration-selection-note { color: var(--muted); font-size: 10px; }
-.chat-integration-selection-note { margin: 0; }
-@media (max-width: 560px) { .chat-integration-selection { grid-template-columns: 1fr; } }
+.chat-config-integrations { display: grid; gap: 9px; margin: 18px 0 16px; padding-top: 15px; border-top: 1px solid var(--line); }
+.chat-config-integrations h4 { margin: 0; font-size: 13px; }
+.chat-integration-table { display: grid; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; }
+.chat-integration-table-header, .chat-integration-table-row { display: grid; grid-template-columns: minmax(130px, .9fr) minmax(150px, 1fr) minmax(190px, 1.2fr); align-items: center; gap: 12px; padding: 10px 12px; }
+.chat-integration-table-header { background: var(--surface-raised); color: var(--muted); font-size: 10px; }
+.chat-integration-table-row + .chat-integration-table-row { border-top: 1px solid var(--line); }
+.chat-integration-table-tool, .chat-integration-table-identity, .chat-integration-table-control { display: grid; gap: 4px; min-width: 0; }
+.chat-integration-table-tool strong, .chat-integration-table-identity strong { font-size: 11px; overflow-wrap: anywhere; }
+.chat-integration-table-tool small, .chat-integration-table-identity small, .chat-integration-table-detail { color: var(--muted); font-size: 10px; overflow-wrap: anywhere; }
+.chat-integration-table-control select { display: block; width: 100%; min-width: 0; min-height: 34px; padding: 6px 9px; border: 1px solid var(--line); border-radius: 7px; background: var(--surface-raised); color: var(--text); font: inherit; cursor: pointer; pointer-events: auto; }
+.chat-integration-table-control select:disabled { opacity: .6; cursor: not-allowed; }
+@media (max-width: 680px) {
+  .chat-integration-table-header { display: none; }
+  .chat-integration-table-row { grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 9px 12px; }
+  .chat-integration-table-control { grid-column: 1 / -1; }
+}
+@media (max-width: 420px) { .chat-integration-table-row { grid-template-columns: 1fr; } }
