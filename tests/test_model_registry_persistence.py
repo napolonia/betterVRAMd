@@ -703,17 +703,17 @@ def test_startup_initialization_preference_is_persisted(tmp_path: Path):
     registry.set_startup_initialization(
         "example",
         True,
-        {"gpu": 0.65, "context_size": 4096, "parallel_requests": 2},
+        {"gpu": 0.65, "context_size": 4096, "parallel_requests": 2, "kv_cache_placement": "ram"},
     )
     restored = ModelRegistry(tmp_path, manifest)
     assert restored.get("example").startup_initialize is True
     assert restored.get("example").startup_initialization_options == {
-        "gpu": 0.65, "context_size": 4096, "parallel_requests": 2,
+        "gpu": 0.65, "context_size": 4096, "parallel_requests": 2, "kv_cache_placement": "ram",
     }
 
     restored.set_startup_initialization("example", False)
     disabled = ModelRegistry(tmp_path, manifest).get("example")
     assert disabled.startup_initialize is False
     assert disabled.startup_initialization_options == {
-        "gpu": 0.65, "context_size": 4096, "parallel_requests": 2,
+        "gpu": 0.65, "context_size": 4096, "parallel_requests": 2, "kv_cache_placement": "ram",
     }
