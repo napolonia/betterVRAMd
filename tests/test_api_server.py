@@ -37,6 +37,9 @@ from vramd.core.scheduler import InferenceRequest, RequestStatus
 from vramd.db import ConversationDatabase
 from vramd.context.source_manifest import _message_fingerprint
 from vramd.plugins import PluginConfigStore, PluginRegistry
+from vramd.plugins.components import ComponentRef, resolve_components
+from vramd.plugins.integration_config import IntegrationConfigStore
+from vramd.plugins.integrations import IntegrationInstanceRef
 from vramd.plugins.tool_availability import ToolAvailabilityStore
 from vramd.plugins.tool_summary_preferences import ToolSummaryPreferenceStore
 from vramd.plugins.runtime_service import PluginRuntimeServiceError
@@ -5154,6 +5157,133 @@ def test_declared_tool_action_dispatches_to_its_mcp_integration():
     assert api.integration_connections.calls == [
         ("sample.plugin", "search-mcp", "web_search", {"query": "hello"})
     ]
+
+
+def _integration_selection_api(tmp_path, *, cardinality="multiple"):
+    tool_ref = ComponentRef("consumer.plugin", "web-search")
+    integration_ref = ComponentRef("provider.plugin", "search")
+    provider = SimpleNamespace(
+        entry=SimpleNamespace(plugin_id="provider.plugin"),
+        status="installed",
+        manifest={
+            "plugin": {"id": "provider.plugin", "name": "Provider"},
+            "components": [{
+                "id": "search",
+                "type": "integration",
+                "name": "Search",
+                "integration_type": "web.search",
+                "dependencies": [],
+            }],
+        },
+    )
+    consumer = SimpleNamespace(
+        entry=SimpleNamespace(plugin_id="consumer.plugin"),
+        status="installed",
+        manifest={
+            "plugin": {"id": "consumer.plugin", "name": "Consumer"},
+            "components": [{
+                "id": "web-search",
+                "type": "tool",
+                "name": "Web Search",
+                "dependencies": [{
+                    "plugin_id": integration_ref.plugin_id,
+                    "component_id": integration_ref.component_id,
+                }],
+                "actions": [],
+            }],
+        },
+    )
+    catalog = resolve_components(
+        SimpleNamespace(plugins=(provider, consumer)),
+        enabled_components=[tool_ref, integration_ref],
+    )
+    api = BetterVRAMdAPI.__new__(BetterVRAMdAPI)
+    api._build_integration_component_catalog = lambda: catalog
+    api._resolve_installed_plugin_manifest = lambda _plugin_id: {
+        "components": [{
+            "id": "search",
+            "type": "integration",
+            "provides": [{
+                "kind": "integration",
+                "instances": {"cardinality": cardinality},
+            }],
+        }]
+    }
+    api.integration_config_store = IntegrationConfigStore(tmp_path / "integrations.json")
+    return api, catalog, tool_ref, integration_ref
+
+
+def test_multiple_cardinality_integration_requires_selection_when_multiple_instances_exist(tmp_path):
+    api, catalog, _tool_ref, integration_ref = _integration_selection_api(tmp_path)
+    personal = IntegrationInstanceRef(integration_ref, "personal")
+    work = IntegrationInstanceRef(integration_ref, "work")
+    api.integration_config_store.put_instance(catalog, personal, "web.search")
+    api.integration_config_store.put_instance(catalog, work, "web.search")
+
+    with pytest.raises(Exception) as error:
+        api._resolve_tool_integration_instance(
+            tool_plugin_id="consumer.plugin",
+            tool_component_id="web-search",
+            integration_plugin_id="provider.plugin",
+            integration_component_id="search",
+            conversation_id=None,
+        )
+
+    assert getattr(error.value, "code", None) == "integration_selection_required"
+
+
+def test_multiple_cardinality_integration_uses_global_and_chat_instance_selections(tmp_path):
+    api, catalog, tool_ref, integration_ref = _integration_selection_api(tmp_path)
+    personal = IntegrationInstanceRef(integration_ref, "personal")
+    work = IntegrationInstanceRef(integration_ref, "work")
+    api.integration_config_store.put_instance(catalog, personal, "web.search")
+    api.integration_config_store.put_instance(catalog, work, "web.search")
+    api.integration_config_store.set_selection(
+        catalog, tool=tool_ref, integration=integration_ref, instance=personal
+    )
+    api.integration_config_store.set_selection(
+        catalog, tool=tool_ref, integration=integration_ref,
+        instance=work, chat_id="chat-work",
+    )
+
+    common = {
+        "tool_plugin_id": "consumer.plugin",
+        "tool_component_id": "web-search",
+        "integration_plugin_id": "provider.plugin",
+        "integration_component_id": "search",
+    }
+    _resolved_catalog, selected_global = api._resolve_tool_integration_instance(
+        **common, conversation_id="chat-personal"
+    )
+    _resolved_catalog, selected_chat = api._resolve_tool_integration_instance(
+        **common, conversation_id="chat-work"
+    )
+
+    assert selected_global == personal
+    assert selected_chat == work
+
+
+def test_single_cardinality_integration_still_rejects_multiple_instances(tmp_path):
+    api, catalog, _tool_ref, integration_ref = _integration_selection_api(
+        tmp_path, cardinality="single"
+    )
+    api.integration_config_store.put_instance(
+        catalog, IntegrationInstanceRef(integration_ref, "first"), "web.search"
+    )
+    api.integration_config_store.put_instance(
+        catalog, IntegrationInstanceRef(integration_ref, "second"), "web.search"
+    )
+
+    with pytest.raises(Exception) as error:
+        api._resolve_tool_integration_instance(
+            tool_plugin_id="consumer.plugin",
+            tool_component_id="web-search",
+            integration_plugin_id="provider.plugin",
+            integration_component_id="search",
+            conversation_id=None,
+        )
+
+    assert getattr(error.value, "code", None) == "integration_instance_cardinality_invalid"
 
 
 def test_declared_tool_action_rejects_arguments_before_mcp_dispatch():
