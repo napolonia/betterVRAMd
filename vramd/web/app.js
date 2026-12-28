@@ -1979,7 +1979,7 @@
         select.append(option);
       }
       const global = selection.global_selection || {};
-      if (global.status === "selected" && global.instance_id) {
+      if (global.status === "selected" && global.source === "global" && global.instance_id) {
         select.value = global.instance_id;
       } else {
         select.value = "";
@@ -1991,6 +1991,8 @@
       if (global.status === "invalid_selection" || global.status === "unavailable" || global.status === "blocked") {
         row.append(toolboxElement("p", "toolbox-warning",
           global.error || "The saved global selection is unavailable. Choose a valid connection to replace it."));
+      } else if (global.source === "automatic" && global.status === "selected") {
+        row.append(toolboxElement("p", "muted compact", "No global default is saved. The only eligible connection is selected automatically."));
       } else if (global.status === "selection_required") {
         row.append(toolboxElement("p", "muted compact", "No global default is selected. Select a connection, or rely on automatic selection when exactly one eligible connection exists."));
       } else if (!hasEligible) {
