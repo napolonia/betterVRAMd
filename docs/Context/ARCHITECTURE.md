@@ -254,7 +254,7 @@ Strategy 0 is the normal fallback when the prepared candidate exceeds the usable
 - The current user message and protected active-turn protocol material are not ordinary history-trim targets.
 - If no eligible history remains and the required candidate still exceeds the usable budget, proceed to the final optional active-Tool-result reduction in Section 6.5; fail before inference submission if that path is ineligible, disabled, unsuccessful, or insufficient.
 
-Both aggregate reduction and ordinary history trimming affect only the current inference representation. Canonical conversation rows and saved per-message summaries remain unchanged.
+Aggregate reduction, ordinary history trimming, and active Tool-result summary substitution affect only the current inference representation. Canonical conversation rows and saved per-message summaries remain unchanged.
 
 ### 6.5 Tool material
 
