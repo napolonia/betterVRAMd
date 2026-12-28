@@ -135,13 +135,16 @@ Temporary next-session checklist. Implement remaining items in small slices, val
 
 ## 13. Context documentation reconciliation
 
-<badge color="success">RECONCILED</badge>
+<badge color="success">CLOSED · RECONCILED</badge>
 
-- The Context architecture and IPC documentation describe the implemented summary route and Strat3 fallback behavior. No separate integration-validation task remains open here.
+- Reconciled the permanent Context design, architecture, IPC, implementation map, and testing record with the delivered Context and Tool-summary behavior.
+- Documented persisted Tool-call JSON summaries, their source binding and chronological placement, and their inclusion in historical aggregation.
+- Documented overflow-only transient Tool-result summaries, the per-Tool `summary_enabled` default/override, the pinned-original-source rule, and the prohibition on Tool-result summary persistence, cross-turn reuse, and historical aggregation.
+- Removed the reconciled temporary Tool-result slice document. The remaining Summary Catalog chronological-placement browser check is tracked separately as a non-blocking follow-up.
 
 ## 14. Tool-result summarisation
 
-<badge color="success">SLICE 1 CLOSED</badge> <badge color="success">SLICE 2 CLOSED</badge> <badge color="success">SLICE 2.a CLOSED</badge>
+<badge color="success">SLICE 1 CLOSED</badge> <badge color="success">SLICE 2 CLOSED</badge> <badge color="success">SLICE 2.a CLOSED</badge> <badge color="success">SLICE 3 CLOSED</badge> <badge color="success">SLICE 3.b CLOSED</badge> <badge color="success">SLICE 4.A CLOSED</badge>
 
 - [x] Add a `summary_enabled` setting to each Tool's manifest. This declares whether that Tool's result should be summarised by default. Omitted manifest values default to disabled.
 - [x] Toolbox exposes the setting and allows the user to enable or disable result summarisation for each Tool. A dedicated per-Tool override takes precedence over the manifest default.
@@ -158,11 +161,13 @@ Temporary next-session checklist. Implement remaining items in small slices, val
 - A separate, unrelated History UI fix is recorded as Slice 2.b in `docs/TOOL_RESULT_SUMMARISATION_SLICE_TEMP.md`: progressive delete feedback in History menu → History page, following the existing current-chat delete behaviour, plus a Select all control scoped to each day group. Do not mix it into Worker integration.
 
 - Slice 3 is now closed after the user ran the agreed focused regression command: **392/392 Python tests passed** across Tool events, Context Session, Worker Process integration, API server, and Conversation Database. The earlier eight failures are resolved. The user also reported **86/86 JavaScript tests passed** in the preceding run. No tests were run by the assistant.
-- Slice 3.b's rename-only implementation is complete and committed. The configuration field is now `context_dedicated_ipc_enabled` / `context.dedicated_ipc_enabled`; the old TOML, persisted JSON override, and environment-variable names remain accepted for compatibility. Dedicated IPC routing, Tool-exchange integration, eligibility, fallback, and multimodal behaviour were left unchanged. Await the user's full test run before closing the slice.
+- Slice 3.b is closed. The configuration field is now `context_dedicated_ipc_enabled` / `context.dedicated_ipc_enabled`; the old TOML, persisted JSON override, and environment-variable names remain accepted for compatibility. Dedicated IPC routing, Tool-exchange integration, eligibility, fallback, and multimodal behaviour were left unchanged.
+- Slice 4.A is closed. Tool-result summaries are generated only as a final overflow reduction for completed results from opted-in Tools, remain transient to the active Context session, and never enter persistence, Summary Catalog records, historical lookup/reuse, or aggregation. Tool-call JSON summaries remain persisted independently. User validation: full Python suite **403 passed**, JavaScript suite **176 passed**, and live behavior confirmed.
 
 
 ## 15. Parked / deferred work
 
+- The Summary Catalog chronological-placement correction is implemented: Tool-call JSON summaries render immediately after the assistant message that issued each call, with request-position fallback for incomplete turns. The correction was added after the recorded 403 Python / 176 JavaScript test run and still needs user browser validation. This is a separate, non-blocking UI follow-up; it does not reopen the closed Tool-result summarisation lifecycle slice.
 - P7 Library/PDF browser acceptance remains deferred by the user's earlier decision. Do not schedule it unless the user reauthorizes it.
 - Summary expressiveness and inference-presentation refinements (for example repeated facts, weak `OPEN` entries, and unreliable model interpretation of `#n` references) remain quality refinements after the focused summary-output validation above.
 - Do not reopen Strategy 2 map/reduce or the broader deferred scopes listed in the permanent Context and project documents without an explicit reprioritization.
