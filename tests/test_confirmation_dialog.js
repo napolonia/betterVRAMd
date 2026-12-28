@@ -431,6 +431,23 @@ test("activity updates during a confirmation reopen the latest operation status"
   assert.equal(elements.get("confirmation-progress").value, 82);
 });
 
+test("a dismissed completed activity stays dismissed after a confirmation", async () => {
+  const {api, elements} = createHarness();
+  const id = api.startOperation("Install plugin", "Installing…");
+  api.completeOperation(id, "Plugin installed.");
+  assert.equal(api.dismissOperation(id), true);
+  assert.equal(elements.get("confirmation-modal").hidden, true);
+
+  const confirmation = api.confirm("Remove another plugin?");
+  elements.get("confirmation-ok").dispatch("click");
+  assert.equal(await confirmation, true);
+  assert.equal(elements.get("confirmation-modal").hidden, true);
+
+  assert.equal(api.showOperation(id), true);
+  assert.equal(elements.get("confirmation-modal").hidden, false);
+  assert.equal(elements.get("confirmation-message").textContent, "Plugin installed.");
+});
+
 test("completed popup auto-dismisses but remains in the session activity log", () => {
   const {doc, elements} = createHarness();
   const scheduled = [];
