@@ -1876,6 +1876,16 @@ class VRAMdManager:
                             and not isinstance(retained_gpu_policy, bool)
                         ):
                             gpu_policy = retained_gpu_policy
+                    kv_cache_placement = None
+                    kv_cache_getter = getattr(
+                        self.lifecycle, "get_model_kv_cache_placement", None
+                    )
+                    if callable(kv_cache_getter):
+                        retained_kv_cache_placement = kv_cache_getter(request.model_name)
+                        if retained_kv_cache_placement in {"gpu", "ram"}:
+                            kv_cache_placement = retained_kv_cache_placement
+                    if kv_cache_placement is None:
+                        kv_cache_placement = getattr(runtime_config, "kv_cache_placement", "gpu")
                     prepare_options = {
                         "name": request.model_name,
                         "budget": budget,
@@ -1887,6 +1897,7 @@ class VRAMdManager:
                         "context_size": context_size,
                         "parallel_requests": runtime_config.worker_max_parallel_requests,
                         "threads": runtime_config.threads,
+                        "kv_cache_placement": kv_cache_placement,
                         "force": request.force,
                     }
                     if on_progress is not None:
@@ -3060,12 +3071,14 @@ class VRAMdManager:
                         context_size = worker_config.context_size
                         parallel_requests = worker_config.worker_max_parallel_requests
                         threads = worker_config.threads
+                        kv_cache_placement = getattr(worker_config, "kv_cache_placement", "gpu")
                     else:
                         gpu_policy = self.config.gpu_offload
                         placement_policy = gpu_policy
                         context_size = self.config.context_size
                         parallel_requests = self.config.worker_max_parallel_requests
                         threads = self.config.threads
+                        kv_cache_placement = getattr(self.config, "kv_cache_placement", "gpu")
 
                     # A retained sleeping worker may have been admitted under an
                     # older, roomier VRAM snapshot. Re-select placement against
@@ -3079,6 +3092,7 @@ class VRAMdManager:
                         context_size=context_size,
                         parallel_requests=parallel_requests,
                         threads=threads,
+                        kv_cache_placement=kv_cache_placement,
                     )
                     gpu_layers = estimate.gpu_layers if estimate.feasible else None
                     if isinstance(gpu_layers, bool) or not isinstance(gpu_layers, int) or gpu_layers <= 0:
@@ -3114,6 +3128,7 @@ class VRAMdManager:
                         context_size=context_size,
                         parallel_requests=parallel_requests,
                         threads=threads,
+                        kv_cache_placement=kv_cache_placement,
                         calibration_candidate=candidate,
                         progress_callback=lambda stage, message: report(stage, message),
                     )
