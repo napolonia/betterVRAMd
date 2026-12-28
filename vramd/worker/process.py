@@ -1211,9 +1211,8 @@ class WorkerProcess:
                             exc_info=True,
                         )
                         assistant_summary = final_content
-                    else:
-                        response = dict(response)
-                        response["assistant_message_summary"] = assistant_summary
+                    response = dict(response)
+                    response["assistant_message_summary"] = assistant_summary
             if (
                 session_store is not None
                 and isinstance(turn_id, str)
