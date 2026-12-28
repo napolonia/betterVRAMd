@@ -1181,7 +1181,7 @@ class BetterVRAMdAPI:
         self.plugin_action_authorization = ActionAuthorizationService(
             approval_store=self.plugin_action_approval_store,
             manifest_resolver=self._resolve_installed_plugin_manifest,
-            automatic_action=lambda plugin_id, component_id, _action_id: (
+            any_chat_authorized=lambda plugin_id, component_id: (
                 self.plugin_tool_availability.any_chat_authorized(
                     plugin_id, component_id
                 )
