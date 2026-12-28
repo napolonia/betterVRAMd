@@ -148,7 +148,7 @@ class ModelLayerSelector:
                 budget,
                 gpu_layers=target_layers,
                 allow_gpu_overcommit=allow_gpu_overcommit,
-            kv_cache_placement=kv_cache_placement,
+                kv_cache_placement=kv_cache_placement,
             )
 
             if not estimate.feasible:
@@ -193,7 +193,7 @@ class ModelLayerSelector:
                     budget,
                     gpu_layers=gpu_layers,
                     allow_gpu_overcommit=allow_gpu_overcommit,
-            kv_cache_placement=kv_cache_placement,
+                    kv_cache_placement=kv_cache_placement,
                 )
             except (TypeError, ValueError) as exc:
                 gpu_estimation_errors.append(str(exc))
