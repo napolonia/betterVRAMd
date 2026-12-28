@@ -100,7 +100,7 @@ If the candidate is too large:
 
 Ordinary history trimming is message-granular. `protect_recent` protects the configured newest completed exchanges from this ordinary trim; it does not change Strategy 3's oldest aggregate-entry reduction. The current user message and active-turn Tool protocol are not ordinary trim targets.
 
-Both kinds of reduction affect only the inference candidate. They do not delete or rewrite canonical messages or saved per-message summaries.
+All of these reductions affect only the inference candidate. They do not delete or rewrite canonical messages or saved per-message summaries.
 
 ## 6. Configuration
 
@@ -133,7 +133,7 @@ Tool-call JSON and Tool-result summaries have deliberately different lifecycles.
 - Each Tool may declare an optional boolean `summary_enabled` manifest default. If omitted, the default is `false`. Toolbox exposes a per-Tool override; an explicit user override takes precedence over the manifest default. This is a Toolbox preference, not a global or Chat Configure setting.
 - Preserve the original Tool result in canonical conversation history. If the original result fits the available context, send it to the model unchanged.
 - Only when the candidate still overflows after eligible historical context reduction reaches the active-Tool-result fallback may Context Management summarize a completed Tool result, and only when that Tool's effective `summary_enabled` value is `true`.
-- Generate from the pinned original result and bind the derived artifact to the logical turn, Tool-call ID, Tool name, original call arguments, and exact result content. Substitute it only in the current inference candidate. If a later stage needs another reduction, generate from the preserved original result, never from an earlier summary.
+- Generate from the pinned original result and bind the derived artifact's source identity to the logical turn, Tool-call ID, Tool name, original call arguments, and exact result content. The generated artifact may be reused only within the active Context session/logical turn; candidate revisions never use a summary as the source for another summary. Substitute it only in the current inference candidate.
 - Tool-result summaries are transient session state. Never persist them, expose them as saved Summary Catalog records, look them up, reuse them across turns, or include them in historical summary aggregation.
 - If summarisation is disabled or generation fails, retain the original result and the existing non-summary fallback. Never silently drop or truncate protected active Tool protocol material.
 - This overflow-only path is separate from Strategy 1 final assistant-response summarisation and Strategy 3 historical aggregation.
