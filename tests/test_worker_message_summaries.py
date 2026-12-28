@@ -883,7 +883,7 @@ def test_worker_keeps_unevaluable_summary_diagnostic_but_continues_with_canonica
     )
     assert "Per-message summary could not be evaluated" in caplog.text
     assert "CONTEXT: A partial generated summary." in caplog.text
-    assert "Continuing with the canonical message." in caplog.text
+    assert "saving the canonical message content as its summary fallback" in caplog.text
 
 
 
