@@ -582,6 +582,10 @@
               <input id="config-gpu-ratio" type="number" min="0" max="1" step="any" value="0.5">
             </label>
             <label class="setting-row">
+              <span class="setting-copy"><strong>KV-cache placement</strong><small>Choose GPU memory or system RAM independently of where model weights are placed. GPU is the default.</small></span>
+              <select id="config-kv-cache-placement"><option value="gpu">GPU memory</option><option value="ram">System RAM</option></select>
+            </label>
+            <label class="setting-row">
               <span class="setting-copy"><strong>Maximum VRAM (MiB)</strong><small>User-selected cap for managed GPU memory. It may be set above physical capacity; measured free VRAM and the configured reserves still limit the effective budget.</small></span>
               <input id="config-max-vram" type="number" min="0" step="1" required>
             </label>
