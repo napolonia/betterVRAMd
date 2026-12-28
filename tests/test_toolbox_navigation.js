@@ -25,6 +25,7 @@ test("Toolbox navigation exposes Manage and Settings", () => {
   const nav = html.match(/<div class="sidebar-nav-submenu" id="tools-submenu" hidden>([\s\S]*?)<\/div>/);
   assert.ok(nav, "Toolbox submenu exists");
   assert.match(nav[1], /data-view-anchor="toolbox-manage">Manage<\/button>/);
+  assert.match(nav[1], /data-view-anchor="toolbox-integrations">Integrations<\/button>/);
   assert.match(nav[1], /data-view-anchor="toolbox-settings">Settings<\/button>/);
   assert.doesNotMatch(nav[1], /Mock-test|toolbox-mock-test/);
   assert.doesNotMatch(nav[1], /tools-discover|tools-registry|tools-manage/);
@@ -33,6 +34,7 @@ test("Toolbox navigation exposes Manage and Settings", () => {
 
 test("Toolbox has Manage and Settings page shells and defaults to Manage", () => {
   assert.match(html, /<section id="toolbox-manage"[^>]*data-toolbox-subview="toolbox-manage">/);
+  assert.match(html, /<section id="toolbox-integrations"[^>]*data-toolbox-subview="toolbox-integrations" hidden>/);
   assert.match(html, /<section id="toolbox-settings"[^>]*data-toolbox-subview="toolbox-settings" hidden>/);
   assert.match(html, /<h2 id="tools-page-title">Manage<\/h2>/);
   assert.match(app, /const selectedToolboxView = toolboxViews\.includes\(selectedAnchor\) \? selectedAnchor : "toolbox-manage"/);
@@ -61,9 +63,10 @@ test("obsolete descriptor-catalog placeholder markup and handlers are removed", 
 });
 
 test("Toolbox route activation updates its visible shell, title, active state, and browser history", () => {
-  assert.match(app, /const toolboxViews = \["toolbox-manage", "toolbox-settings"\]/);
+  assert.match(app, /const toolboxViews = \["toolbox-manage", "toolbox-integrations", "toolbox-settings"\]/);
   assert.match(app, /panel\.hidden = panel\.dataset\.toolboxSubview !== selectedToolboxView/);
   assert.match(app, /"toolbox-manage": "Manage"/);
+  assert.match(app, /"toolbox-integrations": "Integrations"/);
   assert.match(app, /"toolbox-settings": "Settings"/);
   assert.match(app, /window\.addEventListener\("popstate"/);
   assert.match(app, /button\.setAttribute\("aria-current", "page"\)/);
@@ -140,6 +143,23 @@ test("Toolbox Manage uses simple package rows with collapsible component auto-st
   assert.match(app, /unregistered plugin folder/);
 });
 
+
+test("Toolbox Integrations lists installed components and creates schema-driven named connections", () => {
+  assert.match(html, /id="toolbox-integrations-refresh"/);
+  assert.match(html, /id="toolbox-integrations-status"/);
+  assert.match(html, /id="toolbox-integration-list"/);
+  assert.match(app, /async function refreshToolboxIntegrations/);
+  assert.match(app, /api\("\\/v1\\/plugins\\/integrations\\/instances\\?" \+ query\.toString\(\)\)/);
+  assert.match(app, /component\.type === "integration"/);
+  assert.match(app, /function buildIntegrationConfigFields/);
+  assert.match(app, /component\.config_schema/);
+  assert.match(app, /data-integration-instance-id/);
+  assert.match(app, /data-integration-config-key/);
+  assert.match(app, /data-integration-operation='create'/);
+  assert.match(app, /method: "POST"/);
+  assert.match(app, /cardinality === "single"/);
+  assert.match(app, /item\.readiness_error/);
+});
 
 test("Toolbox Settings separates the global auto-start master from per-Tool settings and chat selection", () => {
   assert.match(html, /id="toolbox-global-tool-list"/);
