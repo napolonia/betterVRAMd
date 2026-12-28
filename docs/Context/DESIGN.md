@@ -139,9 +139,11 @@ Tool-call JSON and Tool-result summaries have deliberately different lifecycles.
 - If summarisation is disabled or generation fails, retain the original result and the existing non-summary fallback. Never silently drop or truncate protected active Tool protocol material.
 - This overflow-only path is separate from Strategy 1 final assistant-response summarisation and Strategy 3 historical aggregation.
 
-### Dedicated IPC routing
+### Strategy 4: Dedicated IPC routing
 
-When `context.dedicated_ipc_enabled` is enabled, eligible text-only Tool-result summary generation uses llama.cpp's dedicated `summary` IPC command. When disabled or ineligible, the existing normal `chat_completion` summary route is used. Multimodal sources remain on the normal route. This changes only the generation transport, not the transient lifecycle above.
+Strategy 4 is the dedicated native IPC transport for summary generation. The user-facing and configuration name is **Dedicated IPC** (`context.dedicated_ipc_enabled`); “Strategy 4” is retained here as the design strategy identifier, not as a UI label or configuration name.
+
+When `context.dedicated_ipc_enabled` is enabled, eligible text-only per-message and transient Tool-result summary generation uses llama.cpp's dedicated `summary` IPC command. When disabled or ineligible, the existing normal `chat_completion` summary route is used. Multimodal sources remain on the normal route. This changes only the generation transport, not the summary lifecycle or persistence.
 
 ## 8. Deliberate exclusions and deferred work
 
