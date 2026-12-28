@@ -1,4 +1,4 @@
-"""Persistent application-owned global and chat Tool availability."""
+"""Persistent Tool availability and user-owned any-chat authorization."""
 
 from __future__ import annotations
 
@@ -45,6 +45,15 @@ class ToolAvailabilityStore:
                 )
             """)
             db.execute("""
+                CREATE TABLE IF NOT EXISTS plugin_tool_any_chat_authorizations (
+                    plugin_id TEXT NOT NULL,
+                    component_id TEXT NOT NULL,
+                    installation_id TEXT NOT NULL,
+                    enabled INTEGER NOT NULL CHECK(enabled IN (0, 1)),
+                    PRIMARY KEY(plugin_id, component_id, installation_id)
+                )
+            """)
+            db.execute("""
                 CREATE TABLE IF NOT EXISTS toolbox_settings (
                     setting_key TEXT PRIMARY KEY,
                     boolean_value INTEGER NOT NULL CHECK(boolean_value IN (0, 1))
@@ -76,6 +85,32 @@ class ToolAvailabilityStore:
                 INSERT INTO toolbox_settings (setting_key, boolean_value) VALUES (?, ?)
                 ON CONFLICT(setting_key) DO UPDATE SET boolean_value=excluded.boolean_value
             """, ("auto_start_enabled", int(enabled)))
+        return enabled
+
+    def get_any_chat_authorized(
+        self, plugin_id: str, component_id: str, installation_id: str = "default"
+    ) -> bool:
+        self._validate(plugin_id, component_id)
+        with self._lock, closing(self._connect()) as db:
+            row = db.execute(
+                "SELECT enabled FROM plugin_tool_any_chat_authorizations WHERE plugin_id=? AND component_id=? AND installation_id=?",
+                (plugin_id, component_id, installation_id),
+            ).fetchone()
+        return bool(row[0]) if row is not None else False
+
+    def set_any_chat_authorized(
+        self, plugin_id: str, component_id: str, enabled: bool,
+        installation_id: str = "default",
+    ) -> bool:
+        self._validate(plugin_id, component_id)
+        if type(enabled) is not bool:
+            raise ValueError("enabled must be a boolean.")
+        with self._lock, closing(self._connect()) as db:
+            db.execute("""
+                INSERT INTO plugin_tool_any_chat_authorizations VALUES (?, ?, ?, ?)
+                ON CONFLICT(plugin_id, component_id, installation_id)
+                DO UPDATE SET enabled=excluded.enabled
+            """, (plugin_id, component_id, installation_id, int(enabled)))
         return enabled
 
     @staticmethod
@@ -226,6 +261,23 @@ class ToolAvailabilityService:
         self._store.set_global(plugin_id, component_id, enabled, identity)
         return self.review(plugin_id, component_id)
 
+    def set_any_chat_authorized(
+        self, plugin_id: str, component_id: str, enabled: bool
+    ) -> dict[str, Any]:
+        self._tool(plugin_id, component_id)
+        identity = self._installation_identity(plugin_id)
+        self._store.set_any_chat_authorized(
+            plugin_id, component_id, enabled, identity
+        )
+        return self.review(plugin_id, component_id)
+
+    def any_chat_authorized(self, plugin_id: str, component_id: str) -> bool:
+        self._tool(plugin_id, component_id)
+        identity = self._installation_identity(plugin_id)
+        return self._store.get_any_chat_authorized(
+            plugin_id, component_id, identity
+        )
+
     def set_chat(
         self, plugin_id: str, component_id: str, conversation_id: str,
         active: bool | None,
@@ -253,6 +305,9 @@ class ToolAvailabilityService:
                 "component_id": component_id,
                 "global_enabled": self._store.get_global(plugin_id, component_id, identity),
             }
+        )
+        result["any_chat_authorized"] = self._store.get_any_chat_authorized(
+            plugin_id, component_id, identity
         )
         ready = bool(self._dependency_ready(plugin_id, component_id, tool))
         running = bool(self._runtime_ready(plugin_id, component_id, manifest, tool))
