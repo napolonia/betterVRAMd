@@ -225,7 +225,12 @@ def test_any_chat_authorization_does_not_change_tool_availability(tmp_path):
     state = service.set_any_chat_authorized("sample.plugin", "sample.tool", True)
     assert state["any_chat_authorized"] is True
     assert state["global_enabled"] is False
-    assert state["available"] is False
+    # Global Toolbox settings review has no conversation scope, so availability
+    # is intentionally evaluated only when a chat is supplied.
+    assert "available" not in state
+    assert service.review(
+        "sample.plugin", "sample.tool", "chat-a"
+    )["available"] is False
 
     service.set_global("sample.plugin", "sample.tool", True)
     service.set_chat("sample.plugin", "sample.tool", "chat-a", False)
