@@ -1,7 +1,7 @@
 # Tool-result Summarisation — Slice Plan (TEMP)
 
 **Branch:** `vmm-sleep-wake`  
-**Status:** Slices 0, 1, 2, 2.a, 2.b, 3, and 3.b are complete and user-validated. Slice 4.A is open.
+**Status:** Slices 0, 1, 2, 2.a, 2.b, 3, and 3.b are complete and user-validated. Slice 4.A implementation changes are committed; user validation is pending.
 
 ## Goal
 
@@ -227,19 +227,30 @@ Result: **392 passed in 160.30s**. The previously reported 8 failures are resolv
 
 ### Slice 4.A — Correct Tool-result summary lifecycle
 
-**Status:** Open. This slice implements the corrected flow above and removes the previous Tool-result summary persistence design.
+**Status:** Implementation changes committed; awaiting user validation.
 
-- [ ] Remove Tool-result summary persistence entirely, including database publication/storage, saved-summary lookup/reuse, Summary Catalog API/UI records, and historical summary aggregation inputs. Keep Tool-call JSON summary persistence.
-- [ ] Preserve the intended inference flow:
+- [x] Remove Tool-result summary persistence entirely, including database publication/storage, saved-summary lookup/reuse, Summary Catalog API/UI records, and historical summary aggregation inputs. Keep Tool-call JSON summary persistence.
+- [x] Preserve the intended inference flow:
   1. Inference generates a Tool call.
   2. Persist the Tool-call JSON summary against the owning chat.
   3. Execute the Tool and receive its result.
   4. If the original result fits the available context, send it to the model unchanged.
-  5. If it does not fit, check the originating Tool's effective `summary_enabled` setting. If enabled, generate a result summary and send it to the model for this inference flow only. If disabled, retain the existing non-summary fallback behaviour.
+  5. If it does not fit, check the originating Tool's effective summary_enabled setting. If enabled, generate a result summary and send it to the model for this inference flow only. If disabled, retain the existing non-summary fallback behaviour.
   6. Never save the Tool-result summary.
-- [ ] Ensure a chat with no model-generated Tool call does not save a Tool-call JSON summary and does not display an empty/missing Tool-call JSON summary state in the UI.
-- [ ] Preserve canonical Tool-call messages, Tool-result messages, and durable Tool events unchanged.
-- [ ] Add/update focused regression coverage for the transient result-summary flow, absence of result-summary persistence, and the no-Tool-call UI state.
+- [x] Ensure a chat with no model-generated Tool call does not save a Tool-call JSON summary and does not display an empty/missing Tool-call JSON summary state in the UI.
+- [x] Preserve canonical Tool-call messages, Tool-result messages, and durable Tool events unchanged.
+- [x] Add/update focused regression coverage for the transient result-summary flow, absence of result-summary persistence, and the no-Tool-call UI state.
+- [ ] User runs the full Python and JavaScript test suites and reviews the results before Slice 4.A is closed.
+
+**Implementation record:**
+
+- Removed proactive Tool-result summary generation from the Tool-continuation preparation path. Result summarisation now runs only when Context Management reaches the existing overflow-reduction stage.
+- Removed result-summary loading, reuse, and publication from the Context Management path. Generated result summaries remain in the active Context session only, are derived from the pinned original Tool result, and are used only as inference-candidate substitutions.
+- Kept the effective per-Tool summary_enabled preference and Dedicated IPC routing for transient generation. The preference map is still needed to decide whether an oversized completed result may be summarised.
+- Removed Tool-result summary records from the Summary Catalog API and UI. The Tool-call JSON section is rendered only when the conversation actually has Tool-call summary records; no empty Tool-call summary card or missing state is rendered when there are none.
+- Removed Tool-result summaries from historical message-summary aggregation. Tool-call JSON summaries remain eligible for aggregation.
+- Bumped the conversation database schema to version 18. The migration first preserves/backfills Tool-call JSON summaries from legacy version-16/17 result-summary records, then drops conversation_tool_result_summaries. Canonical Tool events and their original arguments/results are unchanged.
+- Updated focused Context, database, API, Worker, and WebUI regression tests. Tests have not been run by the assistant; user validation is pending.
 
 ### Slice 4 — End-to-end verification and documentation
 
