@@ -602,6 +602,45 @@ def test_resource_model_queue_and_config_endpoints(api_server):
     assert "server_api_key_file" not in config
 
 
+def test_model_estimate_endpoint_forwards_kv_cache_placement(api_server):
+    manager, _, base = api_server
+    captured = {}
+
+    def estimate_model_memory(
+        name, gpu=None, *, context_size=2048, parallel_requests=1,
+        kv_cache_placement=None,
+    ):
+        captured.update(
+            name=name,
+            gpu=gpu,
+            context_size=context_size,
+            parallel_requests=parallel_requests,
+            kv_cache_placement=kv_cache_placement,
+        )
+        return {"estimated_vram_mb": 100, "estimated_ram_mb": 200}
+
+    manager.estimate_model_memory = estimate_model_memory
+    status, payload = request_json(
+        base + "/v1/models/demo/estimate?kv_cache_placement=ram"
+    )
+
+    assert status == 200
+    assert payload["kv_cache_placement"] == "ram"
+    assert captured["kv_cache_placement"] == "ram"
+
+
+def test_model_startup_initialization_endpoint_rejects_invalid_kv_cache_placement(api_server):
+    _, _, base = api_server
+    status, payload = request_json(
+        base + "/v1/models/demo/startup-initialization",
+        method="POST",
+        payload={"enabled": True, "kv_cache_placement": "invalid"},
+    )
+
+    assert status == 400
+    assert "kv_cache_placement" in payload["error"]["message"]
+
+
 def test_request_history_exposes_execution_phase_and_cleanup_diagnostics(api_server):
     manager, _, base = api_server
     manager.requests = [
