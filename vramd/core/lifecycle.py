@@ -1340,6 +1340,7 @@ class LifecycleController:
                 budget=adjusted_budget,
                 gpu="auto",
                 allow_gpu_overcommit=False,
+                kv_cache_placement=kv_cache_placement,
             )
             if current.gpu_layers >= previous_layers:
                 raise RuntimeError(
