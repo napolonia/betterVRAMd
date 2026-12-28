@@ -208,7 +208,7 @@ def test_any_chat_tool_authorization_applies_across_chat_scopes(tmp_path):
     )
     service, _approval_store, _manifest_data = _service(
         tmp_path,
-        automatic_action=lambda plugin_id, component_id, _action_id: (
+        any_chat_authorized=lambda plugin_id, component_id: (
             availability.any_chat_authorized(plugin_id, component_id)
         ),
     )
@@ -223,7 +223,12 @@ def test_any_chat_tool_authorization_applies_across_chat_scopes(tmp_path):
             "sample.plugin", "sample.tool", "read", _context(chat_id)
         )
         assert decision.allowed
-        assert decision.reason == "application_auto_approved"
+        assert decision.reason == "tool_authorized_in_any_chat"
+
+    agent_decision = service.request(
+        "sample.plugin", "sample.tool", "read", _context("agent-a", "agent")
+    )
+    assert not agent_decision.allowed
 
 
 def test_any_chat_authorization_does_not_bypass_tool_availability(tmp_path):
@@ -236,7 +241,7 @@ def test_any_chat_authorization_does_not_bypass_tool_availability(tmp_path):
     availability.set_any_chat_authorized("sample.plugin", "sample.tool", True)
     service, _store, _manifest_data = _service(
         tmp_path,
-        automatic_action=lambda plugin_id, component_id, _action_id: (
+        any_chat_authorized=lambda plugin_id, component_id: (
             availability.any_chat_authorized(plugin_id, component_id)
         ),
     )
