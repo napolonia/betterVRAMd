@@ -2543,7 +2543,7 @@ class BetterVRAMdAPI:
             status = 413
         elif code.startswith("invalid_") or code in {
             "integration_type_invalid", "secret_in_plaintext_config",
-            "config_too_deep",
+            "config_too_deep", "config_schema_invalid",
         }:
             status = 400
         elif code in {
@@ -2551,8 +2551,8 @@ class BetterVRAMdAPI:
             "integration_instance_cardinality_invalid", "instance_exists",
             "integration_instance_in_use", "instance_catalog_mismatch",
             "integration_instance_cardinality_exceeded",
-            "config_schema_invalid", "configuration_invalid",
-            "configuration_migration_required", "integration_disabled",
+            "configuration_invalid", "configuration_migration_required",
+            "integration_disabled",
             "too_many_instances", "unsafe_store_directory", "unsafe_store_file",
         }:
             status = 409
