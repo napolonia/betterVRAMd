@@ -432,8 +432,8 @@ def test_failed_retained_wake_falls_back_to_full_reload(controller):
     assert backend is recovered_backend
     controller.shutdown.assert_called_once_with()
     controller._load_with_recovery.assert_called_once_with(
-        name="example", budget=budget, gpu="auto", parallel_requests=1,
-        kv_cache_placement="gpu"
+        name="example", budget=budget, gpu="auto", context_size=2048,
+        parallel_requests=1, threads=4, kv_cache_placement="gpu"
     )
 
 
@@ -5579,9 +5579,9 @@ def test_force_bypasses_projector_mismatch_but_still_checks_vram(controller):
         "example",
         budget,
         gpu="auto",
-        context_size=None,
+        context_size=2048,
         parallel_requests=1,
-        threads=None,
+        threads=4,
         kv_cache_placement="gpu",
         exact_gpu_layers=4,
     )
