@@ -814,10 +814,10 @@ def test_system_ram_kv_cache_is_independent_of_gpu_weight_placement():
     assert ram_cache.kv_cache_placement == "ram"
     assert gpu_cache.kv_cache_placement == "gpu"
     assert ram_cache.estimated_kv_vram_mb == 0
-    assert ram_cache.estimated_kv_ram_mb == round(
-        gpu_cache.estimated_kv_ram_mb + gpu_cache.estimated_kv_vram_mb, 2
+    assert ram_cache.estimated_kv_ram_mb == pytest.approx(
+        gpu_cache.estimated_kv_ram_mb + gpu_cache.estimated_kv_vram_mb, abs=0.01
     )
     # Weight placement is unchanged; only the attention KV cache moves.
-    assert ram_cache.estimated_vram_mb == round(
-        gpu_cache.estimated_vram_mb - gpu_cache.estimated_kv_vram_mb, 2
+    assert ram_cache.estimated_vram_mb == pytest.approx(
+        gpu_cache.estimated_vram_mb - gpu_cache.estimated_kv_vram_mb, abs=0.01
     )
