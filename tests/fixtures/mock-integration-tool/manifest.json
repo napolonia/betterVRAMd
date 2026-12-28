@@ -1,0 +1,81 @@
+{
+  "manifest_version": 2,
+  "plugin": {
+    "id": "mock.integration.tool",
+    "name": "Mock Integration Test Tool",
+    "version": "0.1.0",
+    "description": "Test-only Tool component for validating Integration instance selection in Toolbox."
+  },
+  "components": [
+    {
+      "id": "mock-test-tool",
+      "type": "tool",
+      "name": "Mock Test Tool",
+      "description": "A test-only Tool declaration with echo and controlled-failure actions. It exists to exercise Integration selection UI and does not provide an executable runtime.",
+      "summary_enabled": false,
+      "dependencies": [
+        {
+          "plugin_id": "mock.integration",
+          "component_id": "multi-connection"
+        }
+      ],
+      "provides": [],
+      "requires": [
+        {
+          "id": "mock-integration",
+          "provider": "org.bettervramd.mock.integration",
+          "version": ">=1.0.0 <2.0.0",
+          "kind": "integration",
+          "scopes": [
+            "package"
+          ],
+          "selection": "reuse-compatible",
+          "optional": false
+        }
+      ],
+      "actions": [
+        {
+          "id": "echo",
+          "name": "Echo",
+          "description": "Mock echo action used only to expose the Integration dependency in the Toolbox UI.",
+          "permissions": [],
+          "input_schema": {
+            "type": "object",
+            "properties": {
+              "message": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 500
+              }
+            },
+            "required": [
+              "message"
+            ],
+            "additionalProperties": false
+          },
+          "integration": {
+            "plugin_id": "mock.integration",
+            "component_id": "multi-connection",
+            "tool": "echo"
+          }
+        },
+        {
+          "id": "failure",
+          "name": "Controlled failure",
+          "description": "Mock controlled-failure action used only to expose the Integration dependency in the Toolbox UI.",
+          "permissions": [],
+          "input_schema": {
+            "type": "object",
+            "properties": {},
+            "additionalProperties": false
+          },
+          "integration": {
+            "plugin_id": "mock.integration",
+            "component_id": "multi-connection",
+            "tool": "controlled_failure"
+          }
+        }
+      ]
+    }
+  ]
+}
