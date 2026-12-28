@@ -1136,7 +1136,10 @@ class LifecycleController:
                 getattr(self.config, "kv_cache_placement", "gpu")
                 if kv_cache_placement is None else kv_cache_placement
             )
-            if not isinstance(effective_kv_cache_placement, str) or effective_kv_cache_placement not in {"gpu", "ram"}:
+            if (
+                not isinstance(effective_kv_cache_placement, str)
+                or effective_kv_cache_placement not in {"gpu", "ram"}
+            ):
                 raise ValueError("kv_cache_placement must be 'gpu' or 'ram'.")
             if (
                 effective_context_size != original_estimator.context_size
@@ -1460,8 +1463,13 @@ class LifecycleController:
                 if kv_cache_placement is None else kv_cache_placement
             )
             worker_config = self.config
-            if (context_size is not None or parallel_requests is not None or threads is not None
-                    or effective_kv_cache_placement != getattr(self.config, "kv_cache_placement", "gpu")):
+            if (
+                context_size is not None
+                or parallel_requests is not None
+                or threads is not None
+                or effective_kv_cache_placement
+                != getattr(self.config, "kv_cache_placement", "gpu")
+            ):
                 worker_updates = {}
                 if context_size is not None:
                     worker_updates["context_size"] = context_size
@@ -1858,7 +1866,10 @@ class LifecycleController:
                 kv_cache_placement if kv_cache_placement is not None
                 else retained_kv_cache_placement
             )
-            if not isinstance(effective_kv_cache_placement, str) or effective_kv_cache_placement not in {"gpu", "ram"}:
+            if (
+                not isinstance(effective_kv_cache_placement, str)
+                or effective_kv_cache_placement not in {"gpu", "ram"}
+            ):
                 raise ValueError("kv_cache_placement must be 'gpu' or 'ram'.")
             if (
                 isinstance(retained_context, bool)
