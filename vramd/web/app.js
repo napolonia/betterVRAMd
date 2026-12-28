@@ -6975,11 +6975,45 @@
     return content == null ? "" : String(content);
   }
 
+  function renderToolCallSummaryCards(parent, toolCalls) {
+    for (const toolCall of toolCalls) {
+      const card = addText(parent, "article", "", "context-message-summary-card context-tool-call-summary-card");
+      const heading = addText(card, "div", "", "context-message-summary-heading");
+      addText(
+        heading,
+        "h3",
+        "Tool call · " + String(toolCall.tool_name || "Tool") + " · " + String(toolCall.tool_call_id || "call"),
+        "context-message-summary-identity"
+      );
+      const status = addText(heading, "span", "saved", "context-message-summary-status status-saved");
+      status.setAttribute("aria-label", "Tool-call JSON summary status: saved");
+      addText(card, "pre", typeof toolCall.summary === "string" ? toolCall.summary : JSON.stringify(toolCall.call || {}, null, 2), "context-message-summary-body");
+      addText(
+        card,
+        "p",
+        "Tool event: " + String(toolCall.tool_event_id || "unavailable")
+          + " · Status: " + String(toolCall.tool_status || "unknown"),
+        "context-message-summary-meta"
+      );
+    }
+  }
+
   function renderContextMessageSummaries(result) {
     const content = byId("context-summary-content");
     content.replaceChildren();
     const messages = Array.isArray(result?.messages) ? result.messages : [];
     const toolCalls = Array.isArray(result?.tool_calls) ? result.tool_calls : [];
+    const toolCallsByPosition = new Map();
+    for (const toolCall of toolCalls) {
+      const position = Number.isInteger(toolCall.assistant_position)
+        ? toolCall.assistant_position
+        : Number.isInteger(toolCall.request_position)
+          ? toolCall.request_position
+          : null;
+      if (position === null) continue;
+      if (!toolCallsByPosition.has(position)) toolCallsByPosition.set(position, []);
+      toolCallsByPosition.get(position).push(toolCall);
+    }
     const saved = Number(result?.saved_count) || 0;
     const missing = Number(result?.missing_count) || 0;
     const stale = Number(result?.stale_count) || 0;
@@ -7042,31 +7076,7 @@
       const source = addText(card, "details", "", "context-message-summary-source");
       addText(source, "summary", "Show original message");
       addText(source, "pre", formatSummarySourceContent(message.content));
-    }
-
-    if (toolCalls.length) {
-      const toolCallSection = addText(content, "section", "", "context-tool-call-summary-section");
-      addText(toolCallSection, "h2", "Tool-call JSON summaries", "context-message-summary-section-title");
-      for (const toolCall of toolCalls) {
-        const card = addText(toolCallSection, "article", "", "context-message-summary-card context-tool-call-summary-card");
-        const heading = addText(card, "div", "", "context-message-summary-heading");
-        addText(
-          heading,
-          "h3",
-          String(toolCall.tool_name || "Tool") + " · " + String(toolCall.tool_call_id || "call"),
-          "context-message-summary-identity"
-        );
-        const status = addText(heading, "span", "saved", "context-message-summary-status status-saved");
-        status.setAttribute("aria-label", "Tool-call JSON summary status: saved");
-        addText(card, "pre", typeof toolCall.summary === "string" ? toolCall.summary : JSON.stringify(toolCall.call || {}, null, 2), "context-message-summary-body");
-        addText(
-          card,
-          "p",
-          "Tool event: " + String(toolCall.tool_event_id || "unavailable")
-            + " · Status: " + String(toolCall.tool_status || "unknown"),
-          "context-message-summary-meta"
-        );
-      }
+      renderToolCallSummaryCards(messageSection, toolCallsByPosition.get(message.position) || []);
     }
   }
 
