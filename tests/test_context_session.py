@@ -1274,20 +1274,20 @@ def test_managed_session_rejects_missing_candidate_or_source_contract():
 
 
 
-def test_opted_in_tool_result_is_summarized_and_saved_even_when_context_fits(caplog):
-    turn_id = "turn-tool-summary-proactive"
+def test_opted_in_tool_result_is_not_summarized_when_context_fits():
+    turn_id = "turn-tool-summary-fits"
     original_call = {
         "role": "assistant",
         "content": None,
         "tool_calls": [{
-            "id": "call-proactive",
+            "id": "call-fits",
             "type": "function",
             "function": {"name": "lookup_records", "arguments": '{"limit": 5}'},
         }],
     }
     original_result = {
         "role": "tool",
-        "tool_call_id": "call-proactive",
+        "tool_call_id": "call-fits",
         "content": {"records": [{"id": "record-1", "status": "ready"}]},
     }
     messages = [
@@ -1297,7 +1297,7 @@ def test_opted_in_tool_result_is_summarized_and_saved_even_when_context_fits(cap
     ]
     initial_messages = [messages[0]]
     initial_provenance = [{
-        "kind": "canonical_history", "message_id": "source-proactive",
+        "kind": "canonical_history", "message_id": "source-fits",
         "position": 0, "selection_kind": "current_user",
         "source_fingerprint": "a" * 64, "role": "user",
     }]
@@ -1317,19 +1317,9 @@ def test_opted_in_tool_result_is_summarized_and_saved_even_when_context_fits(cap
 
     persistence = SummaryPersistence()
     generated = []
-
-    def generate(summary_messages, **kwargs):
-        generated.append((summary_messages, kwargs))
-        return InferenceResult(
-            text="CONTEXT\nOne record is ready.\n\nRETAIN\n- record-1 is ready.",
-            completion_tokens=24,
-            finish_reason="stop",
-        )
-
-    caplog.set_level("DEBUG")
     store = ManagedContextSessionStore(
         active_tool_summarization_enabled=True,
-        summary_generator=generate,
+        summary_generator=lambda *args, **kwargs: generated.append((args, kwargs)),
         summary_persistence=persistence,
     )
     first_stage = prepare_event(
@@ -1347,47 +1337,28 @@ def test_opted_in_tool_result_is_summarized_and_saved_even_when_context_fits(cap
         source_manifest=first_stage["source_manifest"],
     )
     continuation["active_tool_results"] = [{
-        "tool_call_id": "call-proactive",
+        "tool_call_id": "call-fits",
         "status": "completed",
         "summary_enabled": True,
-        "tool_event_id": "event-proactive",
+        "tool_event_id": "event-fits",
     }]
     store.handle_event(91, continuation)
 
-    snapshot = store.get_session(turn_id)
-    assert snapshot["messages"] == messages
-    assert snapshot["messages"][1] == original_call
-    assert snapshot["messages"][2] == original_result
-    assert len(generated) == 1
-    assert len(persistence.loaded) == 1
-    assert persistence.loaded[0][0] == "event-proactive"
-    assert len(persistence.published) == 1
-    saved = persistence.published[0]
-    assert saved["tool_event_id"] == "event-proactive"
-    assert saved["tool_call_id"] == "call-proactive"
-    assert saved["tool_name"] == "lookup_records"
-    assert saved["call_arguments"] == {"limit": 5}
-    generated_source = repr(generated[0][0])
-    assert '"result_content":' in generated_source
-    assert '"call_arguments":' not in generated_source
-    assert json.loads(saved["result_content"]) == original_result["content"]
-    assert saved["source_identity"]["call_arguments_sha256"]
-    assert saved["artifact"]["summary"] == "One record is ready."
-    assert saved["source_identity"]["source_sha256"]
-    assert "[TOOL_SUMMARY_TRACE] decision=generation_started" in caplog.text
-    assert "[TOOL_SUMMARY_TRACE] decision=saved" in caplog.text
-    assert "record-1" not in caplog.text
-
-    # A fitting inference candidate is accepted unchanged. Proactive summary
-    # persistence is independent of the overflow-only substitution decision.
     outcome = store.handle_event(
         91,
         validate_event(
             turn_id, stage_id="stage-2", stage_sequence=2, model_position_count=15,
         ),
     )
+
     assert outcome["decision"] == "accept"
-    assert store.get_session(turn_id)["messages"] == messages
+    assert generated == []
+    assert persistence.loaded == []
+    assert persistence.published == []
+    snapshot = store.get_session(turn_id)
+    assert snapshot["messages"] == messages
+    assert snapshot["active_tool_result_summaries"] == {}
+    assert snapshot["active_tool_result_sources"]["call-fits"]["message"] == original_result
 
 
 def test_context_pressure_summarizes_only_completed_active_tool_results_from_original_content():
@@ -1466,7 +1437,7 @@ def test_context_pressure_summarizes_only_completed_active_tool_results_from_ori
     assert len(generated) == 1
     assert progress_events == [(
         "active_tool_result_summary",
-        "Summarizing Tool exchange.",
+        "Summarizing Tool result for context.",
     )]
     assert generated[0][1]["request_tag"] == 71
     assert outcome["messages"][2]["role"] == "tool"
@@ -1511,8 +1482,8 @@ def test_context_pressure_summarizes_only_completed_active_tool_results_from_ori
     assert len(generated) == 2
     assert store.get_session(turn_id)["active_tool_summary_attempted_call_ids"] == ["call-1"]
     assert progress_events == [
-        ("active_tool_result_summary", "Summarizing Tool exchange."),
-        ("active_tool_result_summary", "Summarizing Tool exchange."),
+        ("active_tool_result_summary", "Summarizing Tool result for context."),
+        ("active_tool_result_summary", "Summarizing Tool result for context."),
     ]
     assert second_outcome["provenance"][2]["origin"] == "native_tool_result_summary"
     assert second_outcome["provenance"][2]["source_sha256"] == (
@@ -1927,7 +1898,7 @@ def test_active_tool_summaries_only_include_explicitly_enabled_tools():
     assert len(generated) == 1
     assert "lookup_enabled" in generated[0]
     assert outcome["messages"][2]["content"].startswith(
-        "Completed Tool exchange summary"
+        "Completed Tool result summary"
     )
     assert outcome["messages"][3]["content"] == {"value": "disabled-source"}
     assert outcome["provenance"][2]["origin"] == "native_tool_result_summary"
