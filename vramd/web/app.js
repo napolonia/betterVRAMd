@@ -2849,7 +2849,7 @@
       } else {
         detail.textContent = selection.error || "No eligible connection is selected.";
       }
-      if (!activeConversationId) detail.textContent += " Save this chat before setting an override.";
+      if (!activeConversationId) detail.textContent += " Choice saved for new chat";
       card.append(detail);
 
       if (selection.source === "chat") {
