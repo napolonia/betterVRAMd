@@ -1244,26 +1244,26 @@ test("Thinking control and every Chat submission path require verified per-reque
 });
 
 test("Summary controls inspect persisted summaries and interleave Tool-call JSON by issuing assistant message", () => {
-  assert.match(html, /id="chat-summary-open"[^>]*>[\\s\\S]*?Summaries<\\/button>/);
+  assert.match(html, /id="chat-summary-open"[^>]*>[\s\S]*?Summaries<\/button>/);
   assert.match(html, /id="context-summary-content"/);
   assert.doesNotMatch(html, /id="context-summary-generate"/);
-  assert.match(app, /\\/message-summaries/);
-  assert.match(app, /renderContextMessageSummaries\\(result\\.data\\)/);
-  assert.match(app, /"context-message-summary-status status-" \\+ String\\(message\\.status \\|\\| "missing"\\)/);
-  assert.match(app, /message\\.status === "saved"/);
-  assert.match(app, /message\\.status === "stale"/);
-  assert.match(app, /message\\.status \\|\\| "missing"/);
-  assert.match(app, /toolCalls = Array\\.isArray\\(result\\?\\.tool_calls\\)/);
+  assert.match(app, /\/message-summaries/);
+  assert.match(app, /renderContextMessageSummaries\(result\.data\)/);
+  assert.match(app, /"context-message-summary-status status-" \+ String\(message\.status \|\| "missing"\)/);
+  assert.match(app, /message\.status === "saved"/);
+  assert.match(app, /message\.status === "stale"/);
+  assert.match(app, /message\.status \|\| "missing"/);
+  assert.match(app, /toolCalls = Array\.isArray\(result\?\.tool_calls\)/);
   assert.match(app, /Tool-call JSON summaries/);
   assert.doesNotMatch(app, /context-tool-result-summary-section/);
-  assert.match(app, /toolCall\\.tool_call_id/);
-  assert.match(app, /toolCall\\.summary/);
-  assert.match(app, /toolCall\\.assistant_position/);
-  assert.match(app, /toolCall\\.request_position/);
-  assert.match(app, /function renderToolCallSummaryCards\\(parent, toolCalls\\)/);
+  assert.match(app, /toolCall\.tool_call_id/);
+  assert.match(app, /toolCall\.summary/);
+  assert.match(app, /toolCall\.assistant_position/);
+  assert.match(app, /toolCall\.request_position/);
+  assert.match(app, /function renderToolCallSummaryCards\(parent, toolCalls\)/);
   assert.doesNotMatch(app, /context-tool-call-summary-section/);
   const rendererStart = app.indexOf("function renderContextMessageSummaries(result)");
-  const rendererEnd = app.indexOf("\\n  byId(\"chat-summary-open\")", rendererStart);
+  const rendererEnd = app.indexOf("\n  byId(\"chat-summary-open\")", rendererStart);
   assert.notEqual(rendererStart, -1);
   assert.notEqual(rendererEnd, -1);
   const renderer = app.slice(rendererStart, rendererEnd);
@@ -1271,13 +1271,12 @@ test("Summary controls inspect persisted summaries and interleave Tool-call JSON
   const toolRender = renderer.indexOf("renderToolCallSummaryCards(messageSection, toolCallsByPosition.get(message.position) || [])");
   assert.ok(sourceRender >= 0);
   assert.ok(toolRender > sourceRender, "Tool-call cards must follow their issuing message card");
-  assert.match(renderer, /Number\\.isInteger\\(toolCall\\.assistant_position\\)/);
-  assert.match(renderer, /Number\\.isInteger\\(toolCall\\.request_position\\)/);
+  assert.match(renderer, /Number\.isInteger\(toolCall\.assistant_position\)/);
+  assert.match(renderer, /Number\.isInteger\(toolCall\.request_position\)/);
   assert.match(app, /Tool-result summaries are transient context-management output/);
-  assert.match(apiServer, /\\/message-summaries/);
-  assert.match(css, /\\.context-message-summary-card/);
+  assert.match(apiServer, /\/message-summaries/);
+  assert.match(css, /\.context-message-summary-card/);
 });
-
 
 
 test("chat generation settings are isolated by conversation and selected model", () => {
