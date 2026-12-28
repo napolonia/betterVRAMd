@@ -203,7 +203,7 @@ def test_exact_multimodal_gpu_layer_target_bypasses_auto_placement(tmp_path):
             self.parallel_requests = 1
             self.safety_margin = 1.15
 
-        def estimate(self, metadata, budget, *, gpu_layers, allow_gpu_overcommit=False):
+        def estimate(self, metadata, budget, *, gpu_layers, allow_gpu_overcommit=False, kv_cache_placement="gpu"):
             self.requested_layers.append(gpu_layers)
             return SimpleNamespace(
                 feasible=True,
