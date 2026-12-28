@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from threading import RLock
+
 from vramd.core.config import VRAMdConfig
 from vramd.inference.base import InferenceCancelledError
 from vramd.worker.context_executor import pass_through_context_event_handler
@@ -52,6 +54,8 @@ class _ContextExecutor:
 def _worker():
     worker = WorkerProcess.__new__(WorkerProcess)
     worker._context_event_executor = _ContextExecutor()
+    worker._active_tool_summary_preferences = {}
+    worker._active_tool_summary_preferences_lock = RLock()
     worker._message_summary_strategy_enabled = False
     worker._process = _Process()
     worker._backend = _Backend()
