@@ -227,7 +227,7 @@ Result: **392 passed in 160.30s**. The previously reported 8 failures are resolv
 
 ### Slice 4.A — Correct Tool-result summary lifecycle
 
-**Status:** Implementation changes committed; awaiting user validation.
+**Status:** Implemented, fully regression-tested, and user-validated; closed.
 
 - [x] Remove Tool-result summary persistence entirely, including database publication/storage, saved-summary lookup/reuse, Summary Catalog API/UI records, and historical summary aggregation inputs. Keep Tool-call JSON summary persistence.
 - [x] Preserve the intended inference flow:
@@ -240,7 +240,7 @@ Result: **392 passed in 160.30s**. The previously reported 8 failures are resolv
 - [x] Ensure a chat with no model-generated Tool call does not save a Tool-call JSON summary and does not display an empty/missing Tool-call JSON summary state in the UI.
 - [x] Preserve canonical Tool-call messages, Tool-result messages, and durable Tool events unchanged.
 - [x] Add/update focused regression coverage for the transient result-summary flow, absence of result-summary persistence, and the no-Tool-call UI state.
-- [ ] User runs the full Python and JavaScript test suites and reviews the results before Slice 4.A is closed.
+- [x] User ran the full Python suite (**403 passed**) and JavaScript suite (**176 passed**), then confirmed the corrected flow works in live testing.
 
 **Implementation record:**
 
@@ -250,7 +250,23 @@ Result: **392 passed in 160.30s**. The previously reported 8 failures are resolv
 - Removed Tool-result summary records from the Summary Catalog API and UI. The Tool-call JSON section is rendered only when the conversation actually has Tool-call summary records; no empty Tool-call summary card or missing state is rendered when there are none.
 - Removed Tool-result summaries from historical message-summary aggregation. Tool-call JSON summaries remain eligible for aggregation.
 - Bumped the conversation database schema to version 18. The migration first preserves/backfills Tool-call JSON summaries from legacy version-16/17 result-summary records, then drops conversation_tool_result_summaries. Canonical Tool events and their original arguments/results are unchanged.
-- Updated focused Context, database, API, Worker, and WebUI regression tests. Tests have not been run by the assistant; user validation is pending.
+- Updated focused Context, database, API, Worker, and WebUI regression tests. User validation: full Python suite **403 passed**, JavaScript suite **176 passed**, and live behaviour confirmed.
+
+### Follow-up — Chronological placement of Tool-call summaries
+
+**Status:** Implemented; focused regression tests added; awaiting user test validation.
+
+- [x] Resolve the persisted assistant message position associated with each Tool event's request ID.
+- [x] Place each Tool-call JSON summary immediately after the assistant message that issued it, rather than anchoring it to the user request position or appending it after the conversation.
+- [x] Preserve Tool-event creation-time ordering when multiple Tool calls belong to the same assistant message.
+- [x] Retain the user request position only as a fallback for incomplete turns that have no persisted assistant outcome.
+- [x] Add database and Context aggregation regression coverage for the assistant-message association and inline ordering.
+- [ ] User runs the focused Python regression tests and confirms the resulting conversation summary order.
+
+Implementation record:
+- `ConversationDatabase.list_tool_call_summaries` now returns both the originating user request position and the associated assistant message position.
+- Historical summary aggregation uses the assistant position, so Tool-call JSON is rendered directly after that assistant message's summary. If no assistant outcome exists, it falls back to the user request position.
+- The Tool event's original request ID, call ID, event identity, and timestamp ordering remain unchanged.
 
 ### Slice 4 — End-to-end verification and documentation
 
