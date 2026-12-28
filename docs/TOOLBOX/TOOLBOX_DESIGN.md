@@ -390,7 +390,7 @@ The following decisions are established and should not be reopened during visual
 
 The following areas require additional product/UI design or implementation before they can be described as complete:
 
-- **Integration management:** presentation of Integration instances, connection status, credentials, and configuration; chat-specific configuration-value overlays; and the UI for choosing among multiple eligible instances.
+- **Integration management UI:** presentation of Integration instances, connection status, credentials, and configuration; creating and managing instances through the new application API; and the UI for choosing among multiple eligible instances. The instance-management API and runtime selection foundation are implemented; the Toolbox UI and chat-specific configuration-value overlays remain open.
 - **Dependency and policy explanation:** a clear user-facing explanation of why a component is unavailable, including dependency readiness and effective sandbox permissions. Persistent global sandbox defaults and per-plugin overrides also need their own controls and explicit inheritance presentation.
 - **Operation controls:** user-facing Cancel and Force Quit for individual Tool operations, plus the distinct dependent-component Force Shutdown flow, including confirmation, affected-operation reporting, and cleanup/error outcomes.
 - **CLI interaction:** per-conversation Tool selection, interactive approvals, activity/results, non-interactive approval behavior, cancellation, and the decision about whether Tool-enabled CLI conversations remain non-persistent.
