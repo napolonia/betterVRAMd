@@ -28,6 +28,7 @@
   let chatIntegrationSelectionsError = null;
   let chatIntegrationSelectionSequence = 0;
   const pendingNewChatToolOverrides = new Map();
+  const pendingNewChatIntegrationSelections = new Map();
   let newChatToolDefaultsPending = true;
   let activeConversationHasBackup = false;
   let editingConversationMessage = null;
@@ -2791,7 +2792,13 @@
       integrationName.textContent = item.integration?.name || item.integration?.component_id || "Integration";
       heading.append(toolName, integrationName);
 
-      const selection = item.effective_selection || {};
+      const selectionKey = [item.tool.plugin_id, item.tool.component_id, item.integration.plugin_id, item.integration.component_id].join("/");
+      const hasPendingSelection = !activeConversationId && pendingNewChatIntegrationSelections.has(selectionKey);
+      const pendingInstanceId = hasPendingSelection ? pendingNewChatIntegrationSelections.get(selectionKey) : null;
+      const baseSelection = item.effective_selection || {};
+      const selection = hasPendingSelection && pendingInstanceId
+        ? {...baseSelection, status: "selected", instance_id: pendingInstanceId, source: "chat"}
+        : baseSelection;
       const globalSelection = item.global_selection || {};
       const instances = Array.isArray(item.instances) ? item.instances : [];
       const instanceById = new Map(instances.map((instance) => [instance.instance_id, instance]));
@@ -2867,7 +2874,13 @@
 
   async function saveChatIntegrationSelection(control, instanceId) {
     const conversationId = activeConversationId;
-    if (!conversationId) { notice("Save this chat before setting a connection override."); return; }
+    if (!conversationId) {
+      const key = [control.dataset.toolPluginId, control.dataset.toolComponentId,
+        control.dataset.integrationPluginId, control.dataset.integrationComponentId].join("/");
+      pendingNewChatIntegrationSelections.set(key, instanceId || "");
+      renderChatToolSelector();
+      return;
+    }
     control.disabled = true;
     const payload = {
       tool_plugin_id: control.dataset.toolPluginId,
@@ -3044,6 +3057,31 @@
       failOperationFeedback(operationId, error);
       if (checkbox) checkbox.disabled = false;
     }
+  }
+
+  async function applyPendingNewChatIntegrationSelections() {
+    if (!activeConversationId || !pendingNewChatIntegrationSelections.size) return;
+    for (const [key, instanceId] of [...pendingNewChatIntegrationSelections]) {
+      const [toolPluginId, toolComponentId, integrationPluginId, integrationComponentId] = key.split("/");
+      const payload = {
+        tool_plugin_id: toolPluginId,
+        tool_component_id: toolComponentId,
+        integration_plugin_id: integrationPluginId,
+        integration_component_id: integrationComponentId,
+        conversation_id: activeConversationId,
+      };
+      if (instanceId) {
+        await api("/v1/plugins/integrations/selections", {
+          method: "POST", body: JSON.stringify({...payload, instance_id: instanceId}),
+        });
+      } else {
+        await api("/v1/plugins/integrations/selections", {
+          method: "DELETE", body: JSON.stringify(payload),
+        });
+      }
+      pendingNewChatIntegrationSelections.delete(key);
+    }
+    await refreshChatToolSelector();
   }
 
   async function applyPendingNewChatToolOverrides() {
@@ -7946,6 +7984,7 @@
   async function ensureActiveConversation(firstMessage) {
     if (activeConversationId) {
       await applyPendingNewChatToolOverrides();
+      await applyPendingNewChatIntegrationSelections();
       return activeConversationId;
     }
     const title = String(firstMessage || "New chat").trim().replace(/\s+/g, " ").slice(0, 64) || "New chat";
@@ -7959,6 +7998,7 @@
     updateChatHeader();
     replaceWebNavigationState("chat");
     await applyPendingNewChatToolOverrides();
+    await applyPendingNewChatIntegrationSelections();
     await refreshConversationHistory();
     return activeConversationId;
   }
@@ -8109,6 +8149,7 @@
       renderConversationToolEvents(area, conversation.tool_events || []);
       activeConversationId = conversationId;
       pendingNewChatToolOverrides.clear();
+      pendingNewChatIntegrationSelections.clear();
       newChatToolDefaultsPending = false;
       activeConversationTitle = String(conversation.title || "Conversation");
       await refreshChatToolSelector();
@@ -10801,6 +10842,7 @@
     activeConversationTitle = null;
     newChatGenerationSettingsScopeId = createNewChatGenerationSettingsScope();
     pendingNewChatToolOverrides.clear();
+    pendingNewChatIntegrationSelections.clear();
     newChatToolDefaultsPending = true;
     chatToolRows = [];
     chatToolRowsLoaded = false;
