@@ -541,7 +541,10 @@ class ModelMemoryEstimator:
             raise TypeError("gpu_layers must be an integer.")
         if not isinstance(allow_gpu_overcommit, bool):
             raise TypeError("allow_gpu_overcommit must be a boolean.")
-        if not isinstance(kv_cache_placement, str) or kv_cache_placement not in {"gpu", "ram"}:
+        if (
+            not isinstance(kv_cache_placement, str)
+            or kv_cache_placement not in {"gpu", "ram"}
+        ):
             raise ValueError("kv_cache_placement must be 'gpu' or 'ram'.")
 
         if not isinstance(metadata, dict):
