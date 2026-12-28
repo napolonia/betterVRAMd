@@ -1962,7 +1962,7 @@
       const identity = toolboxElement("div", "toolbox-settings-tool-identity");
       identity.append(
         toolboxElement("strong", "", component.name || component.id),
-        toolboxElement("small", "", item.plugin.name || item.plugin.id + " · " + component.id + " · " + (component.integration_type || "Integration"))
+        toolboxElement("small", "", (item.plugin.manifest?.name || item.plugin.id) + " · " + component.id + " · " + (component.integration_type || "Integration"))
       );
       heading.append(identity, toolboxElement(
         "span",
@@ -2071,7 +2071,6 @@
   }
 
   async function submitToolboxIntegrationForm(form) {
-    const operation = form.dataset.integrationOperation;
     const pluginId = form.dataset.pluginId;
     const componentId = form.dataset.componentId;
     const idInput = form.querySelector("[data-integration-instance-id]");
