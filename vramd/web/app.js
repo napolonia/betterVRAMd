@@ -1921,6 +1921,18 @@
       autoStart.dataset.componentId = tool.component_id;
       autoStartLabel.append(autoStart, toolboxElement("span", "", "Auto-start this Tool"));
 
+      const anyChatLabel = toolboxElement("label", "toolbox-global-toggle");
+      const anyChat = document.createElement("input");
+      anyChat.type = "checkbox";
+      anyChat.checked = tool.any_chat_authorized === true;
+      anyChat.dataset.toolboxAnyChatAuthorization = "true";
+      anyChat.dataset.pluginId = tool.plugin_id;
+      anyChat.dataset.componentId = tool.component_id;
+      anyChatLabel.append(
+        anyChat,
+        toolboxElement("span", "", "Allow this Tool in any chat")
+      );
+
       const summaryLabel = toolboxElement("label", "toolbox-global-toggle");
       const summaryEnabled = document.createElement("input");
       summaryEnabled.type = "checkbox";
@@ -1941,8 +1953,13 @@
       summaryReset.dataset.toolboxSummaryReset = "true";
       summaryReset.dataset.pluginId = tool.plugin_id;
       summaryReset.dataset.componentId = tool.component_id;
-      controls.append(availabilityLabel, autoStartLabel, summaryLabel, summaryReset);
+      controls.append(availabilityLabel, autoStartLabel, anyChatLabel, summaryLabel, summaryReset);
       details.append(controls);
+      details.append(toolboxElement(
+        "p",
+        "muted compact",
+        "When enabled, this Tool's actions can run in any chat without a separate approval prompt. This does not bypass global availability, per-chat selection, dependency readiness, or runtime readiness."
+      ));
       details.append(toolboxElement(
         "p",
         "muted compact",
@@ -2173,6 +2190,29 @@
     }
   }
 
+  async function setToolboxAnyChatAuthorization(pluginId, componentId, enabled, input) {
+    if (input) input.disabled = true;
+    const operationId = beginOperationFeedback(
+      "Tool any-chat authorization",
+      (enabled ? "Allowing " : "Disallowing ") + pluginId + "/" + componentId + " in any chat…"
+    );
+    try {
+      await api("/v1/plugins/tools/any-chat-authorization", {
+        method: "POST",
+        body: JSON.stringify({plugin_id: pluginId, component_id: componentId, enabled}),
+      });
+      await refreshToolboxSettings();
+      completeOperationFeedback(
+        operationId,
+        "Any-chat authorization " + (enabled ? "enabled" : "disabled") + " for " + pluginId + "/" + componentId + "."
+      );
+    } catch (error) {
+      if (input) input.checked = !enabled;
+      failOperationFeedback(operationId, error);
+      if (input) input.disabled = false;
+    }
+  }
+
   async function setToolboxGlobalTool(pluginId, componentId, enabled, input) {
     if (input) input.disabled = true;
     const operationId = beginOperationFeedback(
@@ -2220,6 +2260,12 @@
     }
     if (input.matches("[data-toolbox-summary-enabled]")) {
       void setToolboxToolSummaryPreference(
+        input.dataset.pluginId, input.dataset.componentId, input.checked, input
+      );
+      return;
+    }
+    if (input.matches("[data-toolbox-any-chat-authorization]")) {
+      void setToolboxAnyChatAuthorization(
         input.dataset.pluginId, input.dataset.componentId, input.checked, input
       );
       return;
