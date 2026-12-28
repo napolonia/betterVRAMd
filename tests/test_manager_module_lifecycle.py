@@ -551,6 +551,7 @@ def test_execute_request_prepares_then_generates_then_sleeps(manager):
             context_size=2048,
             parallel_requests=1,
             threads=4,
+            kv_cache_placement=manager.config.kv_cache_placement,
             force=False,
         ),
         call.generate("hello", max_tokens=512, temperature=0.7, top_p=0.95, top_k=40, stop=None, timeout=None),
