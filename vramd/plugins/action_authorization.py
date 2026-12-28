@@ -162,14 +162,18 @@ class ActionAuthorizationService:
     def __init__(self, *, approval_store: ActionApprovalStore,
                  manifest_resolver: Callable[[str], Mapping[str, Any]],
                  automatic_action: Callable[[str, str, str], bool] | None = None,
+                 any_chat_authorized: Callable[[str, str], bool] | None = None,
                  clock: Callable[[], float] = time.monotonic) -> None:
         if not isinstance(approval_store, ActionApprovalStore) or not callable(manifest_resolver):
             raise TypeError("Approval store and manifest resolver are required.")
         if automatic_action is not None and not callable(automatic_action):
             raise TypeError("automatic_action must be callable.")
+        if any_chat_authorized is not None and not callable(any_chat_authorized):
+            raise TypeError("any_chat_authorized must be callable.")
         self._store = approval_store
         self._manifest_resolver = manifest_resolver
         self._automatic_action = automatic_action or (lambda _p, _c, _a: False)
+        self._any_chat_authorized = any_chat_authorized or (lambda _p, _c: False)
         self._clock = clock
         self._lock = threading.RLock()
         self._pending: dict[str, _Pending] = {}
@@ -219,6 +223,10 @@ class ActionAuthorizationService:
         permissions, fingerprint = self._action(plugin_id, component_id, action_id)
         if self._automatic_action(plugin_id, component_id, action_id):
             return ActionAuthorizationDecision(True, "application_auto_approved")
+        if context.scope_type == "chat" and self._any_chat_authorized(
+            plugin_id, component_id
+        ):
+            return ActionAuthorizationDecision(True, "tool_authorized_in_any_chat")
         if self._store.has(plugin_id, component_id, action_id, context.scope_type, context.scope_id, fingerprint):
             return ActionAuthorizationDecision(True, "remembered_approval")
         now = self._clock()
