@@ -177,7 +177,7 @@ Temporary next-session checklist. Implement remaining items in small slices, val
 
 - P6 Toolbox work resumed on 2026-12-28 after the user explicitly reprioritised this phase.
 - Follow the ordered implementation slices and validation checklist in `docs/P6_TOOLBOX_SLICES_TEMP.md`. Keep `docs/TOOLBOX_NEXT_TASKS_TEMP.md` as the broader capability backlog; the slice file is the active execution plan.
-- Slice A1 (multiple Integration instance selection at runtime) is implemented and user-validated: focused API/cardinality tests **3 passed, 259 deselected**, and Integration configuration tests **49 passed**. Slice A2 (Integration instance management API) is implemented and committed, awaiting local validation. Run the focused commands in the handover; do not start A3 until A2 is validated.
+- Slice A1 (multiple Integration instance selection at runtime) is implemented and user-validated: focused API/cardinality tests **3 passed, 259 deselected**, and Integration configuration tests **49 passed**. Slice A2 (Integration instance management API) is implemented, committed and user-validated: all 4 focused API/store tests passed in 8.25s. Slice A3 (Toolbox Integration instance UI) is next.
 - After each accepted slice, reconcile behavior and evidence into permanent `docs/TOOLBOX/` documentation and update the temporary slice checklist.
 - The backlog tracks Integration configuration/adapters, workspace-restricted read-only Files Tool, dependency/effective-policy explanation, operation cancellation and Force Quit, CLI Tool interaction parity, VRAM-intensive Tool coordination, Memory Tool, and platform enforcement/acceptance.
 - P6-specific CLI Tool interaction remains part of P6. The broader P9 CLI capability review is planned after P6, not before it.
