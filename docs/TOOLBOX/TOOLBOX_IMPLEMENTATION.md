@@ -490,6 +490,9 @@ The primary plugin/Tool endpoints are:
 | POST | `/v1/plugins/settings` | Update the strict boolean global Auto-start master. |
 | GET | `/v1/plugins/tools` | Read the live installed Tool inventory; optional `conversation_id` returns chat-specific state. |
 | POST | `/v1/plugins/tools/availability` | Update either global Tool availability or one chat's activation. |
+| GET | `/v1/plugins/integrations/selections` | List each Tool → Integration dependency, eligible instance metadata, global selection, and effective selection; optional `conversation_id` resolves chat precedence. |
+| POST | `/v1/plugins/integrations/selections` | Save a global default or chat-specific Integration instance selection. |
+| DELETE | `/v1/plugins/integrations/selections` | Clear the global default or chat override and restore the applicable inheritance/automatic-selection behavior. |
 | GET | `/v1/plugins/approvals` | List remembered approvals for an existing chat scope. |
 | POST | `/v1/plugins/approvals/resolve` | Resolve the exact pending Tool event/request with allow-once, remember, or deny. |
 | POST | `/v1/plugins/approvals/revoke` | Revoke a remembered grant by exact action and scope identity. |
