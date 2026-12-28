@@ -1881,11 +1881,15 @@ class VRAMdManager:
                         self.lifecycle, "get_model_kv_cache_placement", None
                     )
                     if callable(kv_cache_getter):
-                        retained_kv_cache_placement = kv_cache_getter(request.model_name)
+                        retained_kv_cache_placement = kv_cache_getter(
+                            request.model_name
+                        )
                         if retained_kv_cache_placement in {"gpu", "ram"}:
                             kv_cache_placement = retained_kv_cache_placement
                     if kv_cache_placement is None:
-                        kv_cache_placement = getattr(runtime_config, "kv_cache_placement", "gpu")
+                        kv_cache_placement = getattr(
+                            runtime_config, "kv_cache_placement", "gpu"
+                        )
                     prepare_options = {
                         "name": request.model_name,
                         "budget": budget,
