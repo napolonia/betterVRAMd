@@ -369,3 +369,51 @@ test("Integration connections expose independent enable and disable controls", (
   assert.match(update, /refreshToolboxIntegrations\(\)/);
   assert.match(app, /button\[data-integration-operation='toggle'\]/);
 });
+
+test("Integration global defaults are managed in Toolbox Integrations", () => {
+  assert.match(html, /id="toolbox-integration-selection-list"/);
+  const renderStart = app.indexOf("function renderToolboxIntegrationSelections()");
+  const renderEnd = app.indexOf("async function saveToolboxGlobalIntegrationSelection", renderStart);
+  assert.ok(renderStart >= 0 && renderEnd > renderStart, "global Integration selection renderer exists");
+  const renderer = app.slice(renderStart, renderEnd);
+  assert.match(renderer, /Global default connection/);
+  assert.match(renderer, /global_selection/);
+  assert.match(renderer, /effective_selection/);
+  assert.match(renderer, /instance.enabled && instance.config_valid && !instance.config_needs_migration/);
+  assert.match(app, /async function saveToolboxGlobalIntegrationSelection/);
+  assert.match(app, /\/v1\/plugins\/integrations\/selections/);
+});
+
+test("Per-chat Integration overrides live in Configure and persist for new chats on first send", () => {
+  assert.match(html, /id="chat-config-integrations-summary"/);
+  const rendererStart = app.indexOf("function renderChatIntegrationSelections(");
+  const rendererEnd = app.indexOf("async function saveChatIntegrationSelection", rendererStart);
+  assert.ok(rendererStart >= 0 && rendererEnd > rendererStart, "chat Integration selector renderer exists");
+  const renderer = app.slice(rendererStart, rendererEnd);
+  assert.match(renderer, /Use global default/);
+  assert.match(renderer, /Chat override/);
+  assert.match(renderer, /Automatic selection/);
+  assert.match(renderer, /Choose a connection/);
+  assert.match(renderer, /Choice saved for new chat/);
+  const saveStart = app.indexOf("async function saveChatIntegrationSelection");
+  const saveEnd = app.indexOf("document.addEventListener(\"change\"", saveStart);
+  assert.ok(saveStart >= 0 && saveEnd > saveStart, "chat Integration selection handler exists");
+  const save = app.slice(saveStart, saveEnd);
+  assert.match(save, /pendingNewChatIntegrationSelections.set/);
+  assert.match(save, /method: "POST"/);
+  assert.match(save, /method: "DELETE"/);
+  const applyStart = app.indexOf("async function applyPendingNewChatIntegrationSelections()");
+  const applyEnd = app.indexOf("async function applyPendingNewChatToolOverrides()", applyStart);
+  assert.ok(applyStart >= 0 && applyEnd > applyStart, "pending new-chat Integration persistence exists");
+  assert.match(app.slice(applyStart, applyEnd), /conversation_id: activeConversationId/);
+  const ensureStart = app.indexOf("async function ensureActiveConversation(");
+  const ensureEnd = app.indexOf("async function loadSavedConversation(", ensureStart);
+  assert.ok(ensureStart >= 0 && ensureEnd > ensureStart, "conversation creation flow exists");
+  const ensure = app.slice(ensureStart, ensureEnd);
+  assert.ok(ensure.indexOf("activeConversationId = result.data.id") < ensure.indexOf("await applyPendingNewChatIntegrationSelections()"));
+  assert.ok(ensure.indexOf("await applyPendingNewChatIntegrationSelections()") < ensure.indexOf("return activeConversationId"));
+  const composerStart = app.indexOf("function renderChatToolSelector()");
+  const composerEnd = app.indexOf("function renderChatIntegrationSelections(", composerStart);
+  assert.ok(composerStart >= 0 && composerEnd > composerStart);
+  assert.doesNotMatch(app.slice(composerStart, composerEnd), /Integration connection|chatIntegrationSelections/);
+});
