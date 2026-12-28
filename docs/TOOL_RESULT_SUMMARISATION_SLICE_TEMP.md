@@ -225,6 +225,22 @@ Result: **392 passed in 160.30s**. The previously reported 8 failures are resolv
 - Do not change Strategy 1 per-message summary lifecycle, Strategy 3 aggregation, Strategy 0 trimming, or Tool summary persistence.
 - Do not treat this rename as permission for unrelated summary architecture changes.
 
+### Slice 4.A — Correct Tool-result summary lifecycle
+
+**Status:** Open. This slice implements the corrected flow above and removes the previous Tool-result summary persistence design.
+
+- [ ] Remove Tool-result summary persistence entirely, including database publication/storage, saved-summary lookup/reuse, Summary Catalog API/UI records, and historical summary aggregation inputs. Keep Tool-call JSON summary persistence.
+- [ ] Preserve the intended inference flow:
+  1. Inference generates a Tool call.
+  2. Persist the Tool-call JSON summary against the owning chat.
+  3. Execute the Tool and receive its result.
+  4. If the original result fits the available context, send it to the model unchanged.
+  5. If it does not fit, check the originating Tool's effective `summary_enabled` setting. If enabled, generate a result summary and send it to the model for this inference flow only. If disabled, retain the existing non-summary fallback behaviour.
+  6. Never save the Tool-result summary.
+- [ ] Ensure a chat with no model-generated Tool call does not save a Tool-call JSON summary and does not display an empty/missing Tool-call JSON summary state in the UI.
+- [ ] Preserve canonical Tool-call messages, Tool-result messages, and durable Tool events unchanged.
+- [ ] Add/update focused regression coverage for the transient result-summary flow, absence of result-summary persistence, and the no-Tool-call UI state.
+
 ### Slice 4 — End-to-end verification and documentation
 
 **Status:** Revisit against the corrected intended flow above. The former requirement to persist Tool-result summaries is withdrawn.
