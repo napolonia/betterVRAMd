@@ -8167,6 +8167,12 @@ class BetterVRAMdAPI:
 
                         context_size = optional_estimate_integer("context_size", 512)
                         parallel_requests = optional_estimate_integer("parallel_requests", 1)
+                        kv_values = parse_qs(query, keep_blank_values=True).get("kv_cache_placement")
+                        kv_cache_placement = None
+                        if kv_values is not None:
+                            if len(kv_values) != 1 or kv_values[0] not in {"gpu", "ram"}:
+                                raise ApiRequestError(400, "'kv_cache_placement' must be gpu or ram.")
+                            kv_cache_placement = kv_values[0]
                         return self._manager_operation(
                             "resource_estimation_failed",
                             lambda: owner.manager.estimate_model_memory(
@@ -8174,6 +8180,7 @@ class BetterVRAMdAPI:
                                 gpu,
                                 context_size=context_size,
                                 parallel_requests=parallel_requests,
+                                kv_cache_placement=kv_cache_placement,
                             ),
                         )
                     if suffix == "inspect":
@@ -9351,7 +9358,7 @@ class BetterVRAMdAPI:
                     if not name or "/" in name:
                         raise ApiRequestError(400, "Invalid model name.")
                     allowed_startup_fields = {
-                        "enabled", "gpu", "context_size", "parallel_requests"
+                        "enabled", "gpu", "context_size", "parallel_requests", "kv_cache_placement"
                     }
                     if (
                         set(payload) - allowed_startup_fields
@@ -9364,7 +9371,7 @@ class BetterVRAMdAPI:
                         )
                     startup_options = {
                         key: payload[key]
-                        for key in ("gpu", "context_size", "parallel_requests")
+                        for key in ("gpu", "context_size", "parallel_requests", "kv_cache_placement")
                         if key in payload
                     }
                     gpu_option = startup_options.get("gpu")
@@ -9386,6 +9393,9 @@ class BetterVRAMdAPI:
                         raise ApiRequestError(
                             400, "'context_size' must be an integer of at least 512."
                         )
+                    kv_cache_option = startup_options.get("kv_cache_placement")
+                    if kv_cache_option is not None and kv_cache_option not in {"gpu", "ram"}:
+                        raise ApiRequestError(400, "'kv_cache_placement' must be gpu or ram.")
                     parallel_option = startup_options.get("parallel_requests")
                     if parallel_option is not None and (
                         isinstance(parallel_option, bool)
@@ -9418,6 +9428,7 @@ class BetterVRAMdAPI:
                     gpu = payload.get("gpu")
                     context_size = payload.get("context_size")
                     parallel_requests = payload.get("parallel_requests")
+                    kv_cache_placement = payload.get("kv_cache_placement")
                     force = payload.get("force", False)
                     if name is not None and (
                         not isinstance(name, str) or not name.strip()
@@ -9425,6 +9436,8 @@ class BetterVRAMdAPI:
                         raise ApiRequestError(400, "'name' must be a non-empty string.")
                     if not isinstance(force, bool):
                         raise ApiRequestError(400, "'force' must be a boolean.")
+                    if kv_cache_placement is not None and kv_cache_placement not in {"gpu", "ram"}:
+                        raise ApiRequestError(400, "'kv_cache_placement' must be gpu or ram.")
                     if context_size is not None and (
                         isinstance(context_size, bool)
                         or not isinstance(context_size, int)
@@ -9455,6 +9468,8 @@ class BetterVRAMdAPI:
                         load_options["context_size"] = context_size
                     if parallel_requests is not None:
                         load_options["parallel_requests"] = parallel_requests
+                    if kv_cache_placement is not None:
+                        load_options["kv_cache_placement"] = kv_cache_placement
                     try:
                         loaded_model = self._manager_operation(
                             "model_load_failed",
