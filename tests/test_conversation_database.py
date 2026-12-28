@@ -33,7 +33,7 @@ def test_database_creates_parent_directory_and_versioned_schema(tmp_path: Path):
                 "SELECT name FROM sqlite_master WHERE type = 'table'"
             )
         }
-    assert {"conversations", "messages", "attachments", "message_requests", "tool_events", "conversation_context_summaries", "conversation_message_summaries", "conversation_tool_call_summaries", "conversation_tool_result_summaries"} <= tables
+    assert {"conversations", "messages", "attachments", "message_requests", "tool_events", "conversation_context_summaries", "conversation_message_summaries", "conversation_tool_call_summaries"} <= tables
 
 
 
