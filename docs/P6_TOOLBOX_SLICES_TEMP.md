@@ -73,16 +73,18 @@ Allow Tools whose Integration dependency declares `instances.cardinality: "multi
 - A2 is validated. Proceed to Slice A3; do not reopen A2 unless a regression is found.
 
 ### Slice A3: Toolbox Integration instance UI
-<badge color="warning">IN PROGRESS · AWAITING VALIDATION</badge>
+<badge color="success">CLOSED · USER-VALIDATED</badge>
 
 - Added a dedicated **Integrations** subview to the Toolbox navigation, separate from package lifecycle in Manage and global Tool preferences in Settings.
 - The view discovers installed manifest-declared Integration components and requests their configured instances from the A2 API. Components that are not enabled/dependency-ready remain visible with the API's readiness error; connection creation is disabled until they are ready.
 - Added named connection creation. The instance ID is the user-visible connection name and follows the API's identifier constraints.
 - Configuration inputs are generated only from the Integration component's declared `config_schema`; no package-authored UI or code is loaded. Scalar fields, booleans, enums, numeric bounds, and JSON-valued structured fields are supported. The API remains authoritative for schema validation.
-- Existing connections show enabled/disabled state, schema validity/migration state, validation issues, and their non-secret configuration.
+- Existing connections show enabled/disabled state, schema validity/migration state, validation issues, and their non-secret configuration. Each connection has an explicit Enable/Disable control that preserves its configuration.
 - Single-cardinality Integrations cannot create a second instance; multiple-cardinality Integrations can create additional named instances.
-- Added WebUI source regressions for navigation, component discovery, schema-driven fields, readiness and cardinality behavior.
-- **Not yet user-validated.** Next: run `node --check vramd/web/app.js` and `node --test tests/test_toolbox_navigation.js`, then browser-check creation and readiness/error display.
+- Connection rows place the connection name on the left and state/action controls together on the right. Enabled state uses green, disabled state neutral grey; Disable and Enable use restrained red and green treatments respectively, with responsive layout.
+- WebUI regression coverage verifies navigation, component discovery, schema-driven fields, readiness/cardinality behavior, per-connection enablement, preserved configuration, and status/action styling.
+- **User validation:** `node --check vramd/web/app.js` passed; `node --test tests/test_toolbox_navigation.js` passed **22/22**. Browser validation confirmed the single-cardinality SearXNG Integration exposes its existing `default` connection without an Add connection form; a test-only multiple-cardinality Integration accepted two independent named connections (`north-test` and `south-test`) with separate configuration; enabling/disabling a connection updated its state without losing configuration; and the final status/action layout was visually accepted.
+- The next UI slice is A4, which adds global default and per-chat Integration instance selection. Field-level per-chat configuration-value overlays remain separate follow-up work.
 
 ### Slice A4: Global and per-chat Integration instance selection UI
 <badge>NOT STARTED</badge>
@@ -221,4 +223,4 @@ Allow Tools whose Integration dependency declares `instances.cardinality: "multi
 
 ## Session log
 
-- 2026-12-28: P6 resumed by user request. Slice A1 runtime and regression-test changes committed and validated by user: 3 focused API/cardinality tests passed (259 deselected), followed by 49 Integration configuration tests passed. Slice A2 Integration instance management API/store implementation is committed and validated by user: all 4 focused API/store tests passed in 8.25s. Slice A3 (Toolbox Integration instance UI) is next.
+- 2026-12-28: P6 resumed by user request. Slice A1 runtime and regression-test changes committed and validated by user: 3 focused API/cardinality tests passed (259 deselected), followed by 49 Integration configuration tests passed. Slice A2 Integration instance management API/store implementation is committed and validated by user: all 4 focused API/store tests passed in 8.25s. Slice A3 was subsequently implemented and user-validated: the Integrations subview supports schema-driven named connections, single/multiple cardinality, independent per-connection enablement, and the accepted responsive status/action layout. Focused WebUI checks passed (22/22), and live browser checks covered the existing single-cardinality SearXNG connection plus two independent connections on a test-only multiple-cardinality Integration. A3 is closed; A4 is next.
