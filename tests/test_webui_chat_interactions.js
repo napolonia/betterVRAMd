@@ -993,6 +993,14 @@ test("Restoring a saved turn does not overwrite the current per-model Thinking p
 });
 
 
+test("global and per-model KV-cache placement settings are exposed", () => {
+  assert.match(html, /id="config-kv-cache-placement"/);
+  assert.match(app, /byId\("config-kv-cache-placement"\)\.value = config\.kv_cache_placement \?\? "gpu"/);
+  assert.match(app, /kv_cache_placement: byId\("config-kv-cache-placement"\)\.value/);
+  assert.match(app, /data-load-kv-cache-placement/);
+  assert.match(app, /options\.kv_cache_placement = kvCachePlacement/);
+});
+
 test("per-model startup initialization loads then sleeps and exposes its preference", () => {
   assert.match(registry, /startup_initialize: bool = False/);
   assert.match(registry, /def set_startup_initialization\(/);
