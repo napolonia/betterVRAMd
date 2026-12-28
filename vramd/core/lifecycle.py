@@ -2530,9 +2530,9 @@ class LifecycleController:
                     "gpu_layers": gpu_layers,
                     "gpu_policy": gpu_policy,
                     "kv_cache_placement": (
-                        (getattr(worker.config, "kv_cache_placement", None) if worker is not None else None)
+                        (getattr(getattr(worker, "config", None), "kv_cache_placement", None) if worker is not None else None)
                         or getattr(self, "_model_kv_cache_placement", {}).get(name)
-                        or (model.startup_initialization_options or {}).get("kv_cache_placement")
+                        or (getattr(model, "startup_initialization_options", None) or {}).get("kv_cache_placement")
                         or getattr(self.config, "kv_cache_placement", "gpu")
                     ),
                 })
