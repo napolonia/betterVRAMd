@@ -305,6 +305,7 @@ class LlamaCppMemoryEstimator:
         return {
             "available": True,
             "source": "llama.cpp no-allocation fit estimate",
+            "kv_cache_placement": kv_cache_placement,
             "estimated_ram_mb": host_mb,
             "estimated_vram_mb": device_mb,
             "devices": rows,
