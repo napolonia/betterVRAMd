@@ -61,7 +61,10 @@ def test_dispatch_resolves_request_owned_names_and_preserves_order():
     assert [item[2] for item in invocations] == ["read", "write"]
     assert all(item[0] == "sample.plugin" and item[1] == "lookup" for item in invocations)
     assert all(item[4] == ActionExecutionContext("chat", "chat-123", True, True) for item in invocations)
-    assert all(item[5] == {"request_id": 81} for item in invocations)
+    assert [item[5] for item in invocations] == [
+        {"request_id": 81, "tool_call_id": "call-1", "tool_name": "tool_first"},
+        {"request_id": 81, "tool_call_id": "call-2", "tool_name": "tool_second"},
+    ]
     assert [item["status"] for item in results] == ["completed", "completed"]
     assert [item["tool_call_id"] for item in results] == ["call-1", "call-2"]
 
