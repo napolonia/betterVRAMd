@@ -1860,6 +1860,7 @@
 
   let toolboxIntegrationComponents = [];
   let toolboxIntegrationSequence = 0;
+  let toolboxIntegrationSelections = [];
 
   function buildIntegrationConfigFields(schema, initial = {}) {
     const section = toolboxElement("section", "toolbox-plugin-settings");
@@ -1939,6 +1940,89 @@
         return config;
       },
     };
+  }
+
+  function renderToolboxIntegrationSelections() {
+    const list = byId("toolbox-integration-selection-list");
+    if (!list) return;
+    list.replaceChildren();
+    if (!toolboxIntegrationSelections.length) {
+      addText(list, "p", "No Tool-to-Integration dependencies require a connection selection.", "muted compact");
+      return;
+    }
+    for (const selection of toolboxIntegrationSelections) {
+      const row = toolboxElement("section", "toolbox-integration-selection");
+      const identity = toolboxElement("div", "toolbox-integration-selection-identity");
+      identity.append(
+        toolboxElement("strong", "", selection.tool?.name || selection.tool?.component_id || "Tool"),
+        toolboxElement("small", "", (selection.tool?.plugin_name || selection.tool?.plugin_id || "")
+          + " · uses " + (selection.integration?.name || selection.integration?.component_id || "Integration"))
+      );
+      const control = toolboxElement("label", "toolbox-plugin-setting");
+      control.append(toolboxElement("span", "toolbox-plugin-setting-title", "Global default connection"));
+      const select = document.createElement("select");
+      select.dataset.integrationGlobalSelection = "true";
+      select.dataset.toolPluginId = selection.tool?.plugin_id || "";
+      select.dataset.toolComponentId = selection.tool?.component_id || "";
+      select.dataset.integrationPluginId = selection.integration?.plugin_id || "";
+      select.dataset.integrationComponentId = selection.integration?.component_id || "";
+      const placeholder = document.createElement("option");
+      placeholder.value = "";
+      placeholder.textContent = "Choose a connection";
+      select.append(placeholder);
+      for (const instance of selection.instances || []) {
+        if (!instance.enabled || !instance.config_valid || instance.config_needs_migration) continue;
+        const option = document.createElement("option");
+        option.value = instance.instance_id;
+        option.textContent = instance.instance_id;
+        select.append(option);
+      }
+      const global = selection.global_selection || {};
+      if (global.status === "selected" && global.instance_id) {
+        select.value = global.instance_id;
+      } else {
+        select.value = "";
+      }
+      const hasEligible = [...select.options].some((option) => option.value);
+      select.disabled = !hasEligible;
+      control.append(select);
+      row.append(identity, control);
+      if (global.status === "invalid_selection" || global.status === "unavailable" || global.status === "blocked") {
+        row.append(toolboxElement("p", "toolbox-warning",
+          global.error || "The saved global selection is unavailable. Choose a valid connection to replace it."));
+      } else if (global.status === "selection_required") {
+        row.append(toolboxElement("p", "muted compact", "No global default is selected. Select a connection, or rely on automatic selection when exactly one eligible connection exists."));
+      } else if (!hasEligible) {
+        row.append(toolboxElement("p", "muted compact", "No enabled, valid connections are available for this Integration."));
+      } else {
+        row.append(toolboxElement("p", "muted compact", "This is the default used by chats without their own override."));
+      }
+      list.append(row);
+    }
+  }
+
+  async function saveToolboxGlobalIntegrationSelection(select) {
+    const selected = select.value;
+    if (!selected) return;
+    select.disabled = true;
+    const operationId = beginOperationFeedback("Integration selection", "Saving the global default…");
+    try {
+      await api("/v1/plugins/integrations/selections", {
+        method: "POST",
+        body: JSON.stringify({
+          tool_plugin_id: select.dataset.toolPluginId,
+          tool_component_id: select.dataset.toolComponentId,
+          integration_plugin_id: select.dataset.integrationPluginId,
+          integration_component_id: select.dataset.integrationComponentId,
+          instance_id: selected,
+        }),
+      });
+      await refreshToolboxIntegrations();
+      completeOperationFeedback(operationId, "Global Integration default saved.");
+    } catch (error) {
+      failOperationFeedback(operationId, error);
+      select.disabled = false;
+    }
   }
 
   function renderToolboxIntegrations() {
@@ -2060,8 +2144,12 @@
     if (status) status.textContent = "Loading Integration components and connections…";
     if (refresh) refresh.disabled = true;
     try {
-      const response = await api("/v1/plugins");
+      const [response, selectionResponse] = await Promise.all([
+        api("/v1/plugins"),
+        api("/v1/plugins/integrations/selections"),
+      ]);
       const plugins = Array.isArray(response.data) ? response.data : [];
+      toolboxIntegrationSelections = Array.isArray(selectionResponse.data) ? selectionResponse.data : [];
       const components = plugins.flatMap((plugin) =>
         (plugin.manifest?.components || [])
           .filter((component) => component.type === "integration")
@@ -2078,6 +2166,7 @@
       }));
       if (sequence !== toolboxIntegrationSequence) return;
       toolboxIntegrationComponents = rows;
+      renderToolboxIntegrationSelections();
       renderToolboxIntegrations();
     } catch (error) {
       if (sequence !== toolboxIntegrationSequence) return;
@@ -2163,6 +2252,12 @@
   }
 
   byId("toolbox-integrations-refresh")?.addEventListener("click", () => void refreshToolboxIntegrations());
+  document.addEventListener("change", (event) => {
+    const select = event.target;
+    if (select instanceof HTMLSelectElement && select.matches("[data-integration-global-selection]")) {
+      void saveToolboxGlobalIntegrationSelection(select);
+    }
+  });
   document.addEventListener("click", (event) => {
     const button = event.target instanceof Element
       ? event.target.closest("button[data-integration-operation='toggle']")
