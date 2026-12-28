@@ -114,7 +114,6 @@ class LlamaCppBackend(InferenceBackend):
             "f16",
             "--cache-type-v",
             "f16",
-            "--kv-offload",
             "--no-kv-unified",
             "--n-gpu-layers",
             str(gpu_layers),
@@ -127,6 +126,12 @@ class LlamaCppBackend(InferenceBackend):
             "--jinja",
             "--no-webui",
         ]
+
+        command.append(
+            "--no-kv-offload"
+            if getattr(self.config, "kv_cache_placement", "gpu") == "ram"
+            else "--kv-offload"
+        )
 
         if mmproj_path is not None:
             mmproj = self.validate_model(mmproj_path)
