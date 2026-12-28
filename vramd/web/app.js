@@ -3353,7 +3353,9 @@
           ? "" : String(startupOptions.context_size);
         parallelInput.value = startupOptions.parallel_requests == null
           ? "" : String(startupOptions.parallel_requests);
-        kvCachePlacement.value = startupOptions.kv_cache_placement || "";
+        kvCachePlacement.value = startupOptions.kv_cache_placement
+          || (model.worker_retained && model.startup_initialize !== true
+            ? model.kv_cache_placement || "" : "");
       }
       gpuRatioLabel.hidden = gpuPolicy.value !== "ratio";
       if (active || model.worker_retained || model.cached || state === "cleanup_required") {
