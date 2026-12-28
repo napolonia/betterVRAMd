@@ -197,3 +197,53 @@ def test_invalid_manifest_permission_declaration_fails_closed(tmp_path):
     with pytest.raises(ActionAuthorizationError) as error:
         service.request("sample.plugin", "sample.tool", "read", _context())
     assert error.value.code == "plugin_permissions_invalid"
+
+
+def test_any_chat_tool_authorization_applies_across_chat_scopes(tmp_path):
+    from vramd.plugins.tool_availability import ToolAvailabilityService, ToolAvailabilityStore
+
+    availability = ToolAvailabilityService(
+        ToolAvailabilityStore(tmp_path / "tool-availability.sqlite3"),
+        lambda _plugin_id: _manifest(),
+    )
+    service, _approval_store, _manifest_data = _service(
+        tmp_path,
+        automatic_action=lambda plugin_id, component_id, _action_id: (
+            availability.any_chat_authorized(plugin_id, component_id)
+        ),
+    )
+
+    assert not service.request(
+        "sample.plugin", "sample.tool", "read", _context("chat-a")
+    ).allowed
+
+    availability.set_any_chat_authorized("sample.plugin", "sample.tool", True)
+    for chat_id in ("chat-a", "chat-b", "chat-c"):
+        decision = service.request(
+            "sample.plugin", "sample.tool", "read", _context(chat_id)
+        )
+        assert decision.allowed
+        assert decision.reason == "application_auto_approved"
+
+
+def test_any_chat_authorization_does_not_bypass_tool_availability(tmp_path):
+    from vramd.plugins.tool_availability import ToolAvailabilityService, ToolAvailabilityStore
+
+    availability = ToolAvailabilityService(
+        ToolAvailabilityStore(tmp_path / "tool-availability.sqlite3"),
+        lambda _plugin_id: _manifest(),
+    )
+    availability.set_any_chat_authorized("sample.plugin", "sample.tool", True)
+    service, _store, _manifest_data = _service(
+        tmp_path,
+        automatic_action=lambda plugin_id, component_id, _action_id: (
+            availability.any_chat_authorized(plugin_id, component_id)
+        ),
+    )
+
+    with pytest.raises(ActionAuthorizationError) as error:
+        service.request(
+            "sample.plugin", "sample.tool", "read",
+            ActionExecutionContext("chat", "chat-a", True, False),
+        )
+    assert error.value.code == "tool_not_available"
