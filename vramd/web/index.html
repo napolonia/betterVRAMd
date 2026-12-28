@@ -582,8 +582,8 @@
               <input id="config-gpu-ratio" type="number" min="0" max="1" step="any" value="0.5">
             </label>
             <label class="setting-row">
-              <span class="setting-copy"><strong>KV-cache placement</strong><small>Choose GPU memory or system RAM independently of where model weights are placed. GPU is the default.</small></span>
-              <select id="config-kv-cache-placement"><option value="gpu">GPU memory</option><option value="ram">System RAM</option></select>
+              <span class="setting-copy"><strong>KV-cache placement</strong><small>GPU offload follows GPU-resident model layers; CPU-only weights keep KV cache in system RAM. System RAM disables KV-cache offload.</small></span>
+              <select id="config-kv-cache-placement"><option value="gpu">GPU offload</option><option value="ram">System RAM only</option></select>
             </label>
             <label class="setting-row">
               <span class="setting-copy"><strong>Maximum VRAM (MiB)</strong><small>User-selected cap for managed GPU memory. It may be set above physical capacity; measured free VRAM and the configured reserves still limit the effective budget.</small></span>
