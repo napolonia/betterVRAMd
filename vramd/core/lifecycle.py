@@ -1861,7 +1861,8 @@ class LifecycleController:
             )
             retained_kv_cache_placement = (
                 getattr(self, "_model_kv_cache_placement", {}).get(name)
-                or getattr(worker_config, "kv_cache_placement", "gpu")
+                or getattr(worker_config, "kv_cache_placement", None)
+                or "gpu"
             )
             effective_kv_cache_placement = (
                 kv_cache_placement if kv_cache_placement is not None
