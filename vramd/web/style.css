@@ -2767,6 +2767,18 @@ footer { max-width: 1160px; margin: 0 auto; }
 .toolbox-integration-heading > strong { overflow-wrap: anywhere; }
 .toolbox-integration-component > p { margin: 0; }
 .toolbox-integration-instance { display: grid; gap: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface-raised); }
+.toolbox-integration-instance-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.toolbox-integration-instance-heading > strong { min-width: 0; overflow-wrap: anywhere; }
+.toolbox-integration-instance-controls { display: flex; align-items: center; justify-content: flex-end; gap: 10px; flex: 0 0 auto; }
+.toolbox-integration-instance-state { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 650; white-space: nowrap; }
+.toolbox-integration-instance-state::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.toolbox-integration-instance-state.is-enabled { color: #72c99a; }
+.toolbox-integration-instance-state.is-disabled { color: var(--muted); }
+.toolbox-integration-toggle { min-width: 76px; border: 1px solid transparent; font-weight: 650; }
+.toolbox-integration-toggle.is-disable { color: #e6a0a0; border-color: rgba(210, 105, 105, .35); background: rgba(150, 55, 55, .12); }
+.toolbox-integration-toggle.is-disable:hover { border-color: rgba(210, 105, 105, .6); background: rgba(150, 55, 55, .2); }
+.toolbox-integration-toggle.is-enable { color: #83d2a4; border-color: rgba(90, 175, 125, .38); background: rgba(55, 135, 85, .13); }
+.toolbox-integration-toggle.is-enable:hover { border-color: rgba(90, 175, 125, .65); background: rgba(55, 135, 85, .22); }
 .toolbox-integration-config-preview { max-height: 180px; overflow: auto; margin: 0; padding: 8px; border-radius: 7px; background: var(--surface); color: var(--muted); font-size: 10px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .toolbox-integration-add { padding-top: 8px; border-top: 1px solid var(--line); }
 .toolbox-integration-add > summary { cursor: pointer; color: var(--accent); font-size: 11px; font-weight: 650; }
@@ -2777,4 +2789,10 @@ footer { max-width: 1160px; margin: 0 auto; }
 .toolbox-integration-form input[type="checkbox"] { width: 15px; height: 15px; accent-color: var(--accent); }
 @media (max-width: 600px) {
   .toolbox-integration-heading { align-items: flex-start; flex-direction: column; }
+  .toolbox-integration-instance-heading { align-items: flex-start; }
+  .toolbox-integration-instance-controls { gap: 7px; }
+}
+@media (max-width: 420px) {
+  .toolbox-integration-instance-heading { flex-direction: column; }
+  .toolbox-integration-instance-controls { width: 100%; justify-content: space-between; }
 }
