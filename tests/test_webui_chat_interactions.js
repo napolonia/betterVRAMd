@@ -1002,6 +1002,7 @@ test("per-model startup initialization loads then sleeps and exposes its prefere
   assert.match(manager, /load_kwargs\["gpu"\] = startup_options\["gpu"\]/);
   assert.match(manager, /load_kwargs\["context_size"\] = startup_options\["context_size"\]/);
   assert.match(manager, /load_kwargs\["parallel_requests"\] = startup_options\["parallel_requests"\]/);
+  assert.match(manager, /load_kwargs\["kv_cache_placement"\] = startup_options\["kv_cache_placement"\]/);
   assert.match(manager, /retained = self\.sleep_model\(name\)/);
   assert.match(manager, /max_retained_sleeping_workers/);
   const registryView = app.slice(app.indexOf("function renderRegisteredModels"), app.indexOf("function renderDiscoveredModels"));
@@ -1017,7 +1018,9 @@ test("per-model startup initialization loads then sleeps and exposes its prefere
   assert.match(manage, /model\.startup_initialization_options = result\.data\?\.startup_initialization_options/);
   assert.match(manage, /const startupOptions = model\.startup_initialization_options \|\| \{\}/);
   assert.match(manage, /startupOptions\.context_size/);
+  assert.match(manage, /data-load-kv-cache-placement/);
   assert.match(manage, /startupOptions\.parallel_requests/);
+  assert.match(manage, /startupOptions\.kv_cache_placement/);
   assert.match(registry, /startup_initialization_options: dict \| None = None/);
   assert.match(css, /\.auto-init-toggle\.is-enabled/);
   assert.match(css, /\.auto-init-toggle\.is-disabled/);
