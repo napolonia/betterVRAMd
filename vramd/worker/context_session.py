@@ -1300,8 +1300,8 @@ class ManagedContextSessionStore:
                             }
 
                 # Active Tool results are the final optional reduction source.
-                # This remains an overflow-only path, independent of proactive
-                # summaries persisted when the Tool result is first received.
+                # This is the only Tool-result summary path: summaries are
+                # generated transiently here and never persisted.
                 if self._active_tool_summarization_enabled:
                     self._ensure_active_tool_result_summaries(session, measurements)
                 active_summary_candidate = (
