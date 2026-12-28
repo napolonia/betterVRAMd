@@ -1257,6 +1257,7 @@ test("Summary controls inspect persisted per-message summaries without generatin
   assert.match(app, /Tool-call JSON summaries/);
   assert.doesNotMatch(app, /context-tool-result-summary-section/);
   assert.match(app, /if \(toolCalls\.length\)/);
+  assert.doesNotMatch(app, /No Tool-call JSON summaries/);
   assert.match(app, /toolCall\.tool_call_id/);
   assert.match(app, /toolCall\.summary/);
   assert.match(app, /Tool-result summaries are transient context-management output/);
