@@ -1982,6 +1982,18 @@
             toolboxElement("strong", "", instance.instance_id),
             toolboxElement("span", "toolbox-settings-tool-state", instance.enabled ? "Enabled" : "Disabled")
           );
+          const toggle = toolboxElement(
+            "button",
+            "button secondary compact-button",
+            instance.enabled ? "Disable" : "Enable"
+          );
+          toggle.type = "button";
+          toggle.dataset.integrationOperation = "toggle";
+          toggle.dataset.pluginId = item.plugin.id;
+          toggle.dataset.componentId = component.id;
+          toggle.dataset.instanceId = instance.instance_id;
+          toggle.dataset.enabled = String(!instance.enabled);
+          instanceHeading.append(toggle);
           row.append(instanceHeading);
           if (!instance.config_valid) {
             row.append(toolboxElement("p", "toolbox-warning", "Configuration is invalid: " + (instance.config_issues || []).join(" ")));
@@ -2111,7 +2123,49 @@
     }
   }
 
+  async function setToolboxIntegrationEnabled(button) {
+    const {pluginId, componentId, instanceId} = button.dataset;
+    const enabled = button.dataset.enabled === "true";
+    const item = toolboxIntegrationComponents.find((entry) =>
+      entry.plugin.id === pluginId && entry.component.id === componentId
+    );
+    const instance = item?.instances.find((entry) => entry.instance_id === instanceId);
+    if (!instance) return;
+    button.disabled = true;
+    const operationId = beginOperationFeedback(
+      "Integration connection",
+      (enabled ? "Enabling " : "Disabling ") + instanceId + "…"
+    );
+    try {
+      await api(
+        "/v1/plugins/integrations/instances/"
+          + encodeURIComponent(pluginId) + "/"
+          + encodeURIComponent(componentId) + "/"
+          + encodeURIComponent(instanceId),
+        {
+          method: "PUT",
+          body: JSON.stringify({config: instance.config || {}, enabled}),
+        }
+      );
+      await refreshToolboxIntegrations();
+      completeOperationFeedback(
+        operationId,
+        "Integration connection " + instanceId + (enabled ? " enabled." : " disabled.")
+      );
+    } catch (error) {
+      failOperationFeedback(operationId, error);
+      button.disabled = false;
+    }
+  }
+
   byId("toolbox-integrations-refresh")?.addEventListener("click", () => void refreshToolboxIntegrations());
+  document.addEventListener("click", (event) => {
+    const button = event.target instanceof Element
+      ? event.target.closest("button[data-integration-operation='toggle']")
+      : null;
+    if (!button || button.disabled) return;
+    void setToolboxIntegrationEnabled(button);
+  });
   document.addEventListener("submit", (event) => {
     const form = event.target instanceof HTMLFormElement ? event.target : null;
     if (!form?.matches("[data-integration-operation='create']")) return;
