@@ -18,7 +18,8 @@ From the repository root:
 ```
 
 Install the generated package through Toolbox's normal package installation
-flow. For the UI validation, confirm that `north-test` is selectable and
-`south-test` is excluded while disabled. After validation, uninstall this
+flow, then enable `Mock Test Tool` in Toolbox → Manage. For the UI validation,
+open a saved chat's Configure panel and confirm that `north-test` is selectable
+and `south-test` is excluded while disabled. After validation, uninstall this
 fixture package. Do not remove or alter the separate mock Integration package
 or its configured connections as part of this test.
