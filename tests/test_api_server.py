@@ -4000,7 +4000,7 @@ def test_message_summary_catalog_includes_tool_call_json_before_result(api_serve
         "arguments": {"query": "open"},
     }
     assert payload["data"]["tool_calls"][0]["tool_status"] == "pending"
-    assert payload["data"]["tool_results"] == []
+    assert "tool_results" not in payload["data"]
 
 
 def test_context_summary_inspection_is_read_only_from_chat_and_history():
@@ -4018,7 +4018,8 @@ def test_context_summary_inspection_is_read_only_from_chat_and_history():
     assert '"/message-summaries"' in script
     assert 'Read-only view of derived summaries.' in script
     assert 'Tool-call JSON summaries' in script
-    assert 'Tool-result summaries' in script
+    assert 'Tool-result summaries' not in script
+    assert 'if (toolCalls.length)' in script
     assert 'api("/v1/conversations/" + encodeURIComponent(conversationId) + "/summary")' not in script
     assert '.context-summary-dialog' in styles
     assert 'generate_summary' not in script
