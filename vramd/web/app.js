@@ -2772,12 +2772,7 @@
     if (!container) return;
     container.replaceChildren();
     if (chatIntegrationSelectionsError) {
-      addText(
-        container,
-        "p",
-        "Connection selections could not be loaded: " + formatError(chatIntegrationSelectionsError),
-        "toolbox-warning"
-      );
+      addText(container, "p", "Connection selections could not be loaded: " + formatError(chatIntegrationSelectionsError), "toolbox-warning");
       return;
     }
     if (!chatIntegrationSelections.length) {
@@ -2785,42 +2780,25 @@
       return;
     }
 
-    const table = document.createElement("div");
-    table.className = "chat-integration-table";
-    const header = document.createElement("div");
-    header.className = "chat-integration-table-header";
-    for (const title of ["Tool", "Integration", "Connection for this chat"]) {
-      const cell = document.createElement("strong");
-      cell.textContent = title;
-      header.append(cell);
-    }
-    table.append(header);
-
     for (const item of chatIntegrationSelections) {
-      const row = document.createElement("div");
-      row.className = "chat-integration-table-row";
-      const toolCell = document.createElement("div");
-      toolCell.className = "chat-integration-table-tool";
+      const card = document.createElement("section");
+      card.className = "chat-integration-card";
+      const heading = document.createElement("div");
+      heading.className = "chat-integration-card-heading";
       const toolName = document.createElement("strong");
       toolName.textContent = item.tool?.name || item.tool?.component_id || "Tool";
-      const toolPlugin = document.createElement("small");
-      toolPlugin.textContent = item.tool?.plugin_name || item.tool?.plugin_id || "";
-      toolCell.append(toolName, toolPlugin);
-
-      const integrationCell = document.createElement("div");
-      integrationCell.className = "chat-integration-table-identity";
-      const integrationName = document.createElement("strong");
+      const integrationName = document.createElement("span");
       integrationName.textContent = item.integration?.name || item.integration?.component_id || "Integration";
-      const integrationStatus = document.createElement("small");
-      integrationStatus.textContent = item.integration?.status === "ready"
-        ? "Ready"
-        : (item.integration?.error || item.integration?.status || "Unavailable");
-      integrationCell.append(integrationName, integrationStatus);
+      heading.append(toolName, integrationName);
 
       const selection = item.effective_selection || {};
       const globalSelection = item.global_selection || {};
       const instances = Array.isArray(item.instances) ? item.instances : [];
       const instanceById = new Map(instances.map((instance) => [instance.instance_id, instance]));
+      const field = document.createElement("label");
+      field.className = "chat-integration-card-field";
+      const fieldLabel = document.createElement("span");
+      fieldLabel.textContent = "Connection";
       const select = document.createElement("select");
       select.dataset.chatIntegrationSelection = "true";
       select.dataset.toolPluginId = item.tool.plugin_id;
@@ -2832,11 +2810,9 @@
       globalOption.value = "";
       globalOption.textContent = "Use global default" + (
         globalSelection.status === "selected" && globalSelection.instance_id
-          ? " · " + globalSelection.instance_id
-          : ""
+          ? " · " + globalSelection.instance_id : ""
       );
       select.append(globalOption);
-
       for (const instance of instances) {
         if (!instance.enabled || !instance.config_valid || instance.config_needs_migration) continue;
         const option = document.createElement("option");
@@ -2844,7 +2820,6 @@
         option.textContent = instance.instance_id;
         select.append(option);
       }
-
       if (selection.source === "chat" && selection.instance_id && !instanceById.has(selection.instance_id)) {
         const stale = document.createElement("option");
         stale.value = selection.instance_id;
@@ -2852,21 +2827,17 @@
         stale.disabled = true;
         select.append(stale);
       }
-
       select.value = selection.source === "chat" && selection.instance_id ? selection.instance_id : "";
-      // A saved conversation is sufficient to edit the override. Component
-      // readiness affects runtime use, not whether the user can change config.
-      select.disabled = !activeConversationId;
-      const selectionCell = document.createElement("div");
-      selectionCell.className = "chat-integration-table-control";
-      selectionCell.append(select);
+      // Keep the native control interactive. Unsaved chats can inspect choices;
+      // the save handler explains that a chat must be saved before persisting.
+      field.append(fieldLabel, select);
+      card.append(heading, field);
 
       const detail = document.createElement("small");
-      detail.className = "chat-integration-table-detail";
+      detail.className = "chat-integration-card-detail";
       const sourceLabel = selection.source === "chat" ? "Chat override"
         : selection.source === "global" ? "Global default"
-        : selection.source === "automatic" ? "Automatic selection"
-        : "No selection";
+        : selection.source === "automatic" ? "Automatic selection" : "No selection";
       if (selection.status === "selected" && selection.instance_id) {
         detail.textContent = "Currently using " + selection.instance_id + " · " + sourceLabel;
       } else if (selection.status === "invalid_selection") {
@@ -2878,15 +2849,20 @@
       } else {
         detail.textContent = selection.error || "No eligible connection is selected.";
       }
-      if (!activeConversationId) {
-        detail.textContent += " Save this chat before setting an override.";
-      }
-      selectionCell.append(detail);
+      if (!activeConversationId) detail.textContent += " Save this chat before setting an override.";
+      card.append(detail);
 
-      row.append(toolCell, integrationCell, selectionCell);
-      table.append(row);
+      if (selection.source === "chat") {
+        const reset = addText(card, "button", "Use global default", "button quiet compact-button chat-integration-reset");
+        reset.type = "button";
+        reset.dataset.clearChatIntegrationSelection = "true";
+        reset.dataset.toolPluginId = item.tool.plugin_id;
+        reset.dataset.toolComponentId = item.tool.component_id;
+        reset.dataset.integrationPluginId = item.integration.plugin_id;
+        reset.dataset.integrationComponentId = item.integration.component_id;
+      }
+      container.append(card);
     }
-    container.append(table);
   }
 
   async function saveChatIntegrationSelection(control, instanceId) {
