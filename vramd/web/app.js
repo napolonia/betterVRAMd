@@ -1977,14 +1977,17 @@
       } else {
         for (const instance of item.instances) {
           const row = toolboxElement("article", "toolbox-integration-instance");
-          const instanceHeading = toolboxElement("div", "toolbox-integration-heading");
-          instanceHeading.append(
-            toolboxElement("strong", "", instance.instance_id),
-            toolboxElement("span", "toolbox-settings-tool-state", instance.enabled ? "Enabled" : "Disabled")
+          const instanceHeading = toolboxElement("div", "toolbox-integration-instance-heading");
+          const instanceIdentity = toolboxElement("strong", "", instance.instance_id);
+          const controls = toolboxElement("div", "toolbox-integration-instance-controls");
+          const state = toolboxElement(
+            "span",
+            "toolbox-integration-instance-state " + (instance.enabled ? "is-enabled" : "is-disabled"),
+            instance.enabled ? "Enabled" : "Disabled"
           );
           const toggle = toolboxElement(
             "button",
-            "button secondary compact-button",
+            "button compact-button toolbox-integration-toggle " + (instance.enabled ? "is-disable" : "is-enable"),
             instance.enabled ? "Disable" : "Enable"
           );
           toggle.type = "button";
@@ -1993,7 +1996,8 @@
           toggle.dataset.componentId = component.id;
           toggle.dataset.instanceId = instance.instance_id;
           toggle.dataset.enabled = String(!instance.enabled);
-          instanceHeading.append(toggle);
+          controls.append(state, toggle);
+          instanceHeading.append(instanceIdentity, controls);
           row.append(instanceHeading);
           if (!instance.config_valid) {
             row.append(toolboxElement("p", "toolbox-warning", "Configuration is invalid: " + (instance.config_issues || []).join(" ")));
