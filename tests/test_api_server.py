@@ -38,6 +38,7 @@ from vramd.db import ConversationDatabase
 from vramd.context.source_manifest import _message_fingerprint
 from vramd.plugins import PluginConfigStore, PluginRegistry
 from vramd.plugins.components import ComponentRef, resolve_components
+from vramd.plugins.action_authorization import ActionAuthorizationError
 from vramd.plugins.integration_config import IntegrationConfigStore
 from vramd.plugins.integrations import IntegrationInstanceRef
 from vramd.plugins.tool_availability import ToolAvailabilityStore
@@ -5220,7 +5221,7 @@ def test_multiple_cardinality_integration_requires_selection_when_multiple_insta
     api.integration_config_store.put_instance(catalog, personal, "web.search")
     api.integration_config_store.put_instance(catalog, work, "web.search")
 
-    with pytest.raises(Exception) as error:
+    with pytest.raises(ActionAuthorizationError) as error:
         api._resolve_tool_integration_instance(
             tool_plugin_id="consumer.plugin",
             tool_component_id="web-search",
@@ -5274,7 +5275,7 @@ def test_single_cardinality_integration_still_rejects_multiple_instances(tmp_pat
         catalog, IntegrationInstanceRef(integration_ref, "second"), "web.search"
     )
 
-    with pytest.raises(Exception) as error:
+    with pytest.raises(ActionAuthorizationError) as error:
         api._resolve_tool_integration_instance(
             tool_plugin_id="consumer.plugin",
             tool_component_id="web-search",
