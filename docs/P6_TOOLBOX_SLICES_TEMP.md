@@ -84,10 +84,10 @@ Allow Tools whose Integration dependency declares `instances.cardinality: "multi
 - Connection rows place the connection name on the left and state/action controls together on the right. Enabled state uses green, disabled state neutral grey; Disable and Enable use restrained red and green treatments respectively, with responsive layout.
 - WebUI regression coverage verifies navigation, component discovery, schema-driven fields, readiness/cardinality behavior, per-connection enablement, preserved configuration, and status/action styling.
 - **User validation:** `node --check vramd/web/app.js` passed; `node --test tests/test_toolbox_navigation.js` passed **22/22**. Browser validation confirmed the single-cardinality SearXNG Integration exposes its existing `default` connection without an Add connection form; a test-only multiple-cardinality Integration accepted two independent named connections (`north-test` and `south-test`) with separate configuration; enabling/disabling a connection updated its state without losing configuration; and the final status/action layout was visually accepted.
-- A4 is closed and user-validated. Field-level per-chat configuration-value overlays remain separate follow-up work.
+- A3 is closed and user-validated. Field-level per-chat configuration-value overlays remain separate follow-up work.
 
 ### Slice A4: Global and per-chat Integration instance selection UI
-<badge color="success">CLOSED · LIVE VALIDATED</badge>
+<badge color="warning">IMPLEMENTED · FINAL UI CHECK PENDING</badge>
 
 - Toolbox → Integrations exposes a global default selector for every declared Tool → Integration dependency. Only enabled, schema-valid instances that do not require migration are offered. The selector distinguishes a saved global default from automatic selection, which is permitted only when exactly one eligible instance exists.
 - Per-chat Integration instance selection lives in **Chat → Configure → Tools → Integrations**, not in the composer Tools picker. Each dependency has a full-width connection selector, shows the effective connection and its source, and offers **Use global default** when a chat override is active.
