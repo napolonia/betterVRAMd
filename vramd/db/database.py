@@ -2915,7 +2915,14 @@ class ConversationDatabase:
                              AND m.request_id = e.request_id
                              AND m.role = 'user' AND m.is_backup = 0
                            ORDER BY m.position DESC LIMIT 1
-                       ) AS request_position
+                       ) AS request_position,
+                       (
+                           SELECT m.position FROM messages AS m
+                           WHERE m.conversation_id = e.conversation_id
+                             AND m.request_id = e.request_id
+                             AND m.role = 'assistant' AND m.is_backup = 0
+                           ORDER BY m.position DESC LIMIT 1
+                       ) AS assistant_position
                 FROM conversation_tool_call_summaries AS s
                 JOIN tool_events AS e ON e.id = s.tool_event_id
                 WHERE s.conversation_id = ? AND e.is_backup = 0
@@ -2966,6 +2973,7 @@ class ConversationDatabase:
                 "tool_created_at": row["tool_created_at"],
                 "request_id": row["request_id"],
                 "request_position": row["request_position"],
+                "assistant_position": row["assistant_position"],
                 "plugin_id": row["plugin_id"],
                 "component_id": row["component_id"],
                 "action_id": row["action_id"],
