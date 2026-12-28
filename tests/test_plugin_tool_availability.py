@@ -204,3 +204,47 @@ def test_chat_disabled_tool_remains_unavailable_when_runtime_is_running(tmp_path
 
     assert service.review("sample.plugin", "sample.tool", "chat-a")["available"] is False
     assert service.review("sample.plugin", "sample.tool", "chat-b")["available"] is True
+
+
+def test_any_chat_authorization_is_independent_and_persistent(tmp_path):
+    path = tmp_path / "availability.sqlite3"
+    first = ToolAvailabilityStore(path)
+    assert first.get_any_chat_authorized("sample.plugin", "sample.tool") is False
+    assert first.set_any_chat_authorized("sample.plugin", "sample.tool", True) is True
+
+    second = ToolAvailabilityStore(path)
+    assert second.get_any_chat_authorized("sample.plugin", "sample.tool") is True
+    assert second.set_any_chat_authorized("sample.plugin", "sample.tool", False) is False
+    assert ToolAvailabilityStore(path).get_any_chat_authorized(
+        "sample.plugin", "sample.tool"
+    ) is False
+
+
+def test_any_chat_authorization_does_not_change_tool_availability(tmp_path):
+    service, _store = _service(tmp_path)
+    state = service.set_any_chat_authorized("sample.plugin", "sample.tool", True)
+    assert state["any_chat_authorized"] is True
+    assert state["global_enabled"] is False
+    assert state["available"] is False
+
+    service.set_global("sample.plugin", "sample.tool", True)
+    service.set_chat("sample.plugin", "sample.tool", "chat-a", False)
+    state = service.review("sample.plugin", "sample.tool", "chat-a")
+    assert state["any_chat_authorized"] is True
+    assert state["available"] is False
+    assert service.review("sample.plugin", "sample.tool", "chat-b")["available"] is True
+
+
+def test_any_chat_authorization_does_not_survive_tool_reinstallation(tmp_path):
+    generation = ["install-one"]
+    store = ToolAvailabilityStore(tmp_path / "availability.sqlite3")
+    service = ToolAvailabilityService(
+        store,
+        lambda _plugin: _manifest(),
+        installation_identity=lambda _plugin: generation[0],
+    )
+    service.set_any_chat_authorized("sample.plugin", "sample.tool", True)
+    assert service.any_chat_authorized("sample.plugin", "sample.tool") is True
+
+    generation[0] = "install-two"
+    assert service.any_chat_authorized("sample.plugin", "sample.tool") is False
