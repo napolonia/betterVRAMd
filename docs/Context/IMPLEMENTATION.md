@@ -8,12 +8,15 @@ This document maps the current design to the implementation. It is a navigation 
 |---|---|
 | Worker configuration and Context session construction | `vramd/worker/process.py` |
 | Per-message summary generation for current user and final assistant response | `vramd/worker/process.py` |
-| Managed stage preparation, historical summary lookup, Strategy 3 aggregation, candidate revisions, and diagnostics | `vramd/worker/context_session.py` |
+| Per-Tool `summary_enabled` preference storage and manifest-default/override resolution | `vramd/plugins/tool_summary_preferences.py`, `vramd/api/server.py` |
+| Persisted Tool-call JSON summaries and source validation | `vramd/db/database.py` |
+| Managed stage preparation, historical summary lookup, Strategy 3 aggregation, active Tool-result source pinning, overflow-only transient result summaries, candidate revisions, and diagnostics | `vramd/worker/context_session.py` |
 | Usable input budget and oldest eligible message selection | `vramd/worker/context_policy.py` |
 | Parsing saved summary sections and building the deterministic aggregate | `vramd/context/message_summary_aggregation.py` |
 | Summary prompt construction, parsing, and output validation | `vramd/context/summarization.py` |
 | Per-message summary storage, fingerprint validation, and canonical source snapshots | `vramd/db/database.py` |
-| Request-time canonical source refresh and assistant summary publication | `vramd/api/server.py` |
+| Request-time canonical source refresh, trusted Tool preference handoff, and assistant summary publication | `vramd/api/server.py` |
+| Toolbox per-Tool summary preference UI | `vramd/web/app.js` |
 | Context configuration model and settings mapping | `vramd/core/config.py` |
 | Native ↔ Worker wire contract | [IPC.md](IPC.md) |
 
@@ -23,7 +26,8 @@ This document maps the current design to the implementation. It is a navigation 
 - The native dispatcher owns the stage gate and the native route owns template/media processing and authoritative model-position measurement.
 - The Worker-owned Context session prepares and revises structured candidates and decides accept/revise/fail from native measurements.
 - Strategy 1 uses the already-awake selected Worker model for its bounded one-message summary generation.
-- Strategy 3 is deterministic application code. It does not invoke a model.
+- Strategy 3 is deterministic application code. It does not invoke a model; it can include persisted Tool-call JSON summaries in conversation order.
+- Active Tool-result summaries are a separate final overflow-reduction path. They are generated only for completed results from opted-in Tools, from pinned original result content, and remain transient to the active Context session.
 - ConversationDatabase owns canonical messages and the separate per-message summary records.
 - Strategy 0 and Strategy 3 only change the inference candidate. Neither mutates persisted conversation history.
 
@@ -42,6 +46,7 @@ Relevant trace phases include:
 ## Focused test locations
 
 - `tests/test_context_session.py`
+- `tests/test_tool_summary_preferences.py`
 - `tests/test_context_policy.py`
 - `tests/test_context_summarization.py`
 - `tests/test_context_summary_persistence.py`
