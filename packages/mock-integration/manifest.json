@@ -1,0 +1,65 @@
+{
+  "manifest_version": 2,
+  "plugin": {
+    "id": "mock.integration",
+    "name": "Mock Integration",
+    "version": "0.1.0",
+    "description": "Test-only Integration package for validating multiple named connections in Toolbox."
+  },
+  "components": [
+    {
+      "id": "multi-connection",
+      "type": "integration",
+      "name": "Mock Multi-Connection Integration",
+      "description": "A configuration-only Integration used to test multiple independent named connections. It performs no network or external-service operations.",
+      "dependencies": [],
+      "integration_type": "mock.config",
+      "config_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "profile_label": {
+            "type": "string",
+            "title": "Profile label",
+            "description": "A harmless label used to distinguish this connection's saved configuration.",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "region": {
+            "type": "string",
+            "title": "Region",
+            "description": "A sample per-connection setting.",
+            "enum": [
+              "north",
+              "south",
+              "east",
+              "west"
+            ]
+          }
+        },
+        "required": [
+          "profile_label",
+          "region"
+        ],
+        "additionalProperties": false
+      },
+      "provides": [
+        {
+          "id": "org.bettervramd.mock.integration",
+          "version": "1.0.0",
+          "kind": "integration",
+          "coexistence": "side-by-side",
+          "scope": "package",
+          "instances": {
+            "cardinality": "multiple",
+            "sharing": "shared"
+          },
+          "provisioning": {
+            "strategy": "package-payload"
+          }
+        }
+      ],
+      "requires": []
+    }
+  ]
+}
