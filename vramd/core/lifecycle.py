@@ -1858,6 +1858,8 @@ class LifecycleController:
                 kv_cache_placement if kv_cache_placement is not None
                 else retained_kv_cache_placement
             )
+            if not isinstance(effective_kv_cache_placement, str) or effective_kv_cache_placement not in {"gpu", "ram"}:
+                raise ValueError("kv_cache_placement must be 'gpu' or 'ram'.")
             if (
                 isinstance(retained_context, bool)
                 or not isinstance(retained_context, int)
