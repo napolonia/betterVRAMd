@@ -4003,6 +4003,19 @@ def test_message_summary_catalog_includes_tool_call_json_before_result(api_serve
     assert "tool_results" not in payload["data"]
 
 
+def test_message_summary_catalog_has_no_tool_call_records_for_a_chat_without_tool_calls(api_server):
+    manager, _, base = api_server
+    conversation = manager.conversation_database.create_conversation("No Tool calls")
+
+    status, payload = request_json(
+        base + "/v1/conversations/" + conversation["id"] + "/message-summaries"
+    )
+
+    assert status == 200
+    assert payload["data"]["tool_calls"] == []
+    assert "tool_results" not in payload["data"]
+
+
 def test_context_summary_inspection_is_read_only_from_chat_and_history():
     root = Path(__file__).resolve().parents[1]
     markup = (root / "vramd" / "web" / "index.html").read_text(encoding="utf-8")
