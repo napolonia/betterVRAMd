@@ -416,6 +416,7 @@ def test_helper_uses_estimate_only_arguments_and_bounded_subprocess_options(
     assert command[command.index("--parallel") + 1] == "2"
     assert command[command.index("--cache-type-k") + 1] == "f16"
     assert command[command.index("--cache-type-v") + 1] == "f16"
+    assert "--kv-offload" in command
     assert captured["kwargs"] == {
         "capture_output": True,
         "text": True,
