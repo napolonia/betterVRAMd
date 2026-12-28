@@ -846,6 +846,7 @@ class ManagedContextSessionStore:
                             entries.append({
                                 "tool_event_id": event_id,
                                 "tool_call_id": tool_call_id,
+                                "parent_message_id": tool_summary.get("assistant_message_id"),
                                 "ordinal": 0,
                                 "position": position,
                                 "context": "Tool call JSON: " + call_json,
@@ -1004,6 +1005,24 @@ class ManagedContextSessionStore:
                         if isinstance(removed_message_id, str) and removed_message_id:
                             session["compacted_message_count"] += 1
                             session["compacted_message_ids"].append(removed_message_id)
+                            # A Tool call is part of the assistant message that
+                            # issued it. Never leave its JSON summary behind when
+                            # that assistant message is trimmed from history.
+                            associated_tool_entries = [
+                                entry for entry in entries
+                                if entry.get("parent_message_id") == removed_message_id
+                            ]
+                            for tool_entry in associated_tool_entries:
+                                event_id = tool_entry.get("tool_event_id")
+                                if isinstance(event_id, str) and event_id:
+                                    session["compacted_tool_summary_count"] += 1
+                                    if event_id not in session["compacted_tool_event_ids"]:
+                                        session["compacted_tool_event_ids"].append(event_id)
+                            removed_tool_entries.extend(associated_tool_entries)
+                            entries = [
+                                entry for entry in entries
+                                if entry.get("parent_message_id") != removed_message_id
+                            ]
                     revised_messages, revised_provenance = self._replace_aggregated_history_context(
                         session["messages"],
                         session["provenance"],
