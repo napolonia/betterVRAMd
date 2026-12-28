@@ -412,10 +412,6 @@ class ManagedContextSessionStore:
             "turn_id": turn_id,
             "active_tool_result_sources": active_tool_result_sources,
             "active_tool_summary_attempted_call_ids": [],
-            "active_tool_summary_persistence_attempted_call_ids": (
-                copy.deepcopy(current.get("active_tool_summary_persistence_attempted_call_ids", []))
-                if current is not None else []
-            ),
             "active_tool_summary_attempted_stage_keys": (
                 copy.deepcopy(current.get("active_tool_summary_attempted_stage_keys", []))
                 if current is not None else []
@@ -561,24 +557,6 @@ class ManagedContextSessionStore:
             current.get("last_measurements")
             if isinstance(current, Mapping) else None
         )
-        if snapshot.get("active_tool_result_sources"):
-            if self._active_tool_summarization_enabled:
-                if isinstance(previous_measurements, Mapping):
-                    self._ensure_active_tool_result_summaries(
-                        snapshot, previous_measurements, persist_only=True,
-                    )
-                else:
-                    logger.debug(
-                        "[TOOL_SUMMARY_TRACE] decision=skipped reason=prior_model_measurements_unavailable request=%s turn=%s stage=%s",
-                        model_turn_request_id, turn_id, stage_id,
-                    )
-            else:
-                logger.debug(
-                    "[TOOL_SUMMARY_TRACE] decision=skipped reason=feature_disabled request=%s turn=%s stage=%s source_count=%s",
-                    model_turn_request_id, turn_id, stage_id,
-                    len(snapshot["active_tool_result_sources"]),
-                )
-
         logger.debug(
             "[CONTEXT_TRACE] phase=prepare_complete request=%s turn=%s stage=%s sequence=%s messages=%s summary_lookup_attempted=%s summary_generation_attempted=%s summary_applied=%s per_message_lookup_attempted=%s per_message_checked_ids=%s per_message_hit_ids=%s per_message_missing_ids=%s per_message_substituted_ids=%s per_message_aggregated_ids=%s aggregation_enabled=%s aggregated_entry_count=%s",
             model_turn_request_id, turn_id, stage_id, stage_sequence, len(messages),
@@ -872,36 +850,6 @@ class ManagedContextSessionStore:
                                 "_sort_timestamp": float(tool_summary.get("tool_created_at") or 0.0),
                                 "_sort_id": event_id,
                             })
-                            result_artifact = tool_summary.get("result_artifact")
-                            if (
-                                tool_summary.get("tool_status") == "completed"
-                                and isinstance(result_artifact, Mapping)
-                                and isinstance(result_artifact.get("summary"), str)
-                                and result_artifact.get("summary", "").strip()
-                            ):
-                                entries.append({
-                                    "tool_event_id": event_id,
-                                    "tool_call_id": tool_call_id,
-                                    "ordinal": 0,
-                                    "position": position,
-                                    "context": (
-                                        f"Summary of result for Tool call {tool_name} "
-                                        f"(call ID {tool_call_id}): "
-                                        + result_artifact["summary"]
-                                    ),
-                                    "retain": [
-                                        item for item in result_artifact.get("key_facts", [])
-                                        if isinstance(item, str) and item.strip()
-                                    ] if isinstance(result_artifact.get("key_facts"), list) else [],
-                                    "open": [
-                                        item for item in result_artifact.get("uncertainties", [])
-                                        if isinstance(item, str) and item.strip()
-                                    ] if isinstance(result_artifact.get("uncertainties"), list) else [],
-                                    "_sort_group": 1,
-                                    "_sort_order": 1,
-                                    "_sort_timestamp": float(tool_summary.get("tool_created_at") or 0.0),
-                                    "_sort_id": event_id,
-                                })
                         entries.sort(key=lambda entry: (
                             entry.get("position", 0),
                             entry.get("_sort_group", 0),
@@ -1634,10 +1582,8 @@ class ManagedContextSessionStore:
         self,
         session: dict[str, Any],
         measurements: Mapping[str, Any],
-        *,
-        persist_only: bool = False,
     ) -> None:
-        """Generate persisted UI summaries or ephemeral overflow summaries."""
+        """Generate transient Tool-result summaries for the overflow candidate only."""
         sources = session.get("active_tool_result_sources")
         if not isinstance(sources, Mapping) or not sources:
             logger.debug(
@@ -1651,17 +1597,11 @@ class ManagedContextSessionStore:
             session.get("model_turn_request_id"), session.get("turn_id"),
             session.get("stage_id"), len(sources),
         )
-        attempted_key = (
-            "active_tool_summary_persistence_attempted_call_ids"
-            if persist_only else "active_tool_summary_attempted_call_ids"
-        )
-        attempted = set(session.get(attempted_key, []))
-        summaries = None
-        if not persist_only:
-            summaries = session.setdefault("active_tool_result_summaries", {})
-            if not isinstance(summaries, dict):
-                summaries = {}
-                session["active_tool_result_summaries"] = summaries
+        attempted = set(session.get("active_tool_summary_attempted_call_ids", []))
+        summaries = session.setdefault("active_tool_result_summaries", {})
+        if not isinstance(summaries, dict):
+            summaries = {}
+            session["active_tool_result_summaries"] = summaries
         capacity = measurements["slot_context_capacity"]
         output_limit = measurements["output_token_limit"]
         summary_output_tokens = min(output_limit, max(64, capacity // 8))
@@ -1683,24 +1623,13 @@ class ManagedContextSessionStore:
                 continue
             if provenance.get("summary_enabled") is not True:
                 logger.debug(
-                    "[TOOL_SUMMARY_TRACE] decision=skipped reason=tool_preference_disabled request=%s turn=%s stage=%s call=%s event=%s",
+                    "[TOOL_SUMMARY_TRACE] decision=skipped reason=tool_preference_disabled request=%s turn=%s stage=%s call=%s",
                     session.get("model_turn_request_id"), session.get("turn_id"),
                     session.get("stage_id"), call_id,
-                    source.get("tool_event_id") or "unavailable",
                 )
                 continue
             original_message = source.get("message")
             tool_name = source.get("tool_name")
-            tool_event_id = source.get("tool_event_id")
-            if persist_only and (
-                not isinstance(tool_event_id, str) or not tool_event_id
-            ):
-                logger.debug(
-                    "[TOOL_SUMMARY_TRACE] decision=skipped reason=durable_tool_event_id_unavailable request=%s turn=%s stage=%s call=%s",
-                    session.get("model_turn_request_id"), session.get("turn_id"),
-                    session.get("stage_id"), call_id,
-                )
-                continue
             if (
                 not isinstance(original_message, Mapping)
                 or not isinstance(tool_name, str) or not tool_name
@@ -1732,67 +1661,23 @@ class ManagedContextSessionStore:
                 continue
 
             attempted.add(call_id)
-            persistence = self._summary_persistence
-            if (
-                persist_only
-                and isinstance(tool_event_id, str) and tool_event_id
-                and callable(getattr(persistence, "load_active_tool_result_summary", None))
-            ):
-                stored = persistence.load_active_tool_result_summary(tool_event_id, identity)
-                if isinstance(stored, Mapping):
-                    try:
-                        artifact = validate_summary_artifact(
-                            stored,
-                            source_type="active_tool_result",
-                            purpose="active_tool_result",
-                            source_identity=identity,
-                        )
-                    except ContextSummaryError:
-                        artifact = None
-                    if artifact is not None:
-                        if summaries is not None:
-                            summaries[call_id] = artifact.to_dict()
-                        logger.debug(
-                            "[TOOL_SUMMARY_TRACE] decision=reused request=%s turn=%s stage=%s call=%s event=%s source_sha256=%s summary_request=%s",
-                            session.get("model_turn_request_id"), session.get("turn_id"),
-                            session.get("stage_id"), call_id, tool_event_id,
-                            identity["source_sha256"], artifact.request_id,
-                        )
-                        continue
-                logger.debug(
-                    "[TOOL_SUMMARY_TRACE] decision=cache_miss request=%s turn=%s stage=%s call=%s event=%s source_sha256=%s",
-                    session.get("model_turn_request_id"), session.get("turn_id"),
-                    session.get("stage_id"), call_id, tool_event_id,
-                    identity["source_sha256"],
-                )
-
-            if persist_only and (
-                not isinstance(tool_event_id, str) or not tool_event_id
-            ):
-                logger.debug(
-                    "[TOOL_SUMMARY_TRACE] decision=skipped reason=durable_tool_event_id_unavailable request=%s turn=%s stage=%s call=%s source_sha256=%s",
-                    session.get("model_turn_request_id"), session.get("turn_id"),
-                    session.get("stage_id"), call_id, identity["source_sha256"],
-                )
             if self._summary_generator is None:
                 logger.debug(
-                    "[TOOL_SUMMARY_TRACE] decision=skipped reason=summary_generator_unavailable request=%s turn=%s stage=%s call=%s event=%s source_sha256=%s",
+                    "[TOOL_SUMMARY_TRACE] decision=skipped reason=summary_generator_unavailable request=%s turn=%s call=%s source_sha256=%s",
                     session.get("model_turn_request_id"), session.get("turn_id"),
-                    session.get("stage_id"), call_id, tool_event_id or "unavailable",
-                    identity["source_sha256"],
+                    call_id, identity["source_sha256"],
                 )
                 continue
 
             logger.debug(
-                "[TOOL_SUMMARY_TRACE] decision=generation_started request=%s turn=%s stage=%s call=%s event=%s source_sha256=%s",
+                "[TOOL_SUMMARY_TRACE] decision=generation_started request=%s turn=%s stage=%s call=%s source_sha256=%s",
                 session.get("model_turn_request_id"), session.get("turn_id"),
-                session.get("stage_id"), call_id, tool_event_id or "unavailable",
-                identity["source_sha256"],
+                session.get("stage_id"), call_id, identity["source_sha256"],
             )
             if not progress_reported and self._summary_progress_callback is not None:
                 self._summary_progress_callback(
                     "active_tool_result_summary",
-                    "Summarizing Tool exchange.",
+                    "Summarizing Tool result for context.",
                 )
                 progress_reported = True
 
@@ -1801,6 +1686,7 @@ class ManagedContextSessionStore:
                     tool_name=tool_name,
                     result_content=result_content,
                 )
+
                 def summarize_material(material: str):
                     generator = self._summary_generator_for_session(session)
                     if self._tool_summary_generator is not None:
@@ -1853,51 +1739,13 @@ class ManagedContextSessionStore:
                         return summarize_material(combined)
 
                 artifact = summarize_material(source_material)
-                artifact_data = artifact.to_dict()
-                if summaries is not None:
-                    summaries[call_id] = artifact_data
-                published = False
-                if (
-                    persist_only
-                    and isinstance(tool_event_id, str) and tool_event_id
-                    and callable(getattr(persistence, "publish_active_tool_result_summary", None))
-                ):
-                    published = persistence.publish_active_tool_result_summary(
-                        tool_event_id=tool_event_id,
-                        conversation_id=session["conversation_id"],
-                        tool_call_id=call_id,
-                        tool_name=tool_name,
-                        call_arguments=source.get("call_arguments"),
-                        result_content=json.dumps(
-                            result_content,
-                            ensure_ascii=False,
-                            allow_nan=False,
-                            separators=(",", ":"),
-                        ),
-                        source_identity=identity,
-                        artifact=artifact_data,
-                    )
-                if persist_only and published:
-                    logger.debug(
-                        "[TOOL_SUMMARY_TRACE] decision=saved request=%s turn=%s stage=%s call=%s event=%s source_sha256=%s summary_request=%s",
-                        session.get("model_turn_request_id"), session.get("turn_id"),
-                        session.get("stage_id"), call_id, tool_event_id,
-                        identity["source_sha256"], artifact.request_id,
-                    )
-                elif persist_only:
-                    logger.debug(
-                        "[TOOL_SUMMARY_TRACE] decision=generated_not_saved reason=persistence_unavailable_or_source_mismatch request=%s turn=%s stage=%s call=%s event=%s source_sha256=%s summary_request=%s",
-                        session.get("model_turn_request_id"), session.get("turn_id"),
-                        session.get("stage_id"), call_id, tool_event_id or "unavailable",
-                        identity["source_sha256"], artifact.request_id,
-                    )
-                else:
-                    logger.debug(
-                        "[TOOL_SUMMARY_TRACE] decision=generated_for_overflow request=%s turn=%s stage=%s call=%s source_sha256=%s summary_request=%s",
-                        session.get("model_turn_request_id"), session.get("turn_id"),
-                        session.get("stage_id"), call_id,
-                        identity["source_sha256"], artifact.request_id,
-                    )
+                summaries[call_id] = artifact.to_dict()
+                logger.debug(
+                    "[TOOL_SUMMARY_TRACE] decision=generated_for_overflow request=%s turn=%s stage=%s call=%s source_sha256=%s summary_request=%s",
+                    session.get("model_turn_request_id"), session.get("turn_id"),
+                    session.get("stage_id"), call_id,
+                    identity["source_sha256"], artifact.request_id,
+                )
             except InferenceCancelledError:
                 raise
             except Exception as exc:
@@ -1909,19 +1757,19 @@ class ManagedContextSessionStore:
                     failure_code=self._summary_failure_code(exc),
                 )
                 logger.debug(
-                    "[TOOL_SUMMARY_TRACE] decision=failed reason=%s request=%s turn=%s stage=%s call=%s event=%s source_sha256=%s",
+                    "[TOOL_SUMMARY_TRACE] decision=failed reason=%s request=%s turn=%s stage=%s call=%s source_sha256=%s",
                     self._summary_failure_code(exc), session.get("model_turn_request_id"),
                     session.get("turn_id"), session.get("stage_id"), call_id,
-                    tool_event_id or "unavailable", identity["source_sha256"],
+                    identity["source_sha256"],
                 )
-        session[attempted_key] = sorted(attempted)
+        session["active_tool_summary_attempted_call_ids"] = sorted(attempted)
 
     def _generate_active_tool_result_candidate(
         self,
         session: dict[str, Any],
         measurements: Mapping[str, Any],
     ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[str]] | None:
-        """Substitute persisted summaries only when the normal budget fallback reaches them."""
+        """Substitute transient summaries only when the normal budget fallback reaches them."""
         sources = session.get("active_tool_result_sources")
         summaries = session.get("active_tool_result_summaries")
         attempted_stage_keys = set(session.get("active_tool_summary_attempted_stage_keys", []))
