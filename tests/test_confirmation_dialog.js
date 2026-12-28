@@ -395,18 +395,40 @@ test("WebUI operation feedback reuses the confirmation popup rather than a separ
 });
 
 
-test("hiding a running popup preserves session activity and allows it to be reopened", () => {
+test("a confirmation does not reopen a previously hidden activity popup", async () => {
   const {api, elements} = createHarness();
   const id = api.startOperation("Register model", "Hashing model files…");
   assert.equal(api.hideStatus(), true);
   assert.equal(elements.get("confirmation-modal").hidden, true);
   assert.equal(api.listOperations()[0].id, id);
   assert.equal(api.listOperations()[0].active, true);
-  assert.equal(api.updateOperation(id, "Hashing model files…", 65), true);
+
+  const confirmation = api.confirm("Delete another item?");
+  assert.equal(elements.get("confirmation-modal").hidden, false);
+  elements.get("confirmation-ok").dispatch("click");
+  assert.equal(await confirmation, true);
   assert.equal(elements.get("confirmation-modal").hidden, true);
+
   assert.equal(api.showOperation(id), true);
   assert.equal(elements.get("confirmation-modal").hidden, false);
   assert.equal(elements.get("confirmation-message").textContent, "Hashing model files…");
+});
+
+test("activity updates during a confirmation reopen the latest operation status", async () => {
+  const {api, elements} = createHarness();
+  const id = api.startOperation("Register model", "Hashing model files…");
+  assert.equal(api.hideStatus(), true);
+
+  const confirmation = api.confirm("Delete another item?");
+  assert.equal(api.updateOperation(id, "Registering model…", 82), true);
+  assert.equal(elements.get("confirmation-message").textContent, "Delete another item?");
+  elements.get("confirmation-ok").dispatch("click");
+  assert.equal(await confirmation, true);
+
+  assert.equal(elements.get("confirmation-modal").hidden, false);
+  assert.equal(elements.get("confirmation-title").textContent, "Register model");
+  assert.equal(elements.get("confirmation-message").textContent, "Registering model…");
+  assert.equal(elements.get("confirmation-progress").value, 82);
 });
 
 test("completed popup auto-dismisses but remains in the session activity log", () => {
