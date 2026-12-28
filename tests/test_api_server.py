@@ -473,6 +473,7 @@ def test_model_load_endpoint_forwards_advanced_runtime_options(api_server):
         force=False,
         context_size=None,
         parallel_requests=None,
+        kv_cache_placement=None,
         progress_callback=None,
     ):
         captured.update({
@@ -481,6 +482,7 @@ def test_model_load_endpoint_forwards_advanced_runtime_options(api_server):
             "force": force,
             "context_size": context_size,
             "parallel_requests": parallel_requests,
+            "kv_cache_placement": kv_cache_placement,
         })
         return name
 
@@ -493,6 +495,7 @@ def test_model_load_endpoint_forwards_advanced_runtime_options(api_server):
             "gpu": 0.65,
             "context_size": 8192,
             "parallel_requests": 3,
+            "kv_cache_placement": "ram",
         },
     )
 
@@ -504,6 +507,7 @@ def test_model_load_endpoint_forwards_advanced_runtime_options(api_server):
         "force": False,
         "context_size": 8192,
         "parallel_requests": 3,
+        "kv_cache_placement": "ram",
         "queue_capacity": 3,
     }
 
@@ -517,6 +521,7 @@ def test_model_load_endpoint_forwards_advanced_runtime_options(api_server):
         ("parallel_requests", True),
         ("parallel_requests", 2.5),
         ("parallel_requests", 0),
+        ("kv_cache_placement", "invalid"),
     ],
 )
 def test_model_load_endpoint_rejects_non_integer_runtime_options(
@@ -4316,16 +4321,17 @@ def test_model_startup_initialization_endpoint_accepts_per_model_advanced_option
             "gpu": 0.65,
             "context_size": 4096,
             "parallel_requests": 2,
+            "kv_cache_placement": "ram",
         },
     )
 
     assert status == 200
     assert payload["data"]["startup_initialization_options"] == {
-        "gpu": 0.65, "context_size": 4096, "parallel_requests": 2,
+        "gpu": 0.65, "context_size": 4096, "parallel_requests": 2, "kv_cache_placement": "ram",
     }
     assert manager.startup_initialization_updates == [("demo", True)]
     assert manager.startup_initialization_options_updates == [{
-        "gpu": 0.65, "context_size": 4096, "parallel_requests": 2,
+        "gpu": 0.65, "context_size": 4096, "parallel_requests": 2, "kv_cache_placement": "ram",
     }]
 
 
