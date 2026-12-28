@@ -408,7 +408,7 @@ The subview is separate from Manage's package lifecycle and Settings' global Too
 
 Per-chat selection is presented in **Chat → Configure → Tools → Integrations**. It shows the effective connection and its source, allows a chat-specific connection override, and provides **Use global default** to clear that override. The composer Tools picker remains Tools-only. Existing-chat changes persist immediately. For a new chat, a chosen connection is held pending and persisted after the first message creates the conversation, before that first turn is dispatched. The UI says **“Choice saved for new chat”** while the choice is pending.
 
-The API exposes `GET /v1/plugins/integrations/selections` (optionally scoped by `conversation_id`), `POST` to save a global or chat-specific selection, and `DELETE` to clear the selected scope. Responses expose selection status/source and non-secret eligible-instance metadata, not configuration values or credentials. Field-level chat-specific configuration-value overlays remain open and are a separate feature.
+The API exposes `GET /v1/plugins/integrations/selections` (optionally scoped by `conversation_id`), `POST` to save a global or chat-specific selection, and `DELETE` to clear the selected scope. Responses expose selection status/source and non-secret eligible-instance metadata, not configuration values or credentials. The selection API tests cover global defaults, chat overrides, reset-to-global, and rejection of disabled or undeclared instances. The complete JavaScript suite passed 183/183 and the complete Python suite passed 2,917/2,917 after the A4 UI and persistence changes. Field-level chat-specific configuration-value overlays remain open and are a separate feature.
 
 Integration configuration schemas use JSON Schema Draft 2020-12. Defaults are applied only during explicit writes or migration, not silently on reads. The store fingerprints the normalized schema; a changed/missing fingerprint requires an explicit migration even if existing values still validate. Migration is blocked while the instance is in use, and failed migration preserves the prior record. Plugin-supplied migration code is not executed.
 
@@ -620,6 +620,8 @@ The Integration configuration and credential foundation was user-validated throu
 | Schema fingerprints and explicit, atomic migration | 55 passed |
 | Integration instance management API and atomic cardinality enforcement | 4 passed |
 | Toolbox Integrations UI navigation, schema-driven connection creation, readiness/cardinality, enablement, and presentation regressions | 22 passed; user browser-validated |
+| Global/per-chat Integration selection UI source-contract coverage and complete WebUI suite | 183 passed; user-run full suite |
+| Complete Python regression suite after A4 implementation | 2,917 passed; user-run full suite |
 | Plugin-scoped credential bindings and short-lived resolution bundles | 52 passed |
 | Bounded private credential frame and process-bound channel contract | 64 passed |
 | Immutable sandbox policy and global/per-plugin resolution semantics | 39 passed |
