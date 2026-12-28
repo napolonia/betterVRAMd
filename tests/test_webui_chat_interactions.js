@@ -1255,7 +1255,7 @@ test("Summary controls inspect persisted per-message summaries without generatin
   assert.match(app, /message\.status \|\| "missing"/);
   assert.match(app, /toolCalls = Array\.isArray\(result\?\.tool_calls\)/);
   assert.match(app, /Tool-call JSON summaries/);
-  assert.doesNotMatch(app, /Tool-result summaries/);
+  assert.doesNotMatch(app, /context-tool-result-summary-section/);
   assert.match(app, /if \(toolCalls\.length\)/);
   assert.match(app, /toolCall\.tool_call_id/);
   assert.match(app, /toolCall\.summary/);
