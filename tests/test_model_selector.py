@@ -201,3 +201,20 @@ def test_gpu_overcommit_does_not_bypass_ram_budget():
             gpu="max",
             allow_gpu_overcommit=True,
         )
+
+
+def test_selector_preserves_system_ram_kv_cache_placement():
+    selector = ModelLayerSelector(
+        estimator=ModelMemoryEstimator(context_size=512)
+    )
+
+    estimate = selector.select(
+        make_small_model_metadata(),
+        make_budget(),
+        gpu="off",
+        kv_cache_placement="ram",
+    )
+
+    assert estimate.gpu_layers == 0
+    assert estimate.kv_cache_placement == "ram"
+    assert estimate.estimated_kv_vram_mb == 0
