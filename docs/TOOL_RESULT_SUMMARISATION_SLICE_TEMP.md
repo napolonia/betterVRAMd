@@ -254,19 +254,22 @@ Result: **392 passed in 160.30s**. The previously reported 8 failures are resolv
 
 ### Follow-up — Chronological placement of Tool-call summaries
 
-**Status:** Implemented; focused regression tests added; awaiting user test validation.
+**Status:** Partially implemented; user validation found that the Summary Catalog still displays Tool-call summaries in a separate section at the end, not in chronological position.
 
 - [x] Resolve the persisted assistant message position associated with each Tool event's request ID.
-- [x] Place each Tool-call JSON summary immediately after the assistant message that issued it, rather than anchoring it to the user request position or appending it after the conversation.
+- [ ] Render each Tool-call JSON summary immediately after the assistant message that issued it in the Summary Catalog, rather than grouping all Tool-call summaries in a separate section after all message summaries.
 - [x] Preserve Tool-event creation-time ordering when multiple Tool calls belong to the same assistant message.
 - [x] Retain the user request position only as a fallback for incomplete turns that have no persisted assistant outcome.
 - [x] Add database and Context aggregation regression coverage for the assistant-message association and inline ordering.
 - [x] Keep each Tool-call summary attached to its originating assistant message during history trimming, so removing that message also removes its Tool-call entry.
-- [ ] User runs the focused Python regression tests and confirms the resulting conversation summary order and trimming behaviour.
+- [ ] User validates the rendered Summary Catalog order and trimming behaviour after the UI is corrected.
 
 Implementation record:
-- `ConversationDatabase.list_tool_call_summaries` now returns both the originating user request position and the associated assistant message position.
-- Historical summary aggregation uses the assistant position, so Tool-call JSON is rendered directly after that assistant message's summary. If no assistant outcome exists, it falls back to the user request position.
+- `ConversationDatabase.list_tool_call_summaries` returns both the originating user request position and the associated assistant message position.
+- The historical summary aggregation path has assistant-message positioning, but that does not currently produce the required ordering in the Summary Catalog UI.
+- The current WebUI renderer outputs all message-summary cards first, then creates a separate **Tool-call JSON summaries** section and appends every Tool-call card there. It does not interleave Tool-call cards using their assistant-message position.
+- User validation on 2026-12-28 showed message summaries #1 through #4 followed by the separate Tool-call JSON summaries section. The Tool-call summary for event `4cf5a46de002401da22176a335a423fd` belongs immediately after assistant message #2, which issued it.
+- The UI must consume the associated assistant-message position and render the Tool-call entry inline after that assistant message. Preserve event creation-time ordering for multiple calls from the same assistant message.
 - The Tool event's original request ID, call ID, event identity, and timestamp ordering remain unchanged.
 - Each Tool-call summary carries its originating assistant message ID. Context history trimming removes that Tool-call entry together with the assistant message, preventing orphaned Tool-call history.
 
