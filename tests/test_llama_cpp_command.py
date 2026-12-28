@@ -15,6 +15,7 @@ def test_worker_command_enables_jinja_for_template_aware_tool_calls(tmp_path):
     command = backend.build_command(model, gpu_layers=0)
 
     assert "--jinja" in command
+    assert "--kv-offload" in command
     assert command.index("--jinja") < command.index("--no-webui")
 
 
