@@ -37,7 +37,7 @@ Allow Tools whose Integration dependency declares `instances.cardinality: "multi
 - A1 is validated. Proceed to Slice A2; do not reopen A1 unless a regression is found.
 
 ### Slice A2: Integration instance management API
-<badge color="warning">IMPLEMENTED · AWAITING VALIDATION</badge>
+<badge color="success">IMPLEMENTED · VALIDATED</badge>
 
 **Changes committed**
 - Added `GET /v1/plugins/integrations/instances` to list instances belonging to ready Integration components; optional `plugin_id` and `component_id` filters must be supplied together.
@@ -68,9 +68,9 @@ Allow Tools whose Integration dependency declares `instances.cardinality: "multi
     tests/test_plugin_integration_config.py::test_put_instance_enforces_component_cardinality_inside_store_transaction
 ```
 
-**Validation pending**
-- User to run the focused command above.
-- Do not mark A2 validated until local results are reported.
+**Validation**
+- User-reported focused validation: **4 passed in 8.25s**.
+- A2 is validated. Proceed to Slice A3; do not reopen A2 unless a regression is found.
 
 ### Slice A3: Toolbox Integration instance UI
 <badge>NOT STARTED</badge>
@@ -219,4 +219,4 @@ Allow Tools whose Integration dependency declares `instances.cardinality: "multi
 
 ## Session log
 
-- 2026-12-28: P6 resumed by user request. Slice A1 runtime and regression-test changes committed and validated by user: 3 focused API/cardinality tests passed (259 deselected), followed by 49 Integration configuration tests passed. Slice A2 API/store implementation and regression tests are committed; awaiting user-run validation.
+- 2026-12-28: P6 resumed by user request. Slice A1 runtime and regression-test changes committed and validated by user: 3 focused API/cardinality tests passed (259 deselected), followed by 49 Integration configuration tests passed. Slice A2 Integration instance management API/store implementation is committed and validated by user: all 4 focused API/store tests passed in 8.25s. Slice A3 (Toolbox Integration instance UI) is next.
