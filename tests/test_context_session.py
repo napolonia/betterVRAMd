@@ -3407,7 +3407,7 @@ def test_message_summary_aggregation_uses_oldest_message_trim_as_fallback():
     assert third == {"decision": "accept"}
 
 
-def test_message_summary_aggregation_includes_tool_call_json_and_result_summary():
+def test_message_summary_aggregation_includes_tool_call_json_only():
     class SummaryPersistence:
         def load_message_summary(self, message_id, source_fingerprint):
             return f"Summary for {message_id}."
@@ -3425,11 +3425,6 @@ def test_message_summary_aggregation_includes_tool_call_json_and_result_summary(
                 "tool_status": "completed",
                 "tool_created_at": 10.0,
                 "request_position": 0,
-                "result_artifact": {
-                    "summary": "Two records are open.",
-                    "key_facts": ["Record A is open", "Record B is open"],
-                    "uncertainties": [],
-                },
             }]
 
     messages = [
@@ -3483,14 +3478,12 @@ def test_message_summary_aggregation_includes_tool_call_json_and_result_summary(
     assert "Summary for history-user." in aggregate
     assert "Tool call JSON:" in aggregate
     assert '"lookup_records"' in aggregate
-    assert "Summary of result for Tool call lookup_records" in aggregate
-    assert "Two records are open." in aggregate
     snapshot = store.get_session("turn-tool-summary-aggregation")
     assert snapshot["original_messages"] == messages
     assert [
         entry.get("tool_event_id") for entry in snapshot["aggregated_history_entries"]
         if entry.get("tool_event_id")
-    ] == ["event-tool-1", "event-tool-1"]
+    ] == ["event-tool-1"]
 
     second = store.handle_event(
         97,
