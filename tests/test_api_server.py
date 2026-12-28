@@ -6789,3 +6789,112 @@ def test_integration_instance_api_rejects_unavailable_component_and_active_mutat
         remove = request_json(instance_url, method="DELETE")
     assert update[0] == 409
     assert remove[0] == 409
+
+
+def test_integration_selection_api_supports_global_defaults_chat_overrides_and_reset(
+    api_server, tmp_path, monkeypatch
+):
+    manager, api, base = api_server
+    catalog, tool_ref, integration_ref, plugin_id, component_id = (
+        _configure_integration_instance_api(api, tmp_path, monkeypatch)
+    )
+    personal = IntegrationInstanceRef(integration_ref, "personal")
+    work = IntegrationInstanceRef(integration_ref, "work")
+    api.integration_config_store.put_instance(catalog, personal, "mcp.stdio")
+    api.integration_config_store.put_instance(catalog, work, "mcp.stdio")
+    conversation = manager.conversation_database.create_conversation("Integration selection")
+
+    endpoint = base + "/v1/plugins/integrations/selections"
+    identity = {
+        "tool_plugin_id": tool_ref.plugin_id,
+        "tool_component_id": tool_ref.component_id,
+        "integration_plugin_id": integration_ref.plugin_id,
+        "integration_component_id": integration_ref.component_id,
+    }
+
+    status, initial = request_json(endpoint)
+    assert status == 200
+    assert len(initial["data"]) == 1
+    assert initial["data"][0]["global_selection"]["status"] == "selection_required"
+    assert initial["data"][0]["effective_selection"]["status"] == "selection_required"
+    assert [item["instance_id"] for item in initial["data"][0]["instances"]] == [
+        "personal", "work"
+    ]
+
+    status, saved_global = request_json(
+        endpoint,
+        method="POST",
+        payload={**identity, "instance_id": "personal"},
+    )
+    assert status == 200
+    assert saved_global["data"] == {
+        "saved": True,
+        "instance_id": "personal",
+        "source": "global",
+        "conversation_id": None,
+    }
+
+    status, saved_chat = request_json(
+        endpoint,
+        method="POST",
+        payload={
+            **identity,
+            "instance_id": "work",
+            "conversation_id": conversation["id"],
+        },
+    )
+    assert status == 200
+    assert saved_chat["data"]["source"] == "chat"
+
+    status, chat_view = request_json(
+        endpoint + "?conversation_id=" + conversation["id"]
+    )
+    assert status == 200
+    selection = chat_view["data"][0]
+    assert selection["global_selection"]["instance_id"] == "personal"
+    assert selection["effective_selection"]["instance_id"] == "work"
+    assert selection["effective_selection"]["source"] == "chat"
+    assert selection["chat_override_active"] is True
+
+    status, cleared = request_json(
+        endpoint,
+        method="DELETE",
+        payload={**identity, "conversation_id": conversation["id"]},
+    )
+    assert status == 200
+    assert cleared["data"]["cleared"] is True
+
+    status, reset_view = request_json(
+        endpoint + "?conversation_id=" + conversation["id"]
+    )
+    assert status == 200
+    reset = reset_view["data"][0]
+    assert reset["effective_selection"]["instance_id"] == "personal"
+    assert reset["effective_selection"]["source"] == "global"
+    assert reset["chat_override_active"] is False
+
+
+def test_integration_selection_api_rejects_disabled_or_undeclared_instances(
+    api_server, tmp_path, monkeypatch
+):
+    _manager, api, base = api_server
+    catalog, tool_ref, integration_ref, _plugin_id, _component_id = (
+        _configure_integration_instance_api(api, tmp_path, monkeypatch)
+    )
+    disabled = IntegrationInstanceRef(integration_ref, "disabled")
+    api.integration_config_store.put_instance(
+        catalog, disabled, "mcp.stdio", enabled=False
+    )
+    status, response = request_json(
+        base + "/v1/plugins/integrations/selections",
+        method="POST",
+        payload={
+            "tool_plugin_id": tool_ref.plugin_id,
+            "tool_component_id": tool_ref.component_id,
+            "integration_plugin_id": integration_ref.plugin_id,
+            "integration_component_id": integration_ref.component_id,
+            "instance_id": "disabled",
+        },
+    )
+    assert status == 409
+    assert response["error"]["code"] == "invalid_selection"
