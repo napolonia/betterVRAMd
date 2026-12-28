@@ -1,7 +1,7 @@
 # Tool-result Summarisation — Slice Plan (TEMP)
 
 **Branch:** `vmm-sleep-wake`  
-**Status:** Slices 0, 1, 2, 2.a, 2.b, and 3 are complete and user-validated. Slice 3.b's rename implementation is complete; full-suite user validation remains.
+**Status:** Slices 0, 1, 2, 2.a, 2.b, 3, and 3.b are complete and user-validated. Slice 4.A is open.
 
 ## Goal
 
@@ -201,7 +201,7 @@ Result: **392 passed in 160.30s**. The previously reported 8 failures are resolv
 
 ### Slice 3.b — Rename the existing setting to Dedicated IPC
 
-**Status:** Implementation complete; awaiting user full-suite validation.
+**Status:** Implementation complete, reviewed, and closed by user.
 
 **Goal:** Rename the already-implemented legacy feature name and setting to **Dedicated IPC** consistently across the project. The Dedicated IPC route, eligibility rules, Tool-result integration, normal chat-completion fallback, multimodal handling, prompt ownership, output adaptation, validation, persistence, metrics, and failure handling were implemented and verified in the preceding slices. Slice 3.b changes their naming and configuration identifier only. It must not reimplement or alter that behaviour.
 
@@ -215,7 +215,7 @@ Result: **392 passed in 160.30s**. The previously reported 8 failures are resolv
 - [x] Update the Context architecture and configuration documentation. The IPC protocol document required no change because the command name and wire contract are unchanged.
 - [x] Update the existing Worker routing regression tests to use the renamed setting and progress text without changing their tested routing behaviour. Add configuration tests for the new field, inventory description, and legacy-key compatibility.
 - [x] Complete the final audit of the active configuration, Worker, documentation, and focused-test references. The remaining legacy identifiers are intentional: TOML/JSON/environment compatibility aliases and the migration tests that prove they remain readable.
-- [ ] User reviews the rename and runs the full test set. Slice 3.b closes after that validation.
+- [x] User reviewed the rename and ran the full test set. The only reported failures are being handled under Slice 4.A; the remaining test suite was green. Slice 3.b is closed.
 
 **Boundaries:**
 
