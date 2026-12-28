@@ -276,7 +276,7 @@ The implemented order is:
 4. Ask the native route to format and measure the complete candidate.
 5. If over budget, remove the oldest aggregate entry and remeasure while aggregate entries remain.
 6. If still over budget, remove the oldest eligible historical message using the configured history-retention policy and remeasure.
-7. If the candidate still overflows after eligible historical history has been reduced, attempt the final optional active-Tool-result reduction for completed results whose effective per-Tool `summary_enabled` preference is true. Generate from pinned original results, substitute transiently, and remeasure.
+7. If the candidate still overflows after eligible historical history has been reduced, attempt the final optional active-Tool-result reduction for completed results whose effective per-Tool `summary_enabled` preference is true. Generate from pinned original results, retain the artifact only in the active Context session, substitute transiently, and remeasure.
 8. Submit only when the native-measured candidate fits the usable budget and native hard limit; otherwise fail before inference submission.
 
 Summary generation for the current user message is a separate one-message pre-inference operation. Final assistant summary generation occurs after a completed inference response and is persisted against the canonical assistant message.
@@ -296,7 +296,7 @@ For every resume:
 - Compact only eligible completed history outside the active exchange.
 - Preserve call/result pairing, identifiers, status, protocol structure, and ordering. If the original result fits, send it unchanged. Only after eligible historical context reduction still leaves an overflow may a completed result be summarised, and only when its originating Tool's effective `summary_enabled` preference is true.
 - Generate a transient summary from the pinned original result and bind its source identity to the original call arguments. Substitute it only in the current inference candidate; never persist, publish, display as a saved record, look up, reuse across turns, or aggregate Tool-result summaries.
-- If a later stage needs another reduction, generate again from the preserved original result, not from an earlier summary. If summarisation is disabled or fails, preserve the original result and continue the existing non-summary fallback.
+- The generated artifact may be reused only within the active Context session/logical turn. Any summary generation uses the pinned original result, never a prior summary. If summarisation is disabled or fails, preserve the original result and continue the existing non-summary fallback.
 - Validate before backend submission.
 
 This must support any number of Tool-call/pause/result/resume cycles. Do not special-case the second Tool call or assume the request size from the previous inference remains valid.
