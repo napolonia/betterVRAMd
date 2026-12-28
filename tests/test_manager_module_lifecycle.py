@@ -40,6 +40,7 @@ def manager():
         context_size=2048,
         threads=4,
         worker_max_parallel_requests=1,
+        kv_cache_placement="gpu",
     )
     instance.lifecycle = Mock()
     instance.lifecycle.active_model = "example"
@@ -1024,6 +1025,7 @@ def test_request_after_inference_failure_starts_a_fresh_worker(manager):
         context_size=2048,
         parallel_requests=1,
         threads=4,
+        kv_cache_placement="gpu",
         force=False,
     )
     assert manager.lifecycle.backend.generate.call_count == 2
