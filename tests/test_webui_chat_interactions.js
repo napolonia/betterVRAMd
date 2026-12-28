@@ -999,6 +999,8 @@ test("global and per-model KV-cache placement settings are exposed", () => {
   assert.match(app, /kv_cache_placement: byId\("config-kv-cache-placement"\)\.value/);
   assert.match(app, /data-load-kv-cache-placement/);
   assert.match(app, /options\.kv_cache_placement = kvCachePlacement/);
+  assert.match(app, /model\.kv_cache_placement === "ram"/);
+  assert.match(app, /estimate\.kv_cache_placement === "ram"/);
 });
 
 test("per-model startup initialization loads then sleeps and exposes its preference", () => {
