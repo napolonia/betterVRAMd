@@ -171,13 +171,13 @@ Temporary next-session checklist. Implement remaining items in small slices, val
 - Summary expressiveness and inference-presentation refinements (for example repeated facts, weak `OPEN` entries, and unreliable model interpretation of `#n` references) remain quality refinements after the focused summary-output validation above.
 - Do not reopen Strategy 2 map/reduce or the broader deferred scopes listed in the permanent Context and project documents without an explicit reprioritization.
 
-## 16. Resume the Toolbox phase (P6)
+## 16. P6 Toolbox phase backlog
 
-<badge>NEXT PROJECT PHASE · BACKLOG EXISTS</badge>
+<badge>PARKED · DEFERRED</badge>
 
-- P8 Context Management is closed. P6 Toolbox work is the next planned phase to resume.
-- Reconcile the active `docs/TOOLBOX_NEXT_TASKS_TEMP.md` backlog against the current code, then implement one independently verifiable slice at a time.
-- The backlog already tracks Integration configuration/adapters, workspace-restricted read-only Files Tool, dependency/effective-policy explanation, operation cancellation and Force Quit, CLI Tool interaction parity, VRAM-intensive Tool coordination, Memory Tool, and platform enforcement/acceptance. Keep the detailed task definitions there rather than duplicating them in this handover.
+- P6 Toolbox work is intentionally parked while other functionality is prioritised.
+- Keep the existing backlog in `docs/TOOLBOX_NEXT_TASKS_TEMP.md`; do not start or schedule those tasks until the user explicitly resumes this phase.
+- The backlog tracks Integration configuration/adapters, workspace-restricted read-only Files Tool, dependency/effective-policy explanation, operation cancellation and Force Quit, CLI Tool interaction parity, VRAM-intensive Tool coordination, Memory Tool, and platform enforcement/acceptance.
 - P6-specific CLI Tool interaction remains part of P6. The broader P9 CLI capability review is planned after P6, not before it.
 
 
@@ -191,6 +191,8 @@ Temporary next-session checklist. Implement remaining items in small slices, val
 
 
 ## 18. Toolbox per-Tool permission to use in any chat
+
+<badge>ACTIVE</badge>
 
 - Add a per-Tool setting in Toolbox Settings that allows the user to authorize that Tool for use in any chat, without requiring a separate approval prompt on every chat when the model requests a call to it.
 - This is a persistent user-level choice owned and configured in Toolbox, not a per-chat toggle or repeated chat-level consent flow. When enabled, the Tool can be selected and invoked in any chat subject to its normal availability and execution requirements.
