@@ -96,11 +96,11 @@ def test_worker_context_summary_passes_parent_request_tag_to_backend():
     )
 
 
-def test_tool_result_summary_uses_dedicated_ipc_when_strategy4_is_enabled():
+def test_tool_result_summary_uses_dedicated_ipc_when_enabled():
     config = VRAMdConfig(
         context_management_mode="managed",
         context_message_summaries_enabled=True,
-        context_summary_strategy4_enabled=True,
+        context_dedicated_ipc_enabled=True,
     )
     worker = WorkerProcess(config, context_database_provider=lambda: object())
     backend = SimpleNamespace(
@@ -128,8 +128,8 @@ def test_tool_result_summary_uses_dedicated_ipc_when_strategy4_is_enabled():
     backend.generate_summary.assert_not_called()
 
 
-def test_tool_result_summary_uses_normal_chat_ipc_when_strategy4_is_disabled():
-    config = VRAMdConfig(context_summary_strategy4_enabled=False)
+def test_tool_result_summary_uses_normal_chat_ipc_when_disabled():
+    config = VRAMdConfig(context_dedicated_ipc_enabled=False)
     worker = WorkerProcess(config)
     backend = SimpleNamespace(
         generate_summary_message=Mock(),
