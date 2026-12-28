@@ -94,8 +94,9 @@ If the candidate is too large:
 
 1. While Strategy 3 aggregate entries remain, remove exactly the oldest aggregate entry, rebuild the aggregate, and request a fresh native measurement. This is always oldest-first and is not filtered by `protect_recent`.
 2. Once the aggregate is exhausted, ordinary Strategy 0 trimming removes one oldest eligible historical canonical message or its summary representation per revision.
-3. Re-run the complete native route and measure after every candidate change.
-4. Accept the first candidate that fits. If no eligible history remains and required content still does not fit, fail before inference submission.
+3. If the candidate still overflows after eligible history reduction is exhausted, attempt the final optional active-Tool-result reduction for completed results whose originating Tool has effective `summary_enabled: true`.
+4. Re-run the complete native route and measure after every candidate change.
+5. Accept the first candidate that fits. If no eligible reduction remains and required content still does not fit, fail before inference submission.
 
 Ordinary history trimming is message-granular. `protect_recent` protects the configured newest completed exchanges from this ordinary trim; it does not change Strategy 3's oldest aggregate-entry reduction. The current user message and active-turn Tool protocol are not ordinary trim targets.
 
