@@ -312,9 +312,10 @@ The chat's **Configure** surface presents the Tools selected for that conversati
 - The UI distinguishes inherited global values from chat-specific overrides and provides a way to restore an individual setting to its global default.
 - Changing a chat setting must not modify Toolbox global settings or another conversation.
 - A per-chat control cannot override global disablement, missing dependencies, failed readiness, or security restrictions.
-- Chat-specific Integration instance selection is supported by the underlying configuration model; field-level Integration configuration overlays and their complete UI remain unfinished.
+- Per-chat Integration instance selection is presented in a dedicated **Integrations** section within **Chat → Configure → Tools**. Each Tool → Integration dependency has a full-width connection selector, shows the effective connection and whether it comes from a chat override, global default, or automatic selection, and offers **Use global default** when an override is active. The composer Tools picker remains limited to Tools; it does not contain Integration connection controls.
+- Field-level Integration configuration-value overlays and their UI remain unfinished and separate from instance selection.
 
-A new chat may have no conversation ID until its first message is persisted. That must not block live Tool inventory or selection before the first turn. Apply any new-chat overrides after the conversation is created and before that turn is dispatched. Conversation-scoped remembered-approval review is a separate management action and must not gate normal chat Tool use.
+A new chat may have no conversation ID until its first message is persisted. This must not block Tool or Integration selection before the first turn. Hold a selected Integration connection as a pending chat override, then persist it after the conversation is created and before that first turn is dispatched. The pending state is communicated as **“Choice saved for new chat”**. Existing-chat overrides persist immediately. Conversation-scoped remembered-approval review is a separate management action and must not gate normal chat Tool use.
 
 ### Approval prompts
 
