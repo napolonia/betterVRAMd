@@ -61,6 +61,7 @@ class ModelLayerSelector:
         gpu: str | float = "auto",
         *,
         allow_gpu_overcommit: bool = False,
+        kv_cache_placement: str = "gpu",
     ) -> ModelMemoryEstimate:
         """
         Select a feasible model configuration according to GPU policy.
@@ -100,6 +101,7 @@ class ModelLayerSelector:
             budget,
             gpu_layers=0,
             allow_gpu_overcommit=allow_gpu_overcommit,
+            kv_cache_placement=kv_cache_placement,
         )
 
         total_layers = cpu_estimate.total_layers
@@ -146,6 +148,7 @@ class ModelLayerSelector:
                 budget,
                 gpu_layers=target_layers,
                 allow_gpu_overcommit=allow_gpu_overcommit,
+            kv_cache_placement=kv_cache_placement,
             )
 
             if not estimate.feasible:
@@ -190,6 +193,7 @@ class ModelLayerSelector:
                     budget,
                     gpu_layers=gpu_layers,
                     allow_gpu_overcommit=allow_gpu_overcommit,
+            kv_cache_placement=kv_cache_placement,
                 )
             except (TypeError, ValueError) as exc:
                 gpu_estimation_errors.append(str(exc))
