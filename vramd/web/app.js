@@ -3159,7 +3159,7 @@
       addText(
         placementCell,
         "span",
-        "KV cache: " + (model.kv_cache_placement === "ram" ? "System RAM" : "GPU memory"),
+        "KV cache: " + (model.kv_cache_placement === "ram" ? "System RAM only" : "GPU offload"),
         "worker-detail"
       );
       addText(row.insertCell(), "span", model.is_default ? "Default" : "—", model.is_default ? "default-label" : "muted");
@@ -3310,8 +3310,8 @@
       kvCachePlacement.dataset.loadKvCachePlacement = "true";
       for (const [value, label] of [
         ["", "Global default"],
-        ["gpu", "GPU memory"],
-        ["ram", "System RAM"],
+        ["gpu", "GPU offload"],
+        ["ram", "System RAM only"],
       ]) {
         kvCachePlacement.add(new Option(label, value));
       }
@@ -5123,7 +5123,7 @@
     const values = [
       ["Placement", estimate.mode],
       ["GPU layers", estimate.gpu_layers + " / " + estimate.total_layers],
-      ["KV-cache placement", estimate.kv_cache_placement === "ram" ? "System RAM" : "GPU memory"],
+      ["KV-cache placement", estimate.kv_cache_placement === "ram" ? "System RAM only" : "GPU offload"],
       ["Estimated RAM", mb(estimate.estimated_ram_mb)],
       ["Estimated VRAM", mb(estimate.estimated_vram_mb)],
       ["KV cache RAM", mb(estimate.estimated_kv_ram_mb)],
@@ -5156,7 +5156,7 @@
         panel,
         "p",
         "Estimate inputs · GPU offload: " + gpuLabel
-          + " · KV cache: " + (workerOptions.kv_cache_placement === "ram" ? "System RAM" : "GPU memory")
+          + " · KV cache: " + (workerOptions.kv_cache_placement === "ram" ? "System RAM only" : "GPU offload")
           + " · Context: " + workerOptions.context_size
           + " · Parallel slots: " + workerOptions.parallel_requests,
         "estimate-options-note"
