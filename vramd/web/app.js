@@ -6980,20 +6980,24 @@
     content.replaceChildren();
     const messages = Array.isArray(result?.messages) ? result.messages : [];
     const toolCalls = Array.isArray(result?.tool_calls) ? result.tool_calls : [];
-    const toolResults = Array.isArray(result?.tool_results) ? result.tool_results : [];
     const saved = Number(result?.saved_count) || 0;
     const missing = Number(result?.missing_count) || 0;
     const stale = Number(result?.stale_count) || 0;
     byId("context-summary-title").textContent = "Conversation summaries";
-    byId("context-summary-status").textContent =
-      saved + " message summaries saved · " + missing + " missing · " + stale + " stale · "
-      + toolCalls.length + " Tool-call JSON summaries · "
-      + toolResults.length + " Tool-result summaries";
+    const statusParts = [
+      saved + " message summaries saved",
+      missing + " missing",
+      stale + " stale"
+    ];
+    if (toolCalls.length) {
+      statusParts.push(toolCalls.length + " Tool-call JSON summaries");
+    }
+    byId("context-summary-status").textContent = statusParts.join(" · ");
 
     addText(
       content,
       "p",
-      "Read-only view of derived summaries. Each Tool call's JSON is saved when the call is dispatched. If that Tool has summary_enabled and completes successfully, its result is summarised separately and linked to the same call. Original Tool calls and results remain unchanged.",
+      "Read-only view of derived summaries. Each model-generated Tool call's JSON is saved when the call is dispatched. Tool-result summaries are transient context-management output and are not saved here. Original Tool calls and results remain unchanged.",
       "context-message-summary-explainer"
     );
 
@@ -7040,101 +7044,28 @@
       addText(source, "pre", formatSummarySourceContent(message.content));
     }
 
-    const toolCallSection = addText(content, "section", "", "context-tool-call-summary-section");
-    addText(toolCallSection, "h2", "Tool-call JSON summaries", "context-message-summary-section-title");
-    if (!toolCalls.length) {
-      addText(
-        toolCallSection,
-        "p",
-        "No Tool-call JSON summaries have been saved.",
-        "context-message-summary-empty"
-      );
-    }
-    for (const toolCall of toolCalls) {
-      const card = addText(toolCallSection, "article", "", "context-message-summary-card context-tool-call-summary-card");
-      const heading = addText(card, "div", "", "context-message-summary-heading");
-      addText(
-        heading,
-        "h3",
-        String(toolCall.tool_name || "Tool") + " · " + String(toolCall.tool_call_id || "call"),
-        "context-message-summary-identity"
-      );
-      const status = addText(heading, "span", "saved", "context-message-summary-status status-saved");
-      status.setAttribute("aria-label", "Tool-call JSON summary status: saved");
-      addText(card, "pre", typeof toolCall.summary === "string" ? toolCall.summary : JSON.stringify(toolCall.call || {}, null, 2), "context-message-summary-body");
-      addText(
-        card,
-        "p",
-        "Tool event: " + String(toolCall.tool_event_id || "unavailable")
-          + " · Status: " + String(toolCall.tool_status || "unknown"),
-        "context-message-summary-meta"
-      );
-    }
-
-    const toolSection = addText(content, "section", "", "context-tool-result-summary-section");
-    addText(toolSection, "h2", "Tool-result summaries", "context-message-summary-section-title");
-    if (!toolResults.length) {
-      const card = addText(
-        toolSection,
-        "article",
-        "",
-        "context-message-summary-card context-tool-result-summary-card"
-      );
-      const heading = addText(card, "div", "", "context-message-summary-heading");
-      addText(
-        heading,
-        "h3",
-        "No Tool-result summaries",
-        "context-message-summary-identity"
-      );
-      const status = addText(
-        heading,
-        "span",
-        "missing",
-        "context-message-summary-status status-missing"
-      );
-      status.setAttribute("aria-label", "Tool-result summary status: missing");
-      addText(
-        card,
-        "div",
-        "Only completed results from opted-in Tools are summarised.",
-        "context-message-summary-body"
-      );
-      return;
-    }
-
-    for (const toolResult of toolResults) {
-      const card = addText(toolSection, "article", "", "context-message-summary-card context-tool-result-summary-card");
-      const heading = addText(card, "div", "", "context-message-summary-heading");
-      addText(
-        heading,
-        "h3",
-        String(toolResult.tool_name || toolResult.action_id || "Tool") + " · " + String(toolResult.tool_call_id || "call"),
-        "context-message-summary-identity"
-      );
-      const status = addText(
-        heading,
-        "span",
-        "saved",
-        "context-message-summary-status status-saved"
-      );
-      status.setAttribute("aria-label", "Tool-result summary status: saved");
-      if (typeof toolResult.summary === "string" && toolResult.summary.trim()) {
-        addText(card, "div", toolResult.summary, "context-message-summary-body");
-      } else {
-        addText(card, "p", "The saved Tool-call/result summary is empty.", "context-message-summary-empty");
-      }
-      const details = [
-        "Tool event: " + String(toolResult.tool_event_id || "unavailable"),
-        "Tool: " + String(toolResult.plugin_id || "unknown") + "/" + String(toolResult.component_id || "unknown"),
-        "Action: " + String(toolResult.action_id || "unknown"),
-      ];
-      addText(card, "p", details.join(" · "), "context-message-summary-meta");
-      if (Number.isFinite(toolResult.updated_at)) {
-        const updated = new Date(toolResult.updated_at * 1000);
-        if (!Number.isNaN(updated.getTime())) {
-          addText(card, "p", "Saved " + updated.toLocaleString(), "context-message-summary-meta");
-        }
+    if (toolCalls.length) {
+      const toolCallSection = addText(content, "section", "", "context-tool-call-summary-section");
+      addText(toolCallSection, "h2", "Tool-call JSON summaries", "context-message-summary-section-title");
+      for (const toolCall of toolCalls) {
+        const card = addText(toolCallSection, "article", "", "context-message-summary-card context-tool-call-summary-card");
+        const heading = addText(card, "div", "", "context-message-summary-heading");
+        addText(
+          heading,
+          "h3",
+          String(toolCall.tool_name || "Tool") + " · " + String(toolCall.tool_call_id || "call"),
+          "context-message-summary-identity"
+        );
+        const status = addText(heading, "span", "saved", "context-message-summary-status status-saved");
+        status.setAttribute("aria-label", "Tool-call JSON summary status: saved");
+        addText(card, "pre", typeof toolCall.summary === "string" ? toolCall.summary : JSON.stringify(toolCall.call || {}, null, 2), "context-message-summary-body");
+        addText(
+          card,
+          "p",
+          "Tool event: " + String(toolCall.tool_event_id || "unavailable")
+            + " · Status: " + String(toolCall.tool_status || "unknown"),
+          "context-message-summary-meta"
+        );
       }
     }
   }
