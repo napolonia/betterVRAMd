@@ -216,7 +216,7 @@ def test_declared_tool_dispatch_releases_lease_when_mcp_call_raises(tmp_path: Pa
     assert api.integration_config_store.usage_tracker.usage_count(ref) == 0
 
 
-def test_multiple_instance_runtime_is_not_silently_collapsed_to_component_connection(tmp_path: Path):
+def test_multiple_cardinality_without_configured_instance_fails_closed(tmp_path: Path):
     called = False
     api = _api(tmp_path, cardinality="multiple")
 
@@ -233,7 +233,7 @@ def test_multiple_instance_runtime_is_not_silently_collapsed_to_component_connec
             conversation_id="chat-1",
         )
 
-    assert error.value.code == "integration_instance_runtime_unsupported"
+    assert error.value.code == "integration_instance_unavailable"
     assert called is False
 
 
