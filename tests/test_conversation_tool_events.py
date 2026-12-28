@@ -79,6 +79,46 @@ def test_tool_call_json_summary_is_saved_before_tool_execution(tmp_path):
     assert "result_artifact" not in listed[0]
 
 
+def test_tool_call_summary_position_tracks_the_assistant_message_that_called_it(tmp_path):
+    database, conversation_id = _database(tmp_path)
+    request_id = "request-with-tool-call"
+    user_message = database.append_message(
+        conversation_id, "user", "Find the matching records.", request_id=request_id,
+    )
+    assistant_message = database.append_message(
+        conversation_id,
+        "assistant",
+        "I found the matching records.",
+        request_id=request_id,
+        tool_protocol=[
+            {
+                "role": "assistant",
+                "content": None,
+                "tool_calls": [{
+                    "id": "call-inline-1",
+                    "type": "function",
+                    "function": {"name": "lookup_records", "arguments": "{}"},
+                }],
+            },
+            {"role": "tool", "tool_call_id": "call-inline-1", "content": "Two records."},
+        ],
+    )
+    event = _create(
+        database,
+        conversation_id,
+        request_id=request_id,
+        tool_call_id="call-inline-1",
+        tool_name="lookup_records",
+    )
+
+    listed = database.list_tool_call_summaries(conversation_id)
+
+    assert len(listed) == 1
+    assert listed[0]["tool_event_id"] == event["id"]
+    assert listed[0]["request_position"] == user_message["position"]
+    assert listed[0]["assistant_position"] == assistant_message["position"]
+
+
 def test_tool_event_lifecycle_persists_result_and_rejects_terminal_replay(tmp_path):
     database, conversation_id = _database(tmp_path)
     event = _create(database, conversation_id, status="awaiting_approval")
