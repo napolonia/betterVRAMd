@@ -55,6 +55,7 @@ def _worker():
     worker = WorkerProcess.__new__(WorkerProcess)
     worker._context_event_executor = _ContextExecutor()
     worker._active_tool_summary_preferences = {}
+    worker._active_tool_event_ids = {}
     worker._active_tool_summary_preferences_lock = RLock()
     worker._message_summary_strategy_enabled = False
     worker._process = _Process()
