@@ -345,8 +345,16 @@ test("Integration connections expose independent enable and disable controls", (
   const renderEnd = app.indexOf("async function refreshToolboxIntegrations()", renderStart);
   assert.ok(renderStart >= 0 && renderEnd > renderStart, "Integration renderer exists");
   const renderer = app.slice(renderStart, renderEnd);
+  assert.match(renderer, /toolbox-integration-instance-heading/);
+  assert.match(renderer, /toolbox-integration-instance-state .*is-enabled.*is-disabled/);
   assert.match(renderer, /instance\.enabled \? "Enabled" : "Disabled"/);
   assert.match(renderer, /instance\.enabled \? "Disable" : "Enable"/);
+  assert.match(renderer, /toolbox-integration-instance-controls/);
+  assert.match(renderer, /toolbox-integration-toggle .*is-disable.*is-enable/);
+  assert.match(styles, /\.toolbox-integration-instance-state\.is-enabled/);
+  assert.match(styles, /\.toolbox-integration-instance-state\.is-disabled/);
+  assert.match(styles, /\.toolbox-integration-toggle\.is-disable/);
+  assert.match(styles, /\.toolbox-integration-toggle\.is-enable/);
   assert.match(renderer, /toggle\.dataset\.pluginId = item\.plugin\.id/);
   assert.match(renderer, /toggle\.dataset\.componentId = component\.id/);
   assert.match(renderer, /toggle\.dataset\.instanceId = instance\.instance_id/);
