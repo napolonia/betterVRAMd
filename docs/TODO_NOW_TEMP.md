@@ -183,16 +183,19 @@ Temporary next-session checklist. Implement remaining items in small slices, val
 
 ## 17. Optional KV-cache placement in system RAM
 
-- Add a user-selectable option to place the KV cache in system RAM or VRAM, independently of model-weight placement.
-- Model weights retain their existing placement options: VRAM, system RAM, or split across both. KV-cache placement must work with every one of those configurations; changing cache placement must not implicitly move or reload model weights to a different device, and changing model-weight placement must not implicitly change cache placement.
-- Preserve the current GPU-offloaded KV-cache behavior as the existing/default mode unless the user selects RAM.
-- During implementation, verify the exact llama.cpp backend/launch option and its interaction with GPU layer offload, K/V cache types, parallel slots, and the VMM allocation path. Reflect the selected placement in resource estimates and runtime diagnostics so VRAM and RAM usage are represented accurately.
-- Decide whether the setting belongs per model or at application level after inspecting the existing model/runtime configuration structure. Add focused configuration, launch-command, and runtime regression coverage.
+- Add a user-selectable KV-cache placement setting with `GPU` and `System RAM` choices. Preserve GPU placement as the default.
+- Expose the setting in all three existing model-configuration surfaces: Global model settings, each model's Advanced settings, and the model's saved Auto-Init options.
+- Global model settings use the existing session-apply and persistent-default save flows. Per-model Advanced selection overrides the global default for that model load; an unset/Global default selection inherits the global value.
+- Enabling Auto-Init must persist the selected per-model KV-cache placement alongside GPU offload policy, context size, and parallel slots. Startup initialization must restore and apply that exact choice; an unset value continues to inherit the current global default.
+- Model weights retain their existing placement options: VRAM, system RAM, or split across both. KV-cache placement must work with every one of those configurations. Changing cache placement must not implicitly move or reload model weights to a different device, and changing model-weight placement must not implicitly change cache placement.
+- The custom llama.cpp branch supports `--kv-offload` and `--no-kv-offload`; the latter keeps KV cache in host memory. Preserve the existing `--kv-offload` behavior for the default GPU choice.
+- Carry the selected placement through worker launch, model admission/resource estimation, no-allocation fit estimation, and runtime diagnostics. KV-cache RAM/VRAM estimates must reflect the selected placement independently of model-weight and recurrent-state placement.
+- Add focused config validation/persistence, per-model load, registry/Auto-Init round-trip, launch-command, estimator, and runtime-diagnostic regression coverage.
 
 
 ## 18. Toolbox per-Tool permission to use in any chat
 
-<badge>IMPLEMENTED · VALIDATED</badge>
+<badge color="success">CLOSED</badge>
 
 - Add a per-Tool setting in Toolbox Settings that allows the user to authorize that Tool for use in any chat, without requiring a separate approval prompt on every chat when the model requests a call to it.
 - This is a persistent user-level choice owned and configured in Toolbox, not a per-chat toggle or repeated chat-level consent flow. When enabled, every declared action from that Tool is authorized in any chat, subject to the normal Tool availability and execution requirements.
