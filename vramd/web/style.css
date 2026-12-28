@@ -2192,6 +2192,22 @@ footer { max-width: 1160px; margin: 0 auto; }
 }
 
 
+
+.chat-integration-override {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 10px 34px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: rgba(13,19,27,.58);
+}
+.chat-integration-override-title { color: #cbd6e3; font-size: 12px; }
+.chat-integration-override-detail { line-height: 1.5; }
+.chat-integration-override-label { display: grid; gap: 6px; color: var(--muted); font-size: 11px; }
+.chat-integration-override-label select { width: 100%; min-width: 0; }
+.chat-integration-override .chat-integration-reset { justify-self: start; }
+
 .chat-approval-review {
   margin-top: 16px;
   padding-top: 12px;
