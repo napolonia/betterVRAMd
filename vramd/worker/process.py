@@ -782,8 +782,13 @@ class WorkerProcess:
                 summary,
                 expected_source_fingerprint=fingerprint,
             ):
-                raise WorkerProcessError(
-                    f"Conversation message {message_id} changed before its summary could be saved."
+                # Per-message summaries are derived cache entries. A failed
+                # cache write must never prevent the canonical message from
+                # reaching inference or being persisted with the turn.
+                logger.warning(
+                    "Could not save per-message summary for message %s; "
+                    "continuing with the canonical message.",
+                    message_id,
                 )
 
     def _wait_until_ready(self) -> None:
