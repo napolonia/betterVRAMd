@@ -27,6 +27,7 @@ class ModelMemoryEstimate:
     available_vram_mb: float
     feasible: bool
     warnings: list[str]
+    kv_cache_placement: str = "gpu"
     llama_cpp: dict | None = None
 
 
