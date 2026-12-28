@@ -81,7 +81,7 @@ class WorkerProcess:
                 "Dedicated IPC requires per-message Context summaries to be enabled."
             )
         if self._dedicated_ipc_enabled:
-            logger.info(
+            logger.debug(
                 "[SUMMARY_TRACE] dedicated_ipc enabled; text-only per-message and Tool-result "
                 "summaries will use llama.cpp dedicated summary IPC."
             )
