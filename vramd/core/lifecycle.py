@@ -1061,6 +1061,7 @@ class LifecycleController:
         context_size: int | None = None,
         parallel_requests: int | None = None,
         threads: int | None = None,
+        kv_cache_placement: str | None = None,
         exact_gpu_layers: int | None = None,
     ) -> ModelMemoryEstimate:
         """Select a feasible CPU/GPU configuration without loading."""
@@ -1119,6 +1120,12 @@ class LifecycleController:
                 threads if threads is not None
                 else getattr(self.config, "threads", 4)
             )
+            effective_kv_cache_placement = (
+                getattr(self.config, "kv_cache_placement", "gpu")
+                if kv_cache_placement is None else kv_cache_placement
+            )
+            if effective_kv_cache_placement not in {"gpu", "ram"}:
+                raise ValueError("kv_cache_placement must be 'gpu' or 'ram'.")
             if (
                 effective_context_size != original_estimator.context_size
                 or effective_parallel_requests != original_estimator.parallel_requests
@@ -1160,6 +1167,7 @@ class LifecycleController:
                         budget,
                         gpu_layers=exact_gpu_layers,
                         allow_gpu_overcommit=allow_gpu_overcommit,
+                        kv_cache_placement=effective_kv_cache_placement,
                     )
                     if not estimate.feasible:
                         reasons = selector._resource_limit_reasons(estimate, budget)
@@ -1175,6 +1183,7 @@ class LifecycleController:
                         budget=budget,
                         gpu=gpu,
                         allow_gpu_overcommit=allow_gpu_overcommit,
+                        kv_cache_placement=effective_kv_cache_placement,
                     )
                 return self._apply_llama_cpp_admission(
                     selector=selector,
@@ -1186,6 +1195,7 @@ class LifecycleController:
                     context_size=effective_context_size,
                     parallel_requests=effective_parallel_requests,
                     threads=effective_threads,
+                    kv_cache_placement=effective_kv_cache_placement,
                     allow_gpu_overcommit=allow_gpu_overcommit,
                     exact_gpu_layers=exact_gpu_layers,
                 )
@@ -1204,6 +1214,7 @@ class LifecycleController:
         context_size: int,
         parallel_requests: int,
         threads: int,
+        kv_cache_placement: str,
         allow_gpu_overcommit: bool,
         exact_gpu_layers: int | None = None,
     ) -> ModelMemoryEstimate:
@@ -1223,6 +1234,7 @@ class LifecycleController:
                 mmproj_path=getattr(model, "mmproj_path", None),
                 parallel_requests=parallel_requests,
                 threads=threads,
+                kv_cache_placement=kv_cache_placement,
             )
             current.llama_cpp = fit_estimate
             if not fit_estimate.get("available"):
@@ -1336,6 +1348,7 @@ class LifecycleController:
         context_size: int | None = None,
         parallel_requests: int | None = None,
         threads: int | None = None,
+        kv_cache_placement: str | None = None,
         progress_callback=None,
     ) -> InferenceBackend:
         """Load or wake a registered model without submitting inference."""
@@ -1351,6 +1364,10 @@ class LifecycleController:
                 if parallel_requests is None else parallel_requests
             )
             effective_threads = self.config.threads if threads is None else threads
+            effective_kv_cache_placement = (
+                getattr(self.config, "kv_cache_placement", "gpu")
+                if kv_cache_placement is None else kv_cache_placement
+            )
             worker = self._worker_for(name, create=False)
             if worker is not None and worker.is_running:
                 worker_config = getattr(worker, "config", self.config)
@@ -1361,6 +1378,7 @@ class LifecycleController:
                     or getattr(worker_config, "worker_max_parallel_requests", None)
                     != effective_parallel_requests
                     or getattr(worker_config, "threads", None) != effective_threads
+                    or getattr(worker_config, "kv_cache_placement", "gpu") != effective_kv_cache_placement
                 ):
                     self._unload_model(name)
             options = {
@@ -1371,6 +1389,7 @@ class LifecycleController:
                 "context_size": effective_context_size,
                 "parallel_requests": effective_parallel_requests,
                 "threads": effective_threads,
+                "kv_cache_placement": effective_kv_cache_placement,
             }
             if callable(progress_callback):
                 options["progress_callback"] = progress_callback
@@ -1406,6 +1425,7 @@ class LifecycleController:
         context_size: int | None = None,
         parallel_requests: int | None = None,
         threads: int | None = None,
+        kv_cache_placement: str | None = None,
         progress_callback=None,
         exact_gpu_layers: int | None = None,
     ):
@@ -1420,8 +1440,13 @@ class LifecycleController:
         with self._lock:
             if gpu is None:
                 gpu = self.config.gpu_offload
+            effective_kv_cache_placement = (
+                getattr(self.config, "kv_cache_placement", "gpu")
+                if kv_cache_placement is None else kv_cache_placement
+            )
             worker_config = self.config
-            if context_size is not None or parallel_requests is not None or threads is not None:
+            if (context_size is not None or parallel_requests is not None or threads is not None
+                    or effective_kv_cache_placement != getattr(self.config, "kv_cache_placement", "gpu")):
                 worker_updates = {}
                 if context_size is not None:
                     worker_updates["context_size"] = context_size
@@ -1429,6 +1454,7 @@ class LifecycleController:
                     worker_updates["worker_max_parallel_requests"] = parallel_requests
                 if threads is not None:
                     worker_updates["threads"] = threads
+                worker_updates["kv_cache_placement"] = effective_kv_cache_placement
                 worker_config = VRAMdConfig.model_validate({
                     **self.config.model_dump(mode="python"),
                     **worker_updates,
@@ -1454,7 +1480,10 @@ class LifecycleController:
 
             # Evaluate resource requirements before caching or loading.
 
-            estimate_options = {"name": name, "budget": budget, "gpu": gpu}
+            estimate_options = {
+                "name": name, "budget": budget, "gpu": gpu,
+                "kv_cache_placement": effective_kv_cache_placement,
+            }
             if context_size is not None:
                 estimate_options["context_size"] = context_size
             if parallel_requests is not None:
@@ -1580,6 +1609,7 @@ class LifecycleController:
         context_size: int | None = None,
         parallel_requests: int | None = None,
         threads: int | None = None,
+        kv_cache_placement: str | None = None,
         progress_callback=None,
         exact_gpu_layers: int | None = None,
     ) -> InferenceBackend:
@@ -1592,6 +1622,8 @@ class LifecycleController:
                 load_options["parallel_requests"] = parallel_requests
             if threads is not None:
                 load_options["threads"] = threads
+            if kv_cache_placement is not None:
+                load_options["kv_cache_placement"] = kv_cache_placement
             if callable(progress_callback):
                 load_options["progress_callback"] = progress_callback
             if exact_gpu_layers is not None:
@@ -1721,6 +1753,7 @@ class LifecycleController:
         context_size: int | None = None,
         parallel_requests: int | None = None,
         threads: int | None = None,
+        kv_cache_placement: str | None = None,
         progress_callback=None,
         calibration_candidate: CalibrationCandidate | None = None,
         multimodal_admission_profile_id: str | None = None,
@@ -1798,6 +1831,11 @@ class LifecycleController:
             retained_threads = getattr(worker_config, "threads", None)
             retained_parallel_requests = getattr(
                 worker_config, "worker_max_parallel_requests", None
+            )
+            retained_kv_cache_placement = getattr(worker_config, "kv_cache_placement", "gpu")
+            effective_kv_cache_placement = (
+                kv_cache_placement if kv_cache_placement is not None
+                else retained_kv_cache_placement
             )
             if (
                 isinstance(retained_context, bool)
@@ -1982,6 +2020,7 @@ class LifecycleController:
                     (effective_context_size is None or effective_context_size == retained_context)
                     and (effective_parallel_requests is None or effective_parallel_requests == retained_parallel_requests)
                     and (effective_threads is None or effective_threads == retained_threads)
+                    and effective_kv_cache_placement == retained_kv_cache_placement
                 )
                 logger.info(
                     "Retained worker reuse check for %s: running=%s asleep=%s "
@@ -2033,6 +2072,7 @@ class LifecycleController:
                             context_size=effective_context_size,
                             parallel_requests=effective_parallel_requests,
                             threads=effective_threads,
+                            kv_cache_placement=effective_kv_cache_placement,
                             exact_gpu_layers=retained_layers,
                         )
                         if not retained_estimate.feasible:
@@ -2094,7 +2134,10 @@ class LifecycleController:
             if wake_failed and getattr(self, "worker_pool", None) is None:
                 # Compatibility path for legacy single-worker controller shells.
                 self.shutdown()
-                recovery_options = {"name": name, "budget": budget, "gpu": gpu}
+                recovery_options = {
+                    "name": name, "budget": budget, "gpu": gpu,
+                    "kv_cache_placement": effective_kv_cache_placement,
+                }
                 if effective_context_size is not None:
                     recovery_options["context_size"] = effective_context_size
                 if effective_parallel_requests is not None:
@@ -2110,7 +2153,10 @@ class LifecycleController:
                 backend = self._load_with_recovery(**recovery_options)
                 return backend
 
-            estimate_options = {"name": name, "budget": budget, "gpu": gpu}
+            estimate_options = {
+                "name": name, "budget": budget, "gpu": gpu,
+                "kv_cache_placement": effective_kv_cache_placement,
+            }
             if effective_context_size is not None:
                 estimate_options["context_size"] = effective_context_size
             if effective_parallel_requests is not None:
@@ -2158,7 +2204,10 @@ class LifecycleController:
                 worker = None
 
             try:
-                recovery_options = {"name": name, "budget": budget, "gpu": gpu}
+                recovery_options = {
+                    "name": name, "budget": budget, "gpu": gpu,
+                    "kv_cache_placement": effective_kv_cache_placement,
+                }
                 if effective_context_size is not None:
                     recovery_options["context_size"] = effective_context_size
                 if effective_parallel_requests is not None:
