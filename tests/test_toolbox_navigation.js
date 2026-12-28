@@ -338,3 +338,26 @@ test("global notices remain visible long enough and stale timers cannot hide new
   assert.match(implementation, /if \(noticeOperationId === operationId\)/);
   assert.match(implementation, /noticeDismissTimeout = window\.setTimeout/);
 });
+
+
+test("Integration connections expose independent enable and disable controls", () => {
+  const renderStart = app.indexOf("function renderToolboxIntegrations()");
+  const renderEnd = app.indexOf("async function refreshToolboxIntegrations()", renderStart);
+  assert.ok(renderStart >= 0 && renderEnd > renderStart, "Integration renderer exists");
+  const renderer = app.slice(renderStart, renderEnd);
+  assert.match(renderer, /instance\.enabled \? "Enabled" : "Disabled"/);
+  assert.match(renderer, /instance\.enabled \? "Disable" : "Enable"/);
+  assert.match(renderer, /toggle\.dataset\.pluginId = item\.plugin\.id/);
+  assert.match(renderer, /toggle\.dataset\.componentId = component\.id/);
+  assert.match(renderer, /toggle\.dataset\.instanceId = instance\.instance_id/);
+
+  const updateStart = app.indexOf("async function setToolboxIntegrationEnabled");
+  const updateEnd = app.indexOf('byId("toolbox-integrations-refresh")', updateStart);
+  assert.ok(updateStart >= 0 && updateEnd > updateStart, "Integration enable handler exists");
+  const update = app.slice(updateStart, updateEnd);
+  assert.match(update, /method: "PUT"/);
+  assert.match(update, /config: instance\.config \|\| \{\}/);
+  assert.match(update, /enabled/);
+  assert.match(update, /refreshToolboxIntegrations\(\)/);
+  assert.match(app, /button\[data-integration-operation='toggle'\]/);
+});
