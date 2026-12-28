@@ -109,6 +109,49 @@ def test_worker_prepares_only_the_current_user_message_summary(monkeypatch):
 
 
 
+def test_worker_continues_when_optional_message_summary_persistence_fails(monkeypatch, caplog):
+    database = MessageSummaryDatabase()
+    database.publish_message_summary = lambda *_args, **_kwargs: False
+    config = SimpleNamespace(
+        context_message_summaries_enabled=True,
+        context_management_mode="managed",
+        context_safety_margin_percent=5.0,
+        context_history_retention="maximum",
+        context_protected_recent_turns=0,
+        context_size=2048,
+    )
+    worker = WorkerProcess(config, context_database_provider=lambda: database)
+    monkeypatch.setattr(
+        worker,
+        "_summarize_conversation_message",
+        lambda **_kwargs: "A compact summary.",
+    )
+    canonical_source = {
+        "manifest": {
+            "messages": [{"message_id": "user-1", "fingerprint": "b" * 64}],
+            "dependencies": [],
+        },
+        "messages": [{"id": "user-1", "role": "user", "content": "A valid prompt."}],
+    }
+    selected_source = {
+        "messages": [{
+            "message_id": "user-1",
+            "role": "user",
+            "selection_kind": "current_user",
+        }],
+        "dependencies": [],
+    }
+
+    worker._prepare_message_summaries(
+        canonical_source,
+        selected_source_manifest=selected_source,
+        max_tokens=512,
+        request_tag=76,
+    )
+
+    assert "Could not save per-message summary" in caplog.text
+
+
 def test_worker_does_not_split_or_retry_actual_h5_message_after_input_budget_error(monkeypatch):
     database = MessageSummaryDatabase()
     config = SimpleNamespace(
