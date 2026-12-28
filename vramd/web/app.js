@@ -2763,88 +2763,130 @@
         toggle.setAttribute("aria-hidden", "true");
         label.append(input, copy, toggle);
         container.append(label);
-        if (id === "chat-config-tools-summary") {
-          renderChatIntegrationSelections(container, tool);
-        }
       }
     }
+    renderChatIntegrationSelections(byId("chat-config-integrations-summary"));
   }
 
-  function renderChatIntegrationSelections(container, tool) {
-    const dependencies = chatIntegrationSelections.filter((item) =>
-      item.tool?.plugin_id === tool.plugin_id && item.tool?.component_id === tool.component_id
-    );
-    if (!dependencies.length) return;
-    for (const item of dependencies) {
-      const section = document.createElement("section");
-      section.className = "chat-integration-override";
-      const heading = addText(section, "strong", item.integration?.name || "Integration connection", "chat-integration-override-title");
+  function renderChatIntegrationSelections(container) {
+    if (!container) return;
+    container.replaceChildren();
+    if (chatIntegrationSelectionsError) {
+      addText(
+        container,
+        "p",
+        "Connection selections could not be loaded: " + formatError(chatIntegrationSelectionsError),
+        "toolbox-warning"
+      );
+      return;
+    }
+    if (!chatIntegrationSelections.length) {
+      addText(container, "p", "No Integration connections are required by the available Tools.", "muted compact");
+      return;
+    }
+
+    const table = document.createElement("div");
+    table.className = "chat-integration-table";
+    const header = document.createElement("div");
+    header.className = "chat-integration-table-header";
+    for (const title of ["Tool", "Integration", "Connection for this chat"]) {
+      const cell = document.createElement("strong");
+      cell.textContent = title;
+      header.append(cell);
+    }
+    table.append(header);
+
+    for (const item of chatIntegrationSelections) {
+      const row = document.createElement("div");
+      row.className = "chat-integration-table-row";
+      const toolCell = document.createElement("div");
+      toolCell.className = "chat-integration-table-tool";
+      const toolName = document.createElement("strong");
+      toolName.textContent = item.tool?.name || item.tool?.component_id || "Tool";
+      const toolPlugin = document.createElement("small");
+      toolPlugin.textContent = item.tool?.plugin_name || item.tool?.plugin_id || "";
+      toolCell.append(toolName, toolPlugin);
+
+      const integrationCell = document.createElement("div");
+      integrationCell.className = "chat-integration-table-identity";
+      const integrationName = document.createElement("strong");
+      integrationName.textContent = item.integration?.name || item.integration?.component_id || "Integration";
+      const integrationStatus = document.createElement("small");
+      integrationStatus.textContent = item.integration?.status === "ready"
+        ? "Ready"
+        : (item.integration?.error || item.integration?.status || "Unavailable");
+      integrationCell.append(integrationName, integrationStatus);
+
       const selection = item.effective_selection || {};
       const globalSelection = item.global_selection || {};
-      const instanceById = new Map((item.instances || []).map((instance) => [instance.instance_id, instance]));
-      const selectedInstance = selection.instance_id ? instanceById.get(selection.instance_id) : null;
-      const detail = addText(section, "p", "", "muted compact chat-integration-override-detail");
-      const sourceLabel = selection.source === "chat" ? "Chat override" : selection.source === "global" ? "Global default" : selection.source === "automatic" ? "Automatic selection" : "No selection";
-      if (selection.status === "selected" && selectedInstance) {
-        detail.textContent = "Using " + selectedInstance.instance_id + " · " + sourceLabel;
-      } else if (selection.status === "invalid_selection") {
-        detail.textContent = "The saved selection is no longer valid. Choose an enabled connection or clear the chat override. No fallback is being used.";
-      } else if (selection.status === "selection_required") {
-        detail.textContent = "Choose a connection. More than one eligible connection is available.";
-      } else if (selection.status === "unavailable" || selection.status === "blocked") {
-        detail.textContent = selection.error || "No eligible connection is currently available.";
-      } else {
-        detail.textContent = selection.error || "No eligible connection is selected.";
-      }
-      if (chatIntegrationSelectionsError) {
-        detail.textContent = "Could not load connection selections: " + formatError(chatIntegrationSelectionsError);
-        container.append(section);
-        continue;
-      }
-      const label = addText(section, "label", "Connection for this chat", "chat-integration-override-label");
+      const instances = Array.isArray(item.instances) ? item.instances : [];
+      const instanceById = new Map(instances.map((instance) => [instance.instance_id, instance]));
       const select = document.createElement("select");
       select.dataset.chatIntegrationSelection = "true";
       select.dataset.toolPluginId = item.tool.plugin_id;
       select.dataset.toolComponentId = item.tool.component_id;
       select.dataset.integrationPluginId = item.integration.plugin_id;
       select.dataset.integrationComponentId = item.integration.component_id;
+
       const globalOption = document.createElement("option");
       globalOption.value = "";
-      globalOption.textContent = "Use global default" + (globalSelection.status === "selected" && globalSelection.instance_id ? " · " + globalSelection.instance_id : "");
+      globalOption.textContent = "Use global default" + (
+        globalSelection.status === "selected" && globalSelection.instance_id
+          ? " · " + globalSelection.instance_id
+          : ""
+      );
       select.append(globalOption);
-      for (const instance of item.instances || []) {
+
+      for (const instance of instances) {
         if (!instance.enabled || !instance.config_valid || instance.config_needs_migration) continue;
         const option = document.createElement("option");
         option.value = instance.instance_id;
         option.textContent = instance.instance_id;
         select.append(option);
       }
-      if (selection.source === "chat" && selection.instance_id && !selectedInstance) {
+
+      if (selection.source === "chat" && selection.instance_id && !instanceById.has(selection.instance_id)) {
         const stale = document.createElement("option");
         stale.value = selection.instance_id;
         stale.textContent = selection.instance_id + " · unavailable (saved override)";
         stale.disabled = true;
         select.append(stale);
       }
+
       select.value = selection.source === "chat" && selection.instance_id ? selection.instance_id : "";
-      select.disabled = !activeConversationId || item.tool?.status !== "ready" || item.integration?.status !== "ready";
-      label.append(select);
-      const note = addText(section, "small", activeConversationId
-        ? "This overrides the global default for this conversation only."
-        : "Save this chat before setting a connection override.", "muted compact");
-      section.append(label, note);
-      if (selection.source === "chat") {
-        const reset = addText(section, "button", "Use global default", "button quiet compact-button chat-integration-reset");
-        reset.type = "button";
-        reset.dataset.clearChatIntegrationSelection = "true";
-        reset.dataset.toolPluginId = item.tool.plugin_id;
-        reset.dataset.toolComponentId = item.tool.component_id;
-        reset.dataset.integrationPluginId = item.integration.plugin_id;
-        reset.dataset.integrationComponentId = item.integration.component_id;
-        reset.disabled = !activeConversationId;
+      // A saved conversation is sufficient to edit the override. Component
+      // readiness affects runtime use, not whether the user can change config.
+      select.disabled = !activeConversationId;
+      const selectionCell = document.createElement("div");
+      selectionCell.className = "chat-integration-table-control";
+      selectionCell.append(select);
+
+      const detail = document.createElement("small");
+      detail.className = "chat-integration-table-detail";
+      const sourceLabel = selection.source === "chat" ? "Chat override"
+        : selection.source === "global" ? "Global default"
+        : selection.source === "automatic" ? "Automatic selection"
+        : "No selection";
+      if (selection.status === "selected" && selection.instance_id) {
+        detail.textContent = "Currently using " + selection.instance_id + " · " + sourceLabel;
+      } else if (selection.status === "invalid_selection") {
+        detail.textContent = "Saved selection is invalid. Choose an enabled connection or use the global default. No fallback is being used.";
+      } else if (selection.status === "selection_required") {
+        detail.textContent = "Choose a connection. Multiple eligible connections are available.";
+      } else if (selection.status === "unavailable" || selection.status === "blocked") {
+        detail.textContent = selection.error || "No eligible connection is currently available.";
+      } else {
+        detail.textContent = selection.error || "No eligible connection is selected.";
       }
-      container.append(section);
+      if (!activeConversationId) {
+        detail.textContent += " Save this chat before setting an override.";
+      }
+      selectionCell.append(detail);
+
+      row.append(toolCell, integrationCell, selectionCell);
+      table.append(row);
     }
+    container.append(table);
   }
 
   async function saveChatIntegrationSelection(control, instanceId) {
