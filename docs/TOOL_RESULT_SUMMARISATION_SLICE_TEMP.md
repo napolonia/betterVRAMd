@@ -5,11 +5,27 @@
 
 ## Goal
 
-Resume the existing Tool-result summarisation work. Reuse the existing Context summary and persistence paths rather than creating a parallel pipeline.
+Persist Tool-call JSON summaries, but remove Tool-result summary persistence entirely. Tool-result summarisation is a transient Context Management operation used only when the original result cannot fit in the available model context and the originating Tool has `summary_enabled` enabled.
 
-Every dispatched model Tool call is saved as its own compact JSON summary when the durable Tool event is created. This call-JSON record is saved regardless of the Tool's `summary_enabled` preference. After the Tool executes, the effective per-Tool `summary_enabled` preference controls whether a completed result is summarised. The result summary is generated from the Tool result, saved separately against the same Tool call/event, and shown beside the call JSON in the existing Summary Catalog.
+The flow below is the authoritative design and supersedes the earlier Slice 3 design wherever it describes saving, displaying, looking up, reusing, or aggregating Tool-result summaries. Earlier implementation notes remain historical records, not requirements to preserve the old behaviour.
 
-When the existing message-summary aggregation strategy runs, its aggregation must include the saved Tool-call JSON and any saved Tool-result summaries alongside the existing historical message summaries. Do not change that strategy's trigger or ordering. The existing active Tool-result overflow-reduction path remains separate.
+## Intended flow
+
+1. **Inference → Tool call:** The model generates a Tool call.
+2. **Save Tool-call JSON summary:** Persist the Tool-call JSON as a summary associated with the owning chat. This is the persisted Tool summary.
+3. **Tool execution → Result:** The Tool executes and returns its result. Preserve the original result in canonical conversation history.
+4. **Context decision:**
+   - If the original result fits the available context, send the original result to the model unchanged.
+   - If it does not fit, check the originating Tool's effective `summary_enabled` setting.
+   - If enabled, generate a summary of the result and send that summary to the model for the current inference flow only.
+   - If disabled, follow the existing non-summary fallback behaviour.
+5. **Do not save Tool-result summaries.** They are transient Context Management output. Do not persist, publish, display as saved summaries, look up, reuse across turns, or include them in historical summary aggregation.
+
+**Persisted vs transient:**
+- **Tool-call JSON summary:** persisted and associated with the chat.
+- **Tool-result summary:** generated only when needed and enabled; used in the current inference flow; never persisted.
+
+If the model does not make a Tool call, there is no Tool-call JSON summary to save or display. The UI must not show an empty/missing Tool-call JSON summary state for a chat with no Tool-call event.
 
 ## Decisions and requirements
 
@@ -19,9 +35,12 @@ When the existing message-summary aggregation strategy runs, its aggregation mus
 - The setting belongs in **Menu → Toolbox → Settings → the list of Tools → that Tool's settings**. It is not a global setting and must not be placed in Chat Configure.
 - Keep this preference distinct from Tool enabled/disabled state, auto-start preferences, and ordinary Tool configuration.
 - Preserve the original Tool call and result in canonical conversation history. A summary is derived data and must never overwrite or replace the canonical source.
-- The Tool-call JSON summary is always saved for a dispatched model Tool call, independently of `summary_enabled`.
-- When `summary_enabled` is disabled for a Tool, do not generate or substitute a summary for its result.
-- Reuse the existing active Tool-result summary machinery where it is correct. Verify its contracts and current dormant/disabled state before activating it.
+- The Tool-call JSON summary is saved for a model-generated Tool call and belongs to the owning chat; it is independent of `summary_enabled`.
+- Do not create a Tool-call JSON summary when the model did not make a Tool call. Do not show a missing/empty Tool-call JSON summary state when no Tool-call event exists.
+- Send the original Tool result when it fits the available context.
+- Only when the original result does not fit, use the originating Tool's effective `summary_enabled` setting to decide whether to generate a transient result summary for the current inference flow.
+- Never persist, publish, display as a saved record, look up, reuse across turns, or aggregate Tool-result summaries.
+- If result summarisation is disabled, preserve the existing non-summary fallback behaviour.
 - Keep Tool-result summarisation separate from final assistant-response summarisation (Dedicated Summary / Strategy 3).
 - Toolbox owns the per-Tool preference and exposes its effective value. The Worker/Context Management owns deciding when and how to summarise a result. Toolbox does not prepare model context.
 - Do not silently drop or truncate protected Tool exchanges to make a request fit.
@@ -208,12 +227,14 @@ Result: **392 passed in 160.30s**. The previously reported 8 failures are resolv
 
 ### Slice 4 — End-to-end verification and documentation
 
-**Status:** Blocked until Slice 3 and Slice 3.b are complete and reviewed.
+**Status:** Revisit against the corrected intended flow above. The former requirement to persist Tool-result summaries is withdrawn.
 
-- [ ] Verify the original Tool call and Tool result are saved unchanged.
-- [ ] Verify opted-in completed Tool results have a separate saved summary linked to the correct Tool event.
-- [ ] Verify default-disabled and explicit Toolbox override behaviour.
-- [ ] Verify saved summaries appear in the Chat Summaries popup with the correct Tool identity.
+- [ ] Verify a model-generated Tool call saves its JSON summary against the owning chat before Tool execution, independently of `summary_enabled`.
+- [ ] Verify chats with no model-generated Tool call neither save a Tool-call JSON summary nor show an empty/missing Tool-call summary state in the UI.
+- [ ] Verify the original Tool result is sent unchanged when it fits the available context.
+- [ ] Verify an oversized result is summarised only when the originating Tool's effective `summary_enabled` is true, and that the generated summary is sent to the model transiently.
+- [ ] Verify disabled summarisation retains the existing non-summary fallback behaviour.
+- [ ] Verify no Tool-result summary is persisted, exposed as a saved Summary Catalog record, looked up, reused across turns, or included in historical summary aggregation.
 - [ ] Run the agreed targeted tests.
 - [ ] Reconcile permanent documentation and remove this temporary slice document only when its decisions and results have been transferred.
 
