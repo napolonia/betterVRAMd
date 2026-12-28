@@ -528,7 +528,17 @@ class IntegrationConfigStore:
         *,
         config: dict[str, Any] | None = None,
         enabled: bool = True,
+        max_instances_for_component: int | None = None,
     ) -> StoredIntegrationInstance:
+        if max_instances_for_component is not None and (
+            isinstance(max_instances_for_component, bool)
+            or not isinstance(max_instances_for_component, int)
+            or max_instances_for_component < 1
+        ):
+            raise IntegrationConfigError(
+                "invalid_instance_limit",
+                "Integration instance limit must be a positive integer.",
+            )
         instance = IntegrationInstance(ref, integration_type, enabled)
         config_value = _validate_config({} if config is None else config)
         try:
@@ -554,6 +564,16 @@ class IntegrationConfigStore:
                 }
                 if ref not in records and len(records) >= _MAX_INSTANCES:
                     raise IntegrationConfigError("too_many_instances", "Integration instance limit exceeded.")
+                if ref not in records and max_instances_for_component is not None:
+                    component_count = sum(
+                        1 for existing_ref in records
+                        if existing_ref.component == ref.component
+                    )
+                    if component_count >= max_instances_for_component:
+                        raise IntegrationConfigError(
+                            "integration_instance_cardinality_exceeded",
+                            "Integration component has reached its declared instance cardinality.",
+                        )
                 previous = records.get(ref)
                 record = StoredIntegrationInstance(
                     instance, config_value,
