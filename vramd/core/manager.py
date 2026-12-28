@@ -627,6 +627,8 @@ class VRAMdManager:
                     load_kwargs["context_size"] = startup_options["context_size"]
                 if "parallel_requests" in startup_options:
                     load_kwargs["parallel_requests"] = startup_options["parallel_requests"]
+                if "kv_cache_placement" in startup_options:
+                    load_kwargs["kv_cache_placement"] = startup_options["kv_cache_placement"]
                 self.load_model(name, **load_kwargs)
                 self._record_startup_initialization(
                     name, "sleeping", "sleeping",
@@ -804,6 +806,7 @@ class VRAMdManager:
         context_size: int | None = None,
         parallel_requests: int | None = None,
         threads: int | None = None,
+        kv_cache_placement: str | None = None,
     ) -> dict:
         """Estimate resources using the same launch options as a model worker."""
 
@@ -817,6 +820,8 @@ class VRAMdManager:
                 load_updates["worker_max_parallel_requests"] = parallel_requests
             if threads is not None:
                 load_updates["threads"] = threads
+            if kv_cache_placement is not None:
+                load_updates["kv_cache_placement"] = kv_cache_placement
             if load_updates:
                 # Validate overrides without changing the manager's global config.
                 VRAMdConfig.model_validate({
@@ -833,6 +838,10 @@ class VRAMdManager:
             )
             effective_threads = self.config.threads if threads is None else threads
             effective_gpu = self.config.gpu_offload if gpu is None else gpu
+            effective_kv_cache_placement = (
+                self.config.kv_cache_placement
+                if kv_cache_placement is None else kv_cache_placement
+            )
 
             budget = self.get_resource_budget()
             estimate = self.lifecycle.select_model_configuration(
@@ -842,6 +851,7 @@ class VRAMdManager:
                 context_size=effective_context_size,
                 parallel_requests=effective_parallel_requests,
                 threads=effective_threads,
+                kv_cache_placement=effective_kv_cache_placement,
             )
             result = self.memory_estimator.to_dict(estimate)
             result["worker_options"] = {
@@ -849,6 +859,7 @@ class VRAMdManager:
                 "context_size": effective_context_size,
                 "parallel_requests": effective_parallel_requests,
                 "threads": effective_threads,
+                "kv_cache_placement": effective_kv_cache_placement,
             }
             return result
         
@@ -956,6 +967,7 @@ class VRAMdManager:
         context_size: int | None = None,
         parallel_requests: int | None = None,
         threads: int | None = None,
+        kv_cache_placement: str | None = None,
         progress_callback=None,
     ) -> str:
         """Load or wake a model without submitting an inference request."""
@@ -985,6 +997,8 @@ class VRAMdManager:
                 load_updates["worker_max_parallel_requests"] = parallel_requests
             if threads is not None:
                 load_updates["threads"] = threads
+            if kv_cache_placement is not None:
+                load_updates["kv_cache_placement"] = kv_cache_placement
             if load_updates:
                 # Validate per-model launch settings without mutating the
                 # application's global configuration.
@@ -1010,6 +1024,8 @@ class VRAMdManager:
                 load_options["parallel_requests"] = parallel_requests
             if threads is not None:
                 load_options["threads"] = threads
+            if kv_cache_placement is not None:
+                load_options["kv_cache_placement"] = kv_cache_placement
             if callable(progress_callback):
                 load_options["progress_callback"] = progress_callback
             backend = self.lifecycle.load_model(**load_options)
@@ -3311,7 +3327,7 @@ class VRAMdManager:
             raise TypeError("startup initialization preference must be a boolean")
         if options is not None:
             if not isinstance(options, dict) or set(options) - {
-                "gpu", "context_size", "parallel_requests"
+                "gpu", "context_size", "parallel_requests", "kv_cache_placement"
             }:
                 raise ValueError("invalid startup initialization options")
             config_updates = {}
@@ -3321,6 +3337,8 @@ class VRAMdManager:
                 config_updates["context_size"] = options["context_size"]
             if "parallel_requests" in options:
                 config_updates["worker_max_parallel_requests"] = options["parallel_requests"]
+            if "kv_cache_placement" in options:
+                config_updates["kv_cache_placement"] = options["kv_cache_placement"]
             VRAMdConfig.model_validate({
                 **self.config.model_dump(mode="python"),
                 **config_updates,
