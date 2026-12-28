@@ -417,9 +417,12 @@ class LifecycleController:
             return getattr(self, "_model_kv_cache_placement", {}).get(name)
 
     def get_model_context_size(self, name: str) -> int | None:
-        """Return the retained Worker's effective context, then the saved selection."""
+        """Return a retained Worker's effective context, then the saved selection."""
         with self._lock:
-            worker = self._worker_for(name, create=False)
+            # Only a Worker explicitly retained in the pool is authoritative here.
+            # The legacy self.worker fallback may expose an unrelated/default config.
+            pool = getattr(self, "worker_pool", None)
+            worker = pool.get(name) if pool is not None else None
             worker_config = (
                 getattr(worker, "config", None)
                 if worker is not None and getattr(worker, "is_running", False)
