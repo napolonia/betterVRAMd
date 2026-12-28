@@ -53,6 +53,12 @@ def test_model_context_size_is_available_without_a_retained_worker(controller):
     assert controller.get_model_context_size("example") == 4096
 
 
+def test_model_kv_cache_placement_is_available_without_a_retained_worker(controller):
+    controller._model_kv_cache_placement = {"example": "ram"}
+
+    assert controller.get_model_kv_cache_placement("example") == "ram"
+
+
 def test_internal_worker_unload_preserves_model_gpu_policy_for_recovery(controller):
     worker = SimpleNamespace(
         process=object(),
@@ -66,6 +72,7 @@ def test_internal_worker_unload_preserves_model_gpu_policy_for_recovery(controll
     controller._model_gpu_layers = {"example": 4}
     controller._model_gpu_policy = {"example": "off"}
     controller._model_context_size = {"example": 4096}
+    controller._model_kv_cache_placement = {"example": "ram"}
     controller._model_multimodal_admission = {}
     controller._model_last_used = {}
     controller._worker_for = lambda _name, create=False: worker
@@ -75,15 +82,18 @@ def test_internal_worker_unload_preserves_model_gpu_policy_for_recovery(controll
     assert worker.process is None
     assert controller.get_model_gpu_policy("example") == "off"
     assert controller.get_model_context_size("example") == 4096
+    assert controller.get_model_kv_cache_placement("example") == "ram"
 
 
 def test_explicit_unload_clears_model_gpu_policy(controller):
     controller._model_gpu_policy = {"example": "off"}
     controller._model_context_size = {"example": 4096}
+    controller._model_kv_cache_placement = {"example": "ram"}
 
     assert controller.unload_model("example") == "example"
     assert controller.get_model_gpu_policy("example") is None
     assert controller.get_model_context_size("example") is None
+    assert controller.get_model_kv_cache_placement("example") is None
 
 
 def _budget():
@@ -415,7 +425,8 @@ def test_failed_retained_wake_falls_back_to_full_reload(controller):
     assert backend is recovered_backend
     controller.shutdown.assert_called_once_with()
     controller._load_with_recovery.assert_called_once_with(
-        name="example", budget=budget, gpu="auto", parallel_requests=1
+        name="example", budget=budget, gpu="auto", parallel_requests=1,
+        kv_cache_placement="gpu"
     )
 
 
@@ -965,6 +976,7 @@ def test_explicit_lifecycle_load_uses_shared_prepare_path(controller):
         context_size=2048,
         parallel_requests=1,
         threads=4,
+        kv_cache_placement="gpu",
     )
 
 
@@ -1790,7 +1802,8 @@ def test_mmproj_wake_reconstruction_failure_quarantines_and_reloads_pool_worker(
     assert pool.get("example") is None
     controller.cache.unload.assert_called_once_with("example")
     controller._load_with_recovery.assert_called_once_with(
-        name="example", budget=budget, gpu="auto", parallel_requests=1
+        name="example", budget=budget, gpu="auto", parallel_requests=1,
+        kv_cache_placement="gpu"
     )
 
 
@@ -2182,7 +2195,8 @@ def test_failed_retained_wake_falls_back_to_full_reload(controller):
     assert backend is recovered_backend
     controller.shutdown.assert_called_once_with()
     controller._load_with_recovery.assert_called_once_with(
-        name="example", budget=budget, gpu="auto", parallel_requests=1
+        name="example", budget=budget, gpu="auto", parallel_requests=1,
+        kv_cache_placement="gpu"
     )
 
 
@@ -2506,6 +2520,7 @@ def test_explicit_lifecycle_load_uses_shared_prepare_path(controller):
         context_size=2048,
         parallel_requests=1,
         threads=4,
+        kv_cache_placement="gpu",
     )
 
 
@@ -3331,7 +3346,8 @@ def test_mmproj_wake_reconstruction_failure_quarantines_and_reloads_pool_worker(
     assert pool.get("example") is None
     controller.cache.unload.assert_called_once_with("example")
     controller._load_with_recovery.assert_called_once_with(
-        name="example", budget=budget, gpu="auto", parallel_requests=1
+        name="example", budget=budget, gpu="auto", parallel_requests=1,
+        kv_cache_placement="gpu"
     )
 
 
@@ -3969,6 +3985,7 @@ def test_explicit_lifecycle_load_uses_shared_prepare_path(controller):
         context_size=2048,
         parallel_requests=1,
         threads=4,
+        kv_cache_placement="gpu",
     )
 
 
@@ -5182,7 +5199,8 @@ def test_failed_retained_wake_falls_back_to_full_reload(controller):
     assert backend is recovered_backend
     controller.shutdown.assert_called_once_with()
     controller._load_with_recovery.assert_called_once_with(
-        name="example", budget=budget, gpu="auto", parallel_requests=1
+        name="example", budget=budget, gpu="auto", parallel_requests=1,
+        kv_cache_placement="gpu"
     )
 
 
@@ -5506,6 +5524,7 @@ def test_explicit_lifecycle_load_uses_shared_prepare_path(controller):
         context_size=2048,
         parallel_requests=1,
         threads=4,
+        kv_cache_placement="gpu",
     )
 
 
@@ -5555,6 +5574,7 @@ def test_force_bypasses_projector_mismatch_but_still_checks_vram(controller):
         context_size=None,
         parallel_requests=1,
         threads=None,
+        kv_cache_placement="gpu",
         exact_gpu_layers=4,
     )
     controller.worker.wake_model.assert_not_called()
@@ -6321,7 +6341,8 @@ def test_mmproj_wake_reconstruction_failure_quarantines_and_reloads_pool_worker(
     assert pool.get("example") is None
     controller.cache.unload.assert_called_once_with("example")
     controller._load_with_recovery.assert_called_once_with(
-        name="example", budget=budget, gpu="auto", parallel_requests=1
+        name="example", budget=budget, gpu="auto", parallel_requests=1,
+        kv_cache_placement="gpu"
     )
 
 
