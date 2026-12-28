@@ -258,7 +258,9 @@ Both aggregate reduction and ordinary history trimming affect only the current i
 
 ### 6.5 Tool material
 
-Tool definitions, assistant Tool-call messages, Tool results, and protocol metadata remain context-bearing material and are accounted for by native candidate formatting and measurement. The production Worker disables the legacy active-Tool-result summarization path. Active-turn protocol material is not summarized or partially removed by Strategy 1 or Strategy 3; ordinary history trimming targets eligible historical material only.
+Tool definitions, assistant Tool-call messages, Tool results, and protocol metadata remain context-bearing material and are accounted for by native candidate formatting and measurement. Strategy 1 and Strategy 3 do not summarize active-turn Tool protocol material, and ordinary history trimming targets eligible historical material only.
+
+Tool-result reduction is a separate, final optional overflow path. After eligible historical context has been reduced, Context may replace the model-facing content of a completed active-turn Tool result with a transient summary only when the originating Tool's effective `summary_enabled` preference is `true`. If the result already fits, it is sent unchanged. The summary is generated from the pinned original result and changes only the current inference candidate; canonical Tool messages and durable Tool events remain unchanged. The summary is never persisted, displayed as a saved summary, reused across turns, or included in historical aggregation. If the preference is disabled or generation fails, the original result remains and the ordinary budget failure behavior applies.
 
 ### 6.6 Strategy 2 — map/reduce (inactive)
 
@@ -270,11 +272,12 @@ The implemented order is:
 
 1. Build the current stage candidate with the full current user message and required active-turn material.
 2. Look up valid historical per-message summaries when Strategy 1 is enabled.
-3. If Strategy 3 is enabled, replace represented historical messages with one deterministic aggregate; leave the current user message separate.
+3. If Strategy 3 is enabled, replace represented historical messages with one deterministic aggregate; leave the current user message separate. Include persisted Tool-call JSON summaries at their originating assistant-message positions.
 4. Ask the native route to format and measure the complete candidate.
 5. If over budget, remove the oldest aggregate entry and remeasure while aggregate entries remain.
 6. If still over budget, remove the oldest eligible historical message using the configured history-retention policy and remeasure.
-7. Submit only when the native-measured candidate fits the usable budget and native hard limit; otherwise fail before inference submission.
+7. If the candidate still overflows after eligible historical history has been reduced, attempt the final optional active-Tool-result reduction for completed results whose effective per-Tool `summary_enabled` preference is true. Generate from pinned original results, substitute transiently, and remeasure.
+8. Submit only when the native-measured candidate fits the usable budget and native hard limit; otherwise fail before inference submission.
 
 Summary generation for the current user message is a separate one-message pre-inference operation. Final assistant summary generation occurs after a completed inference response and is persisted against the canonical assistant message.
 
@@ -291,8 +294,9 @@ For every resume:
 - Include any required Tool protocol metadata and enabled Tool definitions.
 - Recalculate the complete formatted request and generation reserve.
 - Compact only eligible completed history outside the active exchange.
-- Preserve call/result pairing, identifiers, status, protocol structure, and ordering. The model-facing content of an eligible completed Tool result may use a validated summary under the shared summary contract; the original full result remains preserved.
-- Re-summarize from the preserved original result when a later stage needs detail not present in the current summary, using the same bounded summary mechanism rather than a separate retrieval Tool.
+- Preserve call/result pairing, identifiers, status, protocol structure, and ordering. If the original result fits, send it unchanged. Only after eligible historical context reduction still leaves an overflow may a completed result be summarised, and only when its originating Tool's effective `summary_enabled` preference is true.
+- Generate a transient summary from the pinned original result and original call arguments. Substitute it only in the current inference candidate; never persist, publish, display as a saved record, look up, reuse across turns, or aggregate Tool-result summaries.
+- If a later stage needs another reduction, generate again from the preserved original result, not from an earlier summary. If summarisation is disabled or fails, preserve the original result and continue the existing non-summary fallback.
 - Validate before backend submission.
 
 This must support any number of Tool-call/pause/result/resume cycles. Do not special-case the second Tool call or assume the request size from the previous inference remains valid.
@@ -360,6 +364,8 @@ Summary publication verifies that the canonical source message still matches the
 
 A Chat remains usable when summaries are missing or stale. Inference preparation uses the available valid summaries and the configured request-only trimming path; it does not require a conversation-level summary record.
 
+Persisted Tool-call JSON summaries live in `conversation_tool_call_summaries`, associated with the durable Tool event and owning conversation. Their source digest binds the Tool event, call ID, Tool name, and original arguments. They are created only for model-generated Tool calls, independently of `summary_enabled`, and are included in historical aggregation at the originating assistant-message position. Tool-result summaries have no persistence table or saved-summary lookup path; they exist only in the active Context session while preparing the current logical turn.
+
 ## 12. Implementation status and progression
 
 The P8 Context implementation is delivered through the following verified layers:
@@ -367,9 +373,10 @@ The P8 Context implementation is delivered through the following verified layers
 1. **P8.3/P8.4 — native Context stage preparation and validation:** the native route and Worker exchange correlated preparation/validation events and accept, revise, or fail decisions. The complete route is rerun and remeasured after a candidate revision.
 2. **P8.5 / Strategy 0 — managed budgeting and oldest-first request-only trimming:** every persistent managed model-turn stage is checked against native measurements, output reserve, and the configured safety margin. One oldest eligible historical message is removed per ordinary trim revision.
 3. **P8.6 / Strategy 1 — per-message summaries:** the incoming current user message may be summarized before inference; a completed final assistant response may be summarized after inference. Individual summaries are persisted separately with source-fingerprint validation.
-4. **Strategy 3 — deterministic aggregation:** available historical per-message summaries are combined in application code into one ephemeral inference-context message. No model call or aggregate persistence is involved.
+4. **Strategy 3 — deterministic aggregation:** available historical per-message summaries and persisted Tool-call JSON summaries are combined in application code into one ephemeral inference-context message in conversation order. No model call or aggregate persistence is involved.
+5. **Tool-result overflow reduction:** completed active-turn Tool results may be replaced in the inference candidate by transient summaries when the original candidate still overflows after eligible history reduction and the originating Tool's effective `summary_enabled` preference is true. The original result remains canonical; the summary is never persisted or reused across turns.
 
-The production Worker disables the legacy historical-range/active-Tool summarization path. Strategy 2 map/reduce remains retained but inactive. Summary quality and inference-presentation refinements are deferred.
+Strategy 2 map/reduce remains retained but inactive. Summary quality and inference-presentation refinements are deferred.
 
 Implementation navigation and the latest recorded user-run acceptance evidence are maintained in [IMPLEMENTATION.md](IMPLEMENTATION.md) and [TESTING.md](TESTING.md). The P8 TEMP investigation/slice documents have been retired after reconciliation.
 
@@ -381,7 +388,7 @@ The following are not part of the delivered P8 implementation:
 - Model-generated global conversation summaries.
 - Historical summary backfill for messages that have no saved per-message summary.
 - Chunking or retrying an oversized individual per-message summary request.
-- Active Tool-result summarization or rewriting.
+- Persisted/proactive Tool-result summaries, cross-turn Tool-result summary reuse, and Tool-result summary aggregation.
 - Relevance-based retrieval, embeddings, vector stores, or automatic Library injection.
 - Further refinement of summary content quality and model interpretation of the aggregate's `#n` references.
 
@@ -508,7 +515,7 @@ For each inference stage, the native route processes and measures the complete c
 
 When the summary strategies are enabled, historical per-message summaries may be substituted and, when Strategy 3 is enabled, aggregated into one temporary context message. If the candidate remains over budget, Context removes the oldest aggregate entry and requests a fresh native measurement. Once the aggregate is exhausted, ordinary Strategy 0 history trimming removes the oldest eligible historical message and remeasures after each revision.
 
-The current user message and active-turn Tool protocol remain separate from the historical aggregate and are not ordinary history-trim targets. The production Worker does not summarize active Tool results. If required current/active-turn content cannot fit after eligible historical material is removed, preparation fails before inference submission.
+The current user message and active-turn Tool protocol remain separate from the historical aggregate and are not ordinary history-trim targets. If the candidate still overflows after eligible historical material is removed, Context may apply the final optional Tool-result reduction described in Sections 6.5 and 7. It summarises only completed results from opted-in Tools, uses the pinned original source, and changes only the current inference candidate. If that path is disabled, fails, or still cannot make the candidate fit, preparation fails before inference submission.
 
 ### 16.4 Stage provenance and correlation
 
@@ -642,7 +649,7 @@ When preparing a later inference context, valid saved summaries are available as
 
 ### Strategy 3: deterministic aggregation
 
-When enabled alongside Strategy 1, Context Management loads the available summaries for eligible historical user/assistant messages and combines them without invoking the model. It replaces the many historical message representations with one derived user-role context message. The canonical conversation and individual summary records remain unchanged.
+When enabled alongside Strategy 1, Context Management loads the available summaries for eligible historical user/assistant messages and persisted Tool-call JSON summaries, then combines them without invoking the model. Tool-call JSON summaries appear in conversation order at their originating assistant-message positions. The aggregate replaces the many historical message representations with one derived user-role context message. The canonical conversation and individual summary records remain unchanged.
 
 The aggregate has three independently populated sections:
 
