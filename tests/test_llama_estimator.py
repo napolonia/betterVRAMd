@@ -471,7 +471,7 @@ def test_estimate_uses_system_ram_kv_cache_option(tmp_path, monkeypatch):
         "vramd.models.llama_estimator.subprocess.run",
         fake_run,
     )
-    estimator.estimate(
+    estimate = estimator.estimate(
         model,
         context_size=4096,
         gpu_layers=8,
@@ -479,6 +479,7 @@ def test_estimate_uses_system_ram_kv_cache_option(tmp_path, monkeypatch):
         kv_cache_placement="ram",
     )
 
+    assert estimate["kv_cache_placement"] == "ram"
     command = captured["command"]
     assert "--no-kv-offload" in command
     assert "--kv-offload" not in command
