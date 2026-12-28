@@ -739,17 +739,19 @@
       void refresh();
     }
     if (selected === "tools") {
-      const toolboxViews = ["toolbox-manage", "toolbox-settings"];
+      const toolboxViews = ["toolbox-manage", "toolbox-integrations", "toolbox-settings"];
       const selectedToolboxView = toolboxViews.includes(selectedAnchor) ? selectedAnchor : "toolbox-manage";
       for (const panel of document.querySelectorAll("[data-toolbox-subview]")) {
         panel.hidden = panel.dataset.toolboxSubview !== selectedToolboxView;
       }
       byId("tools-page-title").textContent = ({
         "toolbox-manage": "Manage",
+        "toolbox-integrations": "Integrations",
         "toolbox-settings": "Settings",
       })[selectedToolboxView];
       activeViewAnchor = selectedToolboxView;
       if (selectedToolboxView === "toolbox-manage") void refreshToolboxManage();
+      if (selectedToolboxView === "toolbox-integrations") void refreshToolboxIntegrations();
       if (selectedToolboxView === "toolbox-settings") void refreshToolboxSettings();
     }
     if (selected === "terminal") void refreshTerminal(true);
@@ -1854,6 +1856,267 @@
     } finally {
       button.disabled = false;
     }
+  });
+
+  let toolboxIntegrationComponents = [];
+  let toolboxIntegrationSequence = 0;
+
+  function buildIntegrationConfigFields(schema, initial = {}) {
+    const section = toolboxElement("section", "toolbox-plugin-settings");
+    const properties = schema && typeof schema.properties === "object" && schema.properties
+      ? schema.properties : {};
+    const required = new Set(Array.isArray(schema?.required) ? schema.required : []);
+    const fields = Object.entries(properties);
+    if (!fields.length) {
+      section.append(toolboxElement("p", "muted compact", "This Integration declares no non-secret configuration fields."));
+      return {section, collect: () => ({})};
+    }
+    for (const [key, property] of fields) {
+      if (!property || typeof property !== "object") continue;
+      const label = toolboxElement("label", "toolbox-plugin-setting");
+      label.append(toolboxElement("span", "toolbox-plugin-setting-title", property.title || key));
+      let input;
+      const current = Object.prototype.hasOwnProperty.call(initial, key) ? initial[key] : property.default;
+      if (property.type === "boolean") {
+        input = document.createElement("input");
+        input.type = "checkbox";
+        input.checked = current === true;
+      } else if (Array.isArray(property.enum) && property.enum.length) {
+        input = document.createElement("select");
+        for (const choice of property.enum) {
+          const option = document.createElement("option");
+          option.value = String(choice);
+          option.textContent = String(choice);
+          input.append(option);
+        }
+        if (current !== undefined && current !== null) input.value = String(current);
+      } else if (property.type === "integer" || property.type === "number") {
+        input = document.createElement("input");
+        input.type = "number";
+        if (property.type === "integer") input.step = "1";
+        if (typeof property.minimum === "number") input.min = String(property.minimum);
+        if (typeof property.maximum === "number") input.max = String(property.maximum);
+        if (current !== undefined && current !== null) input.value = String(current);
+      } else if (property.type === "string") {
+        input = document.createElement("input");
+        input.type = "text";
+        if (typeof property.minLength === "number") input.minLength = property.minLength;
+        if (typeof property.maxLength === "number") input.maxLength = property.maxLength;
+        if (current !== undefined && current !== null) input.value = String(current);
+      } else {
+        input = document.createElement("textarea");
+        input.rows = 3;
+        input.value = current === undefined ? (property.type === "array" ? "[]" : "{}") : JSON.stringify(current, null, 2);
+        input.dataset.integrationJsonValue = "true";
+      }
+      input.dataset.integrationConfigKey = key;
+      input.dataset.integrationConfigType = property.type || "json";
+      input.required = required.has(key);
+      label.append(input);
+      if (property.description) label.append(toolboxElement("small", "muted compact", property.description));
+      section.append(label);
+    }
+    return {
+      section,
+      collect: (form) => {
+        const config = {};
+        for (const input of form.querySelectorAll("[data-integration-config-key]")) {
+          const key = input.dataset.integrationConfigKey;
+          const type = input.dataset.integrationConfigType;
+          if (input.type === "checkbox") config[key] = input.checked;
+          else if (input.type === "number") {
+            if (input.value !== "") config[key] = type === "integer" ? Number.parseInt(input.value, 10) : Number(input.value);
+          } else if (input.dataset.integrationJsonValue === "true") {
+            if (input.value.trim()) {
+              try { config[key] = JSON.parse(input.value); }
+              catch { throw new Error("The value for " + key + " must be valid JSON."); }
+            }
+          } else if (input.value !== "") {
+            const choice = (properties[key]?.enum || []).find((item) => String(item) === input.value);
+            config[key] = choice === undefined ? input.value : choice;
+          }
+        }
+        return config;
+      },
+    };
+  }
+
+  function renderToolboxIntegrations() {
+    const list = byId("toolbox-integration-list");
+    const status = byId("toolbox-integrations-status");
+    if (!list) return;
+    list.replaceChildren();
+    if (!toolboxIntegrationComponents.length) {
+      addText(list, "p", "No installed Integration components were found. Install a plugin that declares an Integration in Manage.", "muted compact");
+      if (status) status.textContent = "No Integration components are installed.";
+      return;
+    }
+    const readyCount = toolboxIntegrationComponents.filter((item) => !item.readiness_error).length;
+    const instanceCount = toolboxIntegrationComponents.reduce((sum, item) => sum + item.instances.length, 0);
+    if (status) status.textContent = toolboxIntegrationComponents.length + " Integration components · "
+      + readyCount + " ready · " + instanceCount + " configured connection(s)";
+    for (const item of toolboxIntegrationComponents) {
+      const component = item.component;
+      const card = toolboxElement("section", "toolbox-integration-component");
+      const heading = toolboxElement("div", "toolbox-integration-heading");
+      const identity = toolboxElement("div", "toolbox-settings-tool-identity");
+      identity.append(
+        toolboxElement("strong", "", component.name || component.id),
+        toolboxElement("small", "", item.plugin.name || item.plugin.id + " · " + component.id + " · " + (component.integration_type || "Integration"))
+      );
+      heading.append(identity, toolboxElement(
+        "span",
+        "toolbox-settings-tool-state",
+        item.readiness_error ? "Not ready" : "Ready"
+      ));
+      card.append(heading);
+      if (component.description) card.append(toolboxElement("p", "muted compact", component.description));
+      if (item.readiness_error) {
+        card.append(toolboxElement("p", "toolbox-warning", item.readiness_error));
+        card.append(toolboxElement("p", "muted compact", "Enable this Integration and resolve its declared dependencies before managing its connections."));
+      } else {
+        for (const instance of item.instances) {
+          const row = toolboxElement("article", "toolbox-integration-instance");
+          const instanceHeading = toolboxElement("div", "toolbox-integration-heading");
+          instanceHeading.append(
+            toolboxElement("strong", "", instance.instance_id),
+            toolboxElement("span", "toolbox-settings-tool-state", instance.enabled ? "Enabled" : "Disabled")
+          );
+          row.append(instanceHeading);
+          if (!instance.config_valid) {
+            row.append(toolboxElement("p", "toolbox-warning", "Configuration is invalid: " + (instance.config_issues || []).join(" ")));
+          } else if (instance.config_needs_migration) {
+            row.append(toolboxElement("p", "toolbox-warning", "Configuration needs migration before this connection can be used."));
+          } else if (Object.keys(instance.config || {}).length) {
+            row.append(toolboxElement("pre", "toolbox-integration-config-preview", JSON.stringify(instance.config, null, 2)));
+          } else {
+            row.append(toolboxElement("p", "muted compact", "No configuration values."));
+          }
+          card.append(row);
+        }
+        const cardinality = component.instances?.cardinality === "single" ? "single" : "multiple";
+        if (cardinality === "single" && item.instances.length) {
+          card.append(toolboxElement("p", "muted compact", "This Integration allows one configured instance."));
+        } else {
+          const add = toolboxElement("details", "toolbox-integration-add");
+          add.append(toolboxElement("summary", "", "Add connection"));
+          const form = toolboxElement("form", "toolbox-integration-form");
+          form.dataset.integrationOperation = "create";
+          form.dataset.pluginId = item.plugin.id;
+          form.dataset.componentId = component.id;
+          const nameLabel = toolboxElement("label", "toolbox-plugin-setting");
+          nameLabel.append(toolboxElement("span", "toolbox-plugin-setting-title", "Connection name"));
+          const nameInput = document.createElement("input");
+          nameInput.type = "text";
+          nameInput.required = true;
+          nameInput.minLength = 1;
+          nameInput.maxLength = 64;
+          nameInput.pattern = "[A-Za-z0-9][A-Za-z0-9._-]{0,63}";
+          nameInput.placeholder = "e.g. personal or work";
+          nameInput.dataset.integrationInstanceId = "true";
+          nameLabel.append(nameInput);
+          form.append(nameLabel);
+          const fields = buildIntegrationConfigFields(component.config_schema || {}, {});
+          form.append(fields.section);
+          const enabledLabel = toolboxElement("label", "toolbox-global-toggle");
+          const enabled = document.createElement("input");
+          enabled.type = "checkbox";
+          enabled.checked = true;
+          enabled.dataset.integrationEnabled = "true";
+          enabledLabel.append(enabled, toolboxElement("span", "", "Enable this connection"));
+          form.append(enabledLabel);
+          const submit = toolboxElement("button", "button primary compact-button", "Create connection");
+          submit.type = "submit";
+          form.append(submit);
+          add.append(form);
+          card.append(add);
+        }
+      }
+      list.append(card);
+    }
+  }
+
+  async function refreshToolboxIntegrations() {
+    const sequence = ++toolboxIntegrationSequence;
+    const status = byId("toolbox-integrations-status");
+    const refresh = byId("toolbox-integrations-refresh");
+    if (status) status.textContent = "Loading Integration components and connections…";
+    if (refresh) refresh.disabled = true;
+    try {
+      const response = await api("/v1/plugins");
+      const plugins = Array.isArray(response.data) ? response.data : [];
+      const components = plugins.flatMap((plugin) =>
+        (plugin.manifest?.components || [])
+          .filter((component) => component.type === "integration")
+          .map((component) => ({plugin, component}))
+      );
+      const rows = await Promise.all(components.map(async ({plugin, component}) => {
+        const query = new URLSearchParams({plugin_id: plugin.id, component_id: component.id});
+        try {
+          const result = await api("/v1/plugins/integrations/instances?" + query.toString());
+          return {plugin, component, instances: Array.isArray(result.data) ? result.data : [], readiness_error: null};
+        } catch (error) {
+          return {plugin, component, instances: [], readiness_error: formatError(error)};
+        }
+      }));
+      if (sequence !== toolboxIntegrationSequence) return;
+      toolboxIntegrationComponents = rows;
+      renderToolboxIntegrations();
+    } catch (error) {
+      if (sequence !== toolboxIntegrationSequence) return;
+      if (status) status.textContent = "Could not load Integration connections: " + formatError(error);
+    } finally {
+      if (sequence === toolboxIntegrationSequence && refresh) refresh.disabled = false;
+    }
+  }
+
+  async function submitToolboxIntegrationForm(form) {
+    const operation = form.dataset.integrationOperation;
+    const pluginId = form.dataset.pluginId;
+    const componentId = form.dataset.componentId;
+    const idInput = form.querySelector("[data-integration-instance-id]");
+    const submit = form.querySelector('button[type="submit"]');
+    const item = toolboxIntegrationComponents.find((entry) =>
+      entry.plugin.id === pluginId && entry.component.id === componentId
+    );
+    if (!item || !idInput) return;
+    const instanceId = idInput.value.trim();
+    let config;
+    try {
+      const schema = item.component.config_schema || {};
+      config = buildIntegrationConfigFields(schema, {}).collect(form);
+    } catch (error) {
+      failOperationFeedback(beginOperationFeedback("Integration configuration", "Checking connection configuration…"), error);
+      return;
+    }
+    if (submit) submit.disabled = true;
+    const operationId = beginOperationFeedback("Integration connection", "Creating " + instanceId + " for " + componentId + "…");
+    try {
+      await api("/v1/plugins/integrations/instances", {
+        method: "POST",
+        body: JSON.stringify({
+          plugin_id: pluginId,
+          component_id: componentId,
+          instance_id: instanceId,
+          config,
+          enabled: form.querySelector("[data-integration-enabled]")?.checked !== false,
+        }),
+      });
+      await refreshToolboxIntegrations();
+      completeOperationFeedback(operationId, "Integration connection " + instanceId + " created.");
+    } catch (error) {
+      failOperationFeedback(operationId, error);
+    } finally {
+      if (submit) submit.disabled = false;
+    }
+  }
+
+  byId("toolbox-integrations-refresh")?.addEventListener("click", () => void refreshToolboxIntegrations());
+  document.addEventListener("submit", (event) => {
+    const form = event.target instanceof HTMLFormElement ? event.target : null;
+    if (!form?.matches("[data-integration-operation='create']")) return;
+    event.preventDefault();
+    void submitToolboxIntegrationForm(form);
   });
 
   let toolboxSettingsRows = [];
