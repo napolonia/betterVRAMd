@@ -402,7 +402,9 @@ Selection precedence is chat-specific override, then global default, then automa
 
 The API in `vramd/api/server.py` exposes list, create, inspect, complete-replacement update, and removal operations for Integration instances. It derives the Integration type and cardinality from the installed component manifest, requires the component to be enabled and dependency-ready for writes, and rejects unsupported list-filter combinations. `single` cardinality is checked at the API boundary and enforced again atomically by `IntegrationConfigStore.put_instance`, preventing concurrent writes from exceeding the declared limit. Update preserves existing credential bindings while replacing non-secret configuration and enabled state. API responses omit credential-binding names and opaque references. Active-use leases block update/removal; removal prunes global selections and per-chat overrides that referenced the instance in the same store transaction.
 
-Field-level chat configuration-value overlays and the Toolbox UI for creating/configuring Integration instances and managing connections remain open.
+The Toolbox **Integrations** subview provides the user-facing instance-management experience. It discovers installed manifest-declared Integration components, displays readiness and configured connections, and creates named instances using fields generated exclusively from the component's declared `config_schema`. Existing instances display enabled/disabled state, schema validity/migration state, validation issues, and non-secret configuration. Each connection can be enabled or disabled independently; updates preserve the existing configuration. The UI respects manifest cardinality: a single-cardinality component cannot add another connection, while a multiple-cardinality component can create additional named instances. The API remains authoritative for validation and cardinality.
+
+The subview is separate from Manage's package lifecycle and Settings' global Tool preferences. It does not execute package-authored UI or code. Global default/per-chat Integration instance selection UI and field-level chat-specific configuration-value overlays remain open.
 
 Integration configuration schemas use JSON Schema Draft 2020-12. Defaults are applied only during explicit writes or migration, not silently on reads. The store fingerprints the normalized schema; a changed/missing fingerprint requires an explicit migration even if existing values still validate. Migration is blocked while the instance is in use, and failed migration preserves the prior record. Plugin-supplied migration code is not executed.
 
@@ -610,6 +612,7 @@ The Integration configuration and credential foundation was user-validated throu
 | Schema-aware writes, explicit defaults, non-destructive reads and invalidity reporting | 51 passed |
 | Schema fingerprints and explicit, atomic migration | 55 passed |
 | Integration instance management API and atomic cardinality enforcement | 4 passed |
+| Toolbox Integrations UI navigation, schema-driven connection creation, readiness/cardinality, enablement, and presentation regressions | 22 passed; user browser-validated |
 | Plugin-scoped credential bindings and short-lived resolution bundles | 52 passed |
 | Bounded private credential frame and process-bound channel contract | 64 passed |
 | Immutable sandbox policy and global/per-plugin resolution semantics | 39 passed |
@@ -676,7 +679,7 @@ Focused tests cover Integration process lifecycle, API endpoint injection, and t
 The plugin foundation and tested native Worker path are implemented, but the broader agreed first milestone is not complete. The following capabilities remain open:
 
 - **Integration connection implementations:** additional built-in and direct HTTP/API adapters remain future work. The native MCP STDIO client, persistent Integration connection management, MCP capability mapping, generic Service endpoint injection, and Service dependency lifetime are implemented and wired into authorized Tool dispatch for the installed Web Search path.
-- **Integration configuration experience:** Toolbox UI for creating/configuring Integration instances and connections, selecting among multiple eligible instances, and field-level chat-specific configuration overlays. Chat-specific Integration instance selection is implemented; configuration-value overlays are not.
+- **Integration configuration experience:** the Toolbox Integrations subview for creating/configuring named Integration instances and managing their enabled state is implemented and user-verified. Global default/per-chat instance selection UI remains open; chat-specific instance selection is implemented in the underlying configuration model. Field-level configuration-value overlays are not implemented.
 - **Initial Web Search Tool and Integration:** implemented and user-verified end to end through the installed SearXNG-backed MCP path. Its narrow application-owned automatic-approval exception must not be generalized to other actions.
 - **Workspace-restricted read-only Files Tool:** implement and verify access restricted to the betterVRAMd workspace. Broader folder selection and write/delete access are not part of this initial capability.
 - **Dependency and effective-policy explanation:** make component dependency readiness and effective sandbox permissions understandable in Manage/Settings. Runtime dependency/readiness data exists, but the complete explanation and persistent sandbox controls do not.
