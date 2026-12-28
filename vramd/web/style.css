@@ -2758,3 +2758,23 @@ footer { max-width: 1160px; margin: 0 auto; }
   font-size: 12px;
   font-weight: 800;
 }
+
+
+/* Integration connection management. Configuration editors are generated only from manifest schemas. */
+.toolbox-integration-list { display: grid; gap: 12px; margin-top: 12px; }
+.toolbox-integration-component { display: grid; gap: 10px; padding: 14px; border: 1px solid var(--line); border-radius: 11px; background: var(--surface); }
+.toolbox-integration-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.toolbox-integration-heading > strong { overflow-wrap: anywhere; }
+.toolbox-integration-component > p { margin: 0; }
+.toolbox-integration-instance { display: grid; gap: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface-raised); }
+.toolbox-integration-config-preview { max-height: 180px; overflow: auto; margin: 0; padding: 8px; border-radius: 7px; background: var(--surface); color: var(--muted); font-size: 10px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.toolbox-integration-add { padding-top: 8px; border-top: 1px solid var(--line); }
+.toolbox-integration-add > summary { cursor: pointer; color: var(--accent); font-size: 11px; font-weight: 650; }
+.toolbox-integration-form { display: grid; gap: 12px; padding-top: 12px; }
+.toolbox-integration-form .toolbox-plugin-settings { margin: 0; }
+.toolbox-integration-form input:not([type="checkbox"]), .toolbox-integration-form textarea { width: min(100%, 420px); min-height: 32px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 7px; background: var(--surface-raised); color: var(--text); font: inherit; }
+.toolbox-integration-form textarea { font-family: var(--mono); font-size: 10px; }
+.toolbox-integration-form input[type="checkbox"] { width: 15px; height: 15px; accent-color: var(--accent); }
+@media (max-width: 600px) {
+  .toolbox-integration-heading { align-items: flex-start; flex-direction: column; }
+}
