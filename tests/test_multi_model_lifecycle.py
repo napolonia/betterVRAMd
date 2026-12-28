@@ -85,6 +85,16 @@ def test_model_context_size_prefers_the_retained_workers_actual_configuration():
     assert controller.get_model_context_size("alpha") == 4096
 
 
+def test_model_context_size_uses_saved_selection_when_worker_is_not_running():
+    controller, _ = make_controller()
+    worker = controller._worker_for("alpha")
+    worker.running = False
+    worker.config = SimpleNamespace(context_size=4096)
+    controller._model_context_size = {"alpha": 2048}
+
+    assert controller.get_model_context_size("alpha") == 2048
+
+
 def test_lifecycle_owns_distinct_stable_worker_per_model():
     controller, created = make_controller()
 
