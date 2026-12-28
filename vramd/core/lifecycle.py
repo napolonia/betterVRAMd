@@ -79,6 +79,7 @@ class LifecycleController:
         )
         self._model_gpu_layers: dict[str, int] = {}
         self._model_gpu_policy: dict[str, str | float | None] = {}
+        self._model_kv_cache_placement: dict[str, str] = {}
         # Advanced-load context belongs to the registered model across internal
         # Worker teardown/recovery, just like its selected GPU policy.
         self._model_context_size: dict[str, int] = {}
@@ -224,6 +225,7 @@ class LifecycleController:
                 "parallel_requests": runtime_config.worker_max_parallel_requests,
                 "threads": runtime_config.threads,
                 "gpu_offload": runtime_config.gpu_offload,
+                "kv_cache_placement": getattr(runtime_config, "kv_cache_placement", "gpu"),
                 "device_index": runtime_config.device_index,
                 "max_vram_mb": runtime_config.max_vram_mb,
                 "minimum_free_vram_mb": runtime_config.minimum_free_vram_mb,
@@ -300,6 +302,7 @@ class LifecycleController:
                     "parallel_requests": runtime_config.worker_max_parallel_requests,
                     "threads": runtime_config.threads,
                     "gpu_offload": runtime_config.gpu_offload,
+                "kv_cache_placement": getattr(runtime_config, "kv_cache_placement", "gpu"),
                     "device_index": runtime_config.device_index,
                     "max_vram_mb": runtime_config.max_vram_mb,
                     "minimum_free_vram_mb": runtime_config.minimum_free_vram_mb,
@@ -407,6 +410,11 @@ class LifecycleController:
         """
         with self._lock:
             return getattr(self, "_model_gpu_policy", {}).get(name)
+
+    def get_model_kv_cache_placement(self, name: str) -> str | None:
+        """Return the last selected KV-cache device for a registered model."""
+        with self._lock:
+            return getattr(self, "_model_kv_cache_placement", {}).get(name)
 
     def get_model_context_size(self, name: str) -> int | None:
         """Return the effective context configured on this model's Worker."""
@@ -945,10 +953,13 @@ class LifecycleController:
                 if target not in cached_names and worker is None:
                     getattr(self, "_model_gpu_policy", {}).pop(target, None)
                     getattr(self, "_model_context_size", {}).pop(target, None)
+            getattr(self, "_model_kv_cache_placement", {}).pop(target, None)
+                    getattr(self, "_model_kv_cache_placement", {}).pop(target, None)
                     return None
             self._unload_model(target)
             getattr(self, "_model_gpu_policy", {}).pop(target, None)
             getattr(self, "_model_context_size", {}).pop(target, None)
+            getattr(self, "_model_kv_cache_placement", {}).pop(target, None)
             return target
 
     def unregister_model(self, name: str) -> None:
@@ -972,6 +983,7 @@ class LifecycleController:
 
             getattr(self, "_model_gpu_policy", {}).pop(name, None)
             getattr(self, "_model_context_size", {}).pop(name, None)
+            getattr(self, "_model_kv_cache_placement", {}).pop(name, None)
             self.registry.unregister(name)
 
     def _inspect_metadata_cached(self, path: str | Path) -> dict:
@@ -1400,6 +1412,9 @@ class LifecycleController:
             getattr(self, "_model_context_size", {}).update({
                 name: effective_context_size
             })
+            getattr(self, "_model_kv_cache_placement", {}).update({
+                name: effective_kv_cache_placement
+            })
             return backend
 
     def _cache_model(self, name: str):
@@ -1547,6 +1562,9 @@ class LifecycleController:
                 self._model_gpu_policy[name] = gpu
                 getattr(self, "_model_context_size", {}).update({
                     name: worker_config.context_size
+                })
+                getattr(self, "_model_kv_cache_placement", {}).update({
+                    name: effective_kv_cache_placement
                 })
                 self._touch_model(name)
                 return backend
@@ -1832,7 +1850,10 @@ class LifecycleController:
             retained_parallel_requests = getattr(
                 worker_config, "worker_max_parallel_requests", None
             )
-            retained_kv_cache_placement = getattr(worker_config, "kv_cache_placement", "gpu")
+            retained_kv_cache_placement = (
+                getattr(self, "_model_kv_cache_placement", {}).get(name)
+                or getattr(worker_config, "kv_cache_placement", "gpu")
+            )
             effective_kv_cache_placement = (
                 kv_cache_placement if kv_cache_placement is not None
                 else retained_kv_cache_placement
@@ -2506,6 +2527,10 @@ class LifecycleController:
                     ),
                     "gpu_layers": gpu_layers,
                     "gpu_policy": gpu_policy,
+                    "kv_cache_placement": (
+                        getattr(worker.config, "kv_cache_placement", "gpu")
+                        if worker is not None else getattr(self.config, "kv_cache_placement", "gpu")
+                    ),
                 })
             return models
 
@@ -2558,6 +2583,7 @@ class LifecycleController:
             getattr(self, "_model_gpu_layers", {}).clear()
             getattr(self, "_model_gpu_policy", {}).clear()
             getattr(self, "_model_context_size", {}).clear()
+            getattr(self, "_model_kv_cache_placement", {}).clear()
             getattr(self, "_model_multimodal_admission", {}).clear()
             getattr(self, "_model_last_used", {}).clear()
             self.worker = None
