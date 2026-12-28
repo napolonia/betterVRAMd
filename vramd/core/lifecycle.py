@@ -953,7 +953,6 @@ class LifecycleController:
                 if target not in cached_names and worker is None:
                     getattr(self, "_model_gpu_policy", {}).pop(target, None)
                     getattr(self, "_model_context_size", {}).pop(target, None)
-            getattr(self, "_model_kv_cache_placement", {}).pop(target, None)
                     getattr(self, "_model_kv_cache_placement", {}).pop(target, None)
                     return None
             self._unload_model(target)
