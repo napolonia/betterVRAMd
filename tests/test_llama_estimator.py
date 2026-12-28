@@ -451,3 +451,35 @@ def test_missing_helper_configuration_does_not_resolve_to_current_directory():
         device_index=0,
     ))
     assert estimator._executable() is None
+
+
+def test_estimate_uses_system_ram_kv_cache_option(tmp_path, monkeypatch):
+    estimator, _ = make_estimator(tmp_path)
+    model = write_input(tmp_path / "model.gguf")
+    captured = {}
+
+    def fake_run(command, **kwargs):
+        captured["command"] = command
+        return SimpleNamespace(
+            returncode=0,
+            stdout="CUDA0 100 20 30\nHost 200 0 0\n",
+            stderr="",
+        )
+
+    monkeypatch.setattr(
+        "vramd.models.llama_estimator.subprocess.run",
+        fake_run,
+    )
+    estimator.estimate(
+        model,
+        context_size=4096,
+        gpu_layers=8,
+        parallel_requests=2,
+        kv_cache_placement="ram",
+    )
+
+    command = captured["command"]
+    assert "--no-kv-offload" in command
+    assert "--kv-offload" not in command
+    assert command[command.index("--n-gpu-layers") + 1] == "8"
+    assert command[command.index("--parallel") + 1] == "2"
