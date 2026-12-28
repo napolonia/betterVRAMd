@@ -2769,7 +2769,7 @@
 
   async function saveChatIntegrationSelection(select) {
     const conversationId = activeConversationId;
-    if (!conversationId) return;
+    if (!conversationId || select.value === "__unavailable__") return;
     const identity = {
       tool_plugin_id: select.dataset.toolPluginId,
       tool_component_id: select.dataset.toolComponentId,
@@ -2781,7 +2781,6 @@
     const operationId = beginOperationFeedback("Chat Integration selection", "Updating this chat's connection…");
     try {
       if (select.value) {
-        if (select.value === "__unavailable__") return;
         await api("/v1/plugins/integrations/selections", {
           method: "POST",
           body: JSON.stringify({...identity, instance_id: select.value}),
