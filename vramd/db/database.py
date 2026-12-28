@@ -378,30 +378,6 @@ class ConversationDatabase:
                         ON conversation_message_summaries(conversation_id, message_id)
                         """
                     )
-                if version < 16:
-                    connection.execute(
-                        """
-                        CREATE TABLE IF NOT EXISTS conversation_tool_result_summaries (
-                            tool_event_id TEXT PRIMARY KEY
-                                REFERENCES tool_events(id) ON DELETE CASCADE,
-                            conversation_id TEXT NOT NULL
-                                REFERENCES conversations(id) ON DELETE CASCADE,
-                            tool_call_id TEXT NOT NULL,
-                            tool_name TEXT NOT NULL,
-                            source_identity_json TEXT NOT NULL,
-                            source_sha256 TEXT NOT NULL CHECK(length(source_sha256) = 64),
-                            artifact_json TEXT NOT NULL,
-                            created_at REAL NOT NULL,
-                            updated_at REAL NOT NULL
-                        )
-                        """
-                    )
-                    connection.execute(
-                        """
-                        CREATE INDEX IF NOT EXISTS conversation_tool_result_summaries_order
-                        ON conversation_tool_result_summaries(conversation_id, created_at, tool_event_id)
-                        """
-                    )
                 if version < 17:
                     connection.execute(
                         """
@@ -428,15 +404,22 @@ class ConversationDatabase:
                     # Earlier Slice 3 stored call identity only alongside a
                     # generated result summary. Recover those known Tool calls
                     # into the new call-first catalog without touching events.
-                    legacy_rows = connection.execute(
-                        """
-                        SELECT r.tool_event_id, r.conversation_id, r.tool_call_id,
-                               r.tool_name, r.created_at, r.updated_at,
-                               e.arguments_json
-                        FROM conversation_tool_result_summaries AS r
-                        JOIN tool_events AS e ON e.id = r.tool_event_id
-                        """
-                    ).fetchall()
+                    legacy_table_exists = connection.execute(
+                        "SELECT 1 FROM sqlite_master WHERE type = 'table' "
+                        "AND name = 'conversation_tool_result_summaries'"
+                    ).fetchone() is not None
+                    legacy_rows = (
+                        connection.execute(
+                            """
+                            SELECT r.tool_event_id, r.conversation_id, r.tool_call_id,
+                                   r.tool_name, r.created_at, r.updated_at,
+                                   e.arguments_json
+                            FROM conversation_tool_result_summaries AS r
+                            JOIN tool_events AS e ON e.id = r.tool_event_id
+                            """
+                        ).fetchall()
+                        if legacy_table_exists else []
+                    )
                     for legacy in legacy_rows:
                         try:
                             arguments = json.loads(legacy["arguments_json"])
