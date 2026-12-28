@@ -96,6 +96,7 @@ def test_measured_reduction_preserves_original_budget_and_worker_threads():
         context_size=2048,
         parallel_requests=1,
         threads=11,
+        kv_cache_placement="gpu",
         allow_gpu_overcommit=False,
     )
 
