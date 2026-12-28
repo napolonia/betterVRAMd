@@ -676,6 +676,17 @@ class WorkerProcess:
             return original_message
         return summary
 
+    @staticmethod
+    def _message_summary_source_fallback(content) -> str:
+        """Return canonical message text when summary generation is unavailable."""
+        if isinstance(content, str):
+            return content
+        if isinstance(content, Mapping):
+            text = content.get("text", content.get("partial_text"))
+            if isinstance(text, str):
+                return text
+        return json.dumps(content, ensure_ascii=False, sort_keys=True, default=str)
+
     def _prepare_message_summaries(
         self,
         canonical_history_source,
@@ -750,33 +761,27 @@ class WorkerProcess:
             except InferenceCancelledError:
                 raise
             except InferenceSummaryOutputLimitError as exc:
-                # Inference completed, but the backend could not provide
-                # enough metrics to evaluate the generated text. Keep the
-                # canonical user message authoritative and continue inference.
                 logger.warning(
-                    "Per-message summary result could not be evaluated for current "
-                    "user message %s (generated_text=%r metrics=%s). Continuing "
-                    "with the canonical message.",
+                    "Per-message summary could not be evaluated for user message %s "
+                    "(generated_text=%r metrics=%s); saving the canonical message "
+                    "content as its summary fallback.",
                     message_id,
                     exc.generated_text,
                     exc.metrics,
                 )
-                continue
+                summary = self._message_summary_source_fallback(row.get("content"))
             except Exception as exc:
-                # No accepted summary was produced because generation or its
-                # prerequisites failed. This optimisation must never block the
-                # canonical message from reaching normal chat inference.
                 logger.warning(
-                    "Per-message summary generation failed for current user "
-                    "message %s (generation_status=%s acceptance_status=%s "
-                    "summary diagnostics=%s). Continuing with the canonical message.",
+                    "Per-message summary generation failed for user message %s "
+                    "(generation_status=%s acceptance_status=%s diagnostics=%s); "
+                    "saving the canonical message content as its summary fallback.",
                     message_id,
                     getattr(exc, "generation_status", "failed"),
                     getattr(exc, "acceptance_status", "not_evaluated"),
                     getattr(exc, "details", None),
                     exc_info=True,
                 )
-                continue
+                summary = self._message_summary_source_fallback(row.get("content"))
             if not persistence.publish_message_summary(
                 message_id,
                 summary,
@@ -1200,10 +1205,12 @@ class WorkerProcess:
                     except Exception as exc:
                         logger.warning(
                             "Could not create the final assistant message summary "
-                            "(summary diagnostics=%s); the canonical assistant output remains available.",
+                            "(summary diagnostics=%s); saving the canonical assistant "
+                            "output as its summary fallback.",
                             getattr(exc, "details", None),
                             exc_info=True,
                         )
+                        assistant_summary = final_content
                     else:
                         response = dict(response)
                         response["assistant_message_summary"] = assistant_summary
