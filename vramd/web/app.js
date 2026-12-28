@@ -24,6 +24,9 @@
   let chatToolRows = [];
   let chatToolRowsLoaded = false;
   let chatToolRefreshSequence = 0;
+  let chatIntegrationSelections = [];
+  let chatIntegrationSelectionsError = null;
+  let chatIntegrationSelectionSequence = 0;
   const pendingNewChatToolOverrides = new Map();
   let newChatToolDefaultsPending = true;
   let activeConversationHasBackup = false;
@@ -2752,9 +2755,130 @@
         toggle.setAttribute("aria-hidden", "true");
         label.append(input, copy, toggle);
         container.append(label);
+        if (id === "chat-config-tools-summary") {
+          renderChatIntegrationSelections(container, tool);
+        }
       }
     }
   }
+
+  function renderChatIntegrationSelections(container, tool) {
+    const dependencies = chatIntegrationSelections.filter((item) =>
+      item.tool?.plugin_id === tool.plugin_id && item.tool?.component_id === tool.component_id
+    );
+    if (!dependencies.length) return;
+    for (const item of dependencies) {
+      const section = document.createElement("section");
+      section.className = "chat-integration-override";
+      const heading = addText(section, "strong", item.integration?.name || "Integration connection", "chat-integration-override-title");
+      const selection = item.effective_selection || {};
+      const globalSelection = item.global_selection || {};
+      const instanceById = new Map((item.instances || []).map((instance) => [instance.instance_id, instance]));
+      const selectedInstance = selection.instance_id ? instanceById.get(selection.instance_id) : null;
+      const detail = addText(section, "p", "", "muted compact chat-integration-override-detail");
+      const sourceLabel = selection.source === "chat" ? "Chat override" : selection.source === "global" ? "Global default" : selection.source === "automatic" ? "Automatic selection" : "No selection";
+      if (selection.status === "selected" && selectedInstance) {
+        detail.textContent = "Using " + selectedInstance.instance_id + " · " + sourceLabel;
+      } else if (selection.status === "invalid_selection") {
+        detail.textContent = "The saved selection is no longer valid. Choose an enabled connection or clear the chat override. No fallback is being used.";
+      } else if (selection.status === "selection_required") {
+        detail.textContent = "Choose a connection. More than one eligible connection is available.";
+      } else if (selection.status === "unavailable" || selection.status === "blocked") {
+        detail.textContent = selection.error || "No eligible connection is currently available.";
+      } else {
+        detail.textContent = selection.error || "No eligible connection is selected.";
+      }
+      if (chatIntegrationSelectionsError) {
+        detail.textContent = "Could not load connection selections: " + formatError(chatIntegrationSelectionsError);
+        container.append(section);
+        continue;
+      }
+      const label = addText(section, "label", "Connection for this chat", "chat-integration-override-label");
+      const select = document.createElement("select");
+      select.dataset.chatIntegrationSelection = "true";
+      select.dataset.toolPluginId = item.tool.plugin_id;
+      select.dataset.toolComponentId = item.tool.component_id;
+      select.dataset.integrationPluginId = item.integration.plugin_id;
+      select.dataset.integrationComponentId = item.integration.component_id;
+      const globalOption = document.createElement("option");
+      globalOption.value = "";
+      globalOption.textContent = "Use global default" + (globalSelection.status === "selected" && globalSelection.instance_id ? " · " + globalSelection.instance_id : "");
+      select.append(globalOption);
+      for (const instance of item.instances || []) {
+        if (!instance.enabled || !instance.config_valid || instance.config_needs_migration) continue;
+        const option = document.createElement("option");
+        option.value = instance.instance_id;
+        option.textContent = instance.instance_id;
+        select.append(option);
+      }
+      if (selection.source === "chat" && selection.instance_id && !selectedInstance) {
+        const stale = document.createElement("option");
+        stale.value = selection.instance_id;
+        stale.textContent = selection.instance_id + " · unavailable (saved override)";
+        stale.disabled = true;
+        select.append(stale);
+      }
+      select.value = selection.source === "chat" && selection.instance_id ? selection.instance_id : "";
+      select.disabled = !activeConversationId || item.tool?.status !== "ready" || item.integration?.status !== "ready";
+      label.append(select);
+      const note = addText(section, "small", activeConversationId
+        ? "This overrides the global default for this conversation only."
+        : "Save this chat before setting a connection override.", "muted compact");
+      section.append(label, note);
+      if (selection.source === "chat") {
+        const reset = addText(section, "button", "Use global default", "button quiet compact-button chat-integration-reset");
+        reset.type = "button";
+        reset.dataset.clearChatIntegrationSelection = "true";
+        reset.dataset.toolPluginId = item.tool.plugin_id;
+        reset.dataset.toolComponentId = item.tool.component_id;
+        reset.dataset.integrationPluginId = item.integration.plugin_id;
+        reset.dataset.integrationComponentId = item.integration.component_id;
+        reset.disabled = !activeConversationId;
+      }
+      container.append(section);
+    }
+  }
+
+  async function saveChatIntegrationSelection(control, instanceId) {
+    const conversationId = activeConversationId;
+    if (!conversationId) { notice("Save this chat before setting a connection override."); return; }
+    control.disabled = true;
+    const payload = {
+      tool_plugin_id: control.dataset.toolPluginId,
+      tool_component_id: control.dataset.toolComponentId,
+      integration_plugin_id: control.dataset.integrationPluginId,
+      integration_component_id: control.dataset.integrationComponentId,
+      conversation_id: conversationId,
+    };
+    try {
+      if (instanceId) {
+        await api("/v1/plugins/integrations/selections", {
+          method: "POST", body: JSON.stringify({...payload, instance_id: instanceId}),
+        });
+      } else {
+        await api("/v1/plugins/integrations/selections", {
+          method: "DELETE", body: JSON.stringify(payload),
+        });
+      }
+      await refreshChatToolSelector();
+      notice(instanceId ? "Connection override saved for this chat." : "Using the global Integration default for this chat.");
+    } catch (error) {
+      notice("Could not save the chat connection selection: " + formatError(error));
+      await refreshChatToolSelector();
+    }
+  }
+
+  document.addEventListener("change", (event) => {
+    const control = event.target;
+    if (!(control instanceof HTMLSelectElement) || !control.matches("[data-chat-integration-selection]")) return;
+    void saveChatIntegrationSelection(control, control.value);
+  });
+
+  document.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-clear-chat-integration-selection]");
+    if (!button) return;
+    void saveChatIntegrationSelection(button, "");
+  });
 
   async function refreshChatApprovalReview() {
     const status = byId("chat-approval-review-status");
@@ -2834,20 +2958,27 @@
     const conversationId = activeConversationId;
     const endpoint = "/v1/plugins/tools" + (conversationId
       ? "?conversation_id=" + encodeURIComponent(conversationId) : "");
+    const selectionEndpoint = "/v1/plugins/integrations/selections" + (conversationId
+      ? "?conversation_id=" + encodeURIComponent(conversationId) : "");
     try {
-      const [result, runtime] = await Promise.all([
+      const [result, runtime, selectionResult] = await Promise.all([
         api(endpoint),
         api("/v1/plugins/runtime"),
+        api(selectionEndpoint).catch((error) => ({error})),
       ]);
       if (sequence !== chatToolRefreshSequence || conversationId !== activeConversationId) return;
       chatToolRows = Array.isArray(result.data) ? result.data : [];
       chatToolRowsLoaded = true;
       toolboxRuntime = runtime.data || toolboxRuntime;
+      chatIntegrationSelectionsError = selectionResult.error || null;
+      chatIntegrationSelections = Array.isArray(selectionResult.data) ? selectionResult.data : [];
       renderChatToolSelector();
       void refreshChatApprovalReview();
     } catch (error) {
       if (sequence !== chatToolRefreshSequence) return;
       chatToolRows = [];
+      chatIntegrationSelections = [];
+      chatIntegrationSelectionsError = error;
       renderChatToolSelector();
       const status = byId("chat-tools-status");
       if (status) status.textContent = "Could not load Tools: " + formatError(error);
