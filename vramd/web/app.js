@@ -1969,7 +1969,7 @@
       select.dataset.integrationComponentId = selection.integration?.component_id || "";
       const placeholder = document.createElement("option");
       placeholder.value = "";
-      placeholder.textContent = "Choose a connection";
+      placeholder.textContent = "Automatic (only when one connection is eligible)";
       select.append(placeholder);
       for (const instance of selection.instances || []) {
         if (!instance.enabled || !instance.config_valid || instance.config_needs_migration) continue;
@@ -1985,7 +1985,7 @@
         select.value = "";
       }
       const hasEligible = [...select.options].some((option) => option.value);
-      select.disabled = !hasEligible;
+      select.disabled = !hasEligible && !["invalid_selection", "unavailable", "blocked"].includes(global.status);
       control.append(select);
       row.append(identity, control);
       if (global.status === "invalid_selection" || global.status === "unavailable" || global.status === "blocked") {
@@ -2006,20 +2006,27 @@
 
   async function saveToolboxGlobalIntegrationSelection(select) {
     const selected = select.value;
-    if (!selected) return;
     select.disabled = true;
-    const operationId = beginOperationFeedback("Integration selection", "Saving the global default…");
+    const operationId = beginOperationFeedback("Integration selection", selected
+      ? "Saving the global default…" : "Clearing the global default…");
     try {
-      await api("/v1/plugins/integrations/selections", {
-        method: "POST",
-        body: JSON.stringify({
-          tool_plugin_id: select.dataset.toolPluginId,
-          tool_component_id: select.dataset.toolComponentId,
-          integration_plugin_id: select.dataset.integrationPluginId,
-          integration_component_id: select.dataset.integrationComponentId,
-          instance_id: selected,
-        }),
-      });
+      const identity = {
+        tool_plugin_id: select.dataset.toolPluginId,
+        tool_component_id: select.dataset.toolComponentId,
+        integration_plugin_id: select.dataset.integrationPluginId,
+        integration_component_id: select.dataset.integrationComponentId,
+      };
+      if (selected) {
+        await api("/v1/plugins/integrations/selections", {
+          method: "POST",
+          body: JSON.stringify({...identity, instance_id: selected}),
+        });
+      } else {
+        await api("/v1/plugins/integrations/selections", {
+          method: "DELETE",
+          body: JSON.stringify(identity),
+        });
+      }
       await refreshToolboxIntegrations();
       completeOperationFeedback(operationId, "Global Integration default saved.");
     } catch (error) {
