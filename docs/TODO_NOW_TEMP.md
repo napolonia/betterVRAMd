@@ -183,6 +183,8 @@ Temporary next-session checklist. Implement remaining items in small slices, val
 
 ## 17. Optional KV-cache placement in system RAM
 
+<badge>IN PROGRESS</badge>
+
 - Add a user-selectable KV-cache placement setting with `GPU` and `System RAM` choices. Preserve GPU placement as the default.
 - Expose the setting in all three existing model-configuration surfaces: Global model settings, each model's Advanced settings, and the model's saved Auto-Init options.
 - Global model settings use the existing session-apply and persistent-default save flows. Per-model Advanced selection overrides the global default for that model load; an unset/Global default selection inherits the global value.
