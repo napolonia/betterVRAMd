@@ -186,7 +186,7 @@ Temporary next-session checklist. Implement remaining items in small slices, val
 <badge>IN PROGRESS</badge>
 
 - Add a user-selectable KV-cache placement setting with `GPU` and `System RAM` choices. Preserve GPU placement as the default.
-- Expose the setting in all three existing model-configuration surfaces: Global model settings, each model's Advanced settings, and the model's saved Auto-Init options.
+- Expose the setting in all three existing model-configuration surfaces: Global model settings under **Models & Inference** (not Resources), each model's Advanced settings, and the model's saved Auto-Init options.
 - Global model settings use the existing session-apply and persistent-default save flows. Per-model Advanced selection overrides the global default for that model load; an unset/Global default selection inherits the global value.
 - Enabling Auto-Init must persist the selected per-model KV-cache placement alongside GPU offload policy, context size, and parallel slots. Startup initialization must restore and apply that exact choice; an unset value continues to inherit the current global default.
 - Model weights retain their existing placement options: VRAM, system RAM, or split across both. KV-cache placement must work with every one of those configurations. Changing cache placement must not implicitly move or reload model weights to a different device, and changing model-weight placement must not implicitly change cache placement.
