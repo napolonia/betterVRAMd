@@ -582,10 +582,6 @@
               <input id="config-gpu-ratio" type="number" min="0" max="1" step="any" value="0.5">
             </label>
             <label class="setting-row">
-              <span class="setting-copy"><strong>KV-cache placement</strong><small>GPU offload follows GPU-resident model layers; CPU-only weights keep KV cache in system RAM. System RAM disables KV-cache offload.</small></span>
-              <select id="config-kv-cache-placement"><option value="gpu">GPU offload</option><option value="ram">System RAM only</option></select>
-            </label>
-            <label class="setting-row">
               <span class="setting-copy"><strong>Maximum VRAM (MiB)</strong><small>User-selected cap for managed GPU memory. It may be set above physical capacity; measured free VRAM and the configured reserves still limit the effective budget.</small></span>
               <input id="config-max-vram" type="number" min="0" step="1" required>
             </label>
@@ -619,6 +615,10 @@
           </div>
           <div id="settings-inference" class="settings-group settings-anchor" data-settings-panel="settings-inference" hidden>
             <h3>Inference and workers</h3>
+            <label class="setting-row">
+              <span class="setting-copy"><strong>KV-cache placement</strong><small>GPU offload follows GPU-resident model layers; CPU-only weights keep KV cache in system RAM. System RAM disables KV-cache offload.</small></span>
+              <select id="config-kv-cache-placement"><option value="gpu">GPU offload</option><option value="ram">System RAM only</option></select>
+            </label>
             <label class="setting-row">
               <span class="setting-copy"><strong>Context size</strong><small>Maximum context window used for future model loads; larger contexts require more memory.</small></span>
               <input id="config-context-size" type="number" min="512" step="1" required>
