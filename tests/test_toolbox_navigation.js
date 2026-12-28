@@ -379,7 +379,7 @@ test("Integration global defaults are managed in Toolbox Integrations", () => {
   assert.match(renderer, /Global default connection/);
   assert.match(renderer, /global_selection/);
   assert.match(renderer, /effective_selection/);
-  assert.match(renderer, /instance.enabled && instance.config_valid && !instance.config_needs_migration/);
+  assert.match(renderer, /if (!instance.enabled || !instance.config_valid || instance.config_needs_migration) continue/);
   assert.match(app, /async function saveToolboxGlobalIntegrationSelection/);
   assert.match(app, /\/v1\/plugins\/integrations\/selections/);
 });
@@ -412,8 +412,10 @@ test("Per-chat Integration overrides live in Configure and persist for new chats
   const ensure = app.slice(ensureStart, ensureEnd);
   assert.ok(ensure.indexOf("activeConversationId = result.data.id") < ensure.indexOf("await applyPendingNewChatIntegrationSelections()"));
   assert.ok(ensure.indexOf("await applyPendingNewChatIntegrationSelections()") < ensure.indexOf("return activeConversationId"));
-  const composerStart = app.indexOf("function renderChatToolSelector()");
-  const composerEnd = app.indexOf("function renderChatIntegrationSelections(", composerStart);
+  const composerStart = html.indexOf('<details class="composer-tools-menu">');
+  const composerEnd = html.indexOf("</details>", composerStart);
   assert.ok(composerStart >= 0 && composerEnd > composerStart);
-  assert.doesNotMatch(app.slice(composerStart, composerEnd), /Integration connection|chatIntegrationSelections/);
+  const composerPicker = html.slice(composerStart, composerEnd);
+  assert.match(composerPicker, /id="chat-tools-list"/);
+  assert.doesNotMatch(composerPicker, /Integration|connection|chat-config-integrations-summary/);
 });
