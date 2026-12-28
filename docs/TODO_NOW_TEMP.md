@@ -188,3 +188,12 @@ Temporary next-session checklist. Implement remaining items in small slices, val
 - Preserve the current GPU-offloaded KV-cache behavior as the existing/default mode unless the user selects RAM.
 - During implementation, verify the exact llama.cpp backend/launch option and its interaction with GPU layer offload, K/V cache types, parallel slots, and the VMM allocation path. Reflect the selected placement in resource estimates and runtime diagnostics so VRAM and RAM usage are represented accurately.
 - Decide whether the setting belongs per model or at application level after inspecting the existing model/runtime configuration structure. Add focused configuration, launch-command, and runtime regression coverage.
+
+
+## 18. Toolbox per-Tool permission to use in any chat
+
+- Add a per-Tool setting in Toolbox Settings that allows the user to authorize that Tool for use in any chat, without requiring a separate approval prompt on every chat when the model requests a call to it.
+- This is a persistent user-level choice owned and configured in Toolbox, not a per-chat toggle or repeated chat-level consent flow. When enabled, the Tool can be selected and invoked in any chat subject to its normal availability and execution requirements.
+- The user retains ultimate responsibility for enabling this permission and for the consequences of allowing the Tool to be used broadly. Do not impose an additional app-level or assistant-level approval prompt on each chat after the user has explicitly enabled this setting.
+- Keep this distinct from Tool installation, global running/availability, auto-start, and per-chat Tool selection. Those controls continue to govern whether the Tool is installed, running/available, or exposed to a particular chat; this setting governs whether calls from any chat require a fresh user approval.
+- Inspect the existing Tool approval and permission model before implementation. Define the exact scope of the persistent authorization, ensure the setting is visible and understandable in Toolbox Settings, and add focused tests for enabled/disabled behavior, persistence, and approval handling.
