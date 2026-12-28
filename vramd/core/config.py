@@ -77,6 +77,7 @@ class VRAMdConfig(BaseModel):
     default_gpu_layers: int = Field(default=10, ge=0)
     threads: int = Field(default=4, ge=1)
     gpu_offload: str | float = "auto"
+    kv_cache_placement: Literal["gpu", "ram"] = "gpu"
 
     # Native model-turn Context event handling mode.
     context_management_mode: Literal["fail_closed", "pass_through", "managed"] = "fail_closed"
@@ -252,6 +253,7 @@ TOML_MAPPING = {
         "default_gpu_layers": "default_gpu_layers",
         "threads": "threads",
         "gpu_offload": "gpu_offload",
+        "kv_cache_placement": "kv_cache_placement",
         "worker_startup_timeout_seconds": "worker_startup_timeout_seconds",
         "worker_request_timeout_seconds": "worker_request_timeout_seconds",
         "worker_max_parallel_requests": "worker_max_parallel_requests",
@@ -314,6 +316,7 @@ TOML_MAPPING = {
 # Worker launch and resource policy changes remain guarded by VRAMDManager.
 CONFIG_RUNTIME_EDITABLE_FIELDS = frozenset({
     "gpu_offload",
+    "kv_cache_placement",
     "context_size",
     "reasoning_budget_tokens",
     "reasoning_answer_reserve_tokens",
