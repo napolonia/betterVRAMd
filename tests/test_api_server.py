@@ -156,7 +156,7 @@ class FakeManager:
             raise KeyError(name)
         return {"name": name, "path": "/models/demo.gguf"}
 
-    def estimate_model_memory(self, name, gpu=None, *, context_size=2048, parallel_requests=1):
+    def estimate_model_memory(self, name, gpu=None, *, context_size=2048, parallel_requests=1, kv_cache_placement=None):
         return {
             "mode": "hybrid",
             "gpu_layers": 8,
