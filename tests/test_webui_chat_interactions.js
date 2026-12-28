@@ -1254,15 +1254,12 @@ test("Summary controls inspect persisted per-message summaries without generatin
   assert.match(app, /message\.status === "stale"/);
   assert.match(app, /message\.status \|\| "missing"/);
   assert.match(app, /toolCalls = Array\.isArray\(result\?\.tool_calls\)/);
-  assert.match(app, /toolResults = Array\.isArray\(result\?\.tool_results\)/);
   assert.match(app, /Tool-call JSON summaries/);
-  assert.match(app, /Tool-result summaries/);
+  assert.doesNotMatch(app, /Tool-result summaries/);
+  assert.match(app, /if \(toolCalls\.length\)/);
   assert.match(app, /toolCall\.tool_call_id/);
   assert.match(app, /toolCall\.summary/);
-  assert.match(app, /toolResult\.tool_call_id/);
-  assert.match(app, /toolResult\.tool_event_id/);
-  assert.match(app, /toolResult\.summary/);
-  assert.match(app, /Tool call's JSON is saved when the call is dispatched/);
+  assert.match(app, /Tool-result summaries are transient context-management output/);
   assert.match(apiServer, /\/message-summaries/);
   assert.match(css, /\.context-message-summary-card/);
 });
