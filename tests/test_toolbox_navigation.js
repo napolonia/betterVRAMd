@@ -378,7 +378,6 @@ test("Integration global defaults are managed in Toolbox Integrations", () => {
   const renderer = app.slice(renderStart, renderEnd);
   assert.match(renderer, /Global default connection/);
   assert.match(renderer, /global_selection/);
-  assert.match(renderer, /effective_selection/);
   assert.match(renderer, /if (!instance.enabled || !instance.config_valid || instance.config_needs_migration) continue/);
   assert.match(app, /async function saveToolboxGlobalIntegrationSelection/);
   assert.match(app, /\/v1\/plugins\/integrations\/selections/);
@@ -392,6 +391,7 @@ test("Per-chat Integration overrides live in Configure and persist for new chats
   const renderer = app.slice(rendererStart, rendererEnd);
   assert.match(renderer, /Use global default/);
   assert.match(renderer, /Chat override/);
+  assert.match(renderer, /effective_selection/);
   assert.match(renderer, /Automatic selection/);
   assert.match(renderer, /Choose a connection/);
   assert.match(renderer, /Choice saved for new chat/);
@@ -410,8 +410,11 @@ test("Per-chat Integration overrides live in Configure and persist for new chats
   const ensureEnd = app.indexOf("async function loadSavedConversation(", ensureStart);
   assert.ok(ensureStart >= 0 && ensureEnd > ensureStart, "conversation creation flow exists");
   const ensure = app.slice(ensureStart, ensureEnd);
-  assert.ok(ensure.indexOf("activeConversationId = result.data.id") < ensure.indexOf("await applyPendingNewChatIntegrationSelections()"));
-  assert.ok(ensure.indexOf("await applyPendingNewChatIntegrationSelections()") < ensure.indexOf("return activeConversationId"));
+  const createdConversation = ensure.indexOf("activeConversationId = result.data.id");
+  const persistNewChatSelection = ensure.indexOf("await applyPendingNewChatIntegrationSelections()", createdConversation);
+  assert.ok(createdConversation >= 0 && persistNewChatSelection > createdConversation);
+  assert.ok(persistNewChatSelection < ensure.indexOf("await refreshConversationHistory()", persistNewChatSelection));
+  assert.ok(ensure.indexOf("await applyPendingNewChatIntegrationSelections()") >= 0, "existing active chats also apply pending selections");
   const composerStart = html.indexOf('<details class="composer-tools-menu">');
   const composerEnd = html.indexOf("</details>", composerStart);
   assert.ok(composerStart >= 0 && composerEnd > composerStart);
