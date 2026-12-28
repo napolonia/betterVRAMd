@@ -107,7 +107,8 @@ class ModelRegistry:
                     raise ValueError("invalid startup parallel-requests option")
                 kv_cache_option = startup_options.get("kv_cache_placement")
                 if kv_cache_option is not None and (
-                    not isinstance(kv_cache_option, str) or kv_cache_option not in {"gpu", "ram"}
+                    not isinstance(kv_cache_option, str)
+                    or kv_cache_option not in {"gpu", "ram"}
                 ):
                     raise ValueError("invalid startup KV-cache placement option")
                 if multimodal_calibration is not None:
@@ -546,7 +547,8 @@ class ModelRegistry:
                 raise ValueError("invalid startup parallel-requests option")
             kv_cache_option = options.get("kv_cache_placement")
             if kv_cache_option is not None and (
-                not isinstance(kv_cache_option, str) or kv_cache_option not in {"gpu", "ram"}
+                not isinstance(kv_cache_option, str)
+                or kv_cache_option not in {"gpu", "ram"}
             ):
                 raise ValueError("invalid startup KV-cache placement option")
         model = self.get(name)
