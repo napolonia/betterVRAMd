@@ -795,3 +795,29 @@ def test_lfm3_hybrid_kv_and_shortconv_state_are_estimated():
     assert estimate.estimated_recurrent_ram_mb == round(
         expected_recurrent_bytes * 1.15 / (1024 ** 2), 2
     )
+
+
+def test_system_ram_kv_cache_is_independent_of_gpu_weight_placement():
+    estimator = ModelMemoryEstimator(context_size=4096)
+    budget = make_budget(ram_mb=256, vram_mb=256)
+    gpu_cache = estimator.estimate(
+        make_metadata(), budget, gpu_layers=2,
+        kv_cache_placement="gpu",
+    )
+    ram_cache = estimator.estimate(
+        make_metadata(), budget, gpu_layers=2,
+        kv_cache_placement="ram",
+    )
+
+    assert ram_cache.gpu_layers == gpu_cache.gpu_layers == 2
+    assert ram_cache.mode == gpu_cache.mode == "gpu"
+    assert ram_cache.kv_cache_placement == "ram"
+    assert gpu_cache.kv_cache_placement == "gpu"
+    assert ram_cache.estimated_kv_vram_mb == 0
+    assert ram_cache.estimated_kv_ram_mb == round(
+        gpu_cache.estimated_kv_ram_mb + gpu_cache.estimated_kv_vram_mb, 2
+    )
+    # Weight placement is unchanged; only the attention KV cache moves.
+    assert ram_cache.estimated_vram_mb == round(
+        gpu_cache.estimated_vram_mb - gpu_cache.estimated_kv_vram_mb, 2
+    )
