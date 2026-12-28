@@ -797,19 +797,20 @@ def test_lfm3_hybrid_kv_and_shortconv_state_are_estimated():
     )
 
 
-def test_system_ram_kv_cache_is_independent_of_gpu_weight_placement():
+@pytest.mark.parametrize("gpu_layers", [0, 1, 2, 3])
+def test_system_ram_kv_cache_is_independent_of_gpu_weight_placement(gpu_layers):
     estimator = ModelMemoryEstimator(context_size=4096)
     budget = make_budget(ram_mb=256, vram_mb=256)
     gpu_cache = estimator.estimate(
-        make_metadata(), budget, gpu_layers=2,
+        make_metadata(), budget, gpu_layers=gpu_layers,
         kv_cache_placement="gpu",
     )
     ram_cache = estimator.estimate(
-        make_metadata(), budget, gpu_layers=2,
+        make_metadata(), budget, gpu_layers=gpu_layers,
         kv_cache_placement="ram",
     )
 
-    assert ram_cache.gpu_layers == gpu_cache.gpu_layers == 2
+    assert ram_cache.gpu_layers == gpu_cache.gpu_layers == gpu_layers
     assert ram_cache.mode == gpu_cache.mode
     assert ram_cache.kv_cache_placement == "ram"
     assert gpu_cache.kv_cache_placement == "gpu"
