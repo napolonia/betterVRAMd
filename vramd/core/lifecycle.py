@@ -564,6 +564,7 @@ class LifecycleController:
                     "parallel_requests": worker_config.worker_max_parallel_requests,
                     "threads": worker_config.threads,
                     "gpu_offload": worker_config.gpu_offload,
+                    "kv_cache_placement": getattr(worker_config, "kv_cache_placement", "gpu"),
                     "device_index": worker_config.device_index,
                     "max_vram_mb": worker_config.max_vram_mb,
                     "minimum_free_vram_mb": worker_config.minimum_free_vram_mb,
@@ -2527,8 +2528,10 @@ class LifecycleController:
                     "gpu_layers": gpu_layers,
                     "gpu_policy": gpu_policy,
                     "kv_cache_placement": (
-                        getattr(worker.config, "kv_cache_placement", "gpu")
-                        if worker is not None else getattr(self.config, "kv_cache_placement", "gpu")
+                        (getattr(worker.config, "kv_cache_placement", None) if worker is not None else None)
+                        or getattr(self, "_model_kv_cache_placement", {}).get(name)
+                        or (model.startup_initialization_options or {}).get("kv_cache_placement")
+                        or getattr(self.config, "kv_cache_placement", "gpu")
                     ),
                 })
             return models
