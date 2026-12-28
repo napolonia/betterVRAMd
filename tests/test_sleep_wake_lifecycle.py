@@ -2202,8 +2202,8 @@ def test_failed_retained_wake_falls_back_to_full_reload(controller):
     assert backend is recovered_backend
     controller.shutdown.assert_called_once_with()
     controller._load_with_recovery.assert_called_once_with(
-        name="example", budget=budget, gpu="auto", parallel_requests=1,
-        kv_cache_placement="gpu"
+        name="example", budget=budget, gpu="auto", context_size=2048,
+        parallel_requests=1, threads=4, kv_cache_placement="gpu"
     )
 
 
@@ -5207,8 +5207,8 @@ def test_failed_retained_wake_falls_back_to_full_reload(controller):
     assert backend is recovered_backend
     controller.shutdown.assert_called_once_with()
     controller._load_with_recovery.assert_called_once_with(
-        name="example", budget=budget, gpu="auto", parallel_requests=1,
-        kv_cache_placement="gpu"
+        name="example", budget=budget, gpu="auto", context_size=2048,
+        parallel_requests=1, threads=4, kv_cache_placement="gpu"
     )
 
 
