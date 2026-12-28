@@ -8012,6 +8012,8 @@ class BetterVRAMdAPI:
                     parameters = parse_qs(query, keep_blank_values=True)
                     plugin_ids = parameters.get("plugin_id", [])
                     component_ids = parameters.get("component_id", [])
+                    if set(parameters) - {"plugin_id", "component_id"}:
+                        raise ApiRequestError(400, "Integration instance listing contains unsupported query parameters.")
                     if len(plugin_ids) > 1 or len(component_ids) > 1:
                         raise ApiRequestError(400, "Specify at most one plugin_id and component_id.")
                     if bool(plugin_ids) != bool(component_ids):
