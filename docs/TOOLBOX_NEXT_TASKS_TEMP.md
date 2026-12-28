@@ -11,8 +11,7 @@
 - Implement additional built-in and direct HTTP/API Integration adapters. Native MCP STDIO connection management and authorized Tool dispatch are implemented; do not treat them as unfinished infrastructure.
 
 ### 1.2 Integration configuration experience
-- Add Toolbox UI for choosing the global default Integration instance and a per-chat override among multiple eligible instances. Keep instance selection distinct from configuration-value overlays.
-- Implement field-level chat-specific configuration-value overlays. Chat-specific Integration instance selection already exists and must remain distinct from configuration-value overlays.
+- Implement field-level chat-specific configuration-value overlays. Global defaults and per-chat Integration instance selection are implemented; keep configuration-value overlays distinct from instance selection.
 
 ### 1.3 Workspace-restricted read-only Files Tool
 - Implement and verify read-only access restricted to the betterVRAMd workspace.
