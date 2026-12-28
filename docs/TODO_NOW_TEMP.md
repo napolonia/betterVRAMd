@@ -192,7 +192,7 @@ Temporary next-session checklist. Implement remaining items in small slices, val
 
 ## 18. Toolbox per-Tool permission to use in any chat
 
-<badge>IMPLEMENTED · AWAITING VALIDATION</badge>
+<badge>IMPLEMENTED · VALIDATED</badge>
 
 - Add a per-Tool setting in Toolbox Settings that allows the user to authorize that Tool for use in any chat, without requiring a separate approval prompt on every chat when the model requests a call to it.
 - This is a persistent user-level choice owned and configured in Toolbox, not a per-chat toggle or repeated chat-level consent flow. When enabled, every declared action from that Tool is authorized in any chat, subject to the normal Tool availability and execution requirements.
@@ -201,4 +201,4 @@ Temporary next-session checklist. Implement remaining items in small slices, val
 - The authorization applies to chat execution scopes. Agent scopes retain their existing approval behavior.
 - The user retains ultimate responsibility for enabling this permission and for the consequences of allowing the Tool to be used broadly. Do not impose an additional app-level or assistant-level approval prompt on each chat after the user has explicitly enabled this setting.
 - Implementation adds the Toolbox Settings switch, persisted state, API update route, and application-owned authorization policy. Focused regression tests cover defaults, persistence, reinstallation, chat-wide behavior, agent-scope isolation, availability independence, and API/UI wiring.
-- Validation is pending. The user should run the focused Python and JavaScript checks before this item is closed.
+- Focused validation passed: 48 Python tests across Tool availability, action authorization, and approval resolution; 1 targeted API test (255 deselected); and all 20 tests in `tests/test_toolbox_navigation.js`.
