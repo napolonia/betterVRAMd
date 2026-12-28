@@ -261,12 +261,14 @@ Result: **392 passed in 160.30s**. The previously reported 8 failures are resolv
 - [x] Preserve Tool-event creation-time ordering when multiple Tool calls belong to the same assistant message.
 - [x] Retain the user request position only as a fallback for incomplete turns that have no persisted assistant outcome.
 - [x] Add database and Context aggregation regression coverage for the assistant-message association and inline ordering.
-- [ ] User runs the focused Python regression tests and confirms the resulting conversation summary order.
+- [x] Keep each Tool-call summary attached to its originating assistant message during history trimming, so removing that message also removes its Tool-call entry.
+- [ ] User runs the focused Python regression tests and confirms the resulting conversation summary order and trimming behaviour.
 
 Implementation record:
 - `ConversationDatabase.list_tool_call_summaries` now returns both the originating user request position and the associated assistant message position.
 - Historical summary aggregation uses the assistant position, so Tool-call JSON is rendered directly after that assistant message's summary. If no assistant outcome exists, it falls back to the user request position.
 - The Tool event's original request ID, call ID, event identity, and timestamp ordering remain unchanged.
+- Each Tool-call summary carries its originating assistant message ID. Context history trimming removes that Tool-call entry together with the assistant message, preventing orphaned Tool-call history.
 
 ### Slice 4 — End-to-end verification and documentation
 
