@@ -114,7 +114,10 @@ class LlamaCppMemoryEstimator:
         threads: int | None = None,
         kv_cache_placement: str = "gpu",
     ) -> dict[str, Any]:
-        if not isinstance(kv_cache_placement, str) or kv_cache_placement not in {"gpu", "ram"}:
+        if (
+            not isinstance(kv_cache_placement, str)
+            or kv_cache_placement not in {"gpu", "ram"}
+        ):
             raise ValueError("kv_cache_placement must be 'gpu' or 'ram'.")
         effective_threads = (
             getattr(self.config, "threads", 4) if threads is None else threads
