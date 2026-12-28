@@ -4895,6 +4895,24 @@ def test_plugin_tool_availability_api_persists_global_and_chat_state(api_server,
     assert status == 200
     assert len(initial["data"]) == 1
     assert initial["data"][0]["global_enabled"] is False
+    assert initial["data"][0]["any_chat_authorized"] is False
+
+    status, authorized = request_json(
+        base + "/v1/plugins/tools/any-chat-authorization",
+        method="POST",
+        payload={
+            "plugin_id": "sample.plugin",
+            "component_id": "sample_tool",
+            "enabled": True,
+        },
+    )
+    assert status == 200
+    assert authorized["data"]["any_chat_authorized"] is True
+    assert authorized["data"]["global_enabled"] is False
+
+    status, after_authorization = request_json(base + "/v1/plugins/tools")
+    assert status == 200
+    assert after_authorization["data"][0]["any_chat_authorized"] is True
 
     status, enabled = request_json(
         base + "/v1/plugins/tools/availability",
