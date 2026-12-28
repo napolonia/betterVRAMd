@@ -2718,6 +2718,14 @@
       const container = byId(id);
       if (!container) continue;
       container.replaceChildren();
+      if (id === "chat-config-tools-summary" && chatIntegrationSelectionsError) {
+        addText(
+          container,
+          "p",
+          "Integration connection selections could not be loaded: " + formatError(chatIntegrationSelectionsError),
+          "toolbox-warning"
+        );
+      }
       if (!chatToolRows.length) {
         addText(container, "p", "No installed Tools found.", "muted compact");
         continue;
