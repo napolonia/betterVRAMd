@@ -131,7 +131,7 @@ from vramd.plugins.managed_integration_process import ManagedIntegrationProcessH
 from vramd.plugins.integration_connections import IntegrationConnectionManager
 from vramd.plugins.components import ComponentRef, resolve_components
 from vramd.plugins.integration_config import IntegrationConfigError, IntegrationConfigStore
-from vramd.plugins.integrations import IntegrationInstanceRef
+from vramd.plugins.integrations import IntegrationInUseError, IntegrationInstanceRef
 from vramd.plugins.config_schema import (
     ConfigSchemaError,
     apply_integration_config_defaults,
@@ -2434,6 +2434,123 @@ class BetterVRAMdAPI:
                 if cardinality in {"single", "multiple"}:
                     return cardinality
         return None
+
+    def _integration_instance_component(
+        self, plugin_id: str, component_id: str
+    ):
+        """Resolve a declared, installed, ready Integration component for management."""
+        try:
+            manifest = self._resolve_installed_plugin_manifest(plugin_id)
+        except ActionAuthorizationError as exc:
+            raise IntegrationConfigError(
+                "plugin_not_found", "Installed Integration plugin was not found."
+            ) from exc
+        component = next(
+            (
+                item for item in manifest.get("components", [])
+                if isinstance(item, dict)
+                and item.get("id") == component_id
+                and item.get("type") == "integration"
+            ),
+            None,
+        )
+        if component is None:
+            raise IntegrationConfigError(
+                "integration_component_not_found",
+                "Installed Integration component was not found.",
+            )
+        integration_type = component.get("integration_type")
+        if not isinstance(integration_type, str) or not integration_type.strip():
+            raise IntegrationConfigError(
+                "integration_type_invalid",
+                "Integration component does not declare a valid integration_type.",
+            )
+        cardinality = self._integration_instance_cardinality(component)
+        if cardinality not in {"single", "multiple"}:
+            raise IntegrationConfigError(
+                "integration_instance_cardinality_invalid",
+                "Integration component must declare single or multiple instance cardinality.",
+            )
+        component_ref = ComponentRef(plugin_id, component_id)
+        catalog = self._build_integration_component_catalog()
+        resolution = catalog.get(component_ref)
+        if resolution is None or resolution.component.component_type != "integration":
+            raise IntegrationConfigError(
+                "integration_unavailable",
+                "Integration component is not available in the installed component catalog.",
+            )
+        if resolution.status != "ready":
+            raise IntegrationConfigError(
+                "integration_unavailable",
+                "Integration component must be enabled and dependency-ready before its instances can be managed.",
+            )
+        if resolution.component.integration_type != integration_type:
+            raise IntegrationConfigError(
+                "integration_type_mismatch",
+                "Installed Integration type does not match the component catalog.",
+            )
+        return catalog, component, component_ref, integration_type, cardinality
+
+    @staticmethod
+    def _integration_instance_api_data(record) -> dict[str, Any]:
+        """Return non-secret instance data; credential bindings never leave the store."""
+        return {
+            "plugin_id": record.instance.ref.component.plugin_id,
+            "component_id": record.instance.ref.component.component_id,
+            "instance_id": record.instance.ref.instance_id,
+            "integration_type": record.instance.integration_type,
+            "enabled": record.instance.enabled,
+            "config": dict(record.config),
+            "config_valid": record.config_valid,
+            "config_needs_migration": record.config_needs_migration,
+            "config_issues": [
+                str(getattr(issue, "message", issue))
+                for issue in record.config_issues
+            ],
+        }
+
+    @staticmethod
+    def _parse_integration_instance_path(path: str) -> tuple[str, str, str]:
+        prefix = "/v1/plugins/integrations/instances/"
+        parts = path[len(prefix):].split("/") if path.startswith(prefix) else []
+        if len(parts) != 3:
+            raise ApiRequestError(
+                400,
+                "Integration instance path must contain plugin_id, component_id, and instance_id.",
+            )
+        decoded = tuple(unquote(part) for part in parts)
+        if any(not part or "/" in part or "\\\\" in part for part in decoded):
+            raise ApiRequestError(400, "Integration instance path contains an invalid identifier.")
+        return decoded
+
+    @staticmethod
+    def _raise_integration_instance_api_error(exc: Exception) -> None:
+        code = (
+            "integration_instance_in_use"
+            if isinstance(exc, IntegrationInUseError)
+            else getattr(exc, "code", "integration_instance_failed")
+        )
+        if code in {"plugin_not_found", "integration_component_not_found", "instance_not_found"}:
+            status = 404
+        elif code == "config_too_large":
+            status = 413
+        elif code.startswith("invalid_") or code in {
+            "integration_type_invalid", "integration_instance_cardinality_invalid",
+            "secret_in_plaintext_config", "config_too_deep",
+        }:
+            status = 400
+        elif code in {
+            "integration_unavailable", "integration_type_mismatch",
+            "integration_instance_cardinality_invalid", "instance_exists",
+            "integration_instance_in_use", "instance_catalog_mismatch",
+            "config_schema_invalid", "configuration_invalid",
+            "configuration_migration_required", "integration_disabled",
+            "too_many_instances", "unsafe_store_directory", "unsafe_store_file",
+        }:
+            status = 409
+        else:
+            status = 500
+        raise ApiRequestError(status, str(exc), code)
 
     def _resolve_tool_integration_instance(
         self,
@@ -7883,6 +8000,60 @@ class BetterVRAMdAPI:
                         lambda: owner.manager.discover_models(directory=directory),
                     )
                     return {"data": discovered}
+                if path == "/v1/plugins/integrations/instances":
+                    parameters = parse_qs(query, keep_blank_values=True)
+                    plugin_ids = parameters.get("plugin_id", [])
+                    component_ids = parameters.get("component_id", [])
+                    if len(plugin_ids) > 1 or len(component_ids) > 1:
+                        raise ApiRequestError(400, "Specify at most one plugin_id and component_id.")
+                    if bool(plugin_ids) != bool(component_ids):
+                        raise ApiRequestError(400, "Specify plugin_id and component_id together.")
+                    try:
+                        catalog = owner._build_integration_component_catalog()
+                        if plugin_ids:
+                            _catalog, _component, component_ref, _type, _cardinality = (
+                                owner._integration_instance_component(plugin_ids[0], component_ids[0])
+                            )
+                            resolutions = [catalog.get(component_ref)]
+                        else:
+                            resolutions = [
+                                item for item in catalog.resolutions
+                                if item.component.component_type == "integration"
+                                and item.status == "ready"
+                            ]
+                        records = []
+                        for resolution in resolutions:
+                            if resolution is None:
+                                continue
+                            records.extend(
+                                owner._integration_instance_api_data(record)
+                                for record in owner.integration_config_store.list_instances_for_component(
+                                    catalog, resolution.component.ref
+                                )
+                            )
+                        return {"data": records}
+                    except (IntegrationConfigError, IntegrationInUseError) as exc:
+                        owner._raise_integration_instance_api_error(exc)
+                if path.startswith("/v1/plugins/integrations/instances/"):
+                    plugin_id, component_id, instance_id = owner._parse_integration_instance_path(path)
+                    try:
+                        catalog, _component, component_ref, _type, _cardinality = (
+                            owner._integration_instance_component(plugin_id, component_id)
+                        )
+                        records = owner.integration_config_store.list_instances_for_component(
+                            catalog, component_ref
+                        )
+                        record = next(
+                            (item for item in records if item.instance.ref.instance_id == instance_id),
+                            None,
+                        )
+                        if record is None:
+                            raise IntegrationConfigError(
+                                "instance_not_found", "Integration instance was not found."
+                            )
+                        return {"data": owner._integration_instance_api_data(record)}
+                    except (IntegrationConfigError, IntegrationInUseError) as exc:
+                        owner._raise_integration_instance_api_error(exc)
                 if path == "/v1/plugins/settings":
                     return {"data": {
                         "auto_start_enabled": owner.plugin_tool_availability_store.get_auto_start_enabled()
@@ -8218,6 +8389,89 @@ class BetterVRAMdAPI:
                 raise ApiRequestError(404, "Endpoint not found.")
 
             def _post(self, path: str, payload: dict[str, Any]) -> Any:
+                if path == "/v1/plugins/integrations/instances":
+                    required = {"plugin_id", "component_id", "instance_id"}
+                    allowed = required | {"config", "enabled"}
+                    if not required.issubset(payload) or set(payload) - allowed:
+                        raise ApiRequestError(
+                            400,
+                            "Integration instance creation requires plugin_id, component_id, and instance_id; only config and enabled are optional.",
+                        )
+                    for field in ("plugin_id", "component_id", "instance_id"):
+                        if not isinstance(payload[field], str) or not payload[field].strip():
+                            raise ApiRequestError(400, f"'{field}' must be non-empty text.")
+                    config = payload.get("config", {})
+                    enabled = payload.get("enabled", True)
+                    if not isinstance(config, dict):
+                        raise ApiRequestError(400, "'config' must be an object.")
+                    if type(enabled) is not bool:
+                        raise ApiRequestError(400, "'enabled' must be a boolean.")
+                    try:
+                        catalog, _component, component_ref, integration_type, cardinality = (
+                            owner._integration_instance_component(
+                                payload["plugin_id"], payload["component_id"]
+                            )
+                        )
+                        records = owner.integration_config_store.list_instances_for_component(
+                            catalog, component_ref
+                        )
+                        if any(
+                            item.instance.ref.instance_id == payload["instance_id"]
+                            for item in records
+                        ):
+                            raise IntegrationConfigError(
+                                "instance_exists", "Integration instance already exists."
+                            )
+                        if cardinality == "single" and records:
+                            raise IntegrationConfigError(
+                                "integration_instance_cardinality_invalid",
+                                "Single-cardinality Integration already has a configured instance.",
+                            )
+                        ref = IntegrationInstanceRef(component_ref, payload["instance_id"])
+                        stored = owner.integration_config_store.put_instance(
+                            catalog, ref, integration_type, config=config, enabled=enabled
+                        )
+                        return {"data": owner._integration_instance_api_data(stored)}
+                    except (IntegrationConfigError, IntegrationInUseError) as exc:
+                        owner._raise_integration_instance_api_error(exc)
+                if path.startswith("/v1/plugins/integrations/instances/"):
+                    plugin_id, component_id, instance_id = owner._parse_integration_instance_path(path)
+                    if set(payload) != {"config", "enabled"}:
+                        raise ApiRequestError(
+                            400, "Integration instance update requires a complete config object and enabled boolean."
+                        )
+                    if not isinstance(payload["config"], dict):
+                        raise ApiRequestError(400, "'config' must be an object.")
+                    if type(payload["enabled"]) is not bool:
+                        raise ApiRequestError(400, "'enabled' must be a boolean.")
+                    try:
+                        catalog, _component, component_ref, integration_type, cardinality = (
+                            owner._integration_instance_component(plugin_id, component_id)
+                        )
+                        records = owner.integration_config_store.list_instances_for_component(
+                            catalog, component_ref
+                        )
+                        existing = next(
+                            (item for item in records if item.instance.ref.instance_id == instance_id),
+                            None,
+                        )
+                        if existing is None:
+                            raise IntegrationConfigError(
+                                "instance_not_found", "Integration instance was not found."
+                            )
+                        if cardinality == "single" and len(records) > 1:
+                            raise IntegrationConfigError(
+                                "integration_instance_cardinality_invalid",
+                                "Single-cardinality Integration has multiple configured instances.",
+                            )
+                        ref = IntegrationInstanceRef(component_ref, instance_id)
+                        stored = owner.integration_config_store.put_instance(
+                            catalog, ref, integration_type,
+                            config=payload["config"], enabled=payload["enabled"],
+                        )
+                        return {"data": owner._integration_instance_api_data(stored)}
+                    except (IntegrationConfigError, IntegrationInUseError) as exc:
+                        owner._raise_integration_instance_api_error(exc)
                 if path == "/v1/plugins/tools/any-chat-authorization":
                     required = {"plugin_id", "component_id", "enabled"}
                     if set(payload) != required:
@@ -10021,6 +10275,44 @@ class BetterVRAMdAPI:
                 self._dispatch("GET")
 
             def _put(self, path: str, payload: dict[str, Any]) -> Any:
+                if path.startswith("/v1/plugins/integrations/instances/"):
+                    plugin_id, component_id, instance_id = owner._parse_integration_instance_path(path)
+                    if set(payload) != {"config", "enabled"}:
+                        raise ApiRequestError(
+                            400, "Integration instance update requires a complete config object and enabled boolean."
+                        )
+                    if not isinstance(payload["config"], dict):
+                        raise ApiRequestError(400, "'config' must be an object.")
+                    if type(payload["enabled"]) is not bool:
+                        raise ApiRequestError(400, "'enabled' must be a boolean.")
+                    try:
+                        catalog, _component, component_ref, integration_type, cardinality = (
+                            owner._integration_instance_component(plugin_id, component_id)
+                        )
+                        records = owner.integration_config_store.list_instances_for_component(
+                            catalog, component_ref
+                        )
+                        existing = next(
+                            (item for item in records if item.instance.ref.instance_id == instance_id),
+                            None,
+                        )
+                        if existing is None:
+                            raise IntegrationConfigError(
+                                "instance_not_found", "Integration instance was not found."
+                            )
+                        if cardinality == "single" and len(records) > 1:
+                            raise IntegrationConfigError(
+                                "integration_instance_cardinality_invalid",
+                                "Single-cardinality Integration has multiple configured instances.",
+                            )
+                        ref = IntegrationInstanceRef(component_ref, instance_id)
+                        stored = owner.integration_config_store.put_instance(
+                            catalog, ref, integration_type,
+                            config=payload["config"], enabled=payload["enabled"],
+                        )
+                        return {"data": owner._integration_instance_api_data(stored)}
+                    except (IntegrationConfigError, IntegrationInUseError) as exc:
+                        owner._raise_integration_instance_api_error(exc)
                 if path.startswith("/v1/plugins/") and path.endswith("/package"):
                     plugin_id = unquote(path[len("/v1/plugins/"):-len("/package")].rstrip("/"))
                     if not plugin_id or "/" in plugin_id:
@@ -10268,6 +10560,24 @@ class BetterVRAMdAPI:
                 raise ApiRequestError(404, "Endpoint not found.")
 
             def _delete(self, path: str, payload: dict[str, Any] | None = None) -> Any:
+                if path.startswith("/v1/plugins/integrations/instances/"):
+                    plugin_id, component_id, instance_id = owner._parse_integration_instance_path(path)
+                    if payload:
+                        raise ApiRequestError(400, "Integration instance removal does not accept request options.")
+                    try:
+                        ref = IntegrationInstanceRef(
+                            ComponentRef(plugin_id, component_id), instance_id
+                        )
+                        removed = owner.integration_config_store.remove_instance(ref)
+                        if not removed:
+                            raise IntegrationConfigError(
+                                "instance_not_found", "Integration instance was not found."
+                            )
+                        # The store atomically prunes global and chat-specific selections
+                        # that referenced this instance before the delete is committed.
+                        return {"data": {"removed": True, "selections_cleared": True}}
+                    except (IntegrationConfigError, IntegrationInUseError) as exc:
+                        owner._raise_integration_instance_api_error(exc)
                 if path.startswith("/v1/plugins/"):
                     plugin_id = unquote(path[len("/v1/plugins/"):])
                     if not plugin_id or "/" in plugin_id:
