@@ -815,7 +815,17 @@ class ManagedContextSessionStore:
                         for tool_summary in tool_summaries:
                             if not isinstance(tool_summary, Mapping):
                                 continue
-                            position = tool_summary.get("request_position")
+                            # Place each Tool-call summary beside the assistant
+                            # message that issued it. The user request position is
+                            # only a fallback for incomplete turns without a saved
+                            # assistant outcome.
+                            position = tool_summary.get("assistant_position")
+                            if (
+                                isinstance(position, bool)
+                                or not isinstance(position, int)
+                                or position < 0
+                            ):
+                                position = tool_summary.get("request_position")
                             if (
                                 isinstance(position, bool)
                                 or not isinstance(position, int)
