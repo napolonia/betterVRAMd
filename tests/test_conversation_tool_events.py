@@ -113,10 +113,7 @@ def test_legacy_result_summary_migration_keeps_call_json_and_drops_result_storag
     # Recreate the version-16 schema state: the call JSON had not yet been
     # stored independently, while the result-summary table still existed.
     with sqlite3.connect(database.database_file) as connection:
-        connection.execute(
-            "DELETE FROM conversation_tool_call_summaries WHERE tool_event_id = ?",
-            (event["id"],),
-        )
+        connection.execute("DROP TABLE conversation_tool_call_summaries")
         connection.execute(
             """
             CREATE TABLE conversation_tool_result_summaries (
