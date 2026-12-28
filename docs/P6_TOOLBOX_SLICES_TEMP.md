@@ -37,14 +37,30 @@ Allow Tools whose Integration dependency declares `instances.cardinality: "multi
 - A1 is validated. Proceed to Slice A2; do not reopen A1 unless a regression is found.
 
 ### Slice A2: Integration instance management API
-<badge>NOT STARTED</badge>
+<badge color="warning">IMPLEMENTED · AWAITING VALIDATION</badge>
 
-- Inspect the existing IntegrationConfigStore operations and current API route conventions.
-- Add/complete API operations to create, inspect, update and remove configured Integration instances, with manifest-declared Integration type validation.
-- Ensure instance IDs and ownership are validated; reject unknown, disabled, incompatible or unavailable Integration components.
-- Define safe behavior when an instance is referenced by global or chat-specific selection. Do not silently leave dangling selections.
-- Keep credentials out of ordinary list/read responses and logs. Use the existing protected credential storage/delivery boundary.
-- Add focused API, persistence, invalid-input and reference-integrity tests.
+**Changes committed**
+- Added `GET /v1/plugins/integrations/instances` to list instances belonging to ready Integration components; optional `plugin_id` and `component_id` filters must be supplied together.
+- Added `POST /v1/plugins/integrations/instances` to create an instance. The Integration type is derived from the installed manifest, never accepted from the caller.
+- Added item `GET`, `PUT`, and `DELETE` routes at `/v1/plugins/integrations/instances/{plugin_id}/{component_id}/{instance_id}`.
+- Identifiers are validated. Creation and update require an installed Integration component that is enabled and dependency-ready, with a valid manifest-declared type and `single` or `multiple` cardinality.
+- Single-cardinality limits are checked in the API and enforced again atomically inside `IntegrationConfigStore.put_instance`, so concurrent creates cannot exceed the declared limit.
+- PUT is a complete replacement of non-secret configuration plus enabled state. Existing credential bindings are preserved by the store.
+- List/read/create/update responses expose non-secret instance configuration and validation state, but never credential-binding names or opaque credential references.
+- Active-use leases block update and removal. Removal uses the existing store transaction, which prunes both global selections and chat-specific overrides that referenced the removed instance before committing.
+- Added API coverage for create/list/read/update/delete, secret-binding redaction and preservation, global/chat selection cleanup, manifest cardinality, unknown/unavailable components, and active-use mutation rejection. Added a store regression for atomic cardinality enforcement.
+
+**Commits**
+- `0a79278d` expose Integration instance management API.
+- `8c83a762` keep updates on PUT only.
+- `1b7ceb1c` validate identifiers and manifest cardinality.
+- `e274df67` enforce cardinality atomically in the store.
+- `ea1f6152` test atomic cardinality enforcement.
+- `ade5c0b8` reject unsupported list filters.
+
+**Validation pending**
+- User to run the focused API and IntegrationConfigStore tests listed in the handover.
+- Do not mark A2 validated until local results are reported.
 
 ### Slice A3: Toolbox Integration instance UI
 <badge>NOT STARTED</badge>
@@ -193,4 +209,4 @@ Allow Tools whose Integration dependency declares `instances.cardinality: "multi
 
 ## Session log
 
-- 2026-12-28: P6 resumed by user request. Slice A1 runtime and regression-test changes committed and validated by user: 3 focused API/cardinality tests passed (259 deselected), followed by 49 Integration configuration tests passed. Next: Slice A2, Integration instance management API.
+- 2026-12-28: P6 resumed by user request. Slice A1 runtime and regression-test changes committed and validated by user: 3 focused API/cardinality tests passed (259 deselected), followed by 49 Integration configuration tests passed. Slice A2 API/store implementation and regression tests are committed; awaiting user-run validation.
