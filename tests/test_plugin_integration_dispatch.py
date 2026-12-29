@@ -32,6 +32,7 @@ def _catalog(*, declared_dependency: bool = True) -> ComponentCatalog:
         description="MCP integration fixture",
         integration_type="mcp.stdio",
         dependencies=(),
+        adapter_type="mcp.stdio",
     )
     tool = ComponentRecord(
         ref=TOOL_REF,
