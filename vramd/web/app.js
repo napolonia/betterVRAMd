@@ -1687,9 +1687,13 @@
         policyDetails.append(toolboxElement("summary", "", "Sandbox permissions"));
         const enforcement = runtime.state === "running"
           ? "Enforced for this running package process."
-          : (toolboxRuntime.available
-            ? "Not active now. This policy is applied when the package runtime starts."
-            : "Not currently enforced: " + (toolboxRuntime.reason || "the plugin runtime is unavailable."));
+          : (runtime.cleanup_pending
+            ? "Process cleanup is pending. The process may still exist, so its enforcement state is uncertain."
+            : (["starting", "stopping"].includes(runtime.state)
+              ? "The runtime is transitioning. Enforcement is not confirmed until startup succeeds."
+              : (toolboxRuntime.available
+                ? "Not active now. This policy is applied after a successful package-runtime launch."
+                : "Not currently enforced: " + (toolboxRuntime.reason || "the plugin runtime is unavailable."))));
         policyDetails.append(toolboxElement("p", "muted compact", enforcement));
         policyDetails.append(toolboxElement("p", "muted compact",
           "Filesystem: installed package and trusted runtime are read-only; this plugin's private data and workspace are read/write."));
@@ -1702,7 +1706,7 @@
         card.append(policyDetails);
       } else if (components.some((component) => component.type === "integration" || component.type === "service")) {
         card.append(toolboxElement("p", "muted compact",
-          "No package-level Tool runtime. Integration and Managed Service processes use separate application-owned sandbox policies."));
+          "No package-level Tool runtime. Integration processes use read-only package/provider mounts, allowlisted configuration and endpoint variables, and receive network access only when a Service endpoint dependency is present. Managed Services use read-only source with private data/configuration access and network access. These processes have separate application-owned policies; no resource caps are currently configured."));
       }
       if (runtime.failure || runtime.cleanup_pending) card.append(toolboxElement("p", "toolbox-plugin-error", runtime.failure || "Process cleanup is pending."));
       list.append(card);
