@@ -363,8 +363,8 @@ class ToolAvailabilityService:
             or (
                 activation_ready
                 and (
-                    not selection_required
-                    or selection_status == "blocked"
+                    selection_ready
+                    or (selection_required and selection_status == "blocked")
                 )
             )
         )
