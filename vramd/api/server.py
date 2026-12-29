@@ -1110,20 +1110,6 @@ class BetterVRAMdHTTPServer(ThreadingHTTPServer):
     client_timeout_seconds = 120.0
 
 
-class _ToolAutoStartComponent:
-    """Manager-owned lifecycle adapter for Toolbox Tool auto-start."""
-
-    def __init__(self, api: "BetterVRAMdAPI"):
-        self.api = api
-
-    def start(self) -> None:
-        self.api.start_auto_start_tools()
-
-    def stop(self) -> None:
-        # Plugin runtime shutdown remains coordinated by the API service.
-        return None
-
-
 class BetterVRAMdAPI:
     """Threaded HTTP API bound to an existing application manager."""
 
@@ -1137,16 +1123,6 @@ class BetterVRAMdAPI:
         queue_worker: bool = True,
     ):
         self.manager = manager
-        # Register Toolbox auto-start with the manager when the application
-        # has not started yet. The manager then owns its startup and shutdown.
-        if (
-            callable(getattr(manager, "register_component", None))
-            and getattr(getattr(manager, "state", None), "value", None) == "stopped"
-        ):
-            manager.register_component(
-                "tool_auto_start",
-                _ToolAutoStartComponent(self),
-            )
         self.config = config or manager.config
         self.plugin_registry = PluginRegistry()
         self.plugin_root = default_plugin_root()
@@ -6093,6 +6069,10 @@ class BetterVRAMdAPI:
         self._recover_installation_manager_operations()
         self._bootstrap_installation_manager_graph()
         self._recover_committed_plugin_removals()
+        # Tool Auto-start belongs to API startup, not Manager startup. The
+        # installation graph must be recovered and bootstrapped first so
+        # Service dependencies and selected Integration instances can resolve.
+        self.start_auto_start_tools()
         self._reconcile_conversation_turns()
         with self._request_condition:
             self._stopping = False
