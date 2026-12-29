@@ -149,6 +149,9 @@ test("Toolbox Manage explains component readiness and per-component sandbox poli
   assert.match(app, /toolboxComponentStatuses/);
   assert.match(app, /Component dependencies ready/);
   assert.match(app, /Component dependencies blocked/);
+  assert.match(app, /dependency missing; install or enable the declared provider/);
+  assert.match(app, /dependency cycle; remove the circular component dependency/);
+  assert.match(app, /Service not running; start the Service or a dependent Tool/);
   assert.match(app, /Sandbox permissions/);
   assert.match(app, /Enforced for this running package process/);
   assert.match(app, /Not currently enforced:/);
@@ -177,6 +180,9 @@ test("Toolbox Settings distinguishes selection eligibility from execution readin
   assert.match(app, /selected but not currently available/);
   assert.match(app, /input\.disabled = !canStart && !checked/);
   assert.match(app, /Dependency details:/);
+  assert.match(app, /dependency missing; install or enable the declared provider/);
+  assert.match(app, /dependency cycle; remove the circular component dependency/);
+  assert.match(app, /Service not running; start the Service or a dependent Tool/);
   assert.match(app, /Execution readiness:/);
   assert.match(app, /integration_selection_status/);
   assert.match(app, /Multiple eligible Integration connections need an explicit selection/);
