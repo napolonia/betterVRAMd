@@ -383,7 +383,7 @@ test("Integration connections expose independent enable and disable controls", (
   assert.match(renderer, /toolbox-integration-instance-controls/);
   assert.match(renderer, /toolbox-integration-toggle .*is-disable.*is-enable/);
   assert.match(renderer, /toolbox-integration-delete/);
-  assert.match(renderer, /data-integration-operation = "delete"/);
+  assert.match(renderer, /remove\.dataset\.integrationOperation = "delete"/);
   assert.match(styles, /\.toolbox-integration-instance-state\.is-enabled/);
   assert.match(styles, /\.toolbox-integration-instance-state\.is-disabled/);
   assert.match(styles, /\.toolbox-integration-toggle\.is-disable/);
