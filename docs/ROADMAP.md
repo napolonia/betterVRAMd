@@ -146,7 +146,7 @@ No additional P5 validation task remains for the current build/configuration. Pr
 
 ## Priority 6 — Toolbox and plugin system
 
-**Status: PARTIALLY IMPLEMENTED; PAUSED DURING CONTEXT-MANAGEMENT WORK; NEXT TO RESUME.** The plugin foundation, trusted Tool execution path, Worker-owned model-turn integration, and core Toolbox Manage/Settings surfaces are implemented and user-accepted for the tested paths. P6 was not completed: work paused while Context Management limitations affected the intended Tool workflows. P8 is now closed and provides the improved context foundation, so P6 is the next phase to resume. This does not mean the remaining Toolbox capabilities have already been validated against P8; they must be revisited through the actual implementation and acceptance work.
+**Status: PARTIALLY IMPLEMENTED; ACTIVE.** P6 resumed after P8 Context Management closed. The plugin foundation, trusted Tool execution path, Worker-owned model-turn integration, core Toolbox Manage/Settings surfaces, and Integration slices A1–A6 are implemented and user-validated for their recorded paths. P6 remains open; remaining capabilities are being delivered in bounded slices and must be validated against the current implementation rather than inferred from the completed foundations.
 
 P6 is documented within the Toolbox architecture and its companion design and implementation records:
 
@@ -166,16 +166,16 @@ Implementation and acceptance evidence have been consolidated into the permanent
 
 ### Remaining and deferred scope
 
-- Integration configuration UI for creating/configuring instances, selecting among eligible instances, and chat-specific configuration-value overlays; additional built-in and direct HTTP/API adapters. Native MCP STDIO connection management, authorized Tool dispatch, and the installed Web Search chat path are already implemented and accepted for their tested paths.
+- Non-MCP Integration execution: the generic `builtin` and `http.api` adapter registry choices are implemented, but bounded operation mappings and executable handlers remain deferred until a concrete Tool capability requires them. HTTP execution additionally requires explicit SSRF/network-target restrictions. Native MCP STDIO connection management, Integration instance/configuration/selection/overlay UX, authorized Tool dispatch, and the installed Web Search chat path are implemented and accepted for their tested paths.
 - Workspace-restricted read-only Files Tool.
 - Persistent global sandbox defaults and per-plugin overrides; Windows sandbox enforcement and real delegated-cgroup v2 enforcement acceptance on WSL.
 - User-facing operation cancellation, Force Quit, and dependent-component shutdown safeguards.
 - Full CLI Tool activity/approval interaction parity.
 - Application-managed VRAM resource coordination for VRAM-intensive Tools.
-- Additional integrated acceptance for new Integration adapters, the Files Tool, cancellation, and VRAM-intensive Tool flows.
+- Integrated acceptance for the Files Tool, cancellation, and VRAM-intensive Tool flows.
 - Model-specific native Tool-call compatibility remains a compatibility caveat; see [Toolbox Architecture](TOOLBOX/TOOLBOX_ARCHITECTURE.md#11-worker-owned-model-turn) and [Toolbox Implementation](TOOLBOX/TOOLBOX_IMPLEMENTATION.md#9-tests-and-acceptance-evidence).
 
-**Resumption order:** Resume P6 now that P8 is complete. Reconcile the existing implementation and [Toolbox Next Tasks](TOOLBOX_NEXT_TASKS_TEMP.md) against current code, then continue in bounded implementation slices. P6-specific CLI Tool interaction parity remains part of the Toolbox backlog where required to deliver Toolbox functionality; it must not be confused with the broader later CLI update planned as P9. Once accepted, update the permanent Toolbox documentation and remove completed items from the backlog.
+**Current sequence:** P6 is active. Integration configuration and generic adapter foundation slices A1–A6 are closed; the next active slice is B1, Dependency and effective-policy explanation. Continue in bounded implementation slices, reconcile each accepted slice into permanent Toolbox documentation, and remove completed items from the active backlog. P6-specific CLI Tool interaction parity remains part of the Toolbox backlog and must not be confused with the broader later CLI update planned as P9.
 
 ## Priority 7 — Library document capabilities
 
