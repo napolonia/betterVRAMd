@@ -1647,7 +1647,7 @@
             const statusLabel = component.type === "tool"
               ? (componentStatus.status === "ready" ? "Component dependencies ready" : "Component dependencies blocked")
               : component.type === "integration"
-                ? (componentStatus.status === "ready" ? "Dependencies ready · process lazy" : "Dependencies blocked")
+                ? (componentStatus.status === "ready" ? "Dependencies ready · process state not exposed" : "Dependencies blocked")
                 : component.type === "service"
                   ? (componentStatus.status === "ready" ? "Running" : "Not running")
                   : (componentStatus.status === "ready" ? "Ready" : componentStatus.status === "missing" ? "Missing" : "Blocked");
@@ -1673,7 +1673,7 @@
                   item?.type === "service" || hasServiceDependency(item?.dependencies));
                 const networkGranted = hasServiceDependency(componentStatus.dependencies);
                 policyDetails.append(toolboxElement("p", "muted compact",
-                  "Launch policy for this Integration. Its process starts lazily when an authorized Tool dispatch needs it. The component readiness inventory does not expose whether an Integration process is currently alive."));
+                  "Launch policy for this Integration. Its process starts as part of starting a dependent Tool, including application Auto-start. The component readiness inventory does not expose whether an Integration process is currently alive."));
                 policyDetails.append(toolboxElement("p", "muted compact",
                   "Filesystem: installed package and selected Python provider environment are read-only; no additional writable filesystem grants are configured."));
                 policyDetails.append(toolboxElement("p", "muted compact",
