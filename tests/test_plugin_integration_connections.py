@@ -50,7 +50,7 @@ def test_integration_connection_manager_connects_reuses_invokes_and_stops():
     starts: list[tuple[str, str]] = []
     stops: list[tuple[str, str]] = []
 
-    def start(plugin_id: str, component_id: str) -> IntegrationProcess:
+    def start(plugin_id: str, component_id: str, instance_ref, config, fingerprint) -> IntegrationProcess:
         starts.append((plugin_id, component_id))
         process = spawn_bubblewrap_integration(
             (sys.executable, "-u", "-c", _SERVER)
@@ -58,7 +58,7 @@ def test_integration_connection_manager_connects_reuses_invokes_and_stops():
         processes.append(process)
         return process
 
-    def stop(plugin_id: str, component_id: str) -> None:
+    def stop(plugin_id: str, component_id: str, instance_ref, fingerprint) -> None:
         stops.append((plugin_id, component_id))
         process = processes[-1]
         if process.poll() is None:
@@ -80,14 +80,14 @@ def test_integration_connection_manager_connects_reuses_invokes_and_stops():
 def test_integration_connection_preserves_mcp_protocol_error_details():
     processes: list[IntegrationProcess] = []
 
-    def start(_plugin_id: str, _component_id: str) -> IntegrationProcess:
+    def start(_plugin_id: str, _component_id: str, _instance_ref, _config, _fingerprint) -> IntegrationProcess:
         process = spawn_bubblewrap_integration(
             (sys.executable, "-u", "-c", _SERVER)
         )
         processes.append(process)
         return process
 
-    def stop(_plugin_id: str, _component_id: str) -> None:
+    def stop(_plugin_id: str, _component_id: str, _instance_ref, _fingerprint) -> None:
         process = processes[-1]
         if process.poll() is None:
             process.wait(timeout=2)
@@ -219,3 +219,47 @@ def test_connection_manager_refuses_stop_while_instance_lease_is_active():
 
     manager.stop("web.search", "searxng-mcp")
     assert processes[0].poll() == 0
+
+
+def test_connection_manager_keeps_instances_and_configurations_concurrently():
+    processes = {}
+    starts = []
+
+    def start(plugin_id, component_id, instance_ref, config, fingerprint):
+        process = spawn_bubblewrap_integration((sys.executable, "-u", "-c", _SERVER))
+        key = (instance_ref.instance_id, fingerprint)
+        processes[key] = process
+        starts.append((key, dict(config)))
+        return process
+
+    def stop(plugin_id, component_id, instance_ref, fingerprint):
+        key = (instance_ref.instance_id, fingerprint)
+        process = processes[key]
+        if process.poll() is None:
+            process.wait(timeout=2)
+        process.close()
+
+    tracker = IntegrationUsageTracker()
+    component = ComponentRef("web.search", "searxng-mcp")
+    primary = IntegrationInstanceRef(component, "primary")
+    secondary = IntegrationInstanceRef(component, "secondary")
+    manager = IntegrationConnectionManager(
+        start_process=start, stop_process=stop, usage_tracker=tracker
+    )
+
+    primary_config = {"endpoint": "https://one.example"}
+    changed_config = {"endpoint": "https://two.example"}
+    first = manager.connect("web.search", "searxng-mcp", instance_ref=primary, config=primary_config)
+    assert manager.connect("web.search", "searxng-mcp", instance_ref=primary, config=dict(primary_config)) is first
+    second = manager.connect("web.search", "searxng-mcp", instance_ref=secondary, config=primary_config)
+    third = manager.connect("web.search", "searxng-mcp", instance_ref=primary, config=changed_config)
+
+    assert len(starts) == 3
+    assert len({id(first), id(second), id(third)}) == 3
+    assert manager.connect("web.search", "searxng-mcp", instance_ref=primary, config=changed_config) is third
+
+    manager.stop("web.search", "searxng-mcp", instance_ref=primary)
+    assert processes[(primary.instance_id, starts[0][0][1])].poll() == 0
+    assert processes[(secondary.instance_id, starts[1][0][1])].poll() is None
+    manager.stop("web.search", "searxng-mcp")
+    assert all(process.poll() == 0 for process in processes.values())
