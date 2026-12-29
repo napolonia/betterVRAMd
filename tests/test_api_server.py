@@ -5972,8 +5972,8 @@ def test_application_startup_autostarts_each_eligible_plugin_once_and_continues_
         def is_active(self, _plugin_id):
             return False
 
-        def start(self, plugin_id):
-            self.started.append(plugin_id)
+        def start(self, plugin_id, *, tool_component_ids=None):
+            self.started.append((plugin_id, tool_component_ids))
             if plugin_id == "failing.plugin":
                 raise RuntimeError("fixture startup failure")
 
@@ -5987,7 +5987,7 @@ def test_application_startup_autostarts_each_eligible_plugin_once_and_continues_
 
     api.start_auto_start_tools()
 
-    assert runtime.started == ["first.plugin", "failing.plugin", "last.plugin"]
+    assert runtime.started == [\n        ("first.plugin", ["first.tool", "second.tool"]),\n        ("failing.plugin", ["failing.tool"]),\n        ("last.plugin", ["last.tool"]),\n    ]
 
 
 def test_application_startup_skips_plugins_when_global_autostart_is_disabled(api_server, monkeypatch):
@@ -6417,15 +6417,18 @@ def test_tool_dependency_review_requires_a_resolved_integration_instance(tmp_pat
     assert resolved["details"][0]["selection"]["instance_id"] == "default"
 
 
-def test_component_plugin_start_defers_selected_integration_until_tool_dispatch(monkeypatch, tmp_path):
+def test_component_plugin_start_connects_the_selected_integration_before_reporting_running(monkeypatch, tmp_path):
     api = BetterVRAMdAPI.__new__(BetterVRAMdAPI)
     api.plugin_registry = object()
     api.plugin_root = tmp_path
     calls = []
     service_calls = []
+    instance_ref = IntegrationInstanceRef(
+        ComponentRef("web.search", "searxng-mcp"), "default"
+    )
     api.integration_connections = SimpleNamespace(
-        connect=lambda plugin_id, component_id: calls.append(("connect", plugin_id, component_id)),
-        stop=lambda plugin_id, component_id: calls.append(("stop", plugin_id, component_id)),
+        connect=lambda *args, **kwargs: calls.append(("connect", args, kwargs)),
+        stop=lambda *args, **kwargs: calls.append(("stop", args, kwargs)),
     )
     api.start_integration_service_dependencies = (
         lambda plugin_id, component_id, *_identity: (
@@ -6437,12 +6440,28 @@ def test_component_plugin_start_defers_selected_integration_until_tool_dispatch(
             ("stop", plugin_id, component_id)
         )
     )
+    api._resolve_tool_integration_instance = lambda **_kwargs: (object(), instance_ref)
+    api._resolve_installed_plugin_manifest = lambda _plugin_id: {
+        "components": [{
+            "id": "searxng-mcp", "type": "integration",
+            "adapter_type": "mcp.stdio",
+        }]
+    }
+    api.integration_config_store = SimpleNamespace(
+        resolve_effective_config=lambda *_args, **_kwargs: {"engines": ["python"]},
+        effective_config_fingerprint=lambda _config: "a" * 64,
+        lease_instance=lambda *_args, **_kwargs: contextmanager(lambda: (yield))(),
+    )
+    api.integration_adapters = SimpleNamespace(
+        resolve=lambda _adapter: SimpleNamespace(
+            adapter=object(), execution_mode="managed_process"
+        )
+    )
     manifest = {
         "plugin": {"id": "web.search"},
         "components": [
             {
-                "id": "web-search",
-                "type": "tool",
+                "id": "web-search", "type": "tool",
                 "actions": [{
                     "id": "search",
                     "integration": {
@@ -6457,76 +6476,86 @@ def test_component_plugin_start_defers_selected_integration_until_tool_dispatch(
         ],
     }
     installed = SimpleNamespace(
-        status="installed",
-        entry=SimpleNamespace(plugin_id="web.search"),
+        status="installed", entry=SimpleNamespace(plugin_id="web.search"),
         manifest=manifest,
     )
     monkeypatch.setattr(
-        api_server_module,
-        "discover_installed_plugins",
+        api_server_module, "discover_installed_plugins",
         lambda _registry, _root: SimpleNamespace(plugins=[installed]),
     )
 
     result = api.start_plugin_components("web.search")
 
-    # Package activation starts its required Service, but the selected
-    # Integration process remains lazy until an authorized Tool dispatch.
-    assert calls == []
-    assert service_calls == [("start", "web.search", "searxng-mcp")]
     assert result["state"] == "running"
     assert result["components"] == [{
         "plugin_id": "web.search",
         "component_id": "searxng-mcp",
         "state": "ready",
-        "activation": "on_demand",
+        "activation": "started",
+        "instance_id": "default",
     }]
+    assert service_calls == [("start", "web.search", "searxng-mcp")]
+    assert len(calls) == 1
+    assert calls[0][0] == "connect"
+    assert calls[0][1] == ("web.search", "searxng-mcp")
+    assert calls[0][2]["instance_ref"] == instance_ref
+    assert calls[0][2]["config"] == {"engines": ["python"]}
 
     stopped = api.stop_plugin_components("web.search")
     assert stopped["state"] == "stopped"
-    assert calls == [("stop", "web.search", "searxng-mcp")]
+    assert calls[1][0] == "stop"
     assert service_calls == [
         ("start", "web.search", "searxng-mcp"),
         ("stop", "web.search", "searxng-mcp"),
     ]
 
 
-def test_component_plugin_start_does_not_prestart_unselected_integrations(monkeypatch, tmp_path):
+def test_component_plugin_start_fails_and_rolls_back_when_no_integration_is_selected(monkeypatch, tmp_path):
     api = BetterVRAMdAPI.__new__(BetterVRAMdAPI)
     api.plugin_registry = object()
     api.plugin_root = tmp_path
     calls = []
+    service_calls = []
     api.integration_connections = SimpleNamespace(
         connect=lambda *_args, **_kwargs: calls.append("unexpected connect"),
         stop=lambda *_args, **_kwargs: calls.append("unexpected stop"),
     )
-    api.start_integration_service_dependencies = lambda *_args, **_kwargs: {}
-    api.stop_integration_service_dependencies = lambda *_args, **_kwargs: None
+    api.start_integration_service_dependencies = lambda plugin_id, component_id: (
+        service_calls.append(("start", plugin_id, component_id)) or {}
+    )
+    api.stop_integration_service_dependencies = lambda plugin_id, component_id: (
+        service_calls.append(("stop", plugin_id, component_id))
+    )
+    api._resolve_tool_integration_instance = lambda **_kwargs: (
+        (_ for _ in ()).throw(RuntimeError("No enabled Integration connection is selected."))
+    )
     manifest = {
-        "components": [
-            {"id": "tool", "type": "tool", "actions": [
-                {"id": "a", "integration": {"plugin_id": "web.search", "component_id": "first"}},
-                {"id": "b", "integration": {"plugin_id": "web.search", "component_id": "second"}},
-            ]},
-        ],
+        "components": [{
+            "id": "tool", "type": "tool",
+            "actions": [{
+                "id": "a",
+                "integration": {"plugin_id": "web.search", "component_id": "search"},
+            }],
+        }],
     }
     installed = SimpleNamespace(
-        status="installed",
-        entry=SimpleNamespace(plugin_id="web.search"),
+        status="installed", entry=SimpleNamespace(plugin_id="web.search"),
         manifest=manifest,
     )
     monkeypatch.setattr(
-        api_server_module,
-        "discover_installed_plugins",
+        api_server_module, "discover_installed_plugins",
         lambda _registry, _root: SimpleNamespace(plugins=[installed]),
     )
 
-    result = api.start_plugin_components("web.search")
+    with pytest.raises(RuntimeError, match="No enabled Integration connection"):
+        api.start_plugin_components("web.search")
 
     assert calls == []
-    assert result["state"] == "running"
-    assert [item["activation"] for item in result["components"]] == [
-        "on_demand", "on_demand"
+    assert service_calls == [
+        ("start", "web.search", "search"),
+        ("stop", "web.search", "search"),
     ]
+
 
 
 def test_manual_summary_generation_uses_scheduler_request_and_persists_full_canonical_history(
