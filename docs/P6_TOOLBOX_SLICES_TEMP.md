@@ -242,7 +242,7 @@ Implement field-level chat-specific configuration-value overlays for Integration
 - [x] Add adapter registry/interface tests for built-in, direct HTTP/API, and MCP STDIO registrations and resolution.
 - [x] Add manifest, component-catalogue, and Integration instance-configuration coverage for generic adapter types without a consuming Tool.
 - [x] Verify that unbound HTTP/API dispatch fails closed and cannot invoke the existing MCP connection manager.
-- [ ] Run the focused manifest, catalogue, adapter, instance-configuration, dispatch, MCP connection, and Web Search regressions locally.
+- [x] User-reported focused manifest, component-catalogue, adapter, instance-configuration, dispatch, MCP connection, Managed Service, Web Search, and credential-channel regressions: **257 passed in 2.38s** (2026-12-29).
 - [ ] Preserve the existing credential and Integration lifecycle regressions in the local validation run.
 - HTTP execution and end-to-end non-MCP Tool dispatch tests remain deferred until a concrete Tool action contract is introduced.
 
