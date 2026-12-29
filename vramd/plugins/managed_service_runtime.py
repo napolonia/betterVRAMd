@@ -48,7 +48,7 @@ class ManagedServiceRuntime:
         return self._start_for_consumer(plugin_id, providers)
 
     def start_for_consumer(self, consumer_id: str, providers: list[Mapping[str, Any]]) -> dict[str, str]:
-        """Start providers for one Integration component, independently of its Tool host."""
+        """Start providers for one managed Integration process identity."""
         if not isinstance(consumer_id, str) or not _CONSUMER_ID.fullmatch(consumer_id):
             raise ManagedServiceRuntimeError("Integration consumer identity is invalid.")
         return self._start_for_consumer(consumer_id, providers)
