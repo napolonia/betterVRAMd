@@ -185,6 +185,12 @@ def test_global_default_and_chat_override_are_persisted_independently(tmp_path: 
     assert store.resolve_selection(
         catalog, tool=tool_ref, integration=integration_ref, chat_id="another-chat"
     ).selected == personal
+    pending = store.resolve_selection(
+        catalog, tool=tool_ref, integration=integration_ref,
+        chat_override=work,
+    )
+    assert pending.selected == work
+    assert pending.source == "chat"
 
     reopened = IntegrationConfigStore(tmp_path / "integrations.json")
     assert reopened.resolve_selection(
