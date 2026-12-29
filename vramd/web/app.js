@@ -3505,7 +3505,8 @@
         item.plugin_id === input.dataset.pluginId && item.component_id === input.dataset.componentId
       );
       const runtime = toolboxRuntime.plugins?.[input.dataset.pluginId] || {state: "stopped"};
-      if (tool && tool.global_enabled && (tool.dependencies_ready || tool.activation_ready) && runtime.state !== "running") {
+      if (tool && tool.global_enabled && (tool.dependencies_ready || tool.activation_ready)
+        && (runtime.state !== "running" || !tool.dependencies_ready)) {
         void startPluginForChatTool(input.dataset.pluginId, input.dataset.componentId, input);
         return;
       }
