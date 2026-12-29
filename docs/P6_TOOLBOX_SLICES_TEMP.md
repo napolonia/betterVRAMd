@@ -132,9 +132,10 @@ Implement field-level chat-specific configuration-value overlays for Integration
 **Design decisions still required**
 - Define overlay persistence identity and lifecycle, effective-configuration resolution, schema validation, API shape, and Configure UI.
 - Candidate overlay identity is `(conversation_id, IntegrationInstanceRef)`, not Tool identity. Confirm this against the selected-instance behavior before implementation.
-- Candidate inheritance: fields not overridden by the chat inherit the saved instance configuration; explicit overlay fields replace inherited values. Validate the fully resolved configuration against the current Integration schema before it can be used to start or reuse a process.
+- **Agreed merge behavior:** recursively merge nested JSON objects. At each level, absent overlay keys inherit from the base; when both base and overlay values are objects, merge recursively. Arrays and scalar values replace the inherited value entirely. Explicit `null` is a scalar override. Clearing an override is a separate operation that removes the overlay key and restores inheritance.
+- Validate the fully resolved configuration against the current Integration schema before it can be used to start or reuse a process.
 - Switching selected instances activates that instance's own overlay; values must never transfer between instances. Removing an instance must remove or invalidate overlays that refer to it. Global/base instance configuration must never be mutated by chat edits.
-- Field-level versus recursive nested-object merge semantics still require explicit agreement. Arrays and scalar values are expected to replace rather than merge, but this is not yet approved.
+- **Agreed by user (2026-12-29): recursively merge nested objects.** At each object level, keys absent from the overlay inherit from the base; keys present in the overlay are resolved recursively when both values are objects. Arrays and scalar values replace the inherited value as a whole. An explicit `null` is a scalar override, not an instruction to inherit. The API/UI must provide a distinct way to clear an override and restore inheritance.
 - Credentials and credential references remain outside overlays. Credential bindings are resolved from the selected Integration instance and delivered through the private process-bound channel.
 
 **Provisional implementation sequence**
