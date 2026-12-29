@@ -175,7 +175,7 @@ Implementation and acceptance evidence have been consolidated into the permanent
 - Integrated acceptance for the Files Tool, cancellation, and VRAM-intensive Tool flows.
 - Model-specific native Tool-call compatibility remains a compatibility caveat; see [Toolbox Architecture](TOOLBOX/TOOLBOX_ARCHITECTURE.md#11-worker-owned-model-turn) and [Toolbox Implementation](TOOLBOX/TOOLBOX_IMPLEMENTATION.md#9-tests-and-acceptance-evidence).
 
-**Current sequence:** P6 is active. Integration configuration and generic adapter foundation slices A1–A6 are closed; the next active slice is B1, Dependency and effective-policy explanation. Continue in bounded implementation slices, reconcile each accepted slice into permanent Toolbox documentation, and remove completed items from the active backlog. P6-specific CLI Tool interaction parity remains part of the Toolbox backlog and must not be confused with the broader later CLI update planned as P9.
+**Current sequence:** P6 is active. Integration configuration and generic adapter foundation slices A1–A6 are closed; the current active slice is B1, Dependency and effective-policy explanation. Continue in bounded implementation slices, reconcile each accepted slice into permanent Toolbox documentation, and remove completed items from the active backlog. P6-specific CLI Tool interaction parity remains part of the Toolbox backlog and must not be confused with the broader later CLI update planned as P9.
 
 ## Priority 7 — Library document capabilities
 
