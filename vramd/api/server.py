@@ -2229,7 +2229,7 @@ class BetterVRAMdAPI:
                 "ready": False,
                 "selection_ready": False,
                 "selection_required": False,
-                "selection_status": "unavailable",
+                "selection_status": "not_required",
                 "details": [{
                     "status": "unavailable",
                     "error": "component_catalog_unavailable",
@@ -2244,7 +2244,7 @@ class BetterVRAMdAPI:
                 "ready": False,
                 "selection_ready": False,
                 "selection_required": False,
-                "selection_status": "unavailable",
+                "selection_status": "not_required",
                 "details": [{
                     "plugin_id": plugin_id,
                     "component_id": component_id,
