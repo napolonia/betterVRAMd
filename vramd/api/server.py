@@ -2483,12 +2483,19 @@ class BetterVRAMdAPI:
                         effective_config
                     )
                     with self.integration_config_store.lease_instance(catalog, instance_ref):
-                        self.integration_connections.connect(
+                        connection = self.integration_connections.connect(
                             target_plugin,
                             target_component,
                             instance_ref=instance_ref,
                             config=effective_config,
                             config_fingerprint=fingerprint,
+                        )
+                    if _operation and not any(
+                        item.get("name") == _operation for item in connection.tools
+                    ):
+                        raise RuntimeError(
+                            f"Selected Integration {target_plugin}/{target_component} "
+                            f"does not provide declared operation {_operation!r}."
                         )
                     started_connections.append(
                         (target_plugin, target_component, instance_ref, fingerprint)
@@ -2500,7 +2507,12 @@ class BetterVRAMdAPI:
                     "activation": "started",
                     "instance_id": instance_ref.instance_id,
                 }
-        except Exception:
+        except Exception as exc:
+            failures = getattr(self, "_component_plugin_start_failures", None)
+            if not isinstance(failures, dict):
+                failures = {}
+                self._component_plugin_start_failures = failures
+            failures[plugin_id] = str(exc).strip() or "Tool dependency startup failed."
             for target_plugin, target_component, instance_ref, fingerprint in reversed(started_connections):
                 try:
                     self.integration_connections.stop(
@@ -2529,6 +2541,7 @@ class BetterVRAMdAPI:
             started = set()
             self._component_plugins_started = started
         started.add(plugin_id)
+        getattr(self, "_component_plugin_start_failures", {}).pop(plugin_id, None)
         return {
             "plugin_id": plugin_id,
             "state": "running",
@@ -2572,7 +2585,7 @@ class BetterVRAMdAPI:
             )
             plugins[plugin_id] = {
                 "state": "running" if logically_started or any(active) else "stopped",
-                "failure": None,
+                "failure": getattr(self, "_component_plugin_start_failures", {}).get(plugin_id),
                 "cleanup_pending": False,
             }
         return snapshot
@@ -2600,6 +2613,7 @@ class BetterVRAMdAPI:
                 target_plugin, target_component
             )
         getattr(self, "_component_plugins_started", set()).discard(plugin_id)
+        getattr(self, "_component_plugin_start_failures", {}).pop(plugin_id, None)
         return {"plugin_id": plugin_id, "state": "stopped"}
 
     def start_auto_start_tools(self) -> None:
