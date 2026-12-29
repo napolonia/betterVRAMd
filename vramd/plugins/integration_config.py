@@ -1118,7 +1118,15 @@ class IntegrationConfigStore:
         tool: ComponentRef,
         integration: ComponentRef,
         chat_id: str | None = None,
+        chat_override: IntegrationInstanceRef | None = None,
     ):
+        if chat_override is not None and (
+            not isinstance(chat_override, IntegrationInstanceRef)
+            or chat_override.component != integration
+        ):
+            raise IntegrationConfigError(
+                "invalid_selection", "Chat Integration selection does not match the declared dependency."
+            )
         with self._lock:
             data = self._read()
             stored = [
@@ -1127,12 +1135,12 @@ class IntegrationConfigStore:
             ]
             key = self._selection_key(tool, integration)
             global_ref = None
-            chat_ref = None
+            chat_ref = chat_override
             for item in data["global_selections"]:
                 if all(item.get(field) == value for field, value in key.items()):
                     global_ref = _instance_ref(item.get("instance"))
                     break
-            if chat_id is not None:
+            if chat_ref is None and chat_id is not None:
                 for item in data["chat_overrides"]:
                     if all(item.get(field) == value for field, value in key.items()) and item.get("chat_id") == chat_id:
                         chat_ref = _instance_ref(item.get("instance"))
