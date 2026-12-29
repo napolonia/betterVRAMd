@@ -6903,6 +6903,9 @@ def test_integration_selection_api_rejects_disabled_or_undeclared_instances(
 def test_conversation_delete_cleans_integration_config_overlays(api_server, monkeypatch):
     manager, _, base = api_server
     conversation = manager.conversation_database.create_conversation("Overlay cleanup")
+    manager.attachment_store = SimpleNamespace(
+        delete_conversation=manager.conversation_database.delete_conversation
+    )
     cleaned = []
     manager.integration_config_store = SimpleNamespace(
         clear_chat_config_overlays=lambda chat_id: cleaned.append(chat_id) or 2
@@ -6921,6 +6924,9 @@ def test_conversation_delete_cleans_integration_config_overlays(api_server, monk
 def test_conversation_delete_succeeds_when_integration_overlay_cleanup_fails(api_server):
     manager, _, base = api_server
     conversation = manager.conversation_database.create_conversation("Overlay cleanup failure")
+    manager.attachment_store = SimpleNamespace(
+        delete_conversation=manager.conversation_database.delete_conversation
+    )
 
     def fail_cleanup(_chat_id):
         raise OSError("integration store unavailable")
