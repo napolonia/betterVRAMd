@@ -1,9 +1,9 @@
-"""Private, bounded credential handoff framing for sandboxed plugin processes.
+"""Private, bounded credential handoff framing for sandboxed Integration processes.
 
 This module defines the wire contract and trusted application-side sender only.
-A production OS channel must be created by the sandbox-enforcing launcher and
-must bind its endpoint to the exact child process. No stdio/JSON-RPC fallback
-or unsandboxed implementation is provided here.
+The sandbox-enforcing launcher creates the OS channel and binds its endpoint
+to the exact child process. No stdio/JSON-RPC fallback or unsandboxed
+implementation is provided here.
 """
 from __future__ import annotations
 
