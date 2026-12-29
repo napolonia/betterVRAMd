@@ -8,7 +8,7 @@ from pathlib import Path
 from .bubblewrap import build_integration_bubblewrap_command
 from .integration_launch import IntegrationLaunchSpec
 from .integration_process import IntegrationProcess
-from .linux_launcher import LinuxPluginLaunchError, spawn_bubblewrap_plugin
+from .linux_launcher import spawn_bubblewrap_plugin
 from .credential_channel import deliver_integration_credentials
 from .integrations import IntegrationInstanceRef
 from .linux_sandbox import LinuxSandboxCapabilities, probe_linux_sandbox
