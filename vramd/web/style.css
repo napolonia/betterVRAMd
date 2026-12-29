@@ -2837,3 +2837,37 @@ footer { max-width: 1160px; margin: 0 auto; }
 .chat-integration-card-detail { color: var(--muted); font-size: 10px; line-height: 1.5; overflow-wrap: anywhere; }
 .chat-integration-card button { justify-self: start; }
 
+
+
+/* Chat-specific Integration configuration overlays */
+.chat-integration-configure {
+  margin-top: 0.65rem;
+}
+.chat-integration-config-editor {
+  display: grid;
+  gap: 0.65rem;
+  margin-top: 0.75rem;
+  padding: 0.8rem;
+  border: 1px solid var(--border-subtle, var(--border));
+  border-radius: 0.65rem;
+}
+.chat-integration-config-form {
+  display: grid;
+  gap: 0.75rem;
+}
+.chat-integration-config-form .toolbox-plugin-settings {
+  display: grid;
+  gap: 0.7rem;
+}
+.chat-integration-config-form .toolbox-plugin-setting {
+  min-width: 0;
+}
+.chat-integration-config-form .toolbox-plugin-setting small {
+  display: block;
+  margin-top: 0.25rem;
+}
+.chat-integration-config-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
