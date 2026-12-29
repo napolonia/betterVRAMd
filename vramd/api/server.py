@@ -10868,7 +10868,7 @@ class BetterVRAMdAPI:
                         raise ApiRequestError(404, "Conversation not found.") from exc
                     try:
                         catalog, _component, component_ref, _type, _cardinality = (
-                            owner._integration_instance_component(plugin_id, component_id)
+                            owner._integration_instance_component(plugin_id, component_id, allow_unready=True)
                         )
                         ref = IntegrationInstanceRef(component_ref, instance_id)
                         effective = owner.integration_config_store.put_chat_config_overlay(
@@ -10900,7 +10900,7 @@ class BetterVRAMdAPI:
                         raise ApiRequestError(400, "'enabled' must be a boolean.")
                     try:
                         catalog, component, component_ref, integration_type, cardinality = (
-                            owner._integration_instance_component(plugin_id, component_id)
+                            owner._integration_instance_component(plugin_id, component_id, allow_unready=True)
                         )
                         records = owner.integration_config_store.list_instances_for_component(
                             catalog, component_ref
@@ -11198,7 +11198,7 @@ class BetterVRAMdAPI:
                         raise ApiRequestError(404, "Conversation not found.") from exc
                     try:
                         catalog, _component, component_ref, _type, _cardinality = (
-                            owner._integration_instance_component(plugin_id, component_id)
+                            owner._integration_instance_component(plugin_id, component_id, allow_unready=True)
                         )
                         ref = IntegrationInstanceRef(component_ref, instance_id)
                         if override_path is None:
