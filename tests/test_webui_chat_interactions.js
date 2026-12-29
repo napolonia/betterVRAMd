@@ -1198,7 +1198,7 @@ test("chat Tool availability controls render as accessible switches without chan
   assert.match(renderer, /activeConversationId\s*\?\s*Boolean\(tool\.chat_active\)/);
   assert.match(renderer, /input\.disabled = !canStart && !checked/);
   assert.match(renderer, /tool\.global_enabled && \(tool\.dependencies_ready \|\| tool\.activation_ready\)/);
-  assert.match(renderer, /enabling starts required Service dependencies/);
+  assert.match(renderer, /enabling starts the package and required Service dependencies/);
   assert.match(renderer, /pending === true/);
   assert.match(app, /let chatToolRowsLoaded = false/);
   assert.match(app, /let newChatToolDefaultsPending = true/);
