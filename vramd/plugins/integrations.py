@@ -134,18 +134,18 @@ def resolve_integration_selection(
         raise IntegrationError("unknown Integration component")
     if integration not in tool_resolution.component.dependencies:
         raise IntegrationError("Integration is not a declared dependency of this Tool")
+    requested = chat_override if chat_override is not None else global_selection
+    source = "chat" if chat_override is not None else ("global" if global_selection is not None else None)
+    if not tool_resolution.enabled:
+        return IntegrationSelection(tool, integration, "blocked", error="tool_disabled")
+    if not integration_resolution.enabled:
+        return IntegrationSelection(tool, integration, "blocked", error="integration_disabled")
+
     snapshot = validate_integration_instances(catalog, instances, require_ready=False)
     candidates = tuple(
         item.ref for item in snapshot
         if item.ref.component == integration and item.enabled
     )
-    requested = chat_override if chat_override is not None else global_selection
-    source = "chat" if chat_override is not None else ("global" if global_selection is not None else None)
-
-    if not tool_resolution.enabled:
-        return IntegrationSelection(tool, integration, "blocked", candidates=candidates, error="tool_disabled")
-    if not integration_resolution.enabled:
-        return IntegrationSelection(tool, integration, "blocked", candidates=candidates, error="integration_disabled")
     if tool_resolution.status != "ready" or integration_resolution.status != "ready":
         selected = requested if requested in candidates else None
         error = "tool_not_ready" if tool_resolution.status != "ready" else "integration_not_ready"
