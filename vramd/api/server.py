@@ -2377,8 +2377,7 @@ class BetterVRAMdAPI:
         if installed is None or not isinstance(installed.manifest, dict):
             raise RuntimeError("Installed plugin manifest is unavailable.")
         manifest = installed.manifest
-        if isinstance(manifest.get("runtime"), dict):
-            return self.plugin_runtime_service.start(plugin_id)
+        has_package_runtime = isinstance(manifest.get("runtime"), dict)
 
         components = manifest.get("components", [])
         if not isinstance(components, list):
@@ -2515,6 +2514,14 @@ class BetterVRAMdAPI:
                     "activation": "started",
                     "instance_id": instance_ref.instance_id,
                 }
+
+            # Package runtime and component dependencies are separate lifecycle
+            # layers. Start the selected Integration chain first, then the
+            # package Tool runtime. Runtime-backed packages must not bypass
+            # their declared Service and Integration dependencies.
+            runtime_result = None
+            if has_package_runtime:
+                runtime_result = self.plugin_runtime_service.start(plugin_id)
         except Exception as exc:
             failures = getattr(self, "_component_plugin_start_failures", None)
             if not isinstance(failures, dict):
@@ -2557,11 +2564,14 @@ class BetterVRAMdAPI:
         started.add(plugin_id)
         service_consumers.update(service_targets)
         getattr(self, "_component_plugin_start_failures", {}).pop(plugin_id, None)
-        return {
+        result = {
             "plugin_id": plugin_id,
             "state": "running",
             "components": list(component_results.values()),
         }
+        if runtime_result is not None:
+            result["runtime"] = runtime_result
+        return result
 
     def plugin_runtime_snapshot(self) -> dict[str, Any]:
         """Combine legacy plugin-process state with component Integration state."""
@@ -2615,12 +2625,14 @@ class BetterVRAMdAPI:
         )
         if installed is None or not isinstance(installed.manifest, dict):
             raise RuntimeError("Installed plugin manifest is unavailable.")
-        if isinstance(installed.manifest.get("runtime"), dict):
-            return self.plugin_runtime_service.stop(plugin_id)
+        has_package_runtime = isinstance(installed.manifest.get("runtime"), dict)
+        runtime_result = (
+            self.plugin_runtime_service.stop(plugin_id)
+            if has_package_runtime else None
+        )
         targets = self._plugin_component_integrations(plugin_id, installed.manifest)
-        # Stop exact Integration processes before releasing package-level
-        # Service references; a failed/blocked Integration stop must not leave
-        # its required Service without an owner.
+        # Stop the package Tool runtime before its Integration children, then
+        # release the Service references only after those children stop.
         for target_plugin, target_component in targets:
             self.integration_connections.stop(target_plugin, target_component)
         for target_plugin, target_component in targets:
@@ -2632,7 +2644,10 @@ class BetterVRAMdAPI:
             )
         getattr(self, "_component_plugins_started", set()).discard(plugin_id)
         getattr(self, "_component_plugin_start_failures", {}).pop(plugin_id, None)
-        return {"plugin_id": plugin_id, "state": "stopped"}
+        result = {"plugin_id": plugin_id, "state": "stopped"}
+        if runtime_result is not None:
+            result["runtime"] = runtime_result
+        return result
 
     def start_auto_start_tools(self) -> None:
         """Activate each installed package with an Auto-start Tool preference.
