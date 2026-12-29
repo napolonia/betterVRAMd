@@ -372,3 +372,102 @@ def test_declared_tool_dispatch_resolves_chat_overlay_before_connection_lookup(t
     )
     assert len(stored) == 1
     assert stored[0].config == {"endpoint": "https://base.example"}
+
+
+
+def test_chat_overlay_dispatch_uses_isolated_connection_identities(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    from vramd.plugins import integration_connections as connections_module
+    from vramd.plugins.integration_connections import IntegrationConnectionManager
+
+    starts = []
+    calls = []
+
+    class MockConnection:
+        def __init__(self, process, *, stop_process):
+            self.process = process
+            self._stop_process = stop_process
+            self.closed = False
+
+        def _require_open(self):
+            if self.closed:
+                from vramd.plugins.integration_connections import IntegrationConnectionError
+                raise IntegrationConnectionError("Integration connection is not running.")
+
+        def call_tool(self, name, arguments):
+            self._require_open()
+            calls.append((self.process, name, dict(arguments)))
+            return {
+                "isError": False,
+                "content": [{"type": "text", "text": self.process["config"]["endpoint"]}],
+            }
+
+        def close(self):
+            if self.closed:
+                return
+            self.closed = True
+            self._stop_process()
+
+    monkeypatch.setattr(connections_module, "IntegrationConnection", MockConnection)
+
+    def start_process(plugin_id, component_id, instance_ref, config, fingerprint):
+        process = {
+            "plugin_id": plugin_id,
+            "component_id": component_id,
+            "instance_ref": instance_ref,
+            "config": dict(config),
+            "fingerprint": fingerprint,
+        }
+        starts.append(process)
+        return process
+
+    def stop_process(plugin_id, component_id, instance_ref, fingerprint):
+        stopped.append((plugin_id, component_id, instance_ref, fingerprint))
+
+    stopped = []
+    manager = IntegrationConnectionManager(
+        start_process=start_process,
+        stop_process=stop_process,
+    )
+    api = _api(tmp_path)
+    catalog = api._build_integration_component_catalog()
+    ref = IntegrationInstanceRef(INTEGRATION_REF, "default")
+    api.integration_config_store.put_instance(
+        catalog, ref, "mcp.stdio", config={"endpoint": "https://base.example"}
+    )
+    api.integration_config_store.put_chat_config_overlay(
+        catalog, ref, chat_id="chat-a",
+        overlay={"endpoint": "https://chat-a.example"},
+    )
+    api.integration_config_store.put_chat_config_overlay(
+        catalog, ref, chat_id="chat-b",
+        overlay={"endpoint": "https://chat-b.example"},
+    )
+    api.integration_connections = manager
+
+    for chat_id in ("chat-a", "chat-b", "chat-a"):
+        result = api._invoke_declared_tool_action(
+            "web.search", "web-search", "search", {"query": "overlay identity"},
+            conversation_id=chat_id,
+        )
+        assert result["ok"] is True
+
+    assert len(starts) == 2
+    assert [item["config"]["endpoint"] for item in starts] == [
+        "https://chat-a.example",
+        "https://chat-b.example",
+    ]
+    assert [item[0] for item in calls] == [starts[0], starts[1], starts[0]]
+    assert starts[0]["fingerprint"] != starts[1]["fingerprint"]
+    assert starts[0]["instance_ref"] == starts[1]["instance_ref"] == ref
+    assert calls[0][1:] == ("web_search", {"query": "overlay identity"})
+    assert calls[1][1:] == ("web_search", {"query": "overlay identity"})
+    assert calls[2][1:] == ("web_search", {"query": "overlay identity"})
+    assert api.integration_config_store.usage_tracker.usage_count(ref) == 0
+    assert api.integration_config_store.list_instances_for_component(
+        catalog, INTEGRATION_REF
+    )[0].config == {"endpoint": "https://base.example"}
+
+    manager.stop_all()
+    assert len(stopped) == 2
