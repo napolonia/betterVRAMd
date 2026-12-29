@@ -9440,7 +9440,7 @@ class BetterVRAMdAPI:
                         "conversation_id", "tool_component_ids", "integration_selections"
                     }:
                         raise ApiRequestError(
-                            400, "Plugin start accepts optional conversation_id and tool_component_ids."
+                            400, "Plugin start accepts optional conversation_id, tool_component_ids and New Chat Integration selections."
                         )
                     conversation_id = payload.get("conversation_id")
                     if conversation_id is not None and (
