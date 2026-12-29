@@ -2153,7 +2153,17 @@
           toggle.dataset.componentId = component.id;
           toggle.dataset.instanceId = instance.instance_id;
           toggle.dataset.enabled = String(!instance.enabled);
-          controls.append(state, toggle);
+          const remove = toolboxElement(
+            "button",
+            "button compact-button toolbox-integration-delete",
+            "Delete"
+          );
+          remove.type = "button";
+          remove.dataset.integrationOperation = "delete";
+          remove.dataset.pluginId = item.plugin.id;
+          remove.dataset.componentId = component.id;
+          remove.dataset.instanceId = instance.instance_id;
+          controls.append(state, toggle, remove);
           instanceHeading.append(instanceIdentity, controls);
           row.append(instanceHeading);
           if (!instance.config_valid) {
@@ -2324,6 +2334,35 @@
     }
   }
 
+  async function deleteToolboxIntegrationInstance(button) {
+    const {pluginId, componentId, instanceId} = button.dataset;
+    const item = toolboxIntegrationComponents.find((entry) =>
+      entry.plugin.id === pluginId && entry.component.id === componentId
+    );
+    if (!item?.instances.some((entry) => entry.instance_id === instanceId)) return;
+    const accepted = await window.betterVRAMdConfirmation.confirm(
+      "Delete Integration connection \"" + instanceId + "\"? This permanently removes its saved configuration, global default, chat selections, and chat-specific configuration overrides. A connection currently in use cannot be deleted.",
+      {confirmLabel: "Delete connection", tone: "danger"}
+    );
+    if (!accepted) return;
+    button.disabled = true;
+    const operationId = beginOperationFeedback("Integration connection", "Deleting " + instanceId + "…");
+    try {
+      await api(
+        "/v1/plugins/integrations/instances/"
+          + encodeURIComponent(pluginId) + "/"
+          + encodeURIComponent(componentId) + "/"
+          + encodeURIComponent(instanceId),
+        {method: "DELETE"}
+      );
+      await refreshToolboxIntegrations();
+      completeOperationFeedback(operationId, "Integration connection " + instanceId + " deleted.");
+    } catch (error) {
+      failOperationFeedback(operationId, error);
+      button.disabled = false;
+    }
+  }
+
   byId("toolbox-integrations-refresh")?.addEventListener("click", () => void refreshToolboxIntegrations());
   document.addEventListener("change", (event) => {
     const select = event.target;
@@ -2333,10 +2372,14 @@
   });
   document.addEventListener("click", (event) => {
     const button = event.target instanceof Element
-      ? event.target.closest("button[data-integration-operation='toggle']")
+      ? event.target.closest("button[data-integration-operation]")
       : null;
     if (!button || button.disabled) return;
-    void setToolboxIntegrationEnabled(button);
+    if (button.dataset.integrationOperation === "toggle") {
+      void setToolboxIntegrationEnabled(button);
+    } else if (button.dataset.integrationOperation === "delete") {
+      void deleteToolboxIntegrationInstance(button);
+    }
   });
   document.addEventListener("submit", (event) => {
     const form = event.target instanceof HTMLFormElement ? event.target : null;
