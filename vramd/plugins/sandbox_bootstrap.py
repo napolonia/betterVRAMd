@@ -119,6 +119,10 @@ sys.path.insert(0, application_root)
 from vramd.plugins.sandbox_policy import (
     FilesystemAccess, FilesystemGrant, SandboxPolicy, SandboxResourceLimits
 )
+from vramd.plugins.unix_credential_channel import (
+    announce_unix_credential_channel, receive_unix_credential_frame
+)
+from vramd.plugins.credential_channel import decode_credential_frame
 
 raw = json.loads(policy_json)
 policy = SandboxPolicy(
@@ -283,11 +287,6 @@ else:
 # Authenticate this exact sandbox process before accepting any credentials.
 __bettervramd_credentials__ = {}
 if credential_fd != "-1":
-    from vramd.plugins.unix_credential_channel import (
-        announce_unix_credential_channel, receive_unix_credential_frame
-    )
-    from vramd.plugins.credential_channel import decode_credential_frame
-
     credential_endpoint = socket.socket(fileno=int(credential_fd))
     try:
         announce_unix_credential_channel(credential_endpoint, plugin_id)
