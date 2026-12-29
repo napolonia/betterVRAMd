@@ -360,7 +360,13 @@ class ToolAvailabilityService:
         global_enabled = bool(result["global_enabled"])
         result["effective_global_selection_available"] = global_enabled and (
             (ready and selection_ready)
-            or (activation_ready and selection_status == "blocked")
+            or (
+                activation_ready
+                and (
+                    not selection_required
+                    or selection_status == "blocked"
+                )
+            )
         )
         result["effective_global_available"] = global_enabled and ready and selection_ready and running
         reasons: list[str] = []
