@@ -2352,10 +2352,11 @@ class BetterVRAMdAPI:
     def start_auto_start_tools(self) -> None:
         """Activate each installed package with an Auto-start Tool preference.
 
-        Component Integrations start lazily for the selected chat/instance
-        configuration on first authorized dispatch. Auto-start only activates
-        the package-level Tool runtime state. This remains best-effort: a
-        broken package or unreadable preference must not block other Tools.
+        Required package-managed Service dependencies are activated with the
+        package. Component Integration processes still start lazily for the
+        selected chat/instance configuration on first authorized dispatch.
+        This remains best-effort: a broken package or unreadable preference
+        must not block other Tools.
         """
         logger.info("Checking Toolbox automatic startup preferences")
         try:
