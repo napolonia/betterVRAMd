@@ -129,6 +129,12 @@ Implement field-level chat-specific configuration-value overlays for Integration
 - Service dependency consumer/reference identity must follow each managed Integration process lifetime so stopping one instance/configuration process does not release another process's Service references. Shared Service provider processes may continue to be reference-counted across consumers.
 - Package update/removal must stop every process/configuration variant supplied by the affected plugin before mutation.
 
+**Additional persistence/lifecycle audit (2026-12-29)**
+- The existing `integrations.json` store is strict schema version 1, with top-level `instances`, `global_selections`, and `chat_overrides` collections. Adding overlay persistence requires an explicit compatible store-schema migration; simply adding a key would currently make the store reject the file.
+- The existing store already validates JSON values, rejects secret-like keys, applies instance schema defaults at save time, and detects schema changes without silently rewriting saved configuration. Overlay resolution should reuse these boundaries and validate the fully merged effective configuration against the current schema.
+- The conversation database owns conversation deletion, while Integration settings are persisted separately. The API's conversation DELETE path currently removes the conversation and attachments but has no Integration-overlay cleanup. A5 must define and test cleanup of overlays when a conversation is deleted, without coupling the two persistence files into a falsely atomic transaction.
+- `IntegrationConnectionManager` currently has one connection per component and one bound instance per component. The refactor must change both maps and lifecycle callbacks to support multiple instance/configuration identities, not merely change the dictionary key.
+
 **Design decisions still required**
 - Define overlay persistence identity and lifecycle, effective-configuration resolution, schema validation, API shape, and Configure UI.
 - Candidate overlay identity is `(conversation_id, IntegrationInstanceRef)`, not Tool identity. Confirm this against the selected-instance behavior before implementation.
