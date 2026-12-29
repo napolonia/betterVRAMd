@@ -28,6 +28,7 @@ class ComponentRecord:
     dependencies: tuple[ComponentRef, ...]
     config_schema: dict[str, object] | None = None
     runtime: dict[str, object] | None = None
+    adapter_type: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -121,6 +122,7 @@ def resolve_components(
                 dependencies=tuple(sorted(dependencies)),
                 config_schema=raw.get("config_schema") if component_type == "integration" else None,
                 runtime=raw.get("runtime") if component_type in ("integration", "service") else None,
+                adapter_type=raw.get("adapter_type", "mcp.stdio") if component_type == "integration" else None,
             )
 
     unknown_enabled = enabled - records.keys()
