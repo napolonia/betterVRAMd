@@ -2457,15 +2457,21 @@ class BetterVRAMdAPI:
 
         service_targets = sorted({(target_plugin, target_component)
                                   for _, target_plugin, target_component, _ in tool_targets})
-        package_was_started = plugin_id in getattr(self, "_component_plugins_started", set())
+        service_consumers = getattr(self, "_component_service_consumers_started", None)
+        if not isinstance(service_consumers, set):
+            service_consumers = set()
+            self._component_service_consumers_started = service_consumers
         started_service_consumers: list[tuple[str, str]] = []
         started_connections: list[tuple[str, str, IntegrationInstanceRef, str]] = []
         component_results: dict[tuple[str, str, str], dict[str, Any]] = {}
         try:
             # Start provider Services before resolving Integration dependency readiness.
             for target_plugin, target_component in service_targets:
+                consumer = (target_plugin, target_component)
+                was_started = consumer in service_consumers
                 self.start_integration_service_dependencies(target_plugin, target_component)
-                started_service_consumers.append((target_plugin, target_component))
+                if not was_started:
+                    started_service_consumers.append(consumer)
 
             for tool_id, target_plugin, target_component, _operation in tool_targets:
                 catalog, instance_ref = self._resolve_tool_integration_instance(
@@ -2552,15 +2558,16 @@ class BetterVRAMdAPI:
                         "Could not roll back Integration startup for %s/%s/%s",
                         target_plugin, target_component, instance_ref.instance_id,
                     )
-            if not package_was_started:
-                for target_plugin, target_component in reversed(started_service_consumers):
-                    try:
-                        self.stop_integration_service_dependencies(target_plugin, target_component)
-                    except Exception:
-                        logger.exception(
-                            "Could not roll back Service dependencies for %s/%s",
-                            target_plugin, target_component,
-                        )
+            for target_plugin, target_component in reversed(started_service_consumers):
+                try:
+                    self.stop_integration_service_dependencies(target_plugin, target_component)
+                except Exception:
+                    logger.exception(
+                        "Could not roll back Service dependencies for %s/%s",
+                        target_plugin, target_component,
+                    )
+                finally:
+                    service_consumers.discard((target_plugin, target_component))
             if isinstance(exc, RuntimeError):
                 raise
             raise RuntimeError(
@@ -2642,6 +2649,9 @@ class BetterVRAMdAPI:
         for target_plugin, target_component in targets:
             self.stop_integration_service_dependencies(
                 target_plugin, target_component
+            )
+            getattr(self, "_component_service_consumers_started", set()).discard(
+                (target_plugin, target_component)
             )
         getattr(self, "_component_plugins_started", set()).discard(plugin_id)
         getattr(self, "_component_plugin_start_failures", {}).pop(plugin_id, None)
