@@ -168,7 +168,26 @@ def test_invalid_chat_override_does_not_fall_back_to_global_default():
 
 
 def test_disabled_instances_are_unavailable_even_when_service_dependency_is_blocked():
-    catalog, tool_ref, integration_ref = setup_catalog(service_ready=False)
+    integration_ref = ComponentRef("provider.plugin", "search")
+    service_ref = ComponentRef("provider.plugin", "engine")
+    tool_ref = ComponentRef("consumer.plugin", "web_search")
+    integration_component = integration("search")
+    integration_component["dependencies"] = [{
+        "plugin_id": service_ref.plugin_id,
+        "component_id": service_ref.component_id,
+    }]
+    service_component = {
+        "id": "engine", "type": "service", "name": "Engine",
+        "dependencies": [],
+    }
+    plugins = [
+        plugin("provider.plugin", [integration_component, service_component]),
+        plugin("consumer.plugin", [tool("web_search", integration_ref)]),
+    ]
+    catalog = resolve_components(
+        SimpleNamespace(plugins=tuple(plugins)),
+        enabled_components=[integration_ref, service_ref, tool_ref],
+    )
     disabled = instance(integration_ref, "offline", enabled=False)
 
     result = resolve_integration_selection(
