@@ -382,6 +382,8 @@ test("Integration connections expose independent enable and disable controls", (
   assert.match(renderer, /instance\.enabled \? "Disable" : "Enable"/);
   assert.match(renderer, /toolbox-integration-instance-controls/);
   assert.match(renderer, /toolbox-integration-toggle .*is-disable.*is-enable/);
+  assert.match(renderer, /toolbox-integration-delete/);
+  assert.match(renderer, /data-integration-operation = "delete"/);
   assert.match(styles, /\.toolbox-integration-instance-state\.is-enabled/);
   assert.match(styles, /\.toolbox-integration-instance-state\.is-disabled/);
   assert.match(styles, /\.toolbox-integration-toggle\.is-disable/);
@@ -398,7 +400,15 @@ test("Integration connections expose independent enable and disable controls", (
   assert.match(update, /config: instance\.config \|\| \{\}/);
   assert.match(update, /enabled/);
   assert.match(update, /refreshToolboxIntegrations\(\)/);
-  assert.match(app, /button\[data-integration-operation='toggle'\]/);
+  assert.match(app, /button\[data-integration-operation\]/);
+  const deleteStart = app.indexOf("async function deleteToolboxIntegrationInstance");
+  const deleteEnd = app.indexOf('byId("toolbox-integrations-refresh")', deleteStart);
+  assert.ok(deleteStart >= 0 && deleteEnd > deleteStart, "Integration deletion handler exists");
+  const deletion = app.slice(deleteStart, deleteEnd);
+  assert.match(deletion, /betterVRAMdConfirmation\.confirm/);
+  assert.match(deletion, /method: "DELETE"/);
+  assert.match(deletion, /chat-specific configuration overrides/);
+  assert.match(deletion, /currently in use cannot be deleted/);
 });
 
 test("Integration global defaults are managed in Toolbox Integrations", () => {
