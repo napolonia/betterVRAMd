@@ -6427,7 +6427,7 @@ def test_component_plugin_start_connects_the_selected_integration_before_reporti
         ComponentRef("web.search", "searxng-mcp"), "default"
     )
     api.integration_connections = SimpleNamespace(
-        connect=lambda *args, **kwargs: (\n            calls.append(("connect", args, kwargs))\n            or SimpleNamespace(tools=[{"name": "web_search"}])\n        ),
+        is_connected=lambda *_args, **_kwargs: False,\n        connect=lambda *args, **kwargs: (\n            calls.append(("connect", args, kwargs))\n            or SimpleNamespace(tools=[{"name": "web_search"}])\n        ),
         stop=lambda *args, **kwargs: calls.append(("stop", args, kwargs)),
     )
     api.start_integration_service_dependencies = (
