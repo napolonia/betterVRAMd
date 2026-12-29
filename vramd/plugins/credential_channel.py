@@ -47,9 +47,8 @@ class PrivatePluginCredentialChannel(ABC):
     environment variables, files, or logs. send_frame must write the complete
     bounded frame synchronously before returning, must not retain the supplied
     mutable buffer, and must serialize concurrent frames without interleaving.
-    The endpoint remains open for the process lifetime and must
-    be inaccessible to other users and unrelated processes. close must be
-    idempotent. This abstract contract has no OS implementation.
+    The endpoint is used for one startup delivery and must be inaccessible to
+    other users and unrelated processes. close must be idempotent. This abstract contract has no OS implementation.
     """
 
     @property
@@ -187,9 +186,8 @@ def deliver_integration_credentials(
 ) -> None:
     """Deliver one bundle to its exact owning Integration process, then destroy it.
 
-    The process-scoped channel remains open after successful delivery for
-    subsequent Integration operations. A failed/mismatched delivery closes
-    the channel. The credential bundle is consumed on every path.
+    The channel is one-shot and closes after successful or failed delivery.
+    The credential bundle is consumed on every path.
     """
     frame: bytearray | None = None
     delivered = False
@@ -224,11 +222,10 @@ def deliver_integration_credentials(
     finally:
         if frame is not None:
             frame[:] = bytes(len(frame))
-        if not delivered:
-            try:
-                channel.close()
-            except Exception:
-                pass
+        try:
+            channel.close()
+        except Exception:
+            pass
         credentials.close()
 
 
