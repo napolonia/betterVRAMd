@@ -32,7 +32,7 @@ def plugin(plugin_id, components):
     )
 
 
-def integration(component_id="search", integration_type="web.search", config_schema=None):
+def integration(component_id="search", integration_type="web.search", config_schema=None, adapter_type="mcp.stdio"):
     return {
         "id": component_id,
         "type": "integration",
@@ -40,6 +40,7 @@ def integration(component_id="search", integration_type="web.search", config_sch
         "description": "Integration fixture",
         "dependencies": [],
         "integration_type": integration_type,
+        "adapter_type": adapter_type,
         **({"config_schema": config_schema} if config_schema is not None else {}),
     }
 
@@ -58,11 +59,11 @@ def tool(component_id="web_search", dependency=None):
     }
 
 
-def setup_catalog(config_schema=None):
+def setup_catalog(config_schema=None, adapter_type="mcp.stdio"):
     integration_ref = ComponentRef("provider.plugin", "search")
     tool_ref = ComponentRef("consumer.plugin", "web_search")
     discovery = SimpleNamespace(plugins=(
-        plugin("provider.plugin", [integration(config_schema=config_schema)]),
+        plugin("provider.plugin", [integration(config_schema=config_schema, adapter_type=adapter_type)]),
         plugin("consumer.plugin", [tool(dependency=integration_ref)]),
     ))
     catalog = resolve_components(
@@ -73,6 +74,27 @@ def setup_catalog(config_schema=None):
 
 def instance_ref(integration_ref, instance_id):
     return IntegrationInstanceRef(integration_ref, instance_id)
+
+
+@pytest.mark.parametrize("adapter_type", ["builtin", "http.api"])
+def test_generic_adapter_instances_can_be_configured_without_tool_consumption(
+    tmp_path: Path, adapter_type: str
+):
+    catalog, _tool_ref, integration_ref = setup_catalog(adapter_type=adapter_type)
+    store = IntegrationConfigStore(tmp_path / f"{adapter_type.replace('.', '-')}.json")
+    ref = instance_ref(integration_ref, "generic")
+
+    stored = store.put_instance(
+        catalog, ref, "web.search",
+        config={"enabled": True, "region": "eu"},
+    )
+
+    resolution = catalog.get(integration_ref)
+    assert resolution is not None
+    assert resolution.component.adapter_type == adapter_type
+    assert stored.instance.ref == ref
+    assert stored.config == {"enabled": True, "region": "eu"}
+    assert store.list_instances(catalog)[0].instance == stored.instance
 
 
 def test_persists_instances_and_non_secret_configuration(tmp_path: Path):
