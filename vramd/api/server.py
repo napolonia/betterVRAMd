@@ -2713,21 +2713,36 @@ class BetterVRAMdAPI:
                 )
                 continue
             preferences = config.get("bettervramd_auto_start_tools") if isinstance(config, dict) else None
-            try:
-                enabled_tool_ids = sorted(
-                    component_id for component_id in tool_ids
-                    if (
-                        isinstance(preferences, dict)
-                        and preferences.get(component_id) is True
-                        and self.plugin_tool_availability_store.get_global(plugin_id, component_id)
+            enabled_tool_ids: list[str] = []
+            for component_id in sorted(tool_ids):
+                auto_start_preference = (
+                    isinstance(preferences, dict)
+                    and preferences.get(component_id) is True
+                )
+                try:
+                    # Tool availability is installation-scoped. The service
+                    # resolves the current installation identity; reading the
+                    # store directly with its default identity silently treats
+                    # every non-default installation as globally disabled.
+                    availability = self.plugin_tool_availability.review(
+                        plugin_id, component_id
                     )
+                    globally_enabled = (
+                        isinstance(availability, Mapping)
+                        and availability.get("global_enabled") is True
+                    )
+                except Exception:
+                    logger.exception(
+                        "Could not resolve global Tool availability for Auto-start: %s/%s",
+                        plugin_id, component_id,
+                    )
+                    continue
+                logger.info(
+                    "Tool Auto-start preference for %s/%s: auto_start=%s global_enabled=%s",
+                    plugin_id, component_id, auto_start_preference, globally_enabled,
                 )
-            except Exception:
-                logger.exception(
-                    "Could not resolve global Tool availability for Auto-start in plugin %s; skipping it",
-                    plugin_id,
-                )
-                continue
+                if auto_start_preference and globally_enabled:
+                    enabled_tool_ids.append(component_id)
             if not enabled_tool_ids:
                 logger.info(
                     "Plugin %s has no globally enabled Tool components marked for Auto-start (declared: %s)",
