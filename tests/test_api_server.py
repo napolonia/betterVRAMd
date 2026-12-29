@@ -5816,7 +5816,11 @@ def test_tool_list_exposes_manifest_default_effective_value_and_override(api_ser
             "component_id": "sample_tool",
             "global_enabled": True,
             "dependencies_ready": True,
-            "available": True,
+            "dependency_details": [],
+            "runtime_ready": True,
+            "effective_global_selection_available": True,
+            "effective_global_available": True,
+            "availability_reasons": [],
         }
     )
     api.plugin_tool_summary_preferences.set_override(
@@ -5831,13 +5835,55 @@ def test_tool_list_exposes_manifest_default_effective_value_and_override(api_ser
         "component_id": "sample_tool",
         "global_enabled": True,
         "dependencies_ready": True,
-        "available": True,
+        "dependency_details": [],
+        "runtime_ready": True,
+        "effective_global_selection_available": True,
+        "effective_global_available": True,
+        "availability_reasons": [],
+        "runtime_required": False,
         "name": "Sample Tool",
         "plugin_name": "Sample",
         "summary_enabled_default": True,
         "summary_enabled_override": False,
         "summary_enabled": False,
     }]
+
+
+def test_plugin_component_readiness_api_exposes_blocker_chain(api_server, monkeypatch):
+    _manager, api, base = api_server
+    tool_ref = ComponentRef("sample.plugin", "sample_tool")
+    integration_ref = ComponentRef("sample.plugin", "sample_integration")
+    service_ref = ComponentRef("sample.plugin", "sample_service")
+    components = [
+        {"id": "sample_tool", "type": "tool", "name": "Sample Tool",
+         "dependencies": [{"plugin_id": "sample.plugin", "component_id": "sample_integration"}]},
+        {"id": "sample_integration", "type": "integration", "name": "Sample Integration",
+         "dependencies": [{"plugin_id": "sample.plugin", "component_id": "sample_service"}]},
+        {"id": "sample_service", "type": "service", "name": "Sample Service", "dependencies": []},
+    ]
+    catalog = resolve_components(
+        SimpleNamespace(plugins=(SimpleNamespace(
+            status="installed",
+            entry=SimpleNamespace(plugin_id="sample.plugin"),
+            manifest={"plugin": {"name": "Sample"}, "components": components},
+        ),)),
+        enabled_components=[tool_ref, integration_ref, service_ref],
+    )
+    monkeypatch.setattr(api, "_build_integration_component_catalog", lambda: catalog)
+
+    status, response = request_json(base + "/v1/plugins/components")
+
+    assert status == 200
+    tool_state = next(
+        item for item in response["data"]
+        if item["plugin_id"] == "sample.plugin" and item["component_id"] == "sample_tool"
+    )
+    integration_state = tool_state["dependencies"][0]
+    service_state = integration_state["dependencies"][0]
+    assert tool_state["status"] == "blocked"
+    assert integration_state["status"] == "blocked"
+    assert service_state["status"] == "blocked"
+    assert service_state["error"] == "service_not_running"
 
 
 def test_tool_auto_start_is_registered_as_manager_owned_startup_component(monkeypatch):
