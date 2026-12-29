@@ -2210,7 +2210,12 @@ class BetterVRAMdAPI:
         """Resolve dependency graph and required Integration selection for one scope."""
         raw_dependencies = tool.get("dependencies", [])
         if not raw_dependencies:
-            return {"ready": True, "details": []}
+            return {
+                "ready": True,
+                "selection_ready": True,
+                "selection_required": False,
+                "details": [],
+            }
         try:
             catalog = self._build_integration_component_catalog()
         except Exception:
@@ -2222,6 +2227,8 @@ class BetterVRAMdAPI:
             )
             return {
                 "ready": False,
+                "selection_ready": False,
+                "selection_required": False,
                 "details": [{
                     "status": "unavailable",
                     "error": "component_catalog_unavailable",
@@ -2234,6 +2241,8 @@ class BetterVRAMdAPI:
         if tool_resolution is None:
             return {
                 "ready": False,
+                "selection_ready": False,
+                "selection_required": False,
                 "details": [{
                     "plugin_id": plugin_id,
                     "component_id": component_id,
@@ -2312,16 +2321,32 @@ class BetterVRAMdAPI:
             for dependency in tool_resolution.component.dependencies
         ]
 
-        def detail_ready(item: Mapping[str, Any]) -> bool:
+        def component_ready(item: Mapping[str, Any]) -> bool:
+            return item.get("status") == "ready" and all(
+                component_ready(blocker)
+                for blocker in item.get("blockers", [])
+                if isinstance(blocker, Mapping)
+            )
+
+        def selection_ready(item: Mapping[str, Any]) -> bool:
             selection = item.get("selection")
             return (
-                item.get("status") == "ready"
-                and (
+                (
                     not isinstance(selection, Mapping)
                     or selection.get("status") == "selected"
                 )
                 and all(
-                    detail_ready(blocker)
+                    selection_ready(blocker)
+                    for blocker in item.get("blockers", [])
+                    if isinstance(blocker, Mapping)
+                )
+            )
+
+        def selection_required(item: Mapping[str, Any]) -> bool:
+            return (
+                isinstance(item.get("selection"), Mapping)
+                or any(
+                    selection_required(blocker)
                     for blocker in item.get("blockers", [])
                     if isinstance(blocker, Mapping)
                 )
@@ -2329,8 +2354,10 @@ class BetterVRAMdAPI:
 
         return {
             "ready": tool_resolution.status == "ready" and all(
-                detail_ready(item) for item in details
+                component_ready(item) for item in details
             ),
+            "selection_ready": all(selection_ready(item) for item in details),
+            "selection_required": any(selection_required(item) for item in details),
             "details": details,
         }
 
