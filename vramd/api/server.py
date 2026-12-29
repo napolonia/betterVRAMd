@@ -1205,7 +1205,6 @@ class BetterVRAMdAPI:
         self.plugin_tool_availability = ToolAvailabilityService(
             self.plugin_tool_availability_store,
             self._resolve_installed_plugin_manifest,
-            dependency_ready=self._tool_dependencies_ready,
             dependency_review=self._tool_dependency_review,
             runtime_ready=self._tool_runtime_ready,
             installation_identity=lambda plugin_id: (
@@ -2136,69 +2135,6 @@ class BetterVRAMdAPI:
                 exc_info=True,
             )
             return False
-
-    def _tool_dependencies_ready(
-        self, plugin_id: str, component_id: str, tool: Mapping[str, Any]
-    ) -> bool:
-        """Check that a Tool's declared component dependencies are installed.
-
-        Runtime state is deliberately excluded: starting the Tool is
-        responsible for activating its Integration and Service dependencies.
-        """
-        if not tool.get("dependencies", []):
-            return True
-        try:
-            discovery = discover_installed_plugins(self.plugin_registry, self.plugin_root)
-        except (PluginRegistryError, PluginDiscoveryError):
-            logger.warning("Could not inspect installed components for Tool dependency readiness", exc_info=True)
-            return False
-
-        components: dict[tuple[str, str], Mapping[str, Any]] = {}
-        for installed in discovery.plugins:
-            if installed.status != "installed" or not isinstance(installed.manifest, dict):
-                continue
-            installed_plugin_id = installed.entry.plugin_id
-            for component in installed.manifest.get("components", []):
-                if isinstance(component, dict) and isinstance(component.get("id"), str):
-                    components[(installed_plugin_id, component["id"])] = component
-
-        # Walk the full dependency chain. Missing or cyclic declarations are
-        # not ready, but stopped Services remain eligible for global enablement.
-        root = (plugin_id, component_id)
-        stack = [(root, False)]
-        visiting: set[tuple[str, str]] = set()
-        visited: set[tuple[str, str]] = set()
-        while stack:
-            current, expanded = stack.pop()
-            if expanded:
-                visiting.discard(current)
-                visited.add(current)
-                continue
-            if current in visited:
-                continue
-            if current in visiting:
-                return False
-            component = components.get(current)
-            if component is None:
-                return False
-            visiting.add(current)
-            stack.append((current, True))
-            raw_dependencies = component.get("dependencies", [])
-            if not isinstance(raw_dependencies, list):
-                return False
-            for dependency in reversed(raw_dependencies):
-                if not isinstance(dependency, Mapping):
-                    return False
-                dependency_plugin = dependency.get("plugin_id")
-                dependency_component = dependency.get("component_id")
-                if not isinstance(dependency_plugin, str) or not isinstance(dependency_component, str):
-                    return False
-                target = (dependency_plugin, dependency_component)
-                if target in visiting:
-                    return False
-                if target not in visited:
-                    stack.append((target, False))
-        return True
 
     def _tool_dependency_review(
         self,
