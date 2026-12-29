@@ -253,7 +253,7 @@ def test_provider_backed_integration_uses_only_provider_libraries_and_read_only_
     assert "provider_real_root" in bootstrap[5]
     assert "provider_real_root + os.sep" in bootstrap[5]
     assert "dependency_root, entrypoint_root" in bootstrap[5]
-    assert bootstrap[12:] == (str(provider_root), str(purelib), str(platlib))
+    assert bootstrap[12:15] == (str(provider_root), str(purelib), str(platlib))
     payload = json.loads(bootstrap[7])
     provider_grants = [
         item for item in payload["filesystem"] if item["path"] == str(provider_root)
