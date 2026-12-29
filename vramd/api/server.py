@@ -8270,6 +8270,7 @@ class BetterVRAMdAPI:
                             "component_id": component_id,
                             "instance_id": instance_id,
                             "base_config": dict(record.config),
+                            "config_schema": dict(_component.config_schema or {}),
                             "overlay": overlay,
                             "effective_config": effective,
                             "effective_config_fingerprint": owner.integration_config_store.effective_config_fingerprint(effective),
