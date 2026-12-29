@@ -37,6 +37,7 @@ class IntegrationAdapter(Protocol):
 class IntegrationAdapterRegistration:
     adapter_type: str
     adapter: IntegrationAdapter | None
+    execution_mode: str
 
 
 class IntegrationAdapterRegistry:
@@ -49,9 +50,9 @@ class IntegrationAdapterRegistry:
 
     def __init__(self, *, mcp_adapter: IntegrationAdapter | None = None) -> None:
         self._registrations: dict[str, IntegrationAdapterRegistration] = {}
-        self.register("builtin")
-        self.register("http.api")
-        self.register("mcp.stdio", mcp_adapter)
+        self.register("builtin", execution_mode="application")
+        self.register("http.api", execution_mode="application")
+        self.register("mcp.stdio", mcp_adapter, execution_mode="managed_process")
 
     @property
     def registered_types(self) -> tuple[str, ...]:
@@ -62,6 +63,7 @@ class IntegrationAdapterRegistry:
         adapter_type: str,
         adapter: IntegrationAdapter | None = None,
         *,
+        execution_mode: str = "application",
         replace: bool = False,
     ) -> None:
         if (
@@ -72,11 +74,17 @@ class IntegrationAdapterRegistry:
             or any(not (char.islower() or char.isdigit() or char in "._-") for char in adapter_type)
         ):
             raise IntegrationAdapterError("Integration adapter type is invalid.")
+        if execution_mode not in {"application", "managed_process"}:
+            raise IntegrationAdapterError(
+                "Integration adapter execution_mode must be 'application' or 'managed_process'."
+            )
         if adapter is not None and not callable(getattr(adapter, "invoke", None)):
             raise IntegrationAdapterError("Integration adapter must implement invoke().")
         if adapter_type in self._registrations and not replace:
             raise IntegrationAdapterError(f"Integration adapter type {adapter_type!r} is already registered.")
-        self._registrations[adapter_type] = IntegrationAdapterRegistration(adapter_type, adapter)
+        self._registrations[adapter_type] = IntegrationAdapterRegistration(
+            adapter_type, adapter, execution_mode
+        )
 
     def resolve(self, adapter_type: str) -> IntegrationAdapterRegistration:
         if not isinstance(adapter_type, str) or not adapter_type:
