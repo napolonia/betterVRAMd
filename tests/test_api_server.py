@@ -6898,3 +6898,41 @@ def test_integration_selection_api_rejects_disabled_or_undeclared_instances(
     )
     assert status == 409
     assert response["error"]["code"] == "invalid_selection"
+
+
+def test_conversation_delete_cleans_integration_config_overlays(api_server, monkeypatch):
+    manager, _, base = api_server
+    conversation = manager.conversation_database.create_conversation("Overlay cleanup")
+    cleaned = []
+    manager.integration_config_store = SimpleNamespace(
+        clear_chat_config_overlays=lambda chat_id: cleaned.append(chat_id) or 2
+    )
+
+    status, payload = request_json(
+        base + "/v1/conversations/" + conversation["id"],
+        method="DELETE",
+    )
+
+    assert status == 200
+    assert payload == {"deleted_conversation": conversation["id"]}
+    assert cleaned == [conversation["id"]]
+
+
+def test_conversation_delete_succeeds_when_integration_overlay_cleanup_fails(api_server):
+    manager, _, base = api_server
+    conversation = manager.conversation_database.create_conversation("Overlay cleanup failure")
+
+    def fail_cleanup(_chat_id):
+        raise OSError("integration store unavailable")
+
+    manager.integration_config_store = SimpleNamespace(
+        clear_chat_config_overlays=fail_cleanup
+    )
+
+    status, payload = request_json(
+        base + "/v1/conversations/" + conversation["id"],
+        method="DELETE",
+    )
+
+    assert status == 200
+    assert payload == {"deleted_conversation": conversation["id"]}
