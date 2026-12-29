@@ -2985,6 +2985,7 @@ class BetterVRAMdAPI:
         integration_plugin_id: str,
         integration_component_id: str,
         conversation_id: str | None,
+        instance_override_id: str | None = None,
     ):
         """Resolve the selected configured instance for one declared Tool dependency."""
         catalog = self._build_integration_component_catalog()
@@ -3048,11 +3049,17 @@ class BetterVRAMdAPI:
                         default_ref,
                         component.integration_type or "",
                     )
+            chat_override = (
+                IntegrationInstanceRef(integration_ref, instance_override_id)
+                if isinstance(instance_override_id, str) and instance_override_id
+                else None
+            )
             selection = self.integration_config_store.resolve_selection(
                 catalog,
                 tool=tool_ref,
                 integration=integration_ref,
                 chat_id=conversation_id,
+                chat_override=chat_override,
             )
         except (IntegrationConfigError, StopIteration, KeyError, TypeError) as exc:
             code = getattr(exc, "code", "integration_selection_failed")
