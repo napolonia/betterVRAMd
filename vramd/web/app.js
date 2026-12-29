@@ -2877,8 +2877,12 @@
         detail.textContent = (tool.plugin_name || tool.plugin_id)
           + (!tool.global_enabled ? " · disabled in Toolbox" : "")
           + (!tool.dependencies_ready ? " · component dependencies not ready" : "")
-          + (tool.integration_selection_required && !tool.integration_selection_ready
-            ? " · Integration connection not selected" : "")
+          + (tool.integration_selection_status === "selection_required"
+            ? " · Integration connection needs selection"
+            : tool.integration_selection_status === "unavailable"
+              ? " · no eligible Integration connection"
+              : tool.integration_selection_status === "blocked"
+                ? " · Integration dependency blocked" : "")
           + (activeConversationId && tool.chat_active && !tool.available
             ? " · selected but not currently available" : "")
           + (canStart && !runtimeRunning
