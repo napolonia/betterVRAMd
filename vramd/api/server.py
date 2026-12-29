@@ -1736,7 +1736,18 @@ class BetterVRAMdAPI:
             service_endpoints = self.start_integration_service_dependencies(
                 plugin_id, component_id, instance_ref, config_fingerprint
             )
+            credentials = None
             try:
+                if not isinstance(instance_ref, IntegrationInstanceRef):
+                    raise RuntimeError("An instance-bound Integration is required for managed startup.")
+                if self.plugin_credential_store is None:
+                    self.plugin_credential_store = PluginCredentialStore(
+                        registry=self.plugin_registry
+                    )
+                credential_catalog = self._build_integration_component_catalog()
+                credentials = self.integration_config_store.resolve_credentials(
+                    credential_catalog, instance_ref, self.plugin_credential_store
+                )
                 state = self.installation_manager_state_store.read_state()
                 providers_by_installation = {
                     item["installation_id"]: item
@@ -1827,14 +1838,21 @@ class BetterVRAMdAPI:
                     launch_spec=launch_spec,
                     policy=policy,
                     environment=environment,
+                    credentials=credentials,
                     release_dependencies=lambda: self.stop_integration_service_dependencies(
                         plugin_id, component_id, instance_ref, config_fingerprint
                     ),
                 )
                 process = host.start()
+                credentials = None
                 self._managed_integration_processes[consumer_id] = host
                 return process
             except Exception:
+                if credentials is not None:
+                    try:
+                        credentials.close()
+                    except Exception:
+                        pass
                 self.stop_integration_service_dependencies(
                     plugin_id, component_id, instance_ref, config_fingerprint
                 )
