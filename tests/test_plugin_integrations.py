@@ -75,6 +75,21 @@ def instance(component, instance_id, *, enabled=True, integration_type="web.sear
     return IntegrationInstance(ref, integration_type, enabled)
 
 
+def test_component_catalog_preserves_declared_adapter_type():
+    integration_component = integration("search", integration_type="web.search")
+    integration_component["adapter_type"] = "http.api"
+    catalog = resolve_components(
+        SimpleNamespace(plugins=(plugin("provider.plugin", [integration_component]),)),
+        enabled_components=[ComponentRef("provider.plugin", "search")],
+    )
+
+    resolution = catalog.get(ComponentRef("provider.plugin", "search"))
+
+    assert resolution is not None
+    assert resolution.component.integration_type == "web.search"
+    assert resolution.component.adapter_type == "http.api"
+
+
 def test_single_enabled_instance_is_selected_automatically():
     catalog, tool_ref, integration_ref = setup_catalog()
     only = instance(integration_ref, "primary")
