@@ -10,6 +10,7 @@ from .integration_launch import IntegrationLaunchSpec
 from .integration_process import IntegrationProcess
 from .linux_launcher import spawn_bubblewrap_plugin
 from .credential_channel import deliver_integration_credentials
+from .integration_config import ResolvedIntegrationCredentials
 from .integrations import IntegrationInstanceRef
 from .linux_sandbox import LinuxSandboxCapabilities, probe_linux_sandbox
 from .sandbox_bootstrap import build_integration_sandbox_bootstrap_argv
@@ -107,8 +108,8 @@ class LinuxBubblewrapIntegrationLauncher:
         environment: Mapping[str, str] | None = None,
         credentials: Any = None,
     ) -> IntegrationProcess:
-        if credentials is None or not isinstance(
-            getattr(credentials, "instance_ref", None), IntegrationInstanceRef
+        if not isinstance(credentials, ResolvedIntegrationCredentials) or not isinstance(
+            credentials.instance_ref, IntegrationInstanceRef
         ):
             raise LinuxIntegrationLaunchError(
                 "A resolved instance-bound credential bundle is required for Integration startup."
