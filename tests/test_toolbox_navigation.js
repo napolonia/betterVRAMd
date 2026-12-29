@@ -151,6 +151,7 @@ test("Toolbox Integrations lists installed components and creates schema-driven 
   assert.match(app, /async function refreshToolboxIntegrations/);
   assert.match(app, /api\("\/v1\/plugins\/integrations\/instances\?" \+ query\.toString\(\)\)/);
   assert.match(app, /component\.type === "integration"/);
+  assert.match(app, /adapter: .*component\.adapter_type \|\| "mcp\.stdio"/);
   assert.match(app, /function buildIntegrationConfigFields/);
   assert.match(app, /component\.config_schema/);
   assert.match(app, /data-integration-instance-id/);
