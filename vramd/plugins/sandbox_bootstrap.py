@@ -124,6 +124,10 @@ from vramd.plugins.unix_credential_channel import (
 )
 from vramd.plugins.credential_channel import decode_credential_frame
 
+credential_endpoint = (
+    socket.socket(fileno=int(credential_fd)) if credential_fd != "-1" else None
+)
+
 raw = json.loads(policy_json)
 policy = SandboxPolicy(
     filesystem=tuple(
@@ -276,8 +280,7 @@ apply_landlock_policy(policy)
 # Complete the private handshake and receive the bounded frame before seccomp
 # removes socket metadata operations. No Integration entrypoint code has run.
 __bettervramd_credentials__ = {}
-if credential_fd != "-1":
-    credential_endpoint = socket.socket(fileno=int(credential_fd))
+if credential_endpoint is not None:
     try:
         announce_unix_credential_channel(credential_endpoint, plugin_id)
         credential_frame = receive_unix_credential_frame(credential_endpoint, timeout=15.0)
