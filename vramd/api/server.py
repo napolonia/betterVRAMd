@@ -2236,11 +2236,17 @@ class BetterVRAMdAPI:
                 continue
             active = []
             for target_plugin, target_component in targets:
-                consumer_id = self._integration_service_consumer_id(target_plugin, target_component)
+                prefix = f"{target_plugin}/{target_component}/"
                 with self._managed_integration_processes_lock:
-                    host = self._managed_integration_processes.get(consumer_id)
-                    process = getattr(host, "process", None) if host is not None else None
-                    active.append(process is not None and process.poll() is None)
+                    hosts = [
+                        host for consumer_id, host in self._managed_integration_processes.items()
+                        if consumer_id.startswith(prefix)
+                    ]
+                    active.append(any(
+                        (process := getattr(host, "process", None)) is not None
+                        and process.poll() is None
+                        for host in hosts
+                    ))
             plugins[plugin_id] = {
                 "state": "running" if targets and all(active) else "stopped",
                 "failure": None,
