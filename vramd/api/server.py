@@ -2734,9 +2734,14 @@ class BetterVRAMdAPI:
         return None
 
     def _integration_instance_component(
-        self, plugin_id: str, component_id: str
+        self, plugin_id: str, component_id: str, *, allow_unready: bool = False
     ):
-        """Resolve a declared, installed, ready Integration component for management."""
+        """Resolve an installed Integration component for configuration management.
+
+        Execution readiness is enforced by Tool dispatch. Configuration may be
+        managed while an enabled component's dependency graph is temporarily
+        blocked, but disabled components remain unavailable.
+        """
         try:
             manifest = self._resolve_installed_plugin_manifest(plugin_id)
         except ActionAuthorizationError as exc:
@@ -2777,7 +2782,7 @@ class BetterVRAMdAPI:
                 "integration_unavailable",
                 "Integration component is not available in the installed component catalog.",
             )
-        if resolution.status != "ready":
+        if not resolution.enabled or (resolution.status != "ready" and not allow_unready):
             raise IntegrationConfigError(
                 "integration_unavailable",
                 "Integration component must be enabled and dependency-ready before its instances can be managed.",
@@ -8352,7 +8357,9 @@ class BetterVRAMdAPI:
                         catalog = owner._build_integration_component_catalog()
                         if plugin_ids:
                             _catalog, _component, component_ref, _type, _cardinality = (
-                                owner._integration_instance_component(plugin_ids[0], component_ids[0])
+                                owner._integration_instance_component(
+                                    plugin_ids[0], component_ids[0], allow_unready=True
+                                )
                             )
                             resolutions = [catalog.get(component_ref)]
                         else:
@@ -8370,10 +8377,20 @@ class BetterVRAMdAPI:
                                     record, adapter_type=resolution.component.adapter_type or "mcp.stdio"
                                 )
                                 for record in owner.integration_config_store.list_instances_for_component(
-                                    catalog, resolution.component.ref
+                                    catalog, resolution.component.ref, require_ready=False
                                 )
                             )
-                        return {"data": records}
+                        resolution = catalog.get(component_ref) if plugin_ids else None
+                        readiness = None if resolution is None else {
+                            "status": resolution.status,
+                            "enabled": resolution.enabled,
+                            "error": resolution.error,
+                            "blockers": [
+                                f"{ref.plugin_id}/{ref.component_id}"
+                                for ref in resolution.blockers
+                            ],
+                        }
+                        return {"data": records, "readiness": readiness}
                     except (IntegrationConfigError, IntegrationInUseError) as exc:
                         owner._raise_integration_instance_api_error(exc)
                 if path == "/v1/plugins/integrations/selections":
@@ -8412,9 +8429,9 @@ class BetterVRAMdAPI:
                                 # persisted instances against a non-ready catalog.
                                 records = (
                                     owner.integration_config_store.list_instances_for_component(
-                                        catalog, integration_ref
+                                        catalog, integration_ref, require_ready=False
                                     )
-                                    if integration_resolution.status == "ready"
+                                    if integration_resolution.enabled
                                     else ()
                                 )
                                 instances = [{
@@ -8486,11 +8503,11 @@ class BetterVRAMdAPI:
                         raise ApiRequestError(404, "Conversation not found.") from exc
                     try:
                         catalog, component, component_ref, _type, _cardinality = (
-                            owner._integration_instance_component(plugin_id, component_id)
+                            owner._integration_instance_component(plugin_id, component_id, allow_unready=True)
                         )
                         ref = IntegrationInstanceRef(component_ref, instance_id)
                         records = owner.integration_config_store.list_instances_for_component(
-                            catalog, component_ref
+                            catalog, component_ref, require_ready=False
                         )
                         record = next((item for item in records if item.instance.ref == ref), None)
                         if record is None:
@@ -8970,6 +8987,7 @@ class BetterVRAMdAPI:
                         stored = owner.integration_config_store.put_instance(
                             catalog, ref, integration_type, config=config, enabled=enabled,
                             max_instances_for_component=1 if cardinality == "single" else None,
+                            require_ready=False,
                         )
                         return {"data": owner._integration_instance_api_data(
                             stored, adapter_type=component.get("adapter_type", "mcp.stdio")
@@ -10904,6 +10922,7 @@ class BetterVRAMdAPI:
                         stored = owner.integration_config_store.put_instance(
                             catalog, ref, integration_type,
                             config=payload["config"], enabled=payload["enabled"],
+                            require_ready=False,
                         )
                         return {"data": owner._integration_instance_api_data(
                             stored, adapter_type=component.get("adapter_type", "mcp.stdio")
