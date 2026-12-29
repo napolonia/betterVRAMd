@@ -43,12 +43,12 @@ class CredentialChannelError(RuntimeError):
 class PrivatePluginCredentialChannel(ABC):
     """Process-scoped private channel created and bound by the trusted sandbox launcher.
 
-    Implementations must not use plugin stdio, JSON-RPC, command-line arguments,
-    environment variables, files, or logs. send_frame must write the complete
-    bounded frame synchronously before returning, must not retain the supplied
-    mutable buffer, and must serialize concurrent frames without interleaving.
-    The endpoint is used for one startup delivery and must be inaccessible to
-    other users and unrelated processes. close must be idempotent. This abstract contract has no OS implementation.
+    Implementations must not use component stdio, JSON-RPC, command-line
+    arguments, environment variables, files, or logs. send_frame must write
+    the complete bounded frame synchronously before returning and must not
+    retain the supplied mutable buffer. The endpoint is used for one startup
+    delivery and must be inaccessible to other users and unrelated processes.
+    close must be idempotent. Linux provides the Unix socket-pair implementation.
     """
 
     @property
