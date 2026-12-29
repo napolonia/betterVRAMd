@@ -1107,7 +1107,7 @@ class ApiRequestError(Exception):
 class BetterVRAMdHTTPServer(ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = True
-    client_timeout_seconds = 10.0
+    client_timeout_seconds = 120.0
 
 
 class _ToolAutoStartComponent:
