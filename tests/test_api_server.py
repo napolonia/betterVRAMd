@@ -6120,11 +6120,20 @@ def test_api_launches_integration_after_service_and_injects_provider_endpoint(
     launcher = Launcher()
     api._managed_service_launcher = launcher
 
-    process = api.start_integration_process("web.search", "searxng-mcp")
+    instance_ref = IntegrationInstanceRef(
+        ComponentRef("web.search", "searxng-mcp"), "primary"
+    )
+    effective_config = {"endpoint": "https://one.example", "options": {"timeout": 3}}
+    fingerprint = IntegrationConfigStore.effective_config_fingerprint(effective_config)
+    process = api.start_integration_process(
+        "web.search", "searxng-mcp", instance_ref, effective_config, fingerprint
+    )
 
     assert process.poll() is None
     assert launcher.environment == {
-        "BETTER_VRAMD_INTEGRATION_CONFIG": "{}",
+        "BETTER_VRAMD_INTEGRATION_CONFIG": (
+            '{"endpoint":"https://one.example","options":{"timeout":3}}'
+        ),
         "BETTER_VRAMD_SERVICE_ENDPOINTS": (
             '{"org.bettervramd.web-search.engine":"http://127.0.0.1:8123"}'
         )
