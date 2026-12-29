@@ -1530,6 +1530,7 @@
 
   let toolboxPluginRows = [];
   let toolboxRuntime = {enabled: false, available: false, reason: "Loading plugin runtime status."};
+  let toolboxComponentStatuses = new Map();
   let toolboxRefreshSequence = 0;
 
   async function readPluginPackageBase64(file) {
@@ -1641,6 +1642,25 @@
             toolboxElement("strong", "", component.name || component.id),
             toolboxElement("small", "", component.description || component.id)
           );
+          const componentStatus = toolboxComponentStatuses.get(plugin.id + "/" + component.id);
+          if (componentStatus) {
+            const statusLabel = component.type === "tool"
+              ? (componentStatus.status === "ready" ? "Dependencies ready" : "Dependencies blocked")
+              : (componentStatus.status === "ready" ? "Ready" : componentStatus.status === "missing" ? "Missing" : "Blocked");
+            detail.append(toolboxElement("small", "toolbox-component-readiness", statusLabel));
+            const blockers = [];
+            const collectBlockers = (item) => {
+              if (!item || item.status === "ready") return;
+              const reason = item.error ? item.error.replaceAll("_", " ") : item.status;
+              blockers.push((item.name || item.component_id || "Dependency") + ": " + reason);
+              for (const child of item.dependencies || []) collectBlockers(child);
+            };
+            for (const dependency of componentStatus.dependencies || []) collectBlockers(dependency);
+            if (componentStatus.error) blockers.unshift(componentStatus.error.replaceAll("_", " "));
+            if (blockers.length) {
+              detail.append(toolboxElement("small", "toolbox-component-blockers", [...new Set(blockers)].join(" · ")));
+            }
+          }
           row.append(detail);
           if (component.type === "tool") {
             const label = toolboxElement("label", "toolbox-auto-start-toggle");
@@ -1661,6 +1681,29 @@
         advanced.append(toolList);
         card.append(advanced);
       }
+      if (manifest.runtime && typeof manifest.runtime === "object") {
+        const policyDetails = document.createElement("details");
+        policyDetails.className = "toolbox-plugin-sandbox";
+        policyDetails.append(toolboxElement("summary", "", "Sandbox permissions"));
+        const enforcement = runtime.state === "running"
+          ? "Enforced for this running package process."
+          : (toolboxRuntime.available
+            ? "Not active now. This policy is applied when the package runtime starts."
+            : "Not currently enforced: " + (toolboxRuntime.reason || "the plugin runtime is unavailable."));
+        policyDetails.append(toolboxElement("p", "muted compact", enforcement));
+        policyDetails.append(toolboxElement("p", "muted compact",
+          "Filesystem: installed package and trusted runtime are read-only; this plugin's private data and workspace are read/write."));
+        policyDetails.append(toolboxElement("p", "muted compact",
+          "Denied: network access, child-process execution, environment variables, system information, device access, clipboard access, and desktop automation."));
+        policyDetails.append(toolboxElement("p", "muted compact",
+          "No resource limits are configured. Memory/process-count caps require a delegated cgroup v2; CPU-time limits are not CPU quotas."));
+        policyDetails.append(toolboxElement("p", "muted compact",
+          "This policy applies to the package-level Tool runtime. Integration and Managed Service processes use separate application-owned policies."));
+        card.append(policyDetails);
+      } else if (components.some((component) => component.type === "integration" || component.type === "service")) {
+        card.append(toolboxElement("p", "muted compact",
+          "No package-level Tool runtime. Integration and Managed Service processes use separate application-owned sandbox policies."));
+      }
       if (runtime.failure || runtime.cleanup_pending) card.append(toolboxElement("p", "toolbox-plugin-error", runtime.failure || "Process cleanup is pending."));
       list.append(card);
     }
@@ -1673,10 +1716,16 @@
     if (status) status.textContent = "Refreshing installed plugins…";
     if (refresh) refresh.disabled = true;
     try {
-      const [plugins, runtime] = await Promise.all([api("/v1/plugins"), api("/v1/plugins/runtime")]);
+      const [plugins, runtime, components] = await Promise.all([
+        api("/v1/plugins"),
+        api("/v1/plugins/runtime"),
+        api("/v1/plugins/components").catch(() => ({data: []})),
+      ]);
       if (sequence !== toolboxRefreshSequence) return;
       toolboxPluginRows = Array.isArray(plugins.data) ? plugins.data : [];
       toolboxRuntime = runtime.data || toolboxRuntime;
+      toolboxComponentStatuses = new Map((Array.isArray(components.data) ? components.data : [])
+        .map((item) => [item.plugin_id + "/" + item.component_id, item]));
       const preferenceRows = await Promise.all(toolboxPluginRows.map(async (plugin) => {
         try {
           const config = await api("/v1/plugins/" + encodeURIComponent(plugin.id) + "/config");
@@ -2310,7 +2359,7 @@
       return;
     }
     const renderedPluginSettings = new Set();
-    const enabledCount = toolboxSettingsRows.filter((tool) => tool.global_enabled && tool.dependencies_ready).length;
+    const enabledCount = toolboxSettingsRows.filter((tool) => tool.effective_global_available === true).length;
     const autoStartCount = toolboxSettingsRows.filter((tool) =>
       Boolean(toolboxPluginPreferences[tool.plugin_id]?.[tool.component_id])
     ).length;
@@ -2327,7 +2376,9 @@
         toolboxElement("strong", "", tool.name || tool.component_id),
         toolboxElement("small", "", (tool.plugin_name || tool.plugin_id) + " · " + tool.component_id)
       );
-      const state = toolboxElement("span", "toolbox-settings-tool-state", tool.global_enabled ? "Available globally" : "Unavailable globally");
+      const stateLabel = !tool.global_enabled ? "Disabled globally"
+        : (tool.effective_global_available ? "Eligible for chat selection" : "Not currently eligible");
+      const state = toolboxElement("span", "toolbox-settings-tool-state", stateLabel);
       summary.append(identity, state);
       details.append(summary);
 
@@ -2395,10 +2446,43 @@
         "Manifest default: " + (tool.summary_enabled_default ? "enabled" : "disabled")
           + ". When enabled, each successful result is summarised and saved separately. The original Tool call and result remain unchanged."
       ));
-      if (!tool.dependencies_ready) {
-        details.append(toolboxElement("p", "muted compact", "Global availability is disabled because required dependencies are not ready. Resolve dependencies before enabling this Tool."));
-      } else {
-        details.append(toolboxElement("p", "muted compact", "Global availability is separate from per-chat selection and runtime state."));
+      const runtimeReadiness = tool.runtime_required
+        ? (tool.runtime_ready ? "Ready" : "Not ready")
+        : "Not required";
+      details.append(toolboxElement("p", "muted compact",
+        "Global switch: " + (tool.global_enabled ? "on" : "off")
+          + " · Dependencies and connection selection: " + (tool.dependencies_ready ? "ready" : "blocked")
+          + " · Package runtime: " + runtimeReadiness
+          + " · Effective global eligibility: " + (tool.effective_global_available ? "eligible" : "blocked")));
+      const describeDependency = (item, depth = 0) => {
+        const parts = [
+          (item.name || item.component_id || "Dependency") + ": " + (item.status || "unknown"),
+        ];
+        if (item.error) parts.push(item.error.replaceAll("_", " "));
+        if (item.selection && item.selection.status !== "selected") {
+          parts.push("connection " + String(item.selection.status || "unavailable").replaceAll("_", " "));
+        }
+        const lines = [("  ".repeat(depth) + parts.join(" · "))];
+        for (const child of item.blockers || []) lines.push(...describeDependency(child, depth + 1));
+        return lines;
+      };
+      const dependencyLines = (tool.dependency_details || []).flatMap((item) => describeDependency(item));
+      if (dependencyLines.length) {
+        details.append(toolboxElement("p", "muted compact",
+          "Dependency details: " + dependencyLines.join(" | ")));
+      }
+      if (tool.availability_reasons?.length) {
+        const reasonText = tool.availability_reasons.map((reason) => ({
+          globally_disabled: "global availability is off",
+          disabled_in_chat: "disabled in this chat",
+          dependencies_not_ready: "dependencies or required Integration selection are blocked",
+          runtime_not_ready: "the package runtime is not ready",
+        }[reason] || reason.replaceAll("_", " "))).join("; ");
+        details.append(toolboxElement("p", "toolbox-warning", "Not currently eligible: " + reasonText + "."));
+      }
+      if (tool.runtime_required) {
+        details.append(toolboxElement("p", "muted compact",
+          "Sandbox: restrictive application-owned package-runtime policy. It is enforced only while the package runtime is running; inspect Toolbox → Manage for the permission summary."));
       }
       const pluginSettings = renderedPluginSettings.has(tool.plugin_id)
         ? [] : (toolboxSettingsSchemas[tool.plugin_id] || []);
