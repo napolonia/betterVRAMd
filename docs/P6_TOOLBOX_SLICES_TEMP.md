@@ -249,12 +249,28 @@ Implement field-level chat-specific configuration-value overlays for Integration
 ## Workstream B: Tool capability and policy UX
 
 ### Slice B1: Dependency and effective-policy explanation
-<badge>NOT STARTED</badge>
+<badge>IN PROGRESS</badge>
 
-- Explain dependency readiness, effective Tool availability and effective sandbox permissions in Toolbox Manage/Settings.
-- Distinguish declared policy, global defaults, per-plugin overrides and runtime-enforced effective policy.
-- Avoid presenting a configured policy as enforced when the platform cannot enforce it.
-- Add focused policy-resolution and WebUI tests.
+**Scope and boundaries**
+- Provide read-only explanations in Toolbox Manage and Settings. Do not add policy-editing controls or persistence here; persistent global defaults and per-plugin overrides belong to B2.
+- Keep these independent states visible: global Tool enablement, declared dependency readiness, required Integration instance selection, package Tool-runtime readiness, per-chat Tool activation, and effective eligibility.
+- Dependency explanations must identify the actual blocked component/Service or unresolved Integration selection where possible. Do not call a Tool available merely because its global switch is on.
+- Explain the current application-owned restrictive sandbox baseline and its actual enforcement state. Distinguish package-level Tool runtime policy from the separate Integration and Managed Service process policies.
+- A policy may be described as enforced only for a successfully running process whose launcher applied it. When stopped, describe it as the policy that will be applied on launch; when runtime/platform prerequisites are unavailable, state that it is not currently enforced.
+- Do not claim memory/process-count enforcement where no delegated cgroup is configured, or describe CPU time as a CPU quota.
+
+**Implementation**
+- [ ] Add authoritative dependency/selection diagnostics and effective availability state to the Tool inventory API.
+- [ ] Surface component dependency readiness and blocker chains in Toolbox Manage.
+- [ ] Surface global enablement, dependency/selection blockers, runtime readiness and effective eligibility in Toolbox Settings.
+- [ ] Explain the read-only sandbox policy and distinguish active enforcement from next-launch policy.
+- [ ] Add focused API, policy and WebUI regressions.
+
+**Acceptance**
+- [ ] Global enablement, chat activation, dependency readiness, Integration selection and runtime readiness remain independent; none silently overrides another.
+- [ ] Missing, cyclic, blocked Service and unresolved Integration-selection cases have actionable explanations.
+- [ ] Unsupported/unavailable runtime and stopped runtime states never claim active enforcement.
+- [ ] User validates the Manage/Settings presentation in the browser.
 
 ### Slice B2: Persistent global sandbox defaults and per-plugin overrides
 <badge>NOT STARTED</badge>
