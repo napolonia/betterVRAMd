@@ -198,6 +198,7 @@ def test_one_manifest_can_describe_tools_and_integrations():
 
 def test_integration_can_declare_an_isolated_python_runtime_and_wheel_inventory():
     component = integration()
+    component["adapter_type"] = "mcp.stdio"
     component["runtime"] = {
         "kind": "python",
         "entrypoint": "src/server.py",
@@ -238,6 +239,7 @@ def test_invalid_integration_runtime_declarations_are_rejected(runtime):
 
 def test_integration_runtime_can_use_toolbox_providers_without_package_wheels():
     component = integration()
+    component["adapter_type"] = "mcp.stdio"
     component["runtime"] = {
         "kind": "python",
         "entrypoint": "src/server.py",
@@ -248,6 +250,7 @@ def test_integration_runtime_can_use_toolbox_providers_without_package_wheels():
 
 def test_integration_runtime_wheel_inventory_has_no_arbitrary_count_limit():
     component = integration()
+    component["adapter_type"] = "mcp.stdio"
     component["runtime"] = {
         "kind": "python",
         "entrypoint": "src/server.py",
