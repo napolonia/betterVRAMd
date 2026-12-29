@@ -2352,12 +2352,40 @@ class BetterVRAMdAPI:
                 )
             )
 
+        def collect_selection_statuses(item: Mapping[str, Any]) -> list[str]:
+            selection = item.get("selection")
+            statuses = (
+                [selection.get("status", "unavailable")]
+                if isinstance(selection, Mapping) else []
+            )
+            for blocker in item.get("blockers", []):
+                if isinstance(blocker, Mapping):
+                    statuses.extend(collect_selection_statuses(blocker))
+            return statuses
+
+        all_selection_statuses = [
+            status
+            for item in details
+            for status in collect_selection_statuses(item)
+        ]
+        if not all_selection_statuses:
+            selection_status = "not_required"
+        elif "blocked" in all_selection_statuses:
+            selection_status = "blocked"
+        elif any(status in {"unavailable", "invalid_selection"} for status in all_selection_statuses):
+            selection_status = "unavailable"
+        elif "selection_required" in all_selection_statuses:
+            selection_status = "selection_required"
+        else:
+            selection_status = "selected"
+
         return {
             "ready": tool_resolution.status == "ready" and all(
                 component_ready(item) for item in details
             ),
             "selection_ready": all(selection_ready(item) for item in details),
             "selection_required": any(selection_required(item) for item in details),
+            "selection_status": selection_status,
             "details": details,
         }
 
