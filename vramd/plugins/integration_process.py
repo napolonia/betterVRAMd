@@ -28,6 +28,9 @@ class IntegrationProcess:
     process: Any
     stderr_stream: Any
     parent_guard_thread: Any
+    credential_channel: Any = None
+    status_fd: int = -1
+    plugin_pid: int | None = None
 
     @property
     def pid(self) -> int:
@@ -87,6 +90,15 @@ class IntegrationProcess:
             if stream is not None and not stream.closed:
                 stream.close()
         self.stderr_stream = None
+        if self.credential_channel is not None:
+            self.credential_channel.close()
+            self.credential_channel = None
+        if self.status_fd >= 0:
+            try:
+                os.close(self.status_fd)
+            except OSError:
+                pass
+            self.status_fd = -1
         self.parent_guard_thread.join()
 
 
