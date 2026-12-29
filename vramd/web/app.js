@@ -1700,7 +1700,7 @@
                 : "Not currently enforced: " + (toolboxRuntime.reason || "the plugin runtime is unavailable."))));
         policyDetails.append(toolboxElement("p", "muted compact", enforcement));
         policyDetails.append(toolboxElement("p", "muted compact",
-          "Policy source: the application-owned restrictive default. Persistent global defaults and per-plugin overrides are not wired into runtime settings yet."));
+          "Plugin manifest declarations do not grant sandbox permissions. Policy source: the application-owned restrictive default; persistent global defaults and per-plugin overrides are not wired into runtime settings yet."));
         policyDetails.append(toolboxElement("p", "muted compact",
           "Filesystem: installed package and trusted runtime are read-only; this plugin's private data and workspace are read/write."));
         policyDetails.append(toolboxElement("p", "muted compact",
