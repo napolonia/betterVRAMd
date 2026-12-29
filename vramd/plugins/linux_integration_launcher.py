@@ -144,9 +144,17 @@ class LinuxBubblewrapIntegrationLauncher:
                     expected_pid=launched.plugin_pid,
                 )
             except Exception:
-                if process.poll() is None:
-                    process.terminate(timeout=2.0)
-                process.close()
+                try:
+                    if process.poll() is None:
+                        process.terminate(timeout=2.0)
+                except Exception:
+                    try:
+                        process.process.kill()
+                        process.process.wait(timeout=2.0)
+                    except Exception:
+                        pass
+                if process.poll() is not None:
+                    process.close()
                 raise
             return process
         except Exception as exc:
