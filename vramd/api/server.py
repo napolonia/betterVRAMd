@@ -2652,7 +2652,7 @@ class BetterVRAMdAPI:
 
         Each opted-in Tool starts its required Service dependencies and globally
         selected managed Integration instance. A failed dependency chain is
-        reported and isolated so other packages can still start.
+        reported and isolated so other opted-in Tools and packages can still start.
         """
         logger.info("Checking Toolbox automatic startup preferences")
         try:
