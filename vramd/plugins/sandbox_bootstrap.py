@@ -272,19 +272,9 @@ from vramd.plugins.seccomp import (
 verify_single_threaded_bootstrap()
 seccomp_library = load_seccomp_library()
 apply_landlock_policy(policy)
-apply_seccomp_policy(
-    policy, thread_state_verified=True, library=seccomp_library
-)
 
-# -I -S starts without environment, user-site, or site-package injection.
-# Restore the interpreter-only path, then add only the selected dependency source.
-argv = json.loads(argv_json)
-entrypoint_root = os.path.dirname(argv[0])
-if provider_root:
-    sys.path[:] = [provider_purelib, provider_platlib, entrypoint_root, package_root, *base_sys_path]
-else:
-    sys.path[:] = [dependency_root, entrypoint_root, package_root, *base_sys_path]
-# Authenticate this exact sandbox process before accepting any credentials.
+# Complete the private handshake and receive the bounded frame before seccomp
+# removes socket metadata operations. No Integration entrypoint code has run.
 __bettervramd_credentials__ = {}
 if credential_fd != "-1":
     credential_endpoint = socket.socket(fileno=int(credential_fd))
@@ -303,6 +293,19 @@ if credential_fd != "-1":
             credential_frame[:] = bytes(len(credential_frame))
     finally:
         credential_endpoint.close()
+
+apply_seccomp_policy(
+    policy, thread_state_verified=True, library=seccomp_library
+)
+
+# -I -S starts without environment, user-site, or site-package injection.
+# Restore the interpreter-only path, then add only the selected dependency source.
+argv = json.loads(argv_json)
+entrypoint_root = os.path.dirname(argv[0])
+if provider_root:
+    sys.path[:] = [provider_purelib, provider_platlib, entrypoint_root, package_root, *base_sys_path]
+else:
+    sys.path[:] = [dependency_root, entrypoint_root, package_root, *base_sys_path]
 
 os.chdir(cwd)
 sys.argv = argv
