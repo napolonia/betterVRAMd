@@ -2713,7 +2713,11 @@ class BetterVRAMdAPI:
             preferences = config.get("bettervramd_auto_start_tools") if isinstance(config, dict) else None
             enabled_tool_ids = sorted(
                 component_id for component_id in tool_ids
-                if isinstance(preferences, dict) and preferences.get(component_id) is True
+                if (
+                    isinstance(preferences, dict)
+                    and preferences.get(component_id) is True
+                    and self.plugin_tool_availability_store.get_global(plugin_id, component_id)
+                )
             )
             if not enabled_tool_ids:
                 logger.info(
