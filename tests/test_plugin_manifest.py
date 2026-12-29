@@ -37,6 +37,7 @@ def integration(component_id="search-provider"):
         "description": "HTTP API search provider",
         "dependencies": [],
         "integration_type": "http.api",
+        "adapter_type": "http.api",
     }
 
 
@@ -111,6 +112,7 @@ def test_invalid_tool_settings_config_schema_is_rejected():
 def test_valid_integration_only_manifest():
     result = validate_manifest(manifest([integration()]))
     assert result["components"][0]["integration_type"] == "http.api"
+    assert result["components"][0]["adapter_type"] == "http.api"
 
 
 def test_valid_package_managed_service_component_has_python_runtime():
@@ -120,6 +122,35 @@ def test_valid_package_managed_service_component_has_python_runtime():
     assert component["runtime"]["entrypoint"] == "searxng/__main__.py"
     assert component["runtime"]["wheels"] == []
     assert "integration_type" not in component
+
+
+def test_legacy_integration_manifest_defaults_to_mcp_adapter():
+    component = integration()
+    del component["adapter_type"]
+
+    result = validate_manifest(manifest([component]))
+
+    assert result["components"][0]["adapter_type"] == "mcp.stdio"
+
+
+@pytest.mark.parametrize("adapter_type", ["", "MCP.STDIO", "http", "unknown.adapter"])
+def test_integration_rejects_unknown_adapter_types(adapter_type):
+    component = integration()
+    component["adapter_type"] = adapter_type
+
+    assert "$.components[0].adapter_type" in errors(manifest([component]))
+
+
+@pytest.mark.parametrize("adapter_type", ["builtin", "http.api"])
+def test_application_hosted_adapters_reject_package_runtime(adapter_type):
+    component = integration()
+    component["adapter_type"] = adapter_type
+    component["runtime"] = {
+        "kind": "python",
+        "entrypoint": "integration.py",
+    }
+
+    assert "$.components[0].runtime" in errors(manifest([component]))
 
 
 def test_service_runtime_can_use_an_explicit_toolbox_python_runtime_provider():
