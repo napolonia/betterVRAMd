@@ -2924,17 +2924,21 @@
         const detail = document.createElement("small");
         detail.textContent = (tool.plugin_name || tool.plugin_id)
           + (!tool.global_enabled ? " · disabled in Toolbox" : "")
-          + (!tool.dependencies_ready ? (tool.activation_ready ? " · enabling starts required Service dependencies" : " · component dependencies not ready") : "")
+          + (!tool.dependencies_ready && !tool.activation_ready ? " · component dependencies not ready" : "")
           + (tool.integration_selection_status === "selection_required"
             ? " · Integration connection needs selection"
             : tool.integration_selection_status === "unavailable"
               ? " · no eligible Integration connection"
-              : tool.integration_selection_status === "blocked"
+              : tool.integration_selection_status === "blocked" && !tool.activation_ready
                 ? " · Integration dependency blocked" : "")
           + (activeConversationId && tool.chat_active && !tool.available
             ? " · selected but not currently available" : "")
           + (canStart && !runtimeRunning
-            ? (checked ? " · package stopped; start it in Toolbox Manage" : " · selecting starts the package")
+            ? (checked
+              ? " · package stopped; start it in Toolbox Manage"
+              : (tool.activation_ready && !tool.dependencies_ready
+                ? " · enabling starts the package and required Service dependencies"
+                : " · selecting starts the package"))
             : "");
         copy.append(name, detail);
         const toggle = document.createElement("span");
