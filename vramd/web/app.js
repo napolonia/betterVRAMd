@@ -3524,12 +3524,18 @@
       tool.plugin_id === pluginId && tool.component_id === componentId
     )?.plugin_name || pluginId;
     input.checked = false;
-    const accepted = await window.betterVRAMdConfirmation.confirm(
-      pluginName + " is not running. Start this plugin globally and enable this Tool in the current chat?",
-      {confirmLabel: "Start Tool"}
+    const tool = chatToolRows.find((item) =>
+      item.plugin_id === pluginId && item.component_id === componentId
     );
-    if (!accepted) return;
     const runtime = toolboxRuntime.plugins?.[pluginId] || {state: "stopped"};
+    const needsConfirmation = runtime.state !== "running" || !tool?.dependencies_ready;
+    if (needsConfirmation) {
+      const accepted = await window.betterVRAMdConfirmation.confirm(
+        "Start the required Tool, Integration and Service dependencies for " + pluginName + " and enable this Tool in the current chat?",
+        {confirmLabel: "Start Tool"}
+      );
+      if (!accepted) return;
+    }
     if (["starting", "stopping"].includes(runtime.state)) {
       notice("This plugin is already changing state. Wait for it to finish, then try again.");
       await refreshChatToolSelector();
@@ -3580,7 +3586,7 @@
       await refreshChatToolSelector();
       completeOperationFeedback(
         operationId,
-        pluginName + " started globally and this Tool is enabled in the current chat."
+        pluginName + " and its selected Integration are ready; this Tool is enabled in the current chat."
       );
     } catch (error) {
       failOperationFeedback(operationId, error);
@@ -3597,8 +3603,7 @@
         item.plugin_id === input.dataset.pluginId && item.component_id === input.dataset.componentId
       );
       const runtime = toolboxRuntime.plugins?.[input.dataset.pluginId] || {state: "stopped"};
-      if (tool && tool.effective_global_selection_available
-        && (runtime.state !== "running" || !tool.dependencies_ready)) {
+      if (tool && tool.effective_global_selection_available) {
         void startPluginForChatTool(input.dataset.pluginId, input.dataset.componentId, input);
         return;
       }
