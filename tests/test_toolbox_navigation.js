@@ -147,8 +147,8 @@ test("Toolbox Manage uses simple package rows with collapsible component auto-st
 test("Toolbox Manage explains component readiness and package sandbox enforcement", () => {
   assert.match(app, /api\("\/v1\/plugins\/components"\)/);
   assert.match(app, /toolboxComponentStatuses/);
-  assert.match(app, /Dependencies ready/);
-  assert.match(app, /Dependencies blocked/);
+  assert.match(app, /Component dependencies ready/);
+  assert.match(app, /Component dependencies blocked/);
   assert.match(app, /Sandbox permissions/);
   assert.match(app, /Enforced for this running package process/);
   assert.match(app, /Not currently enforced:/);
