@@ -10873,7 +10873,7 @@ class BetterVRAMdAPI:
                     if not isinstance(conversation_id, str) or not conversation_id.strip() or len(conversation_id) > 128:
                         raise ApiRequestError(400, "'conversation_id' must be non-empty text of at most 128 characters.")
                     override_path = payload.get("path")
-                    if override_path is not None and (
+                    if "path" in payload and (
                         not isinstance(override_path, list) or not override_path
                         or any(not isinstance(part, str) or not part for part in override_path)
                     ):
