@@ -140,26 +140,20 @@ def _api(tmp_path: Path, *, cardinality: str = "single", declared_dependency: bo
 
 def test_declared_tool_dispatch_creates_single_instance_and_holds_lease(tmp_path: Path):
     calls = []
-    bound_instances = []
     api = _api(tmp_path)
-
-    def bind_instance(_plugin_id, _component_id, instance_ref):
-        bound_instances.append(instance_ref)
 
     def call_tool(*args, **kwargs):
         instance_ref = kwargs["instance_ref"]
-        assert bound_instances == [instance_ref]
         assert api.integration_config_store.usage_tracker.usage_count(instance_ref) == 1
+        assert kwargs["config"] == {}
+        assert kwargs["config_fingerprint"] == "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
         calls.append((args, kwargs))
         return {
             "isError": False,
             "content": [{"type": "text", "text": "search results"}],
         }
 
-    api.integration_connections = SimpleNamespace(
-        bind_instance=bind_instance,
-        call_tool=call_tool,
-    )
+    api.integration_connections = SimpleNamespace(call_tool=call_tool)
 
     result = api._invoke_declared_tool_action(
         "web.search", "web-search", "search", {"query": "python"},
@@ -170,7 +164,11 @@ def test_declared_tool_dispatch_creates_single_instance_and_holds_lease(tmp_path
     assert result["ok"] is True
     assert calls == [(("web.search", "searxng-mcp", "web_search", {
         "query": "python", "engines": ["google"], "language": "en", "max_results": 10,
-    }), {"instance_ref": ref})]
+    }), {
+        "instance_ref": ref,
+        "config": {},
+        "config_fingerprint": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+    })]
     assert api.integration_config_store.usage_tracker.usage_count(ref) == 0
     records = api.integration_config_store.list_instances_for_component(
         _catalog(), INTEGRATION_REF
