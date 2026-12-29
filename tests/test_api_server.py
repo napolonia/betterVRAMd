@@ -261,7 +261,7 @@ def api_server(tmp_path):
     api.stop()
 
 
-def test_startup_recovers_package_installs_before_provider_graph_bootstrap(monkeypatch):
+def test_api_startup_bootstraps_dependencies_before_tool_auto_start(monkeypatch):
     manager = FakeManager()
     api = BetterVRAMdAPI(manager, manager.config, port=0, queue_worker=False)
     events = []
@@ -287,6 +287,11 @@ def test_startup_recovers_package_installs_before_provider_graph_bootstrap(monke
         "_recover_committed_plugin_removals",
         lambda: events.append(("remove_recovery",)),
     )
+    monkeypatch.setattr(
+        api,
+        "start_auto_start_tools",
+        lambda: events.append(("tool_auto_start",)),
+    )
 
     class StopBeforeServerBind(Exception):
         pass
@@ -304,6 +309,7 @@ def test_startup_recovers_package_installs_before_provider_graph_bootstrap(monke
         "recover",
         "bootstrap",
         "remove_recovery",
+        "tool_auto_start",
         "conversation_reconciliation",
     ]
     _, state_store, registry, environment, managed_root = events[0]
@@ -5890,23 +5896,6 @@ def test_plugin_component_readiness_api_exposes_blocker_chain(api_server, monkey
     assert integration_state["status"] == "blocked"
     assert service_state["status"] == "blocked"
     assert service_state["error"] == "service_not_running"
-
-
-def test_tool_auto_start_is_registered_as_manager_owned_startup_component(monkeypatch):
-    manager = FakeManager()
-    manager.state = SimpleNamespace(value="stopped")
-    registered = {}
-    manager.register_component = lambda name, component: registered.update(
-        {name: component}
-    )
-    api = BetterVRAMdAPI(manager, manager.config, port=0, queue_worker=False)
-    calls = []
-    api.start_auto_start_tools = lambda: calls.append("started")
-
-    assert set(registered) == {"tool_auto_start"}
-    registered["tool_auto_start"].start()
-    registered["tool_auto_start"].stop()
-    assert calls == ["started"]
 
 
 def test_application_startup_autostarts_each_eligible_tool_and_continues_after_failure(api_server, monkeypatch):
