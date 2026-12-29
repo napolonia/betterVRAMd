@@ -2051,7 +2051,13 @@
       select.disabled = !hasEligible && !["invalid_selection", "unavailable", "blocked"].includes(global.status);
       control.append(select);
       row.append(identity, control);
-      if (global.status === "invalid_selection" || global.status === "unavailable" || global.status === "blocked") {
+      if (global.status === "blocked" && global.instance_id) {
+        row.append(toolboxElement("p", "toolbox-warning",
+          "Saved default " + global.instance_id + " is retained, but its Tool or Integration dependencies are not ready yet."));
+      } else if (global.status === "blocked" && global.error === "tool_not_ready") {
+        row.append(toolboxElement("p", "toolbox-warning",
+          "The Tool dependencies are not ready. You can still choose a connection; it will be used when the Tool becomes ready."));
+      } else if (global.status === "invalid_selection" || global.status === "unavailable" || global.status === "blocked") {
         row.append(toolboxElement("p", "toolbox-warning",
           global.error || "The saved global selection is unavailable. Choose a valid connection to replace it."));
       } else if (global.source === "automatic" && global.status === "selected") {
@@ -2108,7 +2114,9 @@
       if (status) status.textContent = "No Integration components are installed.";
       return;
     }
-    const readyCount = toolboxIntegrationComponents.filter((item) => !item.readiness_error).length;
+    const readyCount = toolboxIntegrationComponents.filter((item) =>
+      !item.readiness_error && item.readiness_status === "ready"
+    ).length;
     const instanceCount = toolboxIntegrationComponents.reduce((sum, item) => sum + item.instances.length, 0);
     if (status) status.textContent = toolboxIntegrationComponents.length + " Integration components · "
       + readyCount + " ready · " + instanceCount + " configured connection(s)";
