@@ -51,11 +51,16 @@ class FakeLauncher:
         self.process = process
         self.spec = None
         self.policy = None
+        self.integration_launch_called = False
 
-    def launch(self, spec, policy):
+    def launch_service(self, spec, policy):
         self.spec = spec
         self.policy = policy
         return self.process
+
+    def launch(self, spec, policy):
+        self.integration_launch_called = True
+        raise AssertionError("Managed Services must not use the Integration launch path")
 
 
 class ReadyResponse:
@@ -93,6 +98,7 @@ def test_managed_service_publishes_dynamic_loopback_endpoint_only_after_readines
     assert host.state == ManagedServiceState.RUNNING
     assert launcher.spec.argv[-1] == "43127"
     assert launcher.policy.network_access is True
+    assert launcher.integration_launch_called is False
     assert observed == [("http://127.0.0.1:43127/", 1.0)]
 
     host.stop()
