@@ -2676,7 +2676,7 @@ class BetterVRAMdAPI:
         )
 
         eligible_count = 0
-        started_count = 0
+        started_tool_count = 0
         for plugin in discovery.plugins:
             if plugin.status != "installed" or not isinstance(plugin.manifest, dict):
                 logger.info(
@@ -2737,17 +2737,37 @@ class BetterVRAMdAPI:
                 plugin_id, enabled_tool_ids,
             )
 
-            try:
-                self.start_plugin_components(plugin_id, tool_component_ids=enabled_tool_ids)
-            except Exception:
-                logger.exception("Auto-start failed for plugin %s; continuing with other plugins", plugin_id)
+            failures: list[str] = []
+            for component_id in enabled_tool_ids:
+                try:
+                    self.start_plugin_components(
+                        plugin_id, tool_component_ids=[component_id]
+                    )
+                except Exception as exc:
+                    detail = str(exc).strip() or type(exc).__name__
+                    failures.append(f"{component_id}: {detail}")
+                    logger.exception(
+                        "Auto-start failed for Tool %s/%s; continuing with other Tools",
+                        plugin_id, component_id,
+                    )
+                else:
+                    started_tool_count += 1
+                    logger.info(
+                        "Auto-started Tool %s/%s with its selected Integration chain",
+                        plugin_id, component_id,
+                    )
+            failure_store = getattr(self, "_component_plugin_start_failures", None)
+            if not isinstance(failure_store, dict):
+                failure_store = {}
+                self._component_plugin_start_failures = failure_store
+            if failures:
+                failure_store[plugin_id] = "Auto-start failures: " + "; ".join(failures)
             else:
-                started_count += 1
-                logger.info("Auto-started plugin %s from its Tool preferences", plugin_id)
+                failure_store.pop(plugin_id, None)
 
         logger.info(
-            "Toolbox automatic startup check complete: %d plugin(s) with Tools, %d plugin(s) activated",
-            eligible_count, started_count,
+            "Toolbox automatic startup check complete: %d plugin(s) with Tools, %d Tool component(s) activated",
+            eligible_count, started_tool_count,
         )
 
     @staticmethod
