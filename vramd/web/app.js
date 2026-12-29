@@ -2493,7 +2493,7 @@
         const reasonText = selectionReasons.map((reason) => ({
           globally_disabled: "global availability is off",
           disabled_in_chat: "disabled in this chat",
-          dependencies_not_ready: "dependencies or required Integration selection are blocked",
+          dependencies_not_ready: "component dependencies are blocked",
         }[reason] || reason.replaceAll("_", " "))).join("; ");
         details.append(toolboxElement("p", "toolbox-warning", "Not eligible for chat selection: " + reasonText + "."));
       }
