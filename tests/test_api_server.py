@@ -4,7 +4,7 @@ The tests bind only to an ephemeral loopback port and never load a model.
 """
 import base64
 from dataclasses import replace
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 import json
 import zipfile
 import io
@@ -6450,7 +6450,7 @@ def test_component_plugin_start_connects_the_selected_integration_before_reporti
     api.integration_config_store = SimpleNamespace(
         resolve_effective_config=lambda *_args, **_kwargs: {"engines": ["python"]},
         effective_config_fingerprint=lambda _config: "a" * 64,
-        lease_instance=lambda *_args, **_kwargs: contextmanager(lambda: (yield))(),
+        lease_instance=lambda *_args, **_kwargs: nullcontext(),
     )
     api.integration_adapters = SimpleNamespace(
         resolve=lambda _adapter: SimpleNamespace(
