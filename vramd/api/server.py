@@ -2460,7 +2460,7 @@ class BetterVRAMdAPI:
         package_was_started = plugin_id in getattr(self, "_component_plugins_started", set())
         started_service_consumers: list[tuple[str, str]] = []
         started_connections: list[tuple[str, str, IntegrationInstanceRef, str]] = []
-        component_results: dict[tuple[str, str], dict[str, Any]] = {}
+        component_results: dict[tuple[str, str, str], dict[str, Any]] = {}
         try:
             # Start provider Services before resolving Integration dependency readiness.
             for target_plugin, target_component in service_targets:
@@ -2526,7 +2526,7 @@ class BetterVRAMdAPI:
                             f"Selected Integration {target_plugin}/{target_component} "
                             f"does not provide declared operation {_operation!r}."
                         )
-                component_results[(target_plugin, target_component)] = {
+                component_results[(target_plugin, target_component, instance_ref.instance_id)] = {
                     "plugin_id": target_plugin,
                     "component_id": target_component,
                     "state": "ready",
