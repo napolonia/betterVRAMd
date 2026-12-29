@@ -71,6 +71,9 @@ def test_integration_connection_manager_connects_reuses_invokes_and_stops():
 
     connection = manager.connect("web.search", "searxng-mcp")
     assert connection.tools[0]["name"] == "web_search"
+    reused, created = manager.connect_with_status("web.search", "searxng-mcp")
+    assert reused is connection
+    assert created is False
     assert manager.is_connected("web.search", "searxng-mcp") is True
     assert manager.is_connected(
         "web.search", "searxng-mcp", config={"different": True}
