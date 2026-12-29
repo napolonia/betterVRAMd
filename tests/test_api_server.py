@@ -7011,6 +7011,8 @@ def test_integration_selection_api_supports_global_defaults_chat_overrides_and_r
     status, initial = request_json(endpoint)
     assert status == 200
     assert len(initial["data"]) == 1
+    assert initial["data"][0]["integration"]["integration_type"] == "mcp.stdio"
+    assert initial["data"][0]["integration"]["adapter_type"] == "http.api"
     assert initial["data"][0]["global_selection"]["status"] == "selection_required"
     assert initial["data"][0]["effective_selection"]["status"] == "selection_required"
     assert [item["instance_id"] for item in initial["data"][0]["instances"]] == [
