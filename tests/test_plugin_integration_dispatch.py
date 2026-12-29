@@ -138,6 +138,29 @@ def _api(tmp_path: Path, *, cardinality: str = "single", declared_dependency: bo
     return api
 
 
+def test_unbound_http_adapter_fails_closed_before_connection_or_network_use(tmp_path: Path):
+    api = _api(tmp_path)
+    manifest = api._resolve_installed_plugin_manifest("web.search")
+    integration_component = next(
+        item for item in manifest["components"]
+        if item.get("id") == INTEGRATION_REF.component_id
+    )
+    integration_component["adapter_type"] = "http.api"
+    calls = []
+    api.integration_connections = SimpleNamespace(
+        call_tool=lambda *args, **kwargs: calls.append((args, kwargs))
+    )
+
+    with pytest.raises(ActionAuthorizationError) as error:
+        api._invoke_declared_tool_action(
+            "web.search", "web-search", "search", {"query": "must not run"},
+            conversation_id="chat-1",
+        )
+
+    assert error.value.code == "integration_adapter_unavailable"
+    assert calls == []
+
+
 def test_declared_tool_dispatch_creates_single_instance_and_holds_lease(tmp_path: Path):
     calls = []
     api = _api(tmp_path)
