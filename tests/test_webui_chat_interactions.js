@@ -1232,7 +1232,7 @@ test("chat Tool availability controls render as accessible switches without chan
   const packageStart = startFlow.indexOf('"/start"');
   const savedChatActivation = startFlow.indexOf("conversation_id: activeConversationId");
   const pendingNewChatActivation = startFlow.indexOf('pendingNewChatToolOverrides.set(pluginId + "/" + componentId, true)');
-  const selectorRefresh = startFlow.indexOf("await refreshChatToolSelector()");
+  const selectorRefresh = startFlow.lastIndexOf("await refreshChatToolSelector()");
   assert.ok(startFlow.includes("active: true"));
   assert.ok(packageStart >= 0 && savedChatActivation > packageStart);
   assert.ok(pendingNewChatActivation > packageStart);
