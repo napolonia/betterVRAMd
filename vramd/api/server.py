@@ -1616,10 +1616,6 @@ class BetterVRAMdAPI:
         processes across consumers. The returned map is keyed by provider
         installation ID and contains loopback endpoints for the child process.
         """
-        self._ensure_managed_component_runtime()
-        runtime = self.managed_service_runtime
-        if runtime is None:
-            raise RuntimeError("Managed Service runtime is unavailable.")
         if not isinstance(plugin_id, str) or not plugin_id or not isinstance(component_id, str) or not component_id:
             raise ValueError("Integration component identity is invalid.")
         consumer_id = self._integration_service_consumer_id(
@@ -1637,6 +1633,14 @@ class BetterVRAMdAPI:
             provider for provider in state["providers"]
             if provider["installation_id"] in provider_ids and provider["kind"] == "service"
         ]
+        # Most Integrations do not depend on a package-managed Service. Avoid
+        # initializing the Linux Service runtime for those components.
+        if not providers:
+            return {}
+        self._ensure_managed_component_runtime()
+        runtime = self.managed_service_runtime
+        if runtime is None:
+            raise RuntimeError("Managed Service runtime is unavailable.")
         return runtime.start_for_consumer(consumer_id, providers)
 
     def stop_integration_service_dependencies(
@@ -2235,6 +2239,30 @@ class BetterVRAMdAPI:
         targets = self._plugin_component_integrations(plugin_id, manifest)
         if not targets:
             raise RuntimeError("Plugin declares no executable Tool Integration.")
+        # Service dependencies are package-level runtime prerequisites, not
+        # Integration processes. Start their shared providers when the Tool
+        # package is explicitly activated, while leaving each selected
+        # Integration instance/configuration process lazy until chat dispatch.
+        started_service_consumers: list[tuple[str, str]] = []
+        try:
+            for target_plugin, target_component in targets:
+                self.start_integration_service_dependencies(
+                    target_plugin, target_component
+                )
+                started_service_consumers.append((target_plugin, target_component))
+        except Exception:
+            for target_plugin, target_component in reversed(started_service_consumers):
+                try:
+                    self.stop_integration_service_dependencies(
+                        target_plugin, target_component
+                    )
+                except Exception:
+                    logger.exception(
+                        "Could not roll back Service dependencies for %s/%s",
+                        target_plugin, target_component,
+                    )
+            raise
+
         started = getattr(self, "_component_plugins_started", None)
         if not isinstance(started, set):
             started = set()
@@ -2309,8 +2337,15 @@ class BetterVRAMdAPI:
         if isinstance(installed.manifest.get("runtime"), dict):
             return self.plugin_runtime_service.stop(plugin_id)
         targets = self._plugin_component_integrations(plugin_id, installed.manifest)
+        # Stop exact Integration processes before releasing package-level
+        # Service references; a failed/blocked Integration stop must not leave
+        # its required Service without an owner.
         for target_plugin, target_component in targets:
             self.integration_connections.stop(target_plugin, target_component)
+        for target_plugin, target_component in targets:
+            self.stop_integration_service_dependencies(
+                target_plugin, target_component
+            )
         getattr(self, "_component_plugins_started", set()).discard(plugin_id)
         return {"plugin_id": plugin_id, "state": "stopped"}
 
