@@ -2388,9 +2388,12 @@ footer { max-width: 1160px; margin: 0 auto; }
 .toolbox-plugin-heading > .toolbox-plugin-state { margin-left: auto; }
 .toolbox-plugin-actions { order: 3; }
 .toolbox-plugin-description { margin: 0; max-width: 760px; }
-.toolbox-plugin-advanced { border-top: 1px solid var(--line); padding-top: 3px; }
-.toolbox-plugin-advanced > summary { cursor: pointer; color: var(--text); font-size: 12px; font-weight: 650; list-style: disclosure-closed; }
-.toolbox-plugin-advanced[open] > summary { list-style: disclosure-open; margin-bottom: 5px; }
+.toolbox-plugin-advanced, .toolbox-plugin-sandbox { border-top: 1px solid var(--line); padding-top: 7px; }
+.toolbox-plugin-advanced > summary, .toolbox-plugin-sandbox > summary { cursor: pointer; color: var(--text); font-size: 12px; font-weight: 650; list-style: disclosure-closed; }
+.toolbox-plugin-advanced[open] > summary, .toolbox-plugin-sandbox[open] > summary { list-style: disclosure-open; margin-bottom: 5px; }
+.toolbox-plugin-sandbox > p { margin: 6px 0; max-width: 860px; }
+.toolbox-component-readiness { font-weight: 650; }
+.toolbox-component-blockers { color: var(--warning, #d6a35c) !important; }
 .toolbox-plugin-advanced .toolbox-manage-tools { margin-top: 4px; }
 .toolbox-plugin-advanced .toolbox-manage-tool-row:last-child { border-bottom: 0; }
 .toolbox-plugin-runtime { display: none; }
