@@ -1197,6 +1197,8 @@ test("chat Tool availability controls render as accessible switches without chan
   assert.match(renderer, /input\.disabled = !canStart/);
   assert.match(renderer, /activeConversationId\s*\?\s*Boolean\(tool\.chat_active\)/);
   assert.match(renderer, /input\.disabled = !canStart && !checked/);
+  assert.match(renderer, /tool\.global_enabled && \(tool\.dependencies_ready \|\| tool\.activation_ready\)/);
+  assert.match(renderer, /enabling starts required Service dependencies/);
   assert.match(renderer, /pending === true/);
   assert.match(app, /let chatToolRowsLoaded = false/);
   assert.match(app, /let newChatToolDefaultsPending = true/);
@@ -1219,6 +1221,7 @@ test("chat Tool availability controls render as accessible switches without chan
   assert.match(app, /window\.betterVRAMdConfirmation\.confirm\([\s\S]*?confirmLabel: "Start Tool"/);
   assert.match(app, /\/v1\/plugins\/.*\/start/);
   assert.match(app, /startPluginForChatTool\(input\.dataset\.pluginId, input\.dataset\.componentId, input\)/);
+  assert.match(app, /tool\.dependencies_ready \|\| tool\.activation_ready/);
   assert.match(app, /setChatToolActive\(input\.dataset\.pluginId, input\.dataset\.componentId, input\.checked, input\)/);
   assert.match(app, /pendingNewChatToolOverrides\.set\(key, Boolean\(active\)\)/);
   const startFlow = app.slice(
