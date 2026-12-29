@@ -35,6 +35,7 @@ from .registry import default_plugin_registry_path
 _SCHEMA_VERSION = 2
 _MAX_STORE_BYTES = 1024 * 1024
 _MAX_INSTANCES = 256
+_MAX_CHAT_CONFIG_OVERLAYS = 4096
 _MAX_CHAT_ID = 128
 _PLUGIN_ID = re.compile(r"^[a-z][a-z0-9._-]{1,63}$")
 _COMPONENT_ID = re.compile(r"^[a-z][a-z0-9._-]{0,63}$")
@@ -299,6 +300,8 @@ class IntegrationConfigStore:
             if record.instance.ref in instance_refs:
                 raise IntegrationConfigError("duplicate_instance", "Integration configuration contains duplicate instance references.")
             instance_refs.add(record.instance.ref)
+        if len(raw["chat_config_overlays"]) > _MAX_CHAT_CONFIG_OVERLAYS:
+            raise IntegrationConfigError("too_many_config_overlays", "Integration chat configuration overlay limit exceeded.")
         overlay_keys: set[tuple[str, IntegrationInstanceRef]] = set()
         for item in raw["chat_config_overlays"]:
             if not isinstance(item, dict) or set(item) != {"chat_id", "instance", "config"}:
@@ -928,6 +931,11 @@ class IntegrationConfigStore:
         self, *, ref: IntegrationInstanceRef, chat_id: str, path: tuple[str, ...]
     ) -> bool:
         """Remove one object-key override path, restoring inheritance at that path."""
+        if (
+            not isinstance(chat_id, str) or not chat_id.strip()
+            or len(chat_id) > _MAX_CHAT_ID or any(ord(char) < 32 for char in chat_id)
+        ):
+            raise IntegrationConfigError("invalid_chat_id", "Chat identifier is invalid.")
         if not isinstance(path, tuple) or not path or any(not isinstance(part, str) or not part for part in path):
             raise IntegrationConfigError("invalid_config_path", "Configuration override path is invalid.")
         with self._lock:
