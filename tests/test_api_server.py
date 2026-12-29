@@ -6151,6 +6151,7 @@ def test_api_launches_integration_after_service_and_injects_provider_endpoint(
     assert f"web.search/searxng-mcp/primary/{fingerprint}" in api._managed_integration_processes
     assert process.poll() is None
     assert launcher.credential_names == ("api_token",)
+    assert "private-smoke-secret" not in repr(launcher.environment)
     assert launcher.environment == {
         "BETTER_VRAMD_INTEGRATION_CONFIG": (
             '{"endpoint":"https://one.example","options":{"timeout":3}}'
