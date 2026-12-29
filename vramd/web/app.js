@@ -2968,7 +2968,7 @@
         const pending = !activeConversationId ? pendingNewChatToolOverrides.get(key) : undefined;
         const runtime = toolboxRuntime.plugins?.[tool.plugin_id] || {state: "stopped"};
         const runtimeRunning = runtime.state === "running";
-        const canStart = Boolean(tool.global_enabled && (tool.dependencies_ready || tool.activation_ready));
+        const canStart = Boolean(tool.effective_global_selection_available);
         const checked = activeConversationId
           ? Boolean(tool.chat_active)
           : pending === true;
