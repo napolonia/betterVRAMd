@@ -167,6 +167,19 @@ def test_invalid_chat_override_does_not_fall_back_to_global_default():
     assert result.source == "chat"
 
 
+def test_disabled_instances_are_unavailable_even_when_service_dependency_is_blocked():
+    catalog, tool_ref, integration_ref = setup_catalog(service_ready=False)
+    disabled = instance(integration_ref, "offline", enabled=False)
+
+    result = resolve_integration_selection(
+        catalog, [disabled], tool=tool_ref, integration=integration_ref
+    )
+
+    assert result.status == "unavailable"
+    assert result.candidates == ()
+    assert result.error == "no_enabled_instance"
+
+
 def test_disabled_instances_are_not_candidates():
     catalog, tool_ref, integration_ref = setup_catalog()
     disabled = instance(integration_ref, "offline", enabled=False)
