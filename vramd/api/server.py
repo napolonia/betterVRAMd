@@ -8535,10 +8535,10 @@ class BetterVRAMdAPI:
                     plugin_id, component_id, instance_id = owner._parse_integration_instance_path(path)
                     try:
                         catalog, component, component_ref, _type, _cardinality = (
-                            owner._integration_instance_component(plugin_id, component_id)
+                            owner._integration_instance_component(plugin_id, component_id, allow_unready=True)
                         )
                         records = owner.integration_config_store.list_instances_for_component(
-                            catalog, component_ref
+                            catalog, component_ref, require_ready=False
                         )
                         record = next(
                             (item for item in records if item.instance.ref.instance_id == instance_id),
@@ -8965,11 +8965,11 @@ class BetterVRAMdAPI:
                     try:
                         catalog, component, component_ref, integration_type, cardinality = (
                             owner._integration_instance_component(
-                                payload["plugin_id"], payload["component_id"]
+                                payload["plugin_id"], payload["component_id"], allow_unready=True
                             )
                         )
                         records = owner.integration_config_store.list_instances_for_component(
-                            catalog, component_ref
+                            catalog, component_ref, require_ready=False
                         )
                         if any(
                             item.instance.ref.instance_id == payload["instance_id"]
