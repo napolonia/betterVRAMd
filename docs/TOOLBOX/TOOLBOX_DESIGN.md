@@ -58,6 +58,7 @@ The existing application-wide **Settings → Advanced Configuration → Plugins*
 
 - Toolbox does not provide a separate Mock-test or direct plugin-invocation destination.
 - Integration connection management lives in the dedicated **Integrations** subview within Toolbox. It does not introduce a third top-level Toolbox destination in the current information architecture.
+- Each Integration component's identity line distinguishes its `integration_type` capability identity from its `adapter_type` implementation strategy (for example, `mcp.stdio · adapter: mcp.stdio`). This is descriptive metadata, not a promise that every registered adapter has an executable handler.
 - Chat Tools selection, per-chat activation, approvals, and conversation activity remain in the chat experience.
 - Package installation/removal and global component management remain in Toolbox Manage; chat controls cannot install, update, start, stop, or uninstall packages.
 
