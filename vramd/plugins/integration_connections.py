@@ -5,6 +5,8 @@ and reaping remain delegated to the API's existing managed-process lifecycle.
 """
 from __future__ import annotations
 
+import hashlib
+import json
 import threading
 from typing import Any, Callable
 
@@ -109,13 +111,13 @@ class IntegrationConnection:
 
 
 class IntegrationConnectionManager:
-    """Lazily connect and reuse one MCP session per Integration component."""
+    """Lazily connect and reuse one MCP session per immutable process identity."""
 
     def __init__(
         self,
         *,
-        start_process: Callable[[str, str], IntegrationProcess],
-        stop_process: Callable[[str, str], None],
+        start_process: Callable[[str, str, IntegrationInstanceRef | None, dict[str, Any], str], IntegrationProcess],
+        stop_process: Callable[[str, str, IntegrationInstanceRef | None, str], None],
         usage_tracker: IntegrationUsageTracker | None = None,
     ) -> None:
         if not callable(start_process) or not callable(stop_process):
@@ -125,15 +127,34 @@ class IntegrationConnectionManager:
         if usage_tracker is not None and not isinstance(usage_tracker, IntegrationUsageTracker):
             raise TypeError("usage_tracker must be an IntegrationUsageTracker")
         self._usage_tracker = usage_tracker
-        self._connections: dict[tuple[str, str], IntegrationConnection] = {}
-        self._connection_instances: dict[tuple[str, str], IntegrationInstanceRef] = {}
+        self._connections: dict[tuple[str, str, str | None, str], IntegrationConnection] = {}
         self._lock = threading.RLock()
 
-    def bind_instance(
-        self, plugin_id: str, component_id: str, instance_ref: IntegrationInstanceRef
-    ) -> None:
-        """Bind the component-scoped connection to the selected single instance."""
-        key = (plugin_id, component_id)
+    @staticmethod
+    def _identity(plugin_id, component_id, instance_ref, config, config_fingerprint):
+        if not isinstance(plugin_id, str) or not plugin_id or not isinstance(component_id, str) or not component_id:
+            raise IntegrationConnectionError("Integration component identity is invalid.")
+        if instance_ref is not None and (
+            not isinstance(instance_ref, IntegrationInstanceRef)
+            or instance_ref.component != ComponentRef(plugin_id, component_id)
+        ):
+            raise IntegrationConnectionError("Integration instance reference does not match the connection component.")
+        if not isinstance(config, dict):
+            raise IntegrationConnectionError("Effective Integration configuration must be an object.")
+        try:
+            canonical = json.dumps(
+                config, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False
+            ).encode("utf-8")
+        except (TypeError, ValueError) as exc:
+            raise IntegrationConnectionError("Effective Integration configuration is not canonical JSON.") from exc
+        computed = hashlib.sha256(canonical).hexdigest()
+        if config_fingerprint is not None and config_fingerprint != computed:
+            raise IntegrationConnectionError("Effective Integration configuration fingerprint does not match its values.")
+        instance_id = instance_ref.instance_id if instance_ref is not None else None
+        return (plugin_id, component_id, instance_id, computed), computed
+
+    def bind_instance(self, plugin_id, component_id, instance_ref) -> None:
+        """Validate a selected instance without mutating or evicting other sessions."""
         if (
             not isinstance(instance_ref, IntegrationInstanceRef)
             or instance_ref.component != ComponentRef(plugin_id, component_id)
@@ -141,47 +162,19 @@ class IntegrationConnectionManager:
             raise IntegrationConnectionError(
                 "Integration instance reference does not match the connection component."
             )
-        with self._lock:
-            current_ref = self._connection_instances.get(key)
-            if current_ref is None or current_ref == instance_ref:
-                self._connection_instances[key] = instance_ref
-                return
-            if self._usage_tracker is None:
-                raise IntegrationConnectionError(
-                    "The component-scoped Integration connection is already bound to a different instance."
-                )
-            try:
-                self._usage_tracker.run_if_unused(
-                    current_ref, lambda: self._stop_key(key)
-                )
-            except IntegrationInUseError as exc:
-                raise IntegrationConnectionError(
-                    "The previous Integration instance is still in use."
-                ) from exc
-            self._connection_instances[key] = instance_ref
 
     def connect(
-        self,
-        plugin_id: str,
-        component_id: str,
-        *,
-        instance_ref: IntegrationInstanceRef | None = None,
+        self, plugin_id, component_id, *, instance_ref=None, config=None, config_fingerprint=None
     ) -> IntegrationConnection:
-        key = (plugin_id, component_id)
-        if instance_ref is not None and (
-            not isinstance(instance_ref, IntegrationInstanceRef)
-            or instance_ref.component != ComponentRef(plugin_id, component_id)
-        ):
-            raise IntegrationConnectionError("Integration instance reference does not match the connection component.")
-        if instance_ref is not None:
-            self.bind_instance(plugin_id, component_id, instance_ref)
+        effective_config = {} if config is None else dict(config)
+        key, fingerprint = self._identity(
+            plugin_id, component_id, instance_ref, effective_config, config_fingerprint
+        )
         with self._lock:
             existing = self._connections.get(key)
             if existing is not None:
                 try:
                     existing._require_open()
-                    if instance_ref is not None:
-                        self._connection_instances[key] = instance_ref
                     return existing
                 except IntegrationConnectionError:
                     self._connections.pop(key, None)
@@ -189,68 +182,71 @@ class IntegrationConnectionManager:
                         existing.close()
                     except Exception:
                         pass
-            process = self._start_process(plugin_id, component_id)
-            try:
-                connection = IntegrationConnection(
-                    process,
-                    stop_process=lambda: self._stop_process(plugin_id, component_id),
-                )
-            except Exception:
-                # Connection initialization already closes the managed process.
-                raise
+            process = self._start_process(
+                plugin_id, component_id, instance_ref, effective_config, fingerprint
+            )
+            connection = IntegrationConnection(
+                process,
+                stop_process=lambda: self._stop_process(
+                    plugin_id, component_id, instance_ref, fingerprint
+                ),
+            )
             self._connections[key] = connection
-            if instance_ref is not None:
-                self._connection_instances[key] = instance_ref
             return connection
 
     def call_tool(
-        self,
-        plugin_id: str,
-        component_id: str,
-        tool_name: str,
-        arguments: dict[str, Any],
-        *,
-        instance_ref: IntegrationInstanceRef | None = None,
+        self, plugin_id, component_id, tool_name, arguments, *,
+        instance_ref=None, config=None, config_fingerprint=None,
     ) -> dict[str, Any]:
         return self.connect(
-            plugin_id, component_id, instance_ref=instance_ref
+            plugin_id, component_id, instance_ref=instance_ref,
+            config=config, config_fingerprint=config_fingerprint,
         ).call_tool(tool_name, arguments)
 
-    def _stop_key(self, key: tuple[str, str]) -> None:
-        plugin_id, component_id = key
+    def _stop_key(self, key) -> None:
+        plugin_id, component_id, instance_id, fingerprint = key
         connection = self._connections.pop(key, None)
-        self._connection_instances.pop(key, None)
         if connection is not None:
             connection.close()
         else:
-            self._stop_process(plugin_id, component_id)
+            ref = IntegrationInstanceRef(ComponentRef(plugin_id, component_id), instance_id) if instance_id else None
+            self._stop_process(plugin_id, component_id, ref, fingerprint)
 
-    def _stop_key_if_unused(self, key: tuple[str, str]) -> None:
-        if self._usage_tracker is None:
+    def _stop_key_if_unused(self, key) -> None:
+        if self._usage_tracker is None or key[2] is None:
             self._stop_key(key)
             return
-        ref = self._connection_instances.get(key) or IntegrationInstanceRef(
-            ComponentRef(*key), "default"
-        )
+        ref = IntegrationInstanceRef(ComponentRef(key[0], key[1]), key[2])
         try:
-            self._usage_tracker.run_if_unused(
-                ref,
-                lambda: self._stop_key(key),
-            )
+            self._usage_tracker.run_if_unused(ref, lambda: self._stop_key(key))
         except IntegrationInUseError as exc:
             raise IntegrationConnectionError(
                 "Integration cannot be stopped while an operation is using its instance."
             ) from exc
 
-    def stop(self, plugin_id: str, component_id: str) -> None:
-        key = (plugin_id, component_id)
+    def stop(self, plugin_id, component_id, *, instance_ref=None, config_fingerprint=None) -> None:
         with self._lock:
-            self._stop_key_if_unused(key)
+            keys = [
+                key for key in self._connections
+                if key[0] == plugin_id and key[1] == component_id
+                and (instance_ref is None or key[2] == instance_ref.instance_id)
+                and (config_fingerprint is None or key[3] == config_fingerprint)
+            ]
+            errors = []
+            for key in keys:
+                try:
+                    self._stop_key_if_unused(key)
+                except Exception as exc:
+                    errors.append(exc)
+            if errors:
+                raise IntegrationConnectionError(
+                    "One or more matching Integration connections could not be stopped."
+                ) from errors[0]
 
     def stop_plugin(self, plugin_id: str) -> None:
         with self._lock:
             keys = [key for key in self._connections if key[0] == plugin_id]
-            errors: list[Exception] = []
+            errors = []
             for key in keys:
                 try:
                     self._stop_key_if_unused(key)
@@ -264,7 +260,7 @@ class IntegrationConnectionManager:
     def stop_all(self) -> None:
         with self._lock:
             keys = list(self._connections)
-            errors: list[Exception] = []
+            errors = []
             for key in keys:
                 try:
                     self._stop_key_if_unused(key)
