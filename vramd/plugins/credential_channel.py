@@ -185,7 +185,7 @@ def deliver_integration_credentials(
     expected_pid: int,
     timeout: float = DEFAULT_CREDENTIAL_DELIVERY_TIMEOUT,
 ) -> None:
-    """Deliver one bundle to its exact owning plugin process, then destroy it.
+    """Deliver one bundle to its exact owning Integration process, then destroy it.
 
     The process-scoped channel remains open after successful delivery for
     subsequent Integration operations. A failed/mismatched delivery closes
@@ -195,7 +195,7 @@ def deliver_integration_credentials(
     delivered = False
     try:
         if isinstance(expected_pid, bool) or not isinstance(expected_pid, int) or expected_pid <= 0:
-            raise CredentialChannelError("invalid_process_binding", "Expected plugin process identity is invalid.")
+            raise CredentialChannelError("invalid_process_binding", "Expected sandbox process identity is invalid.")
         if (isinstance(timeout, bool) or not isinstance(timeout, (int, float))
                 or timeout <= 0 or timeout > MAX_CREDENTIAL_DELIVERY_TIMEOUT):
             raise CredentialChannelError("invalid_delivery_timeout", "Credential delivery timeout is outside the permitted range.")
@@ -205,7 +205,7 @@ def deliver_integration_credentials(
         channel_pid = channel.pid
         if (isinstance(channel_pid, bool) or not isinstance(channel_pid, int) or channel_pid <= 0
                 or channel.plugin_id != ref.component.plugin_id or channel_pid != expected_pid):
-            raise CredentialChannelError("credential_channel_mismatch", "Private channel is not bound to the owning plugin process.")
+            raise CredentialChannelError("credential_channel_mismatch", "Private channel is not bound to the owning Integration process.")
         frame = encode_credential_frame(
             plugin_id=ref.component.plugin_id,
             component_id=ref.component.component_id,
