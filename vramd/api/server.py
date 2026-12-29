@@ -2728,7 +2728,7 @@ class BetterVRAMdAPI:
                 continue
             if not enabled_tool_ids:
                 logger.info(
-                    "Plugin %s has Tool components %s but none are marked for Auto-start",
+                    "Plugin %s has no globally enabled Tool components marked for Auto-start (declared: %s)",
                     plugin_id, sorted(tool_ids),
                 )
                 continue
