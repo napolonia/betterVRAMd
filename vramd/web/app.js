@@ -2961,10 +2961,13 @@
   function renderChatToolSelector() {
     const listIds = ["chat-tools-list", "chat-config-tools-summary"];
     const status = byId("chat-tools-status");
-    const globallyAvailable = chatToolRows.filter((tool) => tool.effective_global_selection_available === true);
+    const selectableCount = chatToolRows.filter((tool) =>
+      tool.effective_global_selection_available === true
+      || hasPendingNewChatIntegrationSelection(tool)
+    ).length;
     if (status) {
       status.textContent = chatToolRows.length
-        ? globallyAvailable.length + " of " + chatToolRows.length + " installed Tools are globally enabled and eligible for chat selection. Select which this chat can use."
+        ? selectableCount + " of " + chatToolRows.length + " installed Tools are eligible for this chat. Select which this chat can use."
         : "No installed Tools are currently available.";
     }
     for (const id of listIds) {
