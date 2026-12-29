@@ -906,6 +906,25 @@ class IntegrationConfigStore:
                     raise IntegrationConfigError("config_schema_invalid", str(exc)) from exc
             return effective
 
+    def get_chat_config_overlay(
+        self, *, ref: IntegrationInstanceRef, chat_id: str
+    ) -> dict[str, Any]:
+        """Return a copy of one chat's sparse overlay for an Integration instance."""
+        if (
+            not isinstance(chat_id, str) or not chat_id.strip()
+            or len(chat_id) > _MAX_CHAT_ID or any(ord(char) < 32 for char in chat_id)
+        ):
+            raise IntegrationConfigError("invalid_chat_id", "Chat identifier is invalid.")
+        if not isinstance(ref, IntegrationInstanceRef):
+            raise IntegrationConfigError("invalid_instance_ref", "Integration instance reference is invalid.")
+        with self._lock:
+            data = self._read()
+            stored = next((
+                item["config"] for item in data["chat_config_overlays"]
+                if item["chat_id"] == chat_id and _instance_ref(item["instance"]) == ref
+            ), {})
+            return _validate_config(stored)
+
     def clear_chat_config_overlay(
         self, *, ref: IntegrationInstanceRef, chat_id: str
     ) -> bool:
