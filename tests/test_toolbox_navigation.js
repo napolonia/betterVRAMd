@@ -196,6 +196,13 @@ test("Toolbox Integrations lists installed components and creates schema-driven 
   assert.match(app, /integrationProvider\?\.instances\?\.cardinality === "single"/);
   assert.match(app, /cardinality === "single"/);
   assert.match(app, /item\.readiness_error/);
+  assert.match(app, /readiness_status: result\.readiness\?\.status \|\| "ready"/);
+  assert.match(app, /Saved connections can still be managed here; Tool execution remains blocked/);
+  assert.match(app, /global\.source === "global" && global\.instance_id/);
+  assert.match(server, /allow_unready=True/);
+  assert.match(server, /require_ready=False/);
+  assert.match(server, /"readiness": readiness/);
+  assert.match(server, /if integration_resolution\.enabled/);
 });
 
 test("Toolbox Settings separates the global auto-start master from per-Tool settings and chat selection", () => {
