@@ -10903,7 +10903,7 @@ class BetterVRAMdAPI:
                             owner._integration_instance_component(plugin_id, component_id, allow_unready=True)
                         )
                         records = owner.integration_config_store.list_instances_for_component(
-                            catalog, component_ref
+                            catalog, component_ref, require_ready=False
                         )
                         existing = next(
                             (item for item in records if item.instance.ref.instance_id == instance_id),
