@@ -247,8 +247,7 @@ test("request details expose managed Context budgeting and compaction without st
 });
 
 test("Retry monitors the new attempt and refreshes the still-open original conversation", () => {
-  assert.match(app, /function monitorRetriedConversationRequest\(requestId, conversationId, refreshOpenChat\)/);
-  assert.match(app, /api\("\/v1\/requests\/" \+ encodeURIComponent\(requestId\)\)/);
+  assert.match(app, /function monitorRetriedConversationRequest\(requestId, conversationId, refreshOpenChat\)/);  assert.match(app, /api\("\/v1\/requests\/" \+ encodeURIComponent\(requestId\)\)/);
   assert.match(app, /activeConversationId === conversationId/);
   assert.match(app, /loadSavedConversation\(conversationId, false, "replace"\)/);
 });
@@ -497,8 +496,7 @@ test("Manage Advanced editors are not rebuilt after transient schema refresh fai
 });
 
 
-test("attachment-bearing chat requests display server lifecycle progress before tokens arrive", () => {
-  assert.match(apiServer, /on_progress=queue_progress/);
+test("attachment-bearing chat requests display server lifecycle progress before tokens arrive", () => {  assert.match(apiServer, /on_progress=queue_progress/);
   assert.match(apiServer, /events\.put\(\{/);
   assert.match(apiServer, /"type": "progress"/);
   assert.match(streamingSource(), /payload\?\.type === "progress"/);
@@ -747,8 +745,7 @@ test("chat composer exposes manual selection of previous image context", () => {
 
 
 
-test("ambiguous references with multiple images ask the user to select", () => {
-  assert.match(app, /function hasAmbiguousImageReference\(prompt\)/);
+test("ambiguous references with multiple images ask the user to select", () => {  assert.match(app, /function hasAmbiguousImageReference\(prompt\)/);
   assert.match(app, /Which previous image do you mean\?/);
   assert.match(app, /if \(picker\) picker\.open = true/);
   assert.match(app, /conversationImageAttachments\.size < 2/);
@@ -997,8 +994,7 @@ test("global and per-model KV-cache placement settings are exposed", () => {
   assert.match(html, /id="config-kv-cache-placement"/);
   assert.match(app, /byId\("config-kv-cache-placement"\)\.value = config\.kv_cache_placement \?\? "gpu"/);
   assert.match(app, /kv_cache_placement: byId\("config-kv-cache-placement"\)\.value/);
-  assert.match(app, /data-load-kv-cache-placement/);
-  assert.match(app, /options\.kv_cache_placement = kvCachePlacement/);
+  assert.match(app, /data-load-kv-cache-placement/);  assert.match(app, /options\.kv_cache_placement = kvCachePlacement/);
   assert.match(app, /model\.kv_cache_placement === "ram"/);
   assert.match(app, /estimate\.kv_cache_placement === "ram"/);
 });
@@ -1195,7 +1191,8 @@ test("chat Tool availability controls render as accessible switches without chan
   assert.match(renderer, /input\.role = "switch"/);
   assert.match(renderer, /input\.checked = checked/);
   assert.match(renderer, /input\.disabled = !canStart/);
-  assert.match(renderer, /activeConversationId\s*\?\s*Boolean\(tool\.available\)/);
+  assert.match(renderer, /activeConversationId\s*\?\s*Boolean\(tool\.chat_active\)/);
+  assert.match(renderer, /input\.disabled = !canStart && !checked/);
   assert.match(renderer, /pending === true/);
   assert.match(app, /let chatToolRowsLoaded = false/);
   assert.match(app, /let newChatToolDefaultsPending = true/);
@@ -1247,8 +1244,7 @@ test("Thinking control and every Chat submission path require verified per-reque
   assert.match(branch, /\.\.\.\(supportsThinking \? \{thinking: byId\("chat-thinking"\)\.checked\} : \{\}\)/);
 
   const editStart = app.indexOf("async function editSavedMessageAndResubmit(");
-  const editEnd = app.indexOf("\n  async function ", editStart + 10);
-  const edit = app.slice(editStart, editEnd);
+  const editEnd = app.indexOf("\n  async function ", editStart + 10);  const edit = app.slice(editStart, editEnd);
   assert.match(edit, /supportsPerRequestThinking\(capabilities\)/);
   assert.match(edit, /\{thinking: byId\("chat-thinking"\)\.checked\}/);
 
@@ -1459,7 +1455,7 @@ test("Library image previews allow blob CSP and release object URLs only after d
 
 
 test("chat Configure exposes isolated Integration config overlays with field and full reset", () => {
-  assert.match(apiServer, /"config_schema": dict\(_component\.get\("config_schema"\) or \{\}\)/);
+  assert.match(apiServer, /"config_schema": dict\(component\.get\("config_schema"\) or \{\}\)/);
   assert.match(app, /data-chat-integration-config/);
   assert.match(app, /function integrationConfigDifference\(base, edited\)/);
   assert.match(app, /"Overridden in this chat"/);
