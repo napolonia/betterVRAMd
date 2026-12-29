@@ -9437,7 +9437,7 @@ class BetterVRAMdAPI:
                     if not plugin_id or "/" in plugin_id:
                         raise ApiRequestError(400, "Invalid plugin id.")
                     if not isinstance(payload, dict) or set(payload) - {
-                        "conversation_id", "tool_component_ids"
+                        "conversation_id", "tool_component_ids", "integration_selections"
                     }:
                         raise ApiRequestError(
                             400, "Plugin start accepts optional conversation_id and tool_component_ids."
@@ -9455,14 +9455,33 @@ class BetterVRAMdAPI:
                         or len(set(tool_component_ids)) != len(tool_component_ids)
                     ):
                         raise ApiRequestError(400, "tool_component_ids must be a non-empty list of unique component IDs.")
+                    integration_selections = payload.get("integration_selections")
+                    selection_fields = {
+                        "tool_plugin_id", "tool_component_id",
+                        "integration_plugin_id", "integration_component_id", "instance_id",
+                    }
+                    if integration_selections is not None and (
+                        not isinstance(integration_selections, list)
+                        or any(
+                            not isinstance(item, dict)
+                            or set(item) != selection_fields
+                            or any(not isinstance(item.get(key), str) or not item.get(key) for key in selection_fields)
+                            for item in integration_selections
+                        )
+                    ):
+                        raise ApiRequestError(400, "integration_selections contains an invalid selection.")
                     try:
-                        if conversation_id is None and tool_component_ids is None:
+                        if (
+                            conversation_id is None and tool_component_ids is None
+                            and integration_selections is None
+                        ):
                             result = owner.start_plugin_components(plugin_id)
                         else:
                             result = owner.start_plugin_components(
                                 plugin_id,
                                 conversation_id=conversation_id,
                                 tool_component_ids=tool_component_ids,
+                                integration_selections=integration_selections,
                             )
                         return {"data": result}
                     except PluginRuntimeServiceError as exc:
