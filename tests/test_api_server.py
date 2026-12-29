@@ -6433,9 +6433,10 @@ def test_component_plugin_start_connects_the_selected_integration_before_reporti
     calls = []
     service_calls = []
     lifecycle_calls = []
+    startup_order = []
     api.plugin_runtime_service = SimpleNamespace(
         start=lambda plugin_id: (
-            lifecycle_calls.append(("runtime_start", plugin_id))
+            (lifecycle_calls.append(("runtime_start", plugin_id)), startup_order.append("tool_runtime"))
             or {"plugin_id": plugin_id, "state": "running", "pid": 4321}
         ),
         stop=lambda plugin_id: (
@@ -6448,14 +6449,14 @@ def test_component_plugin_start_connects_the_selected_integration_before_reporti
     )
     api.integration_connections = SimpleNamespace(
         connect_with_status=lambda *args, **kwargs: (
-            calls.append(("connect", args, kwargs))
+            (calls.append(("connect", args, kwargs)), startup_order.append("integration"))
             or (SimpleNamespace(tools=[{"name": "web_search"}]), True)
         ),
         stop=lambda *args, **kwargs: calls.append(("stop", args, kwargs)),
     )
     api.start_integration_service_dependencies = (
         lambda plugin_id, component_id, *_identity: (
-            service_calls.append(("start", plugin_id, component_id)) or {}
+            (service_calls.append(("start", plugin_id, component_id)), startup_order.append("service")) or {}
         )
     )
     api.stop_integration_service_dependencies = (
@@ -6541,6 +6542,7 @@ def test_component_plugin_start_connects_the_selected_integration_before_reporti
     assert calls[0][2]["instance_ref"] == instance_ref
     assert calls[0][2]["config"] == {"engines": ["python"]}
     assert lifecycle_calls == [("runtime_start", "web.search")]
+    assert startup_order == ["service", "integration", "tool_runtime"]
 
     stopped = api.stop_plugin_components("web.search")
     assert stopped["state"] == "stopped"
