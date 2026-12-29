@@ -13,6 +13,9 @@ import zipfile
 
 import pytest
 
+from vramd.plugins.integration_config import ResolvedIntegrationCredentials
+from vramd.plugins.components import ComponentRef
+from vramd.plugins.integrations import IntegrationInstanceRef
 from vramd.plugins.integration_launch import (
     IntegrationLaunchError,
     IntegrationLaunchSpec,
@@ -193,9 +196,10 @@ def test_integration_bubblewrap_command_uses_shared_sandbox_base(tmp_path):
     assert bootstrap[:5] == (spec.executable, "-I", "-S", "-B", "-c")
     assert "apply_landlock_policy(policy)" in bootstrap[5]
     assert "apply_seccomp_policy(" in bootstrap[5]
-    assert "runpy.run_path(argv[0], run_name=\"__main__\")" in bootstrap[5]
+    assert "runpy.run_path(" in bootstrap[5]
+    assert "__bettervramd_credentials__" in bootstrap[5]
+    assert "announce_unix_credential_channel" in bootstrap[5]
     assert "sys.path[:] = [dependency_root, entrypoint_root, package_root, *base_sys_path]" in bootstrap[5]
-    assert "announce_unix_credential_channel" not in bootstrap[5]
     compile(bootstrap[5], "<integration-bootstrap>", "exec")
     assert str(spec.argv[0]) in bootstrap[8]
     assert "--instance-url" in bootstrap[8]
@@ -388,7 +392,13 @@ def test_integration_launcher_real_bubblewrap_smoke(tmp_path):
         runtime_roots=runtime_roots,
         capabilities=capabilities,
     )
-    child = launcher.launch(spec, SandboxPolicy())
+    credentials = ResolvedIntegrationCredentials(
+        {"api_token": bytearray(b"launch-smoke-secret")},
+        instance_ref=IntegrationInstanceRef(
+            ComponentRef("sample.integration", "server"), "primary"
+        ),
+    )
+    child = launcher.launch(spec, SandboxPolicy(), credentials=credentials)
     try:
         assert child.stdout.readline() == b"private-dependency\n"
         assert child.wait() == 0
@@ -564,6 +574,12 @@ def test_provider_backed_integration_real_bubblewrap_smoke(tmp_path: Path):
         policy = SandboxPolicy(
             environment_variables=("PYTHONPATH", "PYTHONUSERBASE"),
         )
+        credentials = ResolvedIntegrationCredentials(
+            {},
+            instance_ref=IntegrationInstanceRef(
+                ComponentRef("provider.smoke", "server"), "primary"
+            ),
+        )
         child = launcher.launch(
             spec,
             policy,
@@ -571,6 +587,7 @@ def test_provider_backed_integration_real_bubblewrap_smoke(tmp_path: Path):
                 "PYTHONPATH": str(poison_pythonpath),
                 "PYTHONUSERBASE": str(poison_user_site),
             },
+            credentials=credentials,
         )
         try:
             child.stdin.write(b"provider-smoke-request\n")
