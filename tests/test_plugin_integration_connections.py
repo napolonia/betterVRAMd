@@ -66,12 +66,13 @@ def test_integration_connection_manager_connects_reuses_invokes_and_stops():
         process.close()
 
     manager = IntegrationConnectionManager(start_process=start, stop_process=stop)
-    result = manager.call_tool("web.search", "searxng-mcp", "web_search", {"query": "hello"})
-    assert result["content"][0]["text"] == "hello"
-
     connection, created = manager.connect_with_status("web.search", "searxng-mcp")
     assert connection.tools[0]["name"] == "web_search"
     assert created is True
+
+    result = manager.call_tool("web.search", "searxng-mcp", "web_search", {"query": "hello"})
+    assert result["content"][0]["text"] == "hello"
+
     reused, created = manager.connect_with_status("web.search", "searxng-mcp")
     assert reused is connection
     assert created is False
