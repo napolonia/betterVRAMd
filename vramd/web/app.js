@@ -2042,7 +2042,7 @@
         select.append(option);
       }
       const global = selection.global_selection || {};
-      if (global.status === "selected" && global.source === "global" && global.instance_id) {
+      if (global.source === "global" && global.instance_id) {
         select.value = global.instance_id;
       } else {
         select.value = "";
@@ -2124,14 +2124,23 @@
       heading.append(identity, toolboxElement(
         "span",
         "toolbox-settings-tool-state",
-        item.readiness_error ? "Not ready" : "Ready"
+        item.readiness_error || item.readiness_status !== "ready" ? "Not ready" : "Ready"
       ));
       card.append(heading);
       if (component.description) card.append(toolboxElement("p", "muted compact", component.description));
       if (item.readiness_error) {
         card.append(toolboxElement("p", "toolbox-warning", item.readiness_error));
-        card.append(toolboxElement("p", "muted compact", "Enable this Integration and resolve its declared dependencies before managing its connections."));
-      } else {
+      } else if (item.readiness_status !== "ready") {
+        const blockers = item.readiness_blockers.length
+          ? " Blocked by: " + item.readiness_blockers.join(", ") + "."
+          : (item.readiness_reason ? " Reason: " + item.readiness_reason.replaceAll("_", " ") + "." : "");
+        card.append(toolboxElement(
+          "p",
+          "toolbox-warning",
+          "Dependencies are not ready." + blockers + " Saved connections can still be managed here; Tool execution remains blocked until this Integration becomes ready."
+        ));
+      }
+      if (!item.readiness_error) {
         for (const instance of item.instances) {
           const row = toolboxElement("article", "toolbox-integration-instance");
           const instanceHeading = toolboxElement("div", "toolbox-integration-instance-heading");
@@ -2242,7 +2251,15 @@
         const query = new URLSearchParams({plugin_id: plugin.id, component_id: component.id});
         try {
           const result = await api("/v1/plugins/integrations/instances?" + query.toString());
-          return {plugin, component, instances: Array.isArray(result.data) ? result.data : [], readiness_error: null};
+          return {
+            plugin,
+            component,
+            instances: Array.isArray(result.data) ? result.data : [],
+            readiness_status: result.readiness?.status || "ready",
+            readiness_error: null,
+            readiness_blockers: Array.isArray(result.readiness?.blockers) ? result.readiness.blockers : [],
+            readiness_reason: result.readiness?.error || null,
+          };
         } catch (error) {
           return {plugin, component, instances: [], readiness_error: formatError(error)};
         }
@@ -3033,6 +3050,11 @@
         detail.textContent = "Saved selection is invalid. Choose an enabled connection or use the global default. No fallback is being used.";
       } else if (selection.status === "selection_required") {
         detail.textContent = "Choose a connection. Multiple eligible connections are available.";
+      } else if (selection.status === "blocked" && selection.instance_id) {
+        detail.textContent = "Saved connection " + selection.instance_id
+          + " · " + sourceLabel + " · dependencies are not ready, so this connection cannot be used yet.";
+      } else if (selection.status === "blocked" && selection.error === "tool_not_ready") {
+        detail.textContent = "Tool dependencies are not ready. Saved connection choices remain available and will apply when the Tool becomes ready.";
       } else if (selection.status === "unavailable" || selection.status === "blocked") {
         detail.textContent = selection.error || "No eligible connection is currently available.";
       } else {
