@@ -2868,9 +2868,154 @@
         reset.dataset.integrationPluginId = item.integration.plugin_id;
         reset.dataset.integrationComponentId = item.integration.component_id;
       }
+      if (activeConversationId && selection.status === "selected" && selection.instance_id) {
+        const configure = addText(card, "button", "Configure values", "button quiet compact-button chat-integration-configure");
+        configure.type = "button";
+        configure.dataset.chatIntegrationConfig = "true";
+        configure.dataset.pluginId = item.integration.plugin_id;
+        configure.dataset.componentId = item.integration.component_id;
+        configure.dataset.instanceId = selection.instance_id;
+      }
       container.append(card);
     }
   }
+
+  function integrationConfigDifference(base, edited) {
+    const difference = {};
+    for (const [key, value] of Object.entries(edited || {})) {
+      const original = base && Object.prototype.hasOwnProperty.call(base, key) ? base[key] : undefined;
+      if (
+        value && typeof value === "object" && !Array.isArray(value)
+        && original && typeof original === "object" && !Array.isArray(original)
+      ) {
+        const nested = integrationConfigDifference(original, value);
+        if (Object.keys(nested).length) difference[key] = nested;
+      } else if (JSON.stringify(value) !== JSON.stringify(original)) {
+        difference[key] = value;
+      }
+    }
+    return difference;
+  }
+
+  async function openChatIntegrationConfigEditor(button) {
+    const card = button.closest(".chat-integration-card");
+    const conversationId = activeConversationId;
+    if (!card || !conversationId) return;
+    const {pluginId, componentId, instanceId} = button.dataset;
+    button.disabled = true;
+    try {
+      const path = "/v1/plugins/integrations/instances/"
+        + encodeURIComponent(pluginId) + "/" + encodeURIComponent(componentId) + "/"
+        + encodeURIComponent(instanceId) + "/config-overlay?conversation_id="
+        + encodeURIComponent(conversationId);
+      const result = await api(path);
+      const data = result.data || {};
+      const editor = document.createElement("section");
+      editor.className = "chat-integration-config-editor";
+      editor.append(toolboxElement("p", "muted compact", "Values inherit from the connection unless overridden in this chat. Changes here do not affect global defaults or other chats."));
+      const form = document.createElement("form");
+      form.className = "chat-integration-config-form";
+      const fields = buildIntegrationConfigFields(data.config_schema || {}, data.effective_config || {});
+      form.append(fields.section);
+      const overlay = data.overlay || {};
+      for (const label of fields.section.querySelectorAll("label.toolbox-plugin-setting")) {
+        const input = label.querySelector("[data-integration-config-key]");
+        if (!input) continue;
+        const key = input.dataset.integrationConfigKey;
+        const overridden = Object.prototype.hasOwnProperty.call(overlay, key);
+        const state = toolboxElement("small", "muted compact", overridden ? "Overridden in this chat" : "Inherited from connection");
+        label.append(state);
+        if (overridden) {
+          const reset = toolboxElement("button", "button quiet compact-button", "Reset field");
+          reset.type = "button";
+          reset.dataset.resetChatIntegrationField = key;
+          reset.dataset.pluginId = pluginId;
+          reset.dataset.componentId = componentId;
+          reset.dataset.instanceId = instanceId;
+          label.append(reset);
+        }
+      }
+      const actions = document.createElement("div");
+      actions.className = "chat-integration-config-actions";
+      const save = toolboxElement("button", "button primary compact-button", "Save chat values");
+      save.type = "submit";
+      const resetAll = toolboxElement("button", "button quiet compact-button", "Reset all overrides");
+      resetAll.type = "button";
+      resetAll.dataset.resetChatIntegrationAll = "true";
+      resetAll.dataset.pluginId = pluginId;
+      resetAll.dataset.componentId = componentId;
+      resetAll.dataset.instanceId = instanceId;
+      actions.append(save, resetAll);
+      form.append(actions);
+      form.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        save.disabled = true;
+        try {
+          const edited = fields.collect(form);
+          const sparse = integrationConfigDifference(data.base_config || {}, edited);
+          await api("/v1/plugins/integrations/instances/"
+            + encodeURIComponent(pluginId) + "/" + encodeURIComponent(componentId) + "/"
+            + encodeURIComponent(instanceId) + "/config-overlay", {
+            method: "PUT",
+            body: JSON.stringify({conversation_id: conversationId, overlay: sparse}),
+          });
+          notice("Chat-specific Integration values saved.");
+          await openChatIntegrationConfigEditor(button);
+          editor.remove();
+        } catch (error) {
+          notice("Could not save chat-specific Integration values: " + formatError(error));
+          save.disabled = false;
+        }
+      });
+      editor.append(form);
+      card.querySelector(".chat-integration-config-editor")?.remove();
+      card.append(editor);
+      button.textContent = "Refresh values";
+    } catch (error) {
+      notice("Could not load Integration configuration: " + formatError(error));
+    } finally {
+      button.disabled = false;
+    }
+  }
+
+  async function resetChatIntegrationConfig(button, pathParts = null) {
+    const {pluginId, componentId, instanceId} = button.dataset;
+    const conversationId = activeConversationId;
+    if (!conversationId) return;
+    button.disabled = true;
+    try {
+      await api("/v1/plugins/integrations/instances/"
+        + encodeURIComponent(pluginId) + "/" + encodeURIComponent(componentId) + "/"
+        + encodeURIComponent(instanceId) + "/config-overlay", {
+        method: "DELETE",
+        body: JSON.stringify(pathParts
+          ? {conversation_id: conversationId, path: pathParts}
+          : {conversation_id: conversationId}),
+      });
+      const card = button.closest(".chat-integration-card");
+      const configure = card?.querySelector("[data-chat-integration-config]");
+      if (configure) await openChatIntegrationConfigEditor(configure);
+      notice(pathParts ? "Chat field reset to its inherited value." : "All chat-specific values reset.");
+    } catch (error) {
+      notice("Could not reset Integration configuration: " + formatError(error));
+      button.disabled = false;
+    }
+  }
+
+  document.addEventListener("click", (event) => {
+    const configure = event.target.closest("[data-chat-integration-config]");
+    if (configure) {
+      void openChatIntegrationConfigEditor(configure);
+      return;
+    }
+    const resetField = event.target.closest("[data-reset-chat-integration-field]");
+    if (resetField) {
+      void resetChatIntegrationConfig(resetField, [resetField.dataset.resetChatIntegrationField]);
+      return;
+    }
+    const resetAll = event.target.closest("[data-reset-chat-integration-all]");
+    if (resetAll) void resetChatIntegrationConfig(resetAll);
+  });
 
   async function saveChatIntegrationSelection(control, instanceId) {
     const conversationId = activeConversationId;
