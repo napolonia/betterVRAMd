@@ -152,8 +152,17 @@ Implement field-level chat-specific configuration-value overlays for Integration
 5. Update Tool dispatch to select/reuse the matching process and add lifecycle coverage for concurrent calls, configuration changes and package update/removal.
 6. Add API and Configure UI for editing and resetting chat-specific fields, followed by end-to-end tests.
 
-**Validation**
-- Audit and design only. No A5 code or tests changed. The user approved the process-reuse identity above; overlay persistence and merge semantics remain to be agreed before implementation.
+**Implementation checkpoint (2026-12-29)**
+- Added Integration configuration store schema v2 with a backward-compatible read path for schema-v1 files. A v1 file is normalized in memory with an empty overlay collection and is not rewritten until a successful ordinary store mutation writes the v2 shape.
+- Added sparse overlay persistence keyed by `(chat_id, IntegrationInstanceRef)`. Tool identity is deliberately not part of the overlay key because configuration belongs to the selected Integration instance.
+- Added recursive effective-configuration resolution: nested objects merge recursively; arrays and scalar values replace; explicit null remains an override.
+- Added full merged-configuration validation against the current Integration schema before an overlay is stored or effective configuration is returned.
+- Added deterministic SHA-256 effective-configuration fingerprinting using canonical JSON (sorted keys, compact separators, UTF-8). Secret material and credential references are not inputs.
+- Added whole-overlay reset and object-key path reset. Removing an Integration instance also removes overlays referencing it. Added a store operation to remove all overlays for a deleted conversation; API conversation-deletion integration remains outstanding.
+- Added a 4,096-overlay store limit and retained existing atomic-write, private-permission and symlink protections.
+- Added focused tests for recursive merge, array/scalar/null replacement, chat and instance isolation, persistence, canonical fingerprints, path reset/inheritance, schema validation, instance/conversation cleanup, and non-destructive v1 migration.
+- Not yet runtime-integrated: Tool dispatch does not yet resolve and pass effective configuration into an instance/configuration-scoped Integration process. Process launch, authenticated credential-channel delivery, connection-manager identity and Service consumer identity remain subsequent A5 steps.
+- Validation status: changes and tests are committed to vmm-sleep-wake; they have not yet been executed in the user's local environment. The GitHub Actions commit-run lookup returned no runs for the test commit. Run the focused tests/test_plugin_integration_config.py suite before proceeding to runtime integration.
 
 ### Slice A6: Additional built-in and direct HTTP/API Integration adapters
 <badge>NOT STARTED</badge>
