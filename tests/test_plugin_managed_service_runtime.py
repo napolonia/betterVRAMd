@@ -220,3 +220,30 @@ def test_component_runtime_initializes_independently_of_legacy_plugin_runtime_to
     assert api._managed_service_launcher is not None
     assert api.managed_service_runtime is not None
 
+
+
+def test_instance_and_configuration_scoped_consumers_share_provider_lifecycle():
+    hosts = {}
+
+    def factory(record):
+        return hosts.setdefault(record["installation_id"], FakeHost())
+
+    runtime = ManagedServiceRuntime(host_factory=factory)
+    fingerprint_one = "1" * 64
+    fingerprint_two = "2" * 64
+    first_id = f"web.search/search-integration/primary/{fingerprint_one}"
+    second_id = f"web.search/search-integration/primary/{fingerprint_two}"
+    third_id = f"web.search/search-integration/secondary/{fingerprint_one}"
+
+    first = runtime.start_for_consumer(first_id, [provider()])
+    second = runtime.start_for_consumer(second_id, [provider()])
+    third = runtime.start_for_consumer(third_id, [provider()])
+
+    assert first == second == third
+    assert hosts["prv_service_one"].starts == 1
+
+    runtime.stop_for_consumer(first_id)
+    runtime.stop_for_consumer(second_id)
+    assert hosts["prv_service_one"].stops == 0
+    runtime.stop_for_consumer(third_id)
+    assert hosts["prv_service_one"].stops == 1
