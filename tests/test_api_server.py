@@ -6095,12 +6095,12 @@ def test_api_launches_integration_after_service_and_injects_provider_endpoint(
     )
     service_calls = []
     api.start_integration_service_dependencies = (
-        lambda plugin_id, component_id: {
+        lambda plugin_id, component_id, *_identity: {
             "prv_web_search_engine": "http://127.0.0.1:8123"
         }
     )
     api.stop_integration_service_dependencies = (
-        lambda plugin_id, component_id: service_calls.append((plugin_id, component_id))
+        lambda plugin_id, component_id, *_identity: service_calls.append((plugin_id, component_id))
     )
 
     class Launcher:
@@ -6124,6 +6124,7 @@ def test_api_launches_integration_after_service_and_injects_provider_endpoint(
 
     assert process.poll() is None
     assert launcher.environment == {
+        "BETTER_VRAMD_INTEGRATION_CONFIG": "{}",
         "BETTER_VRAMD_SERVICE_ENDPOINTS": (
             '{"org.bettervramd.web-search.engine":"http://127.0.0.1:8123"}'
         )
@@ -6133,6 +6134,7 @@ def test_api_launches_integration_after_service_and_injects_provider_endpoint(
     assert launcher.policy.filesystem == ()
     assert launcher.policy.network_access is True
     assert launcher.policy.environment_variables == (
+        "BETTER_VRAMD_INTEGRATION_CONFIG",
         "BETTER_VRAMD_SERVICE_ENDPOINTS",
     )
 
