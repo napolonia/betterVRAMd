@@ -1740,13 +1740,22 @@ class BetterVRAMdAPI:
             try:
                 if not isinstance(instance_ref, IntegrationInstanceRef):
                     raise RuntimeError("An instance-bound Integration is required for managed startup.")
-                if self.plugin_credential_store is None:
-                    self.plugin_credential_store = PluginCredentialStore(
-                        registry=self.plugin_registry
-                    )
                 credential_catalog = self._build_integration_component_catalog()
+                instance_records = self.integration_config_store.list_instances_for_component(
+                    credential_catalog, instance_ref.component
+                )
+                selected_record = next(
+                    (item for item in instance_records if item.instance.ref == instance_ref),
+                    None,
+                )
+                if selected_record is None:
+                    raise RuntimeError("Selected Integration instance is unavailable.")
+                credential_store = self.plugin_credential_store
+                if selected_record.credential_bindings and credential_store is None:
+                    credential_store = PluginCredentialStore(registry=self.plugin_registry)
+                    self.plugin_credential_store = credential_store
                 credentials = self.integration_config_store.resolve_credentials(
-                    credential_catalog, instance_ref, self.plugin_credential_store
+                    credential_catalog, instance_ref, credential_store
                 )
                 state = self.installation_manager_state_store.read_state()
                 providers_by_installation = {
