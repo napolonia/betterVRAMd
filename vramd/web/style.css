@@ -2798,6 +2798,8 @@ footer { max-width: 1160px; margin: 0 auto; }
 .toolbox-integration-toggle.is-disable:hover { border-color: rgba(210, 105, 105, .6); background: rgba(150, 55, 55, .2); }
 .toolbox-integration-toggle.is-enable { color: #83d2a4; border-color: rgba(90, 175, 125, .38); background: rgba(55, 135, 85, .13); }
 .toolbox-integration-toggle.is-enable:hover { border-color: rgba(90, 175, 125, .65); background: rgba(55, 135, 85, .22); }
+.toolbox-integration-delete { min-width: 64px; color: #e6a0a0; border: 1px solid rgba(210, 105, 105, .35); background: rgba(150, 55, 55, .10); }
+.toolbox-integration-delete:hover { border-color: rgba(210, 105, 105, .6); background: rgba(150, 55, 55, .2); }
 .toolbox-integration-config-preview { max-height: 180px; overflow: auto; margin: 0; padding: 8px; border-radius: 7px; background: var(--surface); color: var(--muted); font-size: 10px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .toolbox-integration-add { padding-top: 8px; border-top: 1px solid var(--line); }
 .toolbox-integration-add > summary { cursor: pointer; color: var(--accent); font-size: 11px; font-weight: 650; }
