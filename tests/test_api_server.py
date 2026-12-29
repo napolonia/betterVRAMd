@@ -5143,7 +5143,13 @@ def test_declared_tool_action_dispatches_to_its_mcp_integration():
         yield
 
     api.integration_connections = Connections()
-    api.integration_config_store = SimpleNamespace(lease_instance=lease_instance)
+    api.integration_config_store = SimpleNamespace(
+        resolve_effective_config=lambda *_args, **_kwargs: {},
+        effective_config_fingerprint=lambda _config: (
+            "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+        ),
+        lease_instance=lease_instance,
+    )
     # The catalog/selection path is covered by its dedicated Integration
     # configuration tests. This test isolates the final MCP dispatch boundary.
     api._resolve_tool_integration_instance = lambda **_kwargs: (object(), object())
