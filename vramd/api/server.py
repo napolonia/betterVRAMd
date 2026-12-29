@@ -1559,9 +1559,19 @@ class BetterVRAMdAPI:
             raise
 
     @staticmethod
-    def _integration_service_consumer_id(plugin_id: str, component_id: str) -> str:
-        """Return the stable runtime reference key for one Integration component."""
-        return f"{plugin_id}/{component_id}"
+    def _integration_service_consumer_id(
+        plugin_id: str,
+        component_id: str,
+        instance_ref: IntegrationInstanceRef | None = None,
+        config_fingerprint: str | None = None,
+    ) -> str:
+        """Return a component or immutable instance/configuration consumer key."""
+        if instance_ref is None and config_fingerprint is None:
+            return f"{plugin_id}/{component_id}"
+        instance_id = instance_ref.instance_id if instance_ref is not None else "default"
+        if not isinstance(config_fingerprint, str) or not re.fullmatch(r"[a-f0-9]{64}", config_fingerprint):
+            raise ValueError("Integration configuration fingerprint is invalid.")
+        return f"{plugin_id}/{component_id}/{instance_id}/{config_fingerprint}"
 
     def _ensure_managed_component_runtime(self) -> None:
         """Lazily initialize the Linux sandbox used by component Integrations and Services.
@@ -1589,7 +1599,9 @@ class BetterVRAMdAPI:
                 )
 
     def start_integration_service_dependencies(
-        self, plugin_id: str, component_id: str
+        self, plugin_id: str, component_id: str,
+        instance_ref: IntegrationInstanceRef | None = None,
+        config_fingerprint: str | None = None,
     ) -> dict[str, str]:
         """Start the committed Service dependencies of one Integration component.
 
@@ -1604,7 +1616,9 @@ class BetterVRAMdAPI:
             raise RuntimeError("Managed Service runtime is unavailable.")
         if not isinstance(plugin_id, str) or not plugin_id or not isinstance(component_id, str) or not component_id:
             raise ValueError("Integration component identity is invalid.")
-        consumer_id = self._integration_service_consumer_id(plugin_id, component_id)
+        consumer_id = self._integration_service_consumer_id(
+            plugin_id, component_id, instance_ref, config_fingerprint
+        )
         state = self.installation_manager_state_store.read_state()
         provider_ids = {
             edge["provider_installation_id"]
@@ -1620,26 +1634,39 @@ class BetterVRAMdAPI:
         return runtime.start_for_consumer(consumer_id, providers)
 
     def stop_integration_service_dependencies(
-        self, plugin_id: str, component_id: str
+        self, plugin_id: str, component_id: str,
+        instance_ref: IntegrationInstanceRef | None = None,
+        config_fingerprint: str | None = None,
     ) -> None:
         """Release one Integration component's Service references."""
         runtime = self.managed_service_runtime
         if runtime is None:
             return
-        consumer_id = self._integration_service_consumer_id(plugin_id, component_id)
+        consumer_id = self._integration_service_consumer_id(
+            plugin_id, component_id, instance_ref, config_fingerprint
+        )
         runtime.stop_for_consumer(consumer_id)
 
     def lease_integration_service_dependency(
-        self, plugin_id: str, component_id: str, provider_installation_id: str
+        self, plugin_id: str, component_id: str, provider_installation_id: str,
+        instance_ref: IntegrationInstanceRef | None = None,
+        config_fingerprint: str | None = None,
     ):
         """Hold a shared Service process while this Integration performs work."""
         runtime = self.managed_service_runtime
         if runtime is None:
             raise RuntimeError("Managed Service runtime is unavailable.")
-        consumer_id = self._integration_service_consumer_id(plugin_id, component_id)
+        consumer_id = self._integration_service_consumer_id(
+            plugin_id, component_id, instance_ref, config_fingerprint
+        )
         return runtime.lease_for_consumer(consumer_id, provider_installation_id)
 
-    def start_integration_process(self, plugin_id: str, component_id: str):
+    def start_integration_process(
+        self, plugin_id: str, component_id: str,
+        instance_ref: IntegrationInstanceRef | None = None,
+        effective_config: dict[str, Any] | None = None,
+        config_fingerprint: str | None = None,
+    ):
         """Start one installed Integration after its required Services are ready.
 
         The application injects a generic provider-ID-to-endpoint map. Package
@@ -1652,7 +1679,10 @@ class BetterVRAMdAPI:
             raise RuntimeError("Managed Integration sandbox launcher is unavailable.")
         if not isinstance(plugin_id, str) or not plugin_id or not isinstance(component_id, str) or not component_id:
             raise ValueError("Integration component identity is invalid.")
-        consumer_id = self._integration_service_consumer_id(plugin_id, component_id)
+        effective_config = {} if effective_config is None else dict(effective_config)
+        consumer_id = self._integration_service_consumer_id(
+            plugin_id, component_id, instance_ref, config_fingerprint
+        )
         with self._managed_integration_processes_lock:
             if plugin_id in self._integration_mutating_plugins:
                 raise RuntimeError("Integration package is being updated or removed.")
@@ -1690,7 +1720,7 @@ class BetterVRAMdAPI:
                 raise RuntimeError("Integration component has no validated Python runtime declaration.")
 
             service_endpoints = self.start_integration_service_dependencies(
-                plugin_id, component_id
+                plugin_id, component_id, instance_ref, config_fingerprint
             )
             try:
                 state = self.installation_manager_state_store.read_state()
@@ -1757,13 +1787,18 @@ class BetterVRAMdAPI:
                         runtime=runtime_declaration,
                     )
 
-                environment = {}
-                policy_environment = ()
+                environment = {
+                    "BETTER_VRAMD_INTEGRATION_CONFIG": json.dumps(
+                        effective_config, ensure_ascii=False, sort_keys=True,
+                        separators=(",", ":"), allow_nan=False,
+                    )
+                }
+                policy_environment = ["BETTER_VRAMD_INTEGRATION_CONFIG"]
                 if endpoint_map:
                     environment["BETTER_VRAMD_SERVICE_ENDPOINTS"] = json.dumps(
                         endpoint_map, sort_keys=True, separators=(",", ":")
                     )
-                    policy_environment = ("BETTER_VRAMD_SERVICE_ENDPOINTS",)
+                    policy_environment.append("BETTER_VRAMD_SERVICE_ENDPOINTS")
 
                 # The Integration launcher mounts the installed package and
                 # selected provider environment read-only by contract. Only
@@ -1779,26 +1814,36 @@ class BetterVRAMdAPI:
                     policy=policy,
                     environment=environment,
                     release_dependencies=lambda: self.stop_integration_service_dependencies(
-                        plugin_id, component_id
+                        plugin_id, component_id, instance_ref, config_fingerprint
                     ),
                 )
                 process = host.start()
                 self._managed_integration_processes[consumer_id] = host
                 return process
             except Exception:
-                self.stop_integration_service_dependencies(plugin_id, component_id)
+                self.stop_integration_service_dependencies(
+                    plugin_id, component_id, instance_ref, config_fingerprint
+                )
                 raise
 
-    def stop_integration_process(self, plugin_id: str, component_id: str) -> None:
-        """Stop an Integration process before releasing its Service dependencies."""
-        consumer_id = self._integration_service_consumer_id(plugin_id, component_id)
+    def stop_integration_process(
+        self, plugin_id: str, component_id: str,
+        instance_ref: IntegrationInstanceRef | None = None,
+        config_fingerprint: str | None = None,
+    ) -> None:
+        """Stop one immutable Integration process before releasing its Service dependencies."""
+        consumer_id = self._integration_service_consumer_id(
+            plugin_id, component_id, instance_ref, config_fingerprint
+        )
         with self._managed_integration_processes_lock:
             host = self._managed_integration_processes.get(consumer_id)
             if host is not None:
                 host.stop()
                 self._managed_integration_processes.pop(consumer_id, None)
             else:
-                self.stop_integration_service_dependencies(plugin_id, component_id)
+                self.stop_integration_service_dependencies(
+                    plugin_id, component_id, instance_ref, config_fingerprint
+                )
 
     def begin_plugin_integration_mutation(self, plugin_id: str) -> None:
         """Block Integration activation and stop current children before mutation."""
