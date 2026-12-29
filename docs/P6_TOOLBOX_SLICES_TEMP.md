@@ -135,9 +135,10 @@ Implement field-level chat-specific configuration-value overlays for Integration
 - The conversation database owns conversation deletion, while Integration settings are persisted separately. The API's conversation DELETE path currently removes the conversation and attachments but has no Integration-overlay cleanup. A5 must define and test cleanup of overlays when a conversation is deleted, without coupling the two persistence files into a falsely atomic transaction.
 - `IntegrationConnectionManager` currently has one connection per component and one bound instance per component. The refactor must change both maps and lifecycle callbacks to support multiple instance/configuration identities, not merely change the dictionary key.
 
-**Design decisions still required**
-- Define overlay persistence identity and lifecycle, effective-configuration resolution, schema validation, API shape, and Configure UI.
-- Candidate overlay identity is `(conversation_id, IntegrationInstanceRef)`, not Tool identity. Confirm this against the selected-instance behavior before implementation.
+**Remaining design and implementation work**
+- Overlay persistence identity is confirmed as `(chat_id, IntegrationInstanceRef)`, not Tool identity. The store layer now implements this identity.
+- Define and implement the API shape and Configure UI for editing and resetting chat-specific fields.
+- Integrate conversation deletion with the store's overlay cleanup operation, including explicit handling of cleanup failure after the conversation record has been deleted.
 - **Agreed merge behavior:** recursively merge nested JSON objects. At each level, absent overlay keys inherit from the base; when both base and overlay values are objects, merge recursively. Arrays and scalar values replace the inherited value entirely. Explicit `null` is a scalar override. Clearing an override is a separate operation that removes the overlay key and restores inheritance.
 - Validate the fully resolved configuration against the current Integration schema before it can be used to start or reuse a process.
 - Switching selected instances activates that instance's own overlay; values must never transfer between instances. Removing an instance must remove or invalidate overlays that refer to it. Global/base instance configuration must never be mutated by chat edits.
