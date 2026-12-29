@@ -6387,6 +6387,64 @@ def test_tool_dependency_review_reports_blocked_service_chain(tmp_path):
     assert integration["selection"]["status"] == "blocked"
 
 
+def test_tool_dependency_review_reports_missing_and_cyclic_components(tmp_path):
+    api = BetterVRAMdAPI.__new__(BetterVRAMdAPI)
+    tool = {
+        "id": "sample-tool",
+        "type": "tool",
+        "dependencies": [{"plugin_id": "sample.plugin", "component_id": "missing-integration"}],
+    }
+    missing_catalog = resolve_components(
+        SimpleNamespace(plugins=(SimpleNamespace(
+            status="installed",
+            entry=SimpleNamespace(plugin_id="sample.plugin"),
+            manifest={"plugin": {"name": "Sample"}, "components": [tool]},
+        ),)),
+        enabled_components=[ComponentRef("sample.plugin", "sample-tool")],
+    )
+    api._build_integration_component_catalog = lambda: missing_catalog
+    api.integration_config_store = SimpleNamespace(resolve_selection=lambda *_args, **_kwargs: None)
+
+    missing = api._tool_dependency_review("sample.plugin", "sample-tool", tool, None)
+    assert missing["ready"] is False
+    assert missing["details"][0]["status"] == "missing"
+    assert missing["details"][0]["error"] == "dependency_missing"
+
+    integration = {
+        "id": "sample-integration",
+        "type": "integration",
+        "dependencies": [{"plugin_id": "sample.plugin", "component_id": "sample-tool"}],
+    }
+    cyclic_tool = {
+        **tool,
+        "dependencies": [{"plugin_id": "sample.plugin", "component_id": "sample-integration"}],
+    }
+    refs = [
+        ComponentRef("sample.plugin", "sample-tool"),
+        ComponentRef("sample.plugin", "sample-integration"),
+    ]
+    cyclic_catalog = resolve_components(
+        SimpleNamespace(plugins=(SimpleNamespace(
+            status="installed",
+            entry=SimpleNamespace(plugin_id="sample.plugin"),
+            manifest={"plugin": {"name": "Sample"}, "components": [cyclic_tool, integration]},
+        ),)),
+        enabled_components=refs,
+    )
+    api._build_integration_component_catalog = lambda: cyclic_catalog
+    api.integration_config_store = SimpleNamespace(
+        resolve_selection=lambda *_args, **_kwargs: SimpleNamespace(
+            status="blocked", source=None, selected=None, error="Dependency cycle."
+        )
+    )
+
+    cyclic = api._tool_dependency_review("sample.plugin", "sample-tool", cyclic_tool, None)
+    assert cyclic["ready"] is False
+    assert cyclic["details"][0]["status"] == "blocked"
+    assert cyclic["details"][0]["blockers"][0]["error"] == "dependency_cycle"
+    assert cyclic["selection_status"] == "blocked"
+
+
 def test_tool_dependency_review_requires_a_resolved_integration_instance(tmp_path):
     api = BetterVRAMdAPI.__new__(BetterVRAMdAPI)
     tool = {
