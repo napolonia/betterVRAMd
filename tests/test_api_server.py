@@ -6295,6 +6295,7 @@ def test_tool_dependency_review_reports_blocked_service_chain(tmp_path):
     result = api._tool_dependency_review("web.search", "web-search", tool, None)
 
     assert result["ready"] is False
+    assert result["activation_ready"] is True
     assert result["selection_ready"] is False
     assert result["selection_required"] is True
     assert result["selection_status"] == "blocked"
@@ -6326,6 +6327,7 @@ def test_tool_dependency_review_reports_missing_and_cyclic_components(tmp_path):
 
     missing = api._tool_dependency_review("sample.plugin", "sample-tool", tool, None)
     assert missing["ready"] is False
+    assert missing["activation_ready"] is False
     assert missing["details"][0]["status"] == "missing"
     assert missing["details"][0]["error"] == "dependency_missing"
 
@@ -6359,6 +6361,7 @@ def test_tool_dependency_review_reports_missing_and_cyclic_components(tmp_path):
 
     cyclic = api._tool_dependency_review("sample.plugin", "sample-tool", cyclic_tool, None)
     assert cyclic["ready"] is False
+    assert cyclic["activation_ready"] is False
     assert cyclic["details"][0]["status"] == "blocked"
     assert cyclic["details"][0]["blockers"][0]["error"] == "dependency_cycle"
     assert cyclic["selection_status"] == "blocked"
