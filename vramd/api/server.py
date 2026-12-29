@@ -1573,7 +1573,7 @@ class BetterVRAMdAPI:
             raise ValueError("Integration instance does not match the process component.")
         if instance_ref is None and config_fingerprint is None:
             return f"{plugin_id}/{component_id}"
-        instance_id = instance_ref.instance_id if instance_ref is not None else "default"
+        instance_id = instance_ref.instance_id if instance_ref is not None else "__unbound__"
         if not isinstance(config_fingerprint, str) or not re.fullmatch(r"[a-f0-9]{64}", config_fingerprint):
             raise ValueError("Integration configuration fingerprint is invalid.")
         return f"{plugin_id}/{component_id}/{instance_id}/{config_fingerprint}"
