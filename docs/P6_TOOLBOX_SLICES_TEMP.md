@@ -215,7 +215,7 @@ Implement field-level chat-specific configuration-value overlays for Integration
 - A live model Tool invocation is not required for A5 acceptance. Browser validation covered the editor's inherited values, save, reset, and saved-chat-only availability. Credential-binding mutation still has no API route; before introducing one, define process invalidation for every running variant of the affected Integration instance so no process continues with stale credentials. This remains a separate follow-up, not an A5 requirement.
 
 ### Slice A6: Generic built-in and direct HTTP/API Integration adapter options
-<badge>IN PROGRESS</badge>
+<badge color="success">CLOSED · USER-VALIDATED</badge>
 
 **Scope decision**
 - There are currently no product Tools that need a built-in or direct HTTP/API Integration. A6 must therefore establish generic, reusable adapter options that future Tools can depend on; it must not invent a provider-specific integration or a demo/model-facing Tool just to exercise them.
@@ -234,9 +234,9 @@ Implement field-level chat-specific configuration-value overlays for Integration
 - [x] Route Tool dispatch through the registry. An adapter type without an executable handler fails closed with `integration_adapter_unavailable`; there is no placeholder success path.
 - [x] Keep adapter selection separate from Integration component identity, configured instance identity, and provider implementation details. Preserve effective-config fingerprints, chat overlays, instance leases, credential delivery, and MCP shutdown behavior.
 - [x] Allow generic adapter instances to be configured without a consuming Tool; creating an unused instance does not start a process or make a network request.
-- [ ] Define the bounded non-MCP action mapping when a real Tool needs to consume a built-in or HTTP/API Integration.
-- [ ] Define and implement SSRF/network-target restrictions before adding direct HTTP/API request execution. Do not expose arbitrary methods, URLs, headers, or request bodies to the model.
-- [ ] Add actual built-in operations only when an application-owned capability is defined. Do not add placeholder actions.
+- Deferred by design: define a bounded non-MCP action mapping only when a real Tool needs a built-in or HTTP/API Integration.
+- Deferred by design: define and enforce SSRF/network-target restrictions before adding direct HTTP/API request execution. Never expose arbitrary methods, URLs, headers, or request bodies to the model.
+- Deferred by design: add actual built-in operations only when an application-owned capability is defined. Do not add placeholder actions.
 
 **Tests and acceptance**
 - [x] Add adapter registry/interface tests for built-in, direct HTTP/API, and MCP STDIO registrations and resolution.
