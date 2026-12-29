@@ -8232,6 +8232,50 @@ class BetterVRAMdAPI:
                         return {"data": selections}
                     except (IntegrationConfigError, IntegrationInUseError) as exc:
                         owner._raise_integration_instance_api_error(exc)
+                if path.startswith("/v1/plugins/integrations/instances/") and path.endswith("/config-overlay"):
+                    plugin_id, component_id, instance_id = owner._parse_integration_instance_path(
+                        path[:-len("/config-overlay")]
+                    )
+                    parameters = parse_qs(query, keep_blank_values=True)
+                    conversation_ids = parameters.get("conversation_id", [])
+                    if set(parameters) != {"conversation_id"} or len(conversation_ids) != 1:
+                        raise ApiRequestError(400, "Integration configuration overlay lookup requires one conversation_id.")
+                    conversation_id = unquote(conversation_ids[0])
+                    if not conversation_id.strip():
+                        raise ApiRequestError(400, "'conversation_id' cannot be empty.")
+                    try:
+                        owner.manager.conversation_database.get_conversation(conversation_id)
+                    except ConversationNotFoundError as exc:
+                        raise ApiRequestError(404, "Conversation not found.") from exc
+                    try:
+                        catalog, _component, component_ref, _type, _cardinality = (
+                            owner._integration_instance_component(plugin_id, component_id)
+                        )
+                        ref = IntegrationInstanceRef(component_ref, instance_id)
+                        records = owner.integration_config_store.list_instances_for_component(
+                            catalog, component_ref
+                        )
+                        record = next((item for item in records if item.instance.ref == ref), None)
+                        if record is None:
+                            raise IntegrationConfigError("instance_not_found", "Integration instance was not found.")
+                        overlay = owner.integration_config_store.get_chat_config_overlay(
+                            ref=ref, chat_id=conversation_id
+                        )
+                        effective = owner.integration_config_store.resolve_effective_config(
+                            catalog, ref, chat_id=conversation_id
+                        )
+                        return {"data": {
+                            "conversation_id": conversation_id,
+                            "plugin_id": plugin_id,
+                            "component_id": component_id,
+                            "instance_id": instance_id,
+                            "base_config": dict(record.config),
+                            "overlay": overlay,
+                            "effective_config": effective,
+                            "effective_config_fingerprint": owner.integration_config_store.effective_config_fingerprint(effective),
+                        }}
+                    except (IntegrationConfigError, IntegrationInUseError) as exc:
+                        owner._raise_integration_instance_api_error(exc)
                 if path.startswith("/v1/plugins/integrations/instances/"):
                     plugin_id, component_id, instance_id = owner._parse_integration_instance_path(path)
                     try:
@@ -10495,6 +10539,44 @@ class BetterVRAMdAPI:
                 self._dispatch("GET")
 
             def _put(self, path: str, payload: dict[str, Any]) -> Any:
+                if path.startswith("/v1/plugins/integrations/instances/") and path.endswith("/config-overlay"):
+                    plugin_id, component_id, instance_id = owner._parse_integration_instance_path(
+                        path[:-len("/config-overlay")]
+                    )
+                    if set(payload) != {"conversation_id", "overlay"}:
+                        raise ApiRequestError(400, "Integration configuration overlay update requires conversation_id and overlay.")
+                    conversation_id = payload["conversation_id"]
+                    overlay = payload["overlay"]
+                    if not isinstance(conversation_id, str) or not conversation_id.strip() or len(conversation_id) > 128:
+                        raise ApiRequestError(400, "'conversation_id' must be non-empty text of at most 128 characters.")
+                    if not isinstance(overlay, dict):
+                        raise ApiRequestError(400, "'overlay' must be an object.")
+                    try:
+                        owner.manager.conversation_database.get_conversation(conversation_id)
+                    except ConversationNotFoundError as exc:
+                        raise ApiRequestError(404, "Conversation not found.") from exc
+                    try:
+                        catalog, _component, component_ref, _type, _cardinality = (
+                            owner._integration_instance_component(plugin_id, component_id)
+                        )
+                        ref = IntegrationInstanceRef(component_ref, instance_id)
+                        effective = owner.integration_config_store.put_chat_config_overlay(
+                            catalog, ref, chat_id=conversation_id, overlay=overlay
+                        )
+                        stored_overlay = owner.integration_config_store.get_chat_config_overlay(
+                            ref=ref, chat_id=conversation_id
+                        )
+                        return {"data": {
+                            "conversation_id": conversation_id,
+                            "plugin_id": plugin_id,
+                            "component_id": component_id,
+                            "instance_id": instance_id,
+                            "overlay": stored_overlay,
+                            "effective_config": effective,
+                            "effective_config_fingerprint": owner.integration_config_store.effective_config_fingerprint(effective),
+                        }}
+                    except (IntegrationConfigError, IntegrationInUseError) as exc:
+                        owner._raise_integration_instance_api_error(exc)
                 if path.startswith("/v1/plugins/integrations/instances/"):
                     plugin_id, component_id, instance_id = owner._parse_integration_instance_path(path)
                     if set(payload) != {"config", "enabled"}:
@@ -10780,6 +10862,53 @@ class BetterVRAMdAPI:
                 raise ApiRequestError(404, "Endpoint not found.")
 
             def _delete(self, path: str, payload: dict[str, Any] | None = None) -> Any:
+                if path.startswith("/v1/plugins/integrations/instances/") and path.endswith("/config-overlay"):
+                    plugin_id, component_id, instance_id = owner._parse_integration_instance_path(
+                        path[:-len("/config-overlay")]
+                    )
+                    payload = payload or {}
+                    if set(payload) not in ({"conversation_id"}, {"conversation_id", "path"}):
+                        raise ApiRequestError(400, "Clearing an Integration configuration overlay requires conversation_id and an optional path.")
+                    conversation_id = payload["conversation_id"]
+                    if not isinstance(conversation_id, str) or not conversation_id.strip() or len(conversation_id) > 128:
+                        raise ApiRequestError(400, "'conversation_id' must be non-empty text of at most 128 characters.")
+                    override_path = payload.get("path")
+                    if override_path is not None and (
+                        not isinstance(override_path, list) or not override_path
+                        or any(not isinstance(part, str) or not part for part in override_path)
+                    ):
+                        raise ApiRequestError(400, "'path' must be a non-empty array of configuration object keys.")
+                    try:
+                        owner.manager.conversation_database.get_conversation(conversation_id)
+                    except ConversationNotFoundError as exc:
+                        raise ApiRequestError(404, "Conversation not found.") from exc
+                    try:
+                        catalog, _component, component_ref, _type, _cardinality = (
+                            owner._integration_instance_component(plugin_id, component_id)
+                        )
+                        ref = IntegrationInstanceRef(component_ref, instance_id)
+                        if override_path is None:
+                            cleared = owner.integration_config_store.clear_chat_config_overlay(
+                                ref=ref, chat_id=conversation_id
+                            )
+                        else:
+                            cleared = owner.integration_config_store.clear_chat_config_overlay_path(
+                                ref=ref, chat_id=conversation_id, path=tuple(override_path)
+                            )
+                        effective = owner.integration_config_store.resolve_effective_config(
+                            catalog, ref, chat_id=conversation_id
+                        )
+                        return {"data": {
+                            "cleared": cleared,
+                            "conversation_id": conversation_id,
+                            "plugin_id": plugin_id,
+                            "component_id": component_id,
+                            "instance_id": instance_id,
+                            "effective_config": effective,
+                            "effective_config_fingerprint": owner.integration_config_store.effective_config_fingerprint(effective),
+                        }}
+                    except (IntegrationConfigError, IntegrationInUseError) as exc:
+                        owner._raise_integration_instance_api_error(exc)
                 if path == "/v1/plugins/integrations/selections":
                     required = {
                         "tool_plugin_id", "tool_component_id",
