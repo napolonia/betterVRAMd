@@ -5937,6 +5937,11 @@ def test_application_startup_autostarts_each_eligible_plugin_once_and_continues_
             manifest={"components": [{"id": "idle.tool", "type": "tool"}]},
         ),
         SimpleNamespace(
+            status="installed",
+            entry=SimpleNamespace(plugin_id="disabled.plugin"),
+            manifest={"components": [{"id": "disabled.tool", "type": "tool"}]},
+        ),
+        SimpleNamespace(
             status="broken",
             entry=SimpleNamespace(plugin_id="broken.plugin"),
             manifest={"components": [{"id": "broken.tool", "type": "tool"}]},
@@ -5951,8 +5956,8 @@ def test_application_startup_autostarts_each_eligible_plugin_once_and_continues_
         def get_auto_start_enabled(self):
             return True
 
-        def get_global(self, _plugin_id, _component_id):
-            return True
+        def get_global(self, plugin_id, _component_id):
+            return plugin_id != "disabled.plugin"
 
     class ConfigStore:
         configs = {
@@ -5962,6 +5967,7 @@ def test_application_startup_autostarts_each_eligible_plugin_once_and_continues_
             "failing.plugin": {"bettervramd_auto_start_tools": {"failing.tool": True}},
             "last.plugin": {"bettervramd_auto_start_tools": {"last.tool": True}},
             "idle.plugin": {"bettervramd_auto_start_tools": {"idle.tool": False}},
+            "disabled.plugin": {"bettervramd_auto_start_tools": {"disabled.tool": True}},
             "broken.plugin": {"bettervramd_auto_start_tools": {"broken.tool": True}},
         }
 
