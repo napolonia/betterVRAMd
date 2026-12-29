@@ -299,6 +299,11 @@ def build_integration_bubblewrap_command(
     application_package: str | os.PathLike[str],
     bootstrap_argv: Sequence[str],
     environment: Mapping[str, str] | None = None,
+    credential_fd: int | None = None,
+    status_fd: int | None = None,
+    plugin_id: str = "",
+    component_id: str = "",
+    instance_id: str = "",
     cgroup_enforced: bool = False,
 ) -> tuple[str, ...]:
     """Build Bubblewrap argv for a package- or provider-backed Integration."""
@@ -363,12 +368,33 @@ def build_integration_bubblewrap_command(
 
     from .sandbox_bootstrap import build_integration_sandbox_bootstrap_argv
 
+    if credential_fd is not None and (
+        isinstance(credential_fd, bool) or not isinstance(credential_fd, int) or credential_fd < 3
+    ):
+        raise BubblewrapError("Credential descriptor must be an openable descriptor number >= 3.")
+    if credential_fd is not None and (
+        isinstance(status_fd, bool) or not isinstance(status_fd, int) or status_fd < 3
+    ):
+        raise BubblewrapError("A valid Bubblewrap child-status descriptor is required with credential IPC.")
+    if credential_fd is None and status_fd is not None:
+        raise BubblewrapError("A child-status descriptor requires credential IPC.")
+    if credential_fd is not None and status_fd == credential_fd:
+        raise BubblewrapError("Credential and child-status descriptors must be distinct.")
+    if credential_fd is not None and not all(
+        isinstance(value, str) and value for value in (plugin_id, component_id, instance_id)
+    ):
+        raise BubblewrapError("Integration credential identity is incomplete.")
+
     bootstrap = tuple(bootstrap_argv)
     expected_bootstrap = build_integration_sandbox_bootstrap_argv(
         launch_spec,
         policy,
         application_package=app_package,
         runtime_roots=runtime,
+        credential_fd=credential_fd,
+        plugin_id=plugin_id,
+        component_id=component_id,
+        instance_id=instance_id,
     )
     if bootstrap != expected_bootstrap:
         raise BubblewrapError(
@@ -396,6 +422,7 @@ def build_integration_bubblewrap_command(
         cwd=launch_spec.cwd,
         command_argv=bootstrap,
         environment=environment,
+        status_fd=status_fd,
         cgroup_enforced=cgroup_enforced,
     )
 
