@@ -39,7 +39,7 @@ from vramd.context.source_manifest import _message_fingerprint
 from vramd.plugins import PluginConfigStore, PluginRegistry
 from vramd.plugins.components import ComponentRef, resolve_components
 from vramd.plugins.action_authorization import ActionAuthorizationError
-from vramd.plugins.integration_config import IntegrationConfigStore
+from vramd.plugins.integration_config import IntegrationConfigStore, ResolvedIntegrationCredentials
 from vramd.plugins.integrations import IntegrationInstanceRef
 from vramd.plugins.tool_availability import ToolAvailabilityStore
 from vramd.plugins.tool_summary_preferences import ToolSummaryPreferenceStore
@@ -6108,11 +6108,14 @@ def test_api_launches_integration_after_service_and_injects_provider_endpoint(
             self.environment = None
             self.policy = None
             self.spec = None
+            self.credential_names = ()
 
-        def launch(self, spec, policy, *, environment=None):
+        def launch(self, spec, policy, *, environment=None, credentials=None):
             self.spec = spec
             self.policy = policy
             self.environment = dict(environment or {})
+            self.credential_names = credentials.names
+            credentials.close()
             return spawn_bubblewrap_integration((
                 sys.executable, "-u", "-c", "import time; time.sleep(60)"
             ))
@@ -6123,6 +6126,14 @@ def test_api_launches_integration_after_service_and_injects_provider_endpoint(
     instance_ref = IntegrationInstanceRef(
         ComponentRef("web.search", "searxng-mcp"), "primary"
     )
+    api.plugin_credential_store = object()
+    api._build_integration_component_catalog = lambda: object()
+    api.integration_config_store.resolve_credentials = (
+        lambda _catalog, ref, _store: ResolvedIntegrationCredentials(
+            {"api_token": bytearray(b"private-smoke-secret")},
+            instance_ref=ref,
+        )
+    )
     effective_config = {"endpoint": "https://one.example", "options": {"timeout": 3}}
     fingerprint = IntegrationConfigStore.effective_config_fingerprint(effective_config)
     process = api.start_integration_process(
@@ -6131,6 +6142,7 @@ def test_api_launches_integration_after_service_and_injects_provider_endpoint(
 
     assert f"web.search/searxng-mcp/primary/{fingerprint}" in api._managed_integration_processes
     assert process.poll() is None
+    assert launcher.credential_names == ("api_token",)
     assert launcher.environment == {
         "BETTER_VRAMD_INTEGRATION_CONFIG": (
             '{"endpoint":"https://one.example","options":{"timeout":3}}'
