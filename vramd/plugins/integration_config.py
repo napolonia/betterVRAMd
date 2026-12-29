@@ -472,7 +472,10 @@ class IntegrationConfigStore:
                 raise IntegrationConfigError("too_many_instances", "Integration instance limit exceeded.")
             try:
                 from .integrations import validate_integration_instances
-                validate_integration_instances(catalog, [record.instance for record in records])
+                validate_integration_instances(
+                    catalog, [record.instance for record in records],
+                    require_ready=require_ready,
+                )
             except IntegrationError as exc:
                 raise IntegrationConfigError("instance_catalog_mismatch", str(exc)) from exc
             checked: list[StoredIntegrationInstance] = []
@@ -483,7 +486,8 @@ class IntegrationConfigStore:
             return tuple(sorted(checked, key=lambda item: item.instance.ref))
 
     def list_instances_for_component(
-        self, catalog: ComponentCatalog, component: ComponentRef
+        self, catalog: ComponentCatalog, component: ComponentRef, *,
+        require_ready: bool = True,
     ) -> tuple[StoredIntegrationInstance, ...]:
         """List only one Integration component's instances.
 
@@ -552,6 +556,7 @@ class IntegrationConfigStore:
         config: dict[str, Any] | None = None,
         enabled: bool = True,
         max_instances_for_component: int | None = None,
+        require_ready: bool = True,
     ) -> StoredIntegrationInstance:
         if max_instances_for_component is not None and (
             isinstance(max_instances_for_component, bool)
@@ -566,7 +571,7 @@ class IntegrationConfigStore:
         config_value = _validate_config({} if config is None else config)
         try:
             from .integrations import validate_integration_instances
-            validate_integration_instances(catalog, [instance])
+            validate_integration_instances(catalog, [instance], require_ready=require_ready)
         except IntegrationError as exc:
             raise IntegrationConfigError("instance_catalog_mismatch", str(exc)) from exc
         resolution = catalog.get(ref.component)
@@ -1050,7 +1055,14 @@ class IntegrationConfigStore:
                 )
             except IntegrationError as exc:
                 raise IntegrationConfigError("invalid_selection", str(exc)) from exc
-            if resolved.status != "selected":
+            if resolved.status != "selected" and not (
+                resolved.status == "blocked"
+                and resolved.selected == instance
+                and (tool_resolution := catalog.get(tool)) is not None
+                and tool_resolution.enabled
+                and resolution is not None
+                and resolution.enabled
+            ):
                 raise IntegrationConfigError("invalid_selection", "Selected Integration instance is not available for this Tool.")
             key = self._selection_key(tool, integration)
             target = data["chat_overrides"] if chat_id is not None else data["global_selections"]
