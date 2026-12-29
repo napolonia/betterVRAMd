@@ -18,6 +18,7 @@ def test_generation_options_round_trip_on_user_message(tmp_path):
             "max_tokens": 512,
             "temperature": 0.4,
             "top_p": 0.9,
+            "top_k": 40,
             "thinking": True,
         },
     )
@@ -29,6 +30,7 @@ def test_generation_options_round_trip_on_user_message(tmp_path):
         "max_tokens": 512,
         "temperature": 0.4,
         "top_p": 0.9,
+        "top_k": 40,
         "thinking": True,
     }
 
@@ -41,6 +43,8 @@ def test_generation_options_round_trip_on_user_message(tmp_path):
         {"max_tokens": True},
         {"temperature": 2.1},
         {"top_p": 0},
+        {"top_k": -1},
+        {"top_k": True},
         {"thinking": "yes"},
         {"model": ""},
     ],
