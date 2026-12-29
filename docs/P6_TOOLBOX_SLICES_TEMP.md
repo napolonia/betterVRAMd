@@ -225,23 +225,24 @@ Implement field-level chat-specific configuration-value overlays for Integration
 - The built-in adapter is an application-maintained extension point for future application-owned capabilities. Do not add a placeholder action or claim it performs a capability until a real built-in operation is defined.
 
 **Implementation**
-- Implemented the protocol-neutral `IntegrationAdapter` invocation contract and application-owned `IntegrationAdapterRegistry`, keyed by the new manifest `adapter_type` field.
-- Registered `builtin` and `http.api` as discoverable adapter choices without executable handlers. Registered `mcp.stdio` through a wrapper around the existing `IntegrationConnectionManager`; the MCP connection/session lifecycle remains unchanged.
-- Added `adapter_type` to validated Integration manifests and the component catalogue. `integration_type` remains the capability identity and is not used to select the transport.
-- Legacy manifests without `adapter_type` normalize to `mcp.stdio` to preserve their existing behavior. The Web Search manifest now declares `adapter_type: mcp.stdio` explicitly.
-- Tool dispatch resolves the declared adapter through the registry. Registered adapter types without an executable handler fail closed with `integration_adapter_unavailable`; no placeholder success path exists.
-- Generic adapter options remain configuration/instance-manageable through the existing Integration configuration contract. Focused manifest, catalogue, registry, instance-configuration, and fail-closed dispatch tests have been added; local execution is still pending. No generic HTTP request engine, built-in operation, or new Tool action mapping has been added.
-- Register generic built-in and direct HTTP/API adapter types as supported strategies. Ensure manifests, component catalog, Integration instance configuration/management, and readiness can identify these types without requiring a Tool dependency to exist yet.
-- Keep adapter type distinct from Integration component identity, configured instance identity, and provider implementation details. Do not overload MCP-specific fields such as remote MCP tool names for future non-MCP operations.
-- Preserve effective-config fingerprints, per-chat configuration overlays, instance usage leases, credential references/private delivery, sandbox/network boundaries, and deterministic shutdown semantics. An adapter may declare whether it needs a managed subprocess or is application-hosted; do not start unused adapters merely because an instance exists.
-- No-op/unbound adapters must be reported as available adapter options but not as executable Tool capabilities. A Tool dispatch must fail closed if no operation handler is registered for its declared action.
+- [x] Add the protocol-neutral `IntegrationAdapter` invocation contract and application-owned `IntegrationAdapterRegistry`, keyed by manifest `adapter_type`.
+- [x] Register `builtin` and `http.api` as discoverable, application-hosted adapter choices without executable handlers. Register `mcp.stdio` through a wrapper around the existing `IntegrationConnectionManager` as a managed-process adapter; preserve the MCP connection/session lifecycle.
+- [x] Add `adapter_type` to validated Integration manifests and the component catalogue. Keep `integration_type` as the capability identity, independent of transport selection.
+- [x] Preserve legacy manifests by normalizing a missing `adapter_type` to `mcp.stdio`. Declare the Web Search adapter explicitly.
+- [x] Route Tool dispatch through the registry. An adapter type without an executable handler fails closed with `integration_adapter_unavailable`; there is no placeholder success path.
+- [x] Keep adapter selection separate from Integration component identity, configured instance identity, and provider implementation details. Preserve effective-config fingerprints, chat overlays, instance leases, credential delivery, and MCP shutdown behavior.
+- [x] Allow generic adapter instances to be configured without a consuming Tool; creating an unused instance does not start a process or make a network request.
+- [ ] Define the bounded non-MCP action mapping when a real Tool needs to consume a built-in or HTTP/API Integration.
+- [ ] Define and implement SSRF/network-target restrictions before adding direct HTTP/API request execution. Do not expose arbitrary methods, URLs, headers, or request bodies to the model.
+- [ ] Add actual built-in operations only when an application-owned capability is defined. Do not add placeholder actions.
 
 **Tests and acceptance**
-- Add independent adapter contract/registry tests for built-in, direct HTTP/API, and MCP STDIO resolution.
-- Add manifest/catalog/instance-management coverage proving generic adapter types can be declared and configured without a consuming Tool.
-- Verify that unused generic instances do not start processes or make network requests, and that missing operation handlers cannot return fabricated success.
-- Preserve existing MCP STDIO, Web Search, authorized dispatch, credential, and Integration lifecycle regressions.
-- Add HTTP execution and end-to-end Tool dispatch tests only when a concrete Tool action contract is introduced; they are not prerequisites for this generic adapter-option slice.
+- [x] Add adapter registry/interface tests for built-in, direct HTTP/API, and MCP STDIO registrations and resolution.
+- [x] Add manifest, component-catalogue, and Integration instance-configuration coverage for generic adapter types without a consuming Tool.
+- [x] Verify that unbound HTTP/API dispatch fails closed and cannot invoke the existing MCP connection manager.
+- [ ] Run the focused manifest, catalogue, adapter, instance-configuration, dispatch, MCP connection, and Web Search regressions locally.
+- [ ] Preserve the existing credential and Integration lifecycle regressions in the local validation run.
+- HTTP execution and end-to-end non-MCP Tool dispatch tests remain deferred until a concrete Tool action contract is introduced.
 
 ## Workstream B: Tool capability and policy UX
 
