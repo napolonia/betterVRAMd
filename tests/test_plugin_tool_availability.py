@@ -111,7 +111,6 @@ def test_ready_dependency_provider_allows_enabled_tool(tmp_path):
     assert service.require_available("sample.plugin", "sample.tool", "chat-a")["available"] is True
 
 
-@pytest.mark.parametrize("value", [1, "true", None])
 def test_review_exposes_effective_global_availability_and_dependency_diagnostics(tmp_path):
     details = [{
         "plugin_id": "integration.plugin",
@@ -216,6 +215,7 @@ def test_chat_availability_reasons_keep_global_and_chat_state_separate(tmp_path)
     assert state["availability_reasons"] == ["globally_disabled"]
 
 
+@pytest.mark.parametrize("value", [1, "true", None])
 def test_global_switch_requires_boolean(tmp_path, value):
     service, _store = _service(tmp_path)
     with pytest.raises(ValueError):
