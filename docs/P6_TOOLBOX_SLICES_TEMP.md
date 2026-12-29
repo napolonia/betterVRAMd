@@ -100,7 +100,7 @@ Allow Tools whose Integration dependency declares `instances.cardinality: "multi
 - A4 is closed. A5 remains the separate field-level chat-specific configuration-value overlay slice.
 
 ### Slice A5: Chat-specific configuration-value overlays
-<badge>IMPLEMENTED · MOCK REGRESSION PENDING</badge>
+<badge color="success">CLOSED · USER-VALIDATED</badge>
 
 **Goal**
 Implement field-level chat-specific configuration-value overlays for Integration instances, keeping them distinct from per-chat instance selection.
@@ -210,9 +210,9 @@ Implement field-level chat-specific configuration-value overlays for Integration
 - Added a dispatch regression test proving that chat-specific overlays are resolved before connection lookup, distinct chat configurations produce distinct fingerprints, repeated identical effective configuration produces the same fingerprint, and the persisted instance base configuration remains unchanged. Existing connection-manager coverage separately verifies concurrent isolated processes for distinct instance/configuration identities and reuse for identical identities.
 - User-reported focused validation (2026-12-29): Integration configuration/dispatch/connection and related API tests passed **61/61**. The WebUI chat-interaction suite passed **88/88** after correcting its `config_schema` source-contract assertion in commit `8a7e9e9d`.
 - User browser validation confirmed the per-chat editor appears in a saved chat after selecting an Integration instance, shows inherited values, saves chat-specific values, and supports resetting overrides. The user confirmed the editor is intentionally absent before the conversation exists.
-- Added a combined mock regression in `tests/test_plugin_integration_dispatch.py` that runs `_invoke_declared_tool_action` through the real `IntegrationConnectionManager` with a mock process/connection. It asserts chat A and chat B launch distinct effective-config identities, repeated chat A dispatch reuses its connection, each call receives the correct chat-specific endpoint, leases are released, and the saved instance base configuration is unchanged. **Commits:** `5c530046` and `5044418f`. This new test still needs the user's local execution.
-- Focused command for the new mock regression: `.venv/bin/python -m pytest -q tests/test_plugin_integration_dispatch.py::test_chat_overlay_dispatch_uses_isolated_connection_identities`.
-- No live model or browser Tool invocation is required for this regression. Credential-binding mutation still has no API route; before introducing one, define process invalidation for every running variant of the affected Integration instance so no process continues with stale credentials. Treat that as separate follow-up work, not an implicit A5 requirement.
+- Added a combined mock regression in `tests/test_plugin_integration_dispatch.py` that runs `_invoke_declared_tool_action` through the real `IntegrationConnectionManager` with a mock process/connection. It asserts chat A and chat B launch distinct effective-config identities, repeated chat A dispatch reuses its connection, each call receives the correct chat-specific endpoint, leases are released, and the saved instance base configuration is unchanged. **Commits:** `5c530046`, `5044418f`, and `292904b` (normalized Tool argument expectations).
+- User-reported focused execution of `.venv/bin/python -m pytest -q tests/test_plugin_integration_dispatch.py::test_chat_overlay_dispatch_uses_isolated_connection_identities`: **1 passed in 0.74s**. A5's combined dispatch/connection-manager mock regression is validated.
+- A live model Tool invocation is not required for A5 acceptance. Browser validation covered the editor's inherited values, save, reset, and saved-chat-only availability. Credential-binding mutation still has no API route; before introducing one, define process invalidation for every running variant of the affected Integration instance so no process continues with stale credentials. This remains a separate follow-up, not an A5 requirement.
 
 ### Slice A6: Additional built-in and direct HTTP/API Integration adapters
 <badge>NOT STARTED</badge>
