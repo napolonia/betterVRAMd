@@ -1653,11 +1653,18 @@
                   : (componentStatus.status === "ready" ? "Ready" : componentStatus.status === "missing" ? "Missing" : "Blocked");
             detail.append(toolboxElement("small", "toolbox-component-readiness", statusLabel));
             const blockers = [];
+            const blockerReason = (item) => ({
+              dependency_missing: "dependency missing; install or enable the declared provider",
+              dependency_cycle: "dependency cycle; remove the circular component dependency",
+              service_not_running: "Service not running; start the Service or a dependent Tool",
+              dependency_depth_exceeded: "dependency chain exceeds the supported depth",
+              component_catalog_unavailable: "component inventory is unavailable; refresh Toolbox",
+              tool_component_missing: "Tool component is no longer installed",
+            }[item.error] || (item.error || item.status || "unknown").replaceAll("_", " "));
             const collectBlockers = (item) => {
               if (!item || item.status === "ready") return;
-              const reason = item.error ? item.error.replaceAll("_", " ") : item.status;
-              blockers.push((item.name || item.component_id || "Dependency") + ": " + reason);
-              for (const child of item.dependencies || []) collectBlockers(child);
+              blockers.push((item.name || item.component_id || "Dependency") + ": " + blockerReason(item));
+              for (const child of item.blockers || item.dependencies || []) collectBlockers(child);
             };
             for (const dependency of componentStatus.dependencies || []) collectBlockers(dependency);
             if (componentStatus.error) blockers.unshift(componentStatus.error.replaceAll("_", " "));
@@ -2580,10 +2587,18 @@
           + " · Package runtime: " + runtimeReadiness
           + " · Execution readiness: " + (tool.effective_global_available ? "ready" : "blocked")));
       const describeDependency = (item, depth = 0) => {
+        const dependencyReason = ({
+          dependency_missing: "dependency missing; install or enable the declared provider",
+          dependency_cycle: "dependency cycle; remove the circular component dependency",
+          service_not_running: "Service not running; start the Service or a dependent Tool",
+          dependency_depth_exceeded: "dependency chain exceeds the supported depth",
+          component_catalog_unavailable: "component inventory unavailable; refresh Toolbox",
+          tool_component_missing: "Tool component is no longer installed",
+        }[item.error] || (item.error ? item.error.replaceAll("_", " ") : null));
         const parts = [
           (item.name || item.component_id || "Dependency") + ": " + (item.status || "unknown"),
         ];
-        if (item.error) parts.push(item.error.replaceAll("_", " "));
+        if (dependencyReason) parts.push(dependencyReason);
         if (item.selection && item.selection.status !== "selected") {
           parts.push("connection " + String(item.selection.status || "unavailable").replaceAll("_", " "));
           if (item.selection.error) parts.push(String(item.selection.error).replaceAll("_", " "));
