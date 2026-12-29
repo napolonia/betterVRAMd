@@ -161,6 +161,7 @@
         }
       ],
       "integration_type": "mcp.stdio",
+      "adapter_type": "mcp.stdio",
       "runtime": {
         "kind": "python",
         "entrypoint": "integration.py"
