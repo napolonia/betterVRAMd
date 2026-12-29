@@ -145,6 +145,7 @@ class LinuxBubblewrapIntegrationLauncher:
                     launched.credential_channel,
                     expected_pid=launched.plugin_pid,
                 )
+                process.credential_channel = None
             except Exception:
                 try:
                     if process.poll() is None:
