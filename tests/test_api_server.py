@@ -7257,7 +7257,7 @@ def test_integration_selection_api_remains_readable_when_dependency_is_blocked(
     selection = response["data"][0]
     assert selection["integration"]["status"] == "blocked"
     assert selection["integration"]["error"] == "service_not_running"
-    assert selection["instances"] == []
+    assert [item["instance_id"] for item in selection["instances"]] == ["saved"]
     assert selection["global_selection"]["status"] == "blocked"
     assert selection["effective_selection"]["status"] == "blocked"
 
