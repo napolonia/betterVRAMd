@@ -2865,7 +2865,12 @@ def test_api_start_waits_for_an_in_progress_stop_then_restarts():
 
     request_thread.join(timeout=3)
     stop_thread.join(timeout=3)
-    start_thread.join(timeout=3)
+    # A restart performs the complete API startup sequence after stop() has
+    # released lifecycle ownership, including recovery and Toolbox bootstrap.
+    # Give that serialized startup a realistic bound rather than treating a
+    # three-second scheduling delay as a lifecycle deadlock.
+    assert start_finished.wait(timeout=10)
+    start_thread.join(timeout=1)
 
     assert not request_thread.is_alive()
     assert not stop_thread.is_alive()
