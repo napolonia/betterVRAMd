@@ -7072,17 +7072,17 @@ def test_integration_instance_api_enforces_manifest_cardinality_and_component_ty
     assert unknown[0] == 404
 
 
-def test_integration_instance_api_rejects_unavailable_component_and_active_mutation(
+def test_integration_instance_api_manages_connections_while_blocked_and_guards_active_mutation(
     api_server, tmp_path, monkeypatch
 ):
     _manager, api, base = api_server
-    _catalog, _tool_ref, _integration_ref, plugin_id, component_id = (
+    _catalog, tool_ref, integration_ref, plugin_id, component_id = (
         _configure_integration_instance_api(
             api, tmp_path, monkeypatch, blocked=True
         )
     )
     collection_url = base + "/v1/plugins/integrations/instances"
-    unavailable = request_json(
+    created_blocked = request_json(
         collection_url,
         method="POST",
         payload={
@@ -7091,7 +7091,31 @@ def test_integration_instance_api_rejects_unavailable_component_and_active_mutat
             "instance_id": "blocked",
         },
     )
-    assert unavailable[0] == 409
+    assert created_blocked[0] == 200
+
+    listed_blocked = request_json(
+        collection_url + f"?plugin_id={plugin_id}&component_id={component_id}"
+    )
+    assert listed_blocked[0] == 200
+    assert listed_blocked[1]["readiness"]["status"] == "blocked"
+    assert [item["instance_id"] for item in listed_blocked[1]["data"]] == ["blocked"]
+
+    selection_endpoint = base + "/v1/plugins/integrations/selections"
+    selection_payload = {
+        "tool_plugin_id": tool_ref.plugin_id,
+        "tool_component_id": tool_ref.component_id,
+        "integration_plugin_id": integration_ref.plugin_id,
+        "integration_component_id": integration_ref.component_id,
+        "instance_id": "blocked",
+    }
+    selected = request_json(selection_endpoint, method="POST", payload=selection_payload)
+    assert selected[0] == 200
+    selections = request_json(selection_endpoint)
+    assert selections[0] == 200
+    selection = selections[1]["data"][0]
+    assert selection["effective_selection"]["status"] == "blocked"
+    assert selection["effective_selection"]["instance_id"] == "blocked"
+    assert [item["instance_id"] for item in selection["instances"]] == ["blocked"]
 
     catalog, _tool_ref, integration_ref, plugin_id, component_id = (
         _configure_integration_instance_api(api, tmp_path, monkeypatch)
