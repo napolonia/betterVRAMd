@@ -124,10 +124,6 @@ from vramd.plugins.unix_credential_channel import (
 )
 from vramd.plugins.credential_channel import decode_credential_frame
 
-credential_endpoint = (
-    socket.socket(fileno=int(credential_fd)) if credential_fd != "-1" else None
-)
-
 raw = json.loads(policy_json)
 policy = SandboxPolicy(
     filesystem=tuple(
