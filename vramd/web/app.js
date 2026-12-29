@@ -2460,14 +2460,13 @@
       const runtimeReadiness = tool.runtime_required
         ? (tool.runtime_ready ? "Ready" : "Not ready")
         : "Not required";
-      const integrationSelection = !tool.integration_selection_required
-        ? "not required"
-        : ({
-          selected: "resolved",
-          blocked: "blocked by component readiness",
-          unavailable: "unavailable",
-          selection_required: "needs an explicit connection",
-        }[tool.integration_selection_status] || "unavailable");
+      const integrationSelection = ({
+        not_required: "not required",
+        selected: "resolved",
+        blocked: "blocked by component readiness",
+        unavailable: "unavailable",
+        selection_required: "needs an explicit connection",
+      }[tool.integration_selection_status] || "unavailable");
       details.append(toolboxElement("p", "muted compact",
         "Global switch: " + (tool.global_enabled ? "on" : "off")
           + " · Component dependencies: " + (tool.dependencies_ready ? "ready" : "blocked")
@@ -2502,13 +2501,13 @@
         }[reason] || reason.replaceAll("_", " "))).join("; ");
         details.append(toolboxElement("p", "toolbox-warning", "Not eligible for chat selection: " + reasonText + "."));
       }
-      if (tool.integration_selection_status === "selection_required") {
+      if (tool.integration_selection_required && tool.integration_selection_status === "selection_required") {
         details.append(toolboxElement("p", "toolbox-warning",
           "Multiple eligible Integration connections need an explicit selection. Set a global default in Toolbox → Integrations, or choose a chat override in Configure → Tools → Integrations."));
-      } else if (tool.integration_selection_status === "unavailable") {
+      } else if (tool.integration_selection_required && tool.integration_selection_status === "unavailable") {
         details.append(toolboxElement("p", "toolbox-warning",
           "No enabled, valid Integration connection is available. Create or enable one in Toolbox → Integrations."));
-      } else if (tool.integration_selection_status === "blocked") {
+      } else if (tool.integration_selection_required && tool.integration_selection_status === "blocked") {
         details.append(toolboxElement("p", "toolbox-warning",
           "Integration selection is blocked until its component dependencies are ready. See the dependency details above."));
       }
