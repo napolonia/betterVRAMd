@@ -1645,7 +1645,7 @@
           const componentStatus = toolboxComponentStatuses.get(plugin.id + "/" + component.id);
           if (componentStatus) {
             const statusLabel = component.type === "tool"
-              ? (componentStatus.status === "ready" ? "Dependencies ready" : "Dependencies blocked")
+              ? (componentStatus.status === "ready" ? "Component dependencies ready" : "Component dependencies blocked")
               : (componentStatus.status === "ready" ? "Ready" : componentStatus.status === "missing" ? "Missing" : "Blocked");
             detail.append(toolboxElement("small", "toolbox-component-readiness", statusLabel));
             const blockers = [];
