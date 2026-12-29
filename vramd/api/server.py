@@ -2315,11 +2315,12 @@ class BetterVRAMdAPI:
         return {"plugin_id": plugin_id, "state": "stopped"}
 
     def start_auto_start_tools(self) -> None:
-        """Start each installed plugin that provides an Auto-start Tool.
+        """Activate each installed package with an Auto-start Tool preference.
 
-        Auto-start is deliberately best-effort: a broken package, unreadable
-        preference, or failed process must not prevent the API or other Tools
-        from starting.
+        Component Integrations start lazily for the selected chat/instance
+        configuration on first authorized dispatch. Auto-start only activates
+        the package-level Tool runtime state. This remains best-effort: a
+        broken package or unreadable preference must not block other Tools.
         """
         logger.info("Checking Toolbox automatic startup preferences")
         try:
