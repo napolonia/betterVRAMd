@@ -2941,7 +2941,7 @@
   function renderChatToolSelector() {
     const listIds = ["chat-tools-list", "chat-config-tools-summary"];
     const status = byId("chat-tools-status");
-    const globallyAvailable = chatToolRows.filter((tool) => tool.global_enabled && (tool.dependencies_ready || tool.activation_ready));
+    const globallyAvailable = chatToolRows.filter((tool) => tool.effective_global_selection_available === true);
     if (status) {
       status.textContent = chatToolRows.length
         ? globallyAvailable.length + " of " + chatToolRows.length + " installed Tools are globally enabled and eligible for chat selection. Select which this chat can use."
@@ -3574,7 +3574,7 @@
         item.plugin_id === input.dataset.pluginId && item.component_id === input.dataset.componentId
       );
       const runtime = toolboxRuntime.plugins?.[input.dataset.pluginId] || {state: "stopped"};
-      if (tool && tool.global_enabled && (tool.dependencies_ready || tool.activation_ready)
+      if (tool && tool.effective_global_selection_available
         && (runtime.state !== "running" || !tool.dependencies_ready)) {
         void startPluginForChatTool(input.dataset.pluginId, input.dataset.componentId, input);
         return;
