@@ -1806,7 +1806,7 @@ class BetterVRAMdAPI:
                 policy = SandboxPolicy(
                     network_access=bool(endpoint_map),
                     process_execution=False,
-                    environment_variables=policy_environment,
+                    environment_variables=tuple(policy_environment),
                 )
                 host = ManagedIntegrationProcessHost(
                     launcher=launcher,
@@ -1889,8 +1889,11 @@ class BetterVRAMdAPI:
                 for key in self._managed_integration_processes
                 if key.startswith(prefix)
             ]
-            for component_id in component_ids:
-                self.stop_integration_process(plugin_id, component_id)
+            for consumer_id in component_ids:
+                host = self._managed_integration_processes.get(f"{prefix}{consumer_id}")
+                if host is not None:
+                    host.stop()
+                    self._managed_integration_processes.pop(f"{prefix}{consumer_id}", None)
 
     def stop_all_integration_processes(self) -> None:
         """Stop all Integration children before the shared Service runtime."""
@@ -2852,8 +2855,11 @@ class BetterVRAMdAPI:
             conversation_id=conversation_id,
         )
         try:
-            self.integration_connections.bind_instance(
-                target_plugin, target_component, instance_ref
+            effective_config = self.integration_config_store.resolve_effective_config(
+                catalog, instance_ref, chat_id=conversation_id
+            )
+            config_fingerprint = self.integration_config_store.effective_config_fingerprint(
+                effective_config
             )
             with self.integration_config_store.lease_instance(catalog, instance_ref):
                 result = self.integration_connections.call_tool(
@@ -2862,6 +2868,8 @@ class BetterVRAMdAPI:
                     target_tool,
                     arguments,
                     instance_ref=instance_ref,
+                    config=effective_config,
+                    config_fingerprint=config_fingerprint,
                 )
         except IntegrationConfigError as exc:
             raise ActionAuthorizationError(
