@@ -374,7 +374,12 @@ def test_integration_launcher_real_bubblewrap_smoke(tmp_path):
     (dependencies / "sample_dep" / "__init__.py").write_text(
         "VALUE = 'private-dependency'\n", encoding="utf-8"
     )
-    script.write_text("import sample_dep\nprint(sample_dep.VALUE)\n", encoding="utf-8")
+    script.write_text(
+        "import sample_dep\n"
+        "assert __bettervramd_credentials__['api_token'] == b'launch-smoke-secret'\n"
+        "print(sample_dep.VALUE)\n",
+        encoding="utf-8",
+    )
     application_package = Path(__file__).resolve().parents[1] / "vramd"
     runtime_roots = tuple(dict.fromkeys((
         Path(sys.prefix).resolve(),
