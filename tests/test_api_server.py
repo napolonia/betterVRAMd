@@ -6432,6 +6432,17 @@ def test_component_plugin_start_connects_the_selected_integration_before_reporti
     api.plugin_root = tmp_path
     calls = []
     service_calls = []
+    lifecycle_calls = []
+    api.plugin_runtime_service = SimpleNamespace(
+        start=lambda plugin_id: (
+            lifecycle_calls.append(("runtime_start", plugin_id))
+            or {"plugin_id": plugin_id, "state": "running", "pid": 4321}
+        ),
+        stop=lambda plugin_id: (
+            lifecycle_calls.append(("runtime_stop", plugin_id))
+            or {"plugin_id": plugin_id, "state": "stopped"}
+        ),
+    )
     instance_ref = IntegrationInstanceRef(
         ComponentRef("web.search", "searxng-mcp"), "default"
     )
@@ -6474,6 +6485,7 @@ def test_component_plugin_start_connects_the_selected_integration_before_reporti
     )
     manifest = {
         "plugin": {"id": "web.search"},
+        "runtime": {"kind": "python", "entrypoint": "plugin.py"},
         "components": [
             {
                 "id": "web-search", "type": "tool",
@@ -6528,9 +6540,14 @@ def test_component_plugin_start_connects_the_selected_integration_before_reporti
     assert calls[0][1] == ("web.search", "searxng-mcp")
     assert calls[0][2]["instance_ref"] == instance_ref
     assert calls[0][2]["config"] == {"engines": ["python"]}
+    assert lifecycle_calls == [("runtime_start", "web.search")]
 
     stopped = api.stop_plugin_components("web.search")
     assert stopped["state"] == "stopped"
+    assert lifecycle_calls == [
+        ("runtime_start", "web.search"),
+        ("runtime_stop", "web.search"),
+    ]
     assert calls[1][0] == "stop"
     assert service_calls == [
         ("start", "web.search", "searxng-mcp"),
