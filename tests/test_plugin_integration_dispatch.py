@@ -218,7 +218,7 @@ def test_multiple_cardinality_without_configured_instance_fails_closed(tmp_path:
     called = False
     api = _api(tmp_path, cardinality="multiple")
 
-    def call_tool(*_args):
+    def call_tool(*_args, **_kwargs):
         nonlocal called
         called = True
         return {"isError": False, "content": []}
