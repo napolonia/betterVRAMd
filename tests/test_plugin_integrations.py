@@ -307,7 +307,7 @@ def test_blocked_enabled_integration_keeps_saved_selection_visible_but_not_execu
     )
 
     assert result.status == "blocked"
-    assert result.error == "integration_not_ready"
+    assert result.error == "tool_not_ready"
     assert result.selected == saved.ref
     assert result.source == "global"
     assert result.candidates == (saved.ref,)
