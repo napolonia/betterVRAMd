@@ -92,7 +92,7 @@ test("New Chat can select Tools without a saved conversation", () => {
   const selector = app.slice(selectorStart, selectorEnd);
   assert.match(selector, /!activeConversationId/);
   assert.match(selector, /pendingNewChatToolOverrides\.get\(key\)/);
-  assert.match(selector, /tool\.global_enabled && \(tool\.dependencies_ready \|\| tool\.activation_ready\)/);
+  assert.match(selector, /tool\.effective_global_selection_available === true/);
 
   const refreshStart = app.indexOf("async function refreshChatToolSelector()");
   const refreshEnd = app.indexOf("async function setChatToolActive", refreshStart);
