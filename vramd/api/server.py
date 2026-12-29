@@ -2490,6 +2490,9 @@ class BetterVRAMdAPI:
                             config=effective_config,
                             config_fingerprint=fingerprint,
                         )
+                    started_connections.append(
+                        (target_plugin, target_component, instance_ref, fingerprint)
+                    )
                     if _operation and not any(
                         item.get("name") == _operation for item in connection.tools
                     ):
@@ -2497,9 +2500,6 @@ class BetterVRAMdAPI:
                             f"Selected Integration {target_plugin}/{target_component} "
                             f"does not provide declared operation {_operation!r}."
                         )
-                    started_connections.append(
-                        (target_plugin, target_component, instance_ref, fingerprint)
-                    )
                 component_results[(target_plugin, target_component)] = {
                     "plugin_id": target_plugin,
                     "component_id": target_component,
