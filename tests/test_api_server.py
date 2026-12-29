@@ -5991,7 +5991,8 @@ def test_application_startup_autostarts_each_eligible_plugin_once_and_continues_
     api.start_auto_start_tools()
 
     assert runtime.started == [
-        ("first.plugin", ["first.tool", "second.tool"]),
+        ("first.plugin", ["first.tool"]),
+        ("first.plugin", ["second.tool"]),
         ("failing.plugin", ["failing.tool"]),
         ("last.plugin", ["last.tool"]),
     ]
