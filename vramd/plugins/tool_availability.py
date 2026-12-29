@@ -328,6 +328,15 @@ class ToolAvailabilityService:
             ready = dependency_state["ready"]
             selection_ready = dependency_state.get("selection_ready", True) is True
             selection_required = dependency_state.get("selection_required", False) is True
+            selection_status = dependency_state.get(
+                "selection_status",
+                "selected" if selection_required and selection_ready
+                else ("selection_required" if selection_required else "not_required"),
+            )
+            if selection_status not in {
+                "not_required", "selected", "blocked", "unavailable", "selection_required"
+            }:
+                selection_status = "unavailable"
             raw_details = dependency_state.get("details", [])
             if isinstance(raw_details, list):
                 dependency_details = [
@@ -337,11 +346,13 @@ class ToolAvailabilityService:
             ready = bool(self._dependency_ready(plugin_id, component_id, tool))
             selection_ready = True
             selection_required = False
+            selection_status = "not_required"
         running = bool(self._runtime_ready(plugin_id, component_id, manifest, tool))
         result["dependencies_ready"] = ready
         result["dependency_details"] = dependency_details
         result["integration_selection_ready"] = selection_ready
         result["integration_selection_required"] = selection_required
+        result["integration_selection_status"] = selection_status
         result["runtime_ready"] = running
         global_enabled = bool(result["global_enabled"])
         result["effective_global_selection_available"] = global_enabled and ready
