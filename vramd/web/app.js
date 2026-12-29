@@ -3537,11 +3537,31 @@
     }
     const operationId = beginOperationFeedback("Start Tool", "Starting " + pluginName + "…");
     try {
+      const pendingIntegrationSelections = !activeConversationId
+        ? [...pendingNewChatIntegrationSelections.entries()]
+          .filter(([key, instanceId]) => {
+            const [toolPluginId, toolComponentId] = key.split("/");
+            return toolPluginId === pluginId && toolComponentId === componentId && instanceId;
+          })
+          .map(([key, instanceId]) => {
+            const [toolPluginId, toolComponentId, integrationPluginId, integrationComponentId] = key.split("/");
+            return {
+              tool_plugin_id: toolPluginId,
+              tool_component_id: toolComponentId,
+              integration_plugin_id: integrationPluginId,
+              integration_component_id: integrationComponentId,
+              instance_id: instanceId,
+            };
+          })
+        : [];
       await api("/v1/plugins/" + encodeURIComponent(pluginId) + "/start", {
         method: "POST",
         body: JSON.stringify({
           tool_component_ids: [componentId],
           ...(activeConversationId ? {conversation_id: activeConversationId} : {}),
+          ...(pendingIntegrationSelections.length
+            ? {integration_selections: pendingIntegrationSelections}
+            : {}),
         }),
       });
       if (activeConversationId) {
