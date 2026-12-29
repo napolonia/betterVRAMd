@@ -265,7 +265,7 @@ Implement field-level chat-specific configuration-value overlays for Integration
 ## Workstream B: Tool capability and policy UX
 
 ### Slice B1: Dependency and effective-policy explanation
-<badge>IN PROGRESS</badge>
+<badge>CLOSED</badge>
 
 **Scope and boundaries**
 - Provide read-only explanations in Toolbox Manage and Settings. Do not add policy-editing controls or persistence here; persistent global defaults and per-plugin overrides belong to B2.
@@ -289,11 +289,17 @@ Implement field-level chat-specific configuration-value overlays for Integration
 - **Actionable dependency explanations (2026-12-29):** Manage and Settings now translate missing dependencies, dependency cycles, stopped Services, excessive dependency depth, unavailable component inventory, and missing Tool components into explicit next-step guidance rather than exposing only internal status/error identifiers. Manage traverses the actual nested component `dependencies` payload as well as Tool-inventory `blockers`; Settings continues to show the full dependency chain. Existing API tests already cover missing and cyclic graph cases; WebUI source-contract tests assert the actionable copy. Local validation and browser review remain pending.
 **User live validation (2026-12-29):** Toolbox Manage now displays independent disclosures under Mock Integration, SearXNG MCP Integration, and SearXNG Engine Service. The Mock Integration correctly reports network denied because it has no Managed Service endpoint dependency; SearXNG MCP Integration reports network granted and its endpoint map allowlisted because it depends on the SearXNG Service. Both Integration disclosures state that the component inventory cannot confirm whether the lazy process is alive, and neither claims active enforcement. The running SearXNG Service reports enforcement only after sandboxed launch and live endpoint readiness; its filesystem grants and network/child-process policy are visible. All three report no configured resource limits. User also reran `tests/test_toolbox_navigation.js` (**26/26 passed**) and `node --check vramd/web/app.js` successfully. The component-level sandbox disclosure change is locally and browser validated.
 
+**User browser acceptance (2026-12-29):** the user had already completed the requested Manage/Settings browser review; this validation was missing from the checklist, not outstanding.
+- Manage sandbox disclosures were checked live: the Mock Test Tool while stopped reports **Not active now**; the SearXNG MCP Integration is lazy/inactive and makes no active-enforcement claim; the running SearXNG Engine Service reports enforcement active only after successful sandboxed launch and readiness verification. Tool, Integration, and Service permissions are visibly distinct, and the UI does not claim resource caps that are not configured.
+- Settings healthy-state review: Web Search showed **eligible**, global enablement on, dependencies ready, Integration selection resolved, runtime not required for selection, and execution ready.
+- The observed disabled `default` Integration connection/chat-visibility behavior was discussed and explicitly accepted as working as intended for now. Its semantics are deferred; do not reopen or change that behavior unless the user asks.
+- The user also confirmed the earlier Manage/Settings dependency-chain, blocker, stopped/running enforcement, and selection-versus-execution distinctions in the live browser. Together with the focused tests and full-suite result above, B1 browser acceptance is complete.
+
 **Acceptance**
-- [ ] Global enablement, chat activation, dependency readiness, Integration selection and runtime readiness remain independent; none silently overrides another.
-- [ ] Missing, cyclic, blocked Service and unresolved Integration-selection cases have actionable explanations.
-- [ ] Unsupported/unavailable runtime and stopped runtime states never claim active enforcement.
-- [ ] User validates the Manage/Settings presentation in the browser.
+- [x] Global enablement, chat activation, dependency readiness, Integration selection and runtime readiness remain independent; none silently overrides another.
+- [x] Missing, cyclic, blocked Service and unresolved Integration-selection cases have actionable explanations.
+- [x] Unsupported/unavailable runtime and stopped runtime states never claim active enforcement.
+- [x] User validates the Manage/Settings presentation in the browser.
 
 ### Slice B2: Persistent global sandbox defaults and per-plugin overrides
 <badge>NOT STARTED</badge>
