@@ -5983,7 +5983,10 @@ def test_application_startup_autostarts_each_eligible_tool_and_continues_after_f
 
         def start(self, plugin_id, *, tool_component_ids=None):
             self.started.append((plugin_id, tool_component_ids))
-            if plugin_id == "failing.plugin":
+            if (
+                plugin_id == "failing.plugin"
+                or (plugin_id == "first.plugin" and tool_component_ids == ["second.tool"])
+            ):
                 raise RuntimeError("fixture startup failure")
 
     runtime = Runtime()
@@ -6002,6 +6005,9 @@ def test_application_startup_autostarts_each_eligible_tool_and_continues_after_f
         ("failing.plugin", ["failing.tool"]),
         ("last.plugin", ["last.tool"]),
     ]
+    assert api._component_plugin_start_failures["first.plugin"] == (
+        "Auto-start failures: second.tool: fixture startup failure"
+    )
 
 
 def test_application_startup_skips_plugins_when_global_autostart_is_disabled(api_server, monkeypatch):
