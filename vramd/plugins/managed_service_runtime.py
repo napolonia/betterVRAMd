@@ -21,7 +21,7 @@ class ManagedServiceRuntimeError(RuntimeError):
 
 _PROVIDER_INSTALLATION_ID = re.compile(r"^[a-z][a-z0-9_-]{2,127}$")
 _PLUGIN_ID = re.compile(r"^[a-z][a-z0-9._-]{1,63}$")
-_CONSUMER_ID = re.compile(r"^[a-z][a-z0-9._-]{1,63}/[a-z][a-z0-9._-]{1,63}$")
+_CONSUMER_ID = re.compile(r"^[a-z][a-z0-9._-]{1,63}/[a-z][a-z0-9._-]{1,63}(?:/[A-Za-z0-9._-]{1,128}/[a-f0-9]{64})?$")
 
 
 class ManagedServiceRuntime:
