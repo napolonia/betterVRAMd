@@ -146,7 +146,7 @@ def test_review_exposes_effective_global_availability_and_dependency_diagnostics
     ]
 
 
-def test_unresolved_integration_selection_blocks_execution_not_chat_selection(tmp_path):
+def test_unresolved_integration_selection_blocks_chat_selection_and_execution(tmp_path):
     service = ToolAvailabilityService(
         ToolAvailabilityStore(tmp_path / "availability.sqlite3"),
         lambda _plugin: _manifest(
@@ -171,7 +171,7 @@ def test_unresolved_integration_selection_blocks_execution_not_chat_selection(tm
     assert state["integration_selection_required"] is True
     assert state["integration_selection_ready"] is False
     assert state["integration_selection_status"] == "selection_required"
-    assert state["effective_global_selection_available"] is True
+    assert state["effective_global_selection_available"] is False
     assert state["effective_global_available"] is False
     assert "integration_selection_not_ready" in state["availability_reasons"]
 
