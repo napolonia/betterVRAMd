@@ -6427,7 +6427,7 @@ def test_component_plugin_start_connects_the_selected_integration_before_reporti
         ComponentRef("web.search", "searxng-mcp"), "default"
     )
     api.integration_connections = SimpleNamespace(
-        connect=lambda *args, **kwargs: calls.append(("connect", args, kwargs)),
+        connect=lambda *args, **kwargs: (\n            calls.append(("connect", args, kwargs))\n            or SimpleNamespace(tools=[{"name": "web_search"}])\n        ),
         stop=lambda *args, **kwargs: calls.append(("stop", args, kwargs)),
     )
     api.start_integration_service_dependencies = (
@@ -6555,6 +6555,9 @@ def test_component_plugin_start_fails_and_rolls_back_when_no_integration_is_sele
         ("start", "web.search", "search"),
         ("stop", "web.search", "search"),
     ]
+    assert api._component_plugin_start_failures["web.search"] == (
+        "No enabled Integration connection is selected."
+    )
 
 
 
