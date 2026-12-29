@@ -143,7 +143,7 @@ Implement field-level chat-specific configuration-value overlays for Integration
 - Package stop first stops Integration processes, then releases the package-level Service references. Shared Service providers remain governed by the existing reference counting and active leases.
 - The Service dependency helper now returns immediately when the Integration has no committed Service providers, avoiding unnecessary Linux Service runtime initialization for ordinary Integrations.
 - Added API coverage proving package activation starts Service dependencies without connecting an Integration, and package stop releases the Service references after stopping the Integration connection.
-- **Commits:** `0eca38f0` runtime lifecycle fix; `c78b7748` regression coverage.
+- **Commits:** `0eca38f0` runtime lifecycle fix; `c78b7748` regression coverage; `f4e52fb0` clarify Auto-start lifecycle documentation.
 - **Local validation pending:** `.venv/bin/python -m pytest tests/test_api_server.py -k "component_plugin_start or api_launches_integration_after_service" -q`. Then restart the app and refresh Toolbox to verify SearXNG becomes dependency-ready and Web Search can resolve its configured connection. If Service startup fails, retain and inspect the actual Service startup diagnostic rather than marking the Integration ready.
 
 **Remaining design and implementation work**
