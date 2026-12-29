@@ -821,3 +821,49 @@ def test_schema_v1_store_is_read_without_rewrite_and_upgraded_on_next_mutation(t
     assert upgraded["schema_version"] == 2
     assert upgraded["chat_config_overlays"] == []
 
+
+
+def test_connections_can_be_managed_and_selected_while_service_dependency_is_stopped(tmp_path: Path):
+    integration_ref = ComponentRef("provider.plugin", "search")
+    tool_ref = ComponentRef("consumer.plugin", "web_search")
+    service_ref = ComponentRef("provider.plugin", "engine")
+    integration_component = integration()
+    integration_component["dependencies"] = [{
+        "plugin_id": service_ref.plugin_id,
+        "component_id": service_ref.component_id,
+    }]
+    service_component = {
+        "id": "engine",
+        "type": "service",
+        "name": "engine",
+        "description": "Managed Service fixture",
+        "dependencies": [],
+    }
+    catalog = resolve_components(
+        SimpleNamespace(plugins=(
+            plugin("provider.plugin", [integration_component, service_component]),
+            plugin("consumer.plugin", [tool(dependency=integration_ref)]),
+        )),
+        enabled_components=[integration_ref, tool_ref, service_ref],
+    )
+    store = IntegrationConfigStore(tmp_path / "integrations.json")
+    ref = instance_ref(integration_ref, "default")
+
+    stored = store.put_instance(
+        catalog, ref, "web.search", config={"region": "eu"}, require_ready=False
+    )
+    listed = store.list_instances_for_component(
+        catalog, integration_ref, require_ready=False
+    )
+    store.set_selection(
+        catalog, tool=tool_ref, integration=integration_ref, instance=ref
+    )
+    selection = store.resolve_selection(
+        catalog, tool=tool_ref, integration=integration_ref
+    )
+
+    assert stored.instance.ref == ref
+    assert [item.instance.ref for item in listed] == [ref]
+    assert selection.status == "blocked"
+    assert selection.selected == ref
+    assert selection.source == "global"
