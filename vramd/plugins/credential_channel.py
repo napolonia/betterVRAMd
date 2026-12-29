@@ -1,4 +1,4 @@
-"""Private, bounded credential handoff framing for sandboxed Integration processes.
+"""Private, bounded credential handoff framing for sandboxed component processes.
 
 This module defines the wire contract and trusted application-side sender only.
 The sandbox-enforcing launcher creates the OS channel and binds its endpoint
