@@ -88,13 +88,16 @@ class ManagedIntegrationProcessHost:
                     environment=self._environment,
                 )
             else:
-                process = self._launcher.launch(
-                    self._launch_spec,
-                    self._policy,
-                    environment=self._environment,
-                    credentials=self._credentials,
-                )
-                self._credentials = None
+                credentials, self._credentials = self._credentials, None
+                try:
+                    process = self._launcher.launch(
+                        self._launch_spec,
+                        self._policy,
+                        environment=self._environment,
+                        credentials=credentials,
+                    )
+                finally:
+                    credentials.close()
             if not isinstance(process, IntegrationProcess):
                 raise ManagedIntegrationProcessError(
                     "Integration launcher returned an invalid process handle."
