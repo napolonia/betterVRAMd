@@ -504,7 +504,10 @@ class IntegrationConfigStore:
             ]
             try:
                 from .integrations import validate_integration_instances
-                validate_integration_instances(catalog, [record.instance for record in records])
+                validate_integration_instances(
+                    catalog, [record.instance for record in records],
+                    require_ready=require_ready,
+                )
             except IntegrationError as exc:
                 raise IntegrationConfigError("instance_catalog_mismatch", str(exc)) from exc
             checked: list[StoredIntegrationInstance] = []
