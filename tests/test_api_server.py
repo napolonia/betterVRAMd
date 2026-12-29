@@ -5819,6 +5819,7 @@ def test_tool_list_exposes_manifest_default_effective_value_and_override(api_ser
             "dependency_details": [],
             "integration_selection_ready": True,
             "integration_selection_required": False,
+            "integration_selection_status": "not_required",
             "runtime_ready": True,
             "effective_global_selection_available": True,
             "effective_global_available": True,
@@ -5840,6 +5841,7 @@ def test_tool_list_exposes_manifest_default_effective_value_and_override(api_ser
         "dependency_details": [],
         "integration_selection_ready": True,
         "integration_selection_required": False,
+        "integration_selection_status": "not_required",
         "runtime_ready": True,
         "effective_global_selection_available": True,
         "effective_global_available": True,
@@ -6422,6 +6424,7 @@ def test_tool_dependency_review_requires_a_resolved_integration_instance(tmp_pat
     assert unresolved["ready"] is True
     assert unresolved["selection_ready"] is False
     assert unresolved["selection_required"] is True
+    assert unresolved["selection_status"] == "selection_required"
     assert unresolved["details"][0]["selection"]["status"] == "selection_required"
 
     selection["status"] = "selected"
@@ -6429,6 +6432,7 @@ def test_tool_dependency_review_requires_a_resolved_integration_instance(tmp_pat
     assert resolved["ready"] is True
     assert resolved["selection_ready"] is True
     assert resolved["selection_required"] is True
+    assert resolved["selection_status"] == "selected"
     assert resolved["details"][0]["selection"]["instance_id"] == "default"
 
 
