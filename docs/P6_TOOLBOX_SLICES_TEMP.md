@@ -260,11 +260,11 @@ Implement field-level chat-specific configuration-value overlays for Integration
 - Do not claim memory/process-count enforcement where no delegated cgroup is configured, or describe CPU time as a CPU quota.
 
 **Implementation**
-- [ ] Add authoritative dependency/selection diagnostics and effective availability state to the Tool inventory API.
-- [ ] Surface component dependency readiness and blocker chains in Toolbox Manage.
-- [ ] Surface global enablement, dependency/selection blockers, runtime readiness and effective eligibility in Toolbox Settings.
-- [ ] Explain the read-only sandbox policy and distinguish active enforcement from next-launch policy.
-- [ ] Add focused API, policy and WebUI regressions.
+- [x] Add authoritative component dependency/Integration selection diagnostics and separate chat-selection eligibility from effective execution readiness in the Tool inventory API.
+- [x] Surface component dependency readiness and blocker chains in Toolbox Manage.
+- [x] Surface global enablement, dependency/selection blockers, package runtime readiness and effective execution eligibility in Toolbox Settings. Keep the global preference independently editable while blocked.
+- [x] Explain the read-only package-runtime sandbox policy and distinguish active enforcement, next-launch policy, unavailable runtime, and separate Integration/Managed Service policies.
+- [x] Add focused API, Tool-availability and WebUI regression tests; local execution remains pending.
 
 **Acceptance**
 - [ ] Global enablement, chat activation, dependency readiness, Integration selection and runtime readiness remain independent; none silently overrides another.
