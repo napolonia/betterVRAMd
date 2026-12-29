@@ -6278,7 +6278,7 @@ def test_tool_dependency_readiness_rejects_missing_or_cyclic_dependencies(tmp_pa
 
 
 
-def test_component_plugin_start_connects_declared_tool_integrations(monkeypatch, tmp_path):
+def test_component_plugin_start_defers_selected_integration_until_tool_dispatch(monkeypatch, tmp_path):
     api = BetterVRAMdAPI.__new__(BetterVRAMdAPI)
     api.plugin_registry = object()
     api.plugin_root = tmp_path
@@ -6318,27 +6318,25 @@ def test_component_plugin_start_connects_declared_tool_integrations(monkeypatch,
 
     result = api.start_plugin_components("web.search")
 
-    assert calls == [("web.search", "searxng-mcp")]
+    assert calls == []
     assert result["state"] == "running"
     assert result["components"] == [{
         "plugin_id": "web.search",
         "component_id": "searxng-mcp",
-        "state": "running",
+        "state": "ready",
+        "activation": "on_demand",
     }]
 
 
-def test_component_plugin_start_rolls_back_integrations_on_failure(monkeypatch, tmp_path):
+def test_component_plugin_start_does_not_prestart_unselected_integrations(monkeypatch, tmp_path):
     api = BetterVRAMdAPI.__new__(BetterVRAMdAPI)
     api.plugin_registry = object()
     api.plugin_root = tmp_path
     calls = []
-    def connect(plugin_id, component_id):
-        if component_id == "second":
-            raise RuntimeError("integration failed")
-        calls.append(("connect", plugin_id, component_id))
-    def stop(plugin_id, component_id):
-        calls.append(("stop", plugin_id, component_id))
-    api.integration_connections = SimpleNamespace(connect=connect, stop=stop)
+    api.integration_connections = SimpleNamespace(
+        connect=lambda *_args, **_kwargs: calls.append("unexpected connect"),
+        stop=lambda *_args, **_kwargs: calls.append("unexpected stop"),
+    )
     manifest = {
         "components": [
             {"id": "tool", "type": "tool", "actions": [
@@ -6358,12 +6356,12 @@ def test_component_plugin_start_rolls_back_integrations_on_failure(monkeypatch, 
         lambda _registry, _root: SimpleNamespace(plugins=[installed]),
     )
 
-    with pytest.raises(RuntimeError, match="integration failed"):
-        api.start_plugin_components("web.search")
+    result = api.start_plugin_components("web.search")
 
-    assert calls == [
-        ("connect", "web.search", "first"),
-        ("stop", "web.search", "first"),
+    assert calls == []
+    assert result["state"] == "running"
+    assert [item["activation"] for item in result["components"]] == [
+        "on_demand", "on_demand"
     ]
 
 
