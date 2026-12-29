@@ -1240,6 +1240,8 @@ test("chat Tool availability controls render as accessible switches without chan
   assert.match(startFlow, /conversation_id: activeConversationId/);
   assert.match(startFlow, /pendingNewChatIntegrationSelections\.entries\(\)/);
   assert.match(app, /function hasPendingNewChatIntegrationSelection\(tool\)/);
+  assert.match(app, /tool\.global_enabled !== true/);
+  assert.match(app, /instance\?\.enabled && instance\.config_valid/);
   assert.match(startFlow, /integration_selections: pendingIntegrationSelections/);
   assert.ok(pendingNewChatActivation > packageStart);
   assert.ok(selectorRefresh > savedChatActivation);
