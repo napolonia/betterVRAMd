@@ -2194,6 +2194,7 @@ class BetterVRAMdAPI:
             ref: ComponentRef,
             parent_tool: ComponentRef,
             ancestors: frozenset[ComponentRef],
+            depth: int = 0,
         ) -> dict[str, Any]:
             resolution = catalog.get(ref)
             if resolution is None:
@@ -2216,9 +2217,9 @@ class BetterVRAMdAPI:
                 "error": resolution.error,
                 "blockers": [],
             }
-            if ref in ancestors:
+            if ref in ancestors or depth >= 16:
                 item["status"] = "blocked"
-                item["error"] = "dependency_cycle"
+                item["error"] = "dependency_cycle" if ref in ancestors else "dependency_depth_exceeded"
                 return item
 
             if record.component_type == "integration":
@@ -2249,7 +2250,7 @@ class BetterVRAMdAPI:
             next_parent_tool = ref if record.component_type == "tool" else parent_tool
             next_ancestors = ancestors | {ref}
             item["blockers"] = [
-                describe_component(dependency, next_parent_tool, next_ancestors)
+                describe_component(dependency, next_parent_tool, next_ancestors, depth + 1)
                 for dependency in record.dependencies
             ]
             return item
@@ -8615,7 +8616,7 @@ class BetterVRAMdAPI:
                             503, "Component readiness is unavailable.", "component_readiness_unavailable"
                         ) from exc
 
-                    def component_data(ref, ancestors=frozenset()):
+                    def component_data(ref, ancestors=frozenset(), depth=0):
                         resolution = catalog.get(ref)
                         if resolution is None:
                             return {
@@ -8628,14 +8629,14 @@ class BetterVRAMdAPI:
                                 "dependencies": [],
                             }
                         record = resolution.component
-                        if ref in ancestors:
+                        if ref in ancestors or depth >= 16:
                             return {
                                 "plugin_id": ref.plugin_id,
                                 "component_id": ref.component_id,
                                 "name": record.component_name,
                                 "type": record.component_type,
                                 "status": "blocked",
-                                "error": "dependency_cycle",
+                                "error": "dependency_cycle" if ref in ancestors else "dependency_depth_exceeded",
                                 "dependencies": [],
                             }
                         next_ancestors = ancestors | {ref}
@@ -8647,7 +8648,7 @@ class BetterVRAMdAPI:
                             "status": resolution.status,
                             "error": resolution.error,
                             "dependencies": [
-                                component_data(dependency, next_ancestors)
+                                component_data(dependency, next_ancestors, depth + 1)
                                 for dependency in record.dependencies
                             ],
                         }
