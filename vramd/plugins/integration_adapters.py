@@ -26,7 +26,7 @@ class IntegrationAdapter(Protocol):
         component_id: str,
         operation: str,
         arguments: dict[str, Any],
-        instance_ref: IntegrationInstanceRef,
+        instance_ref: IntegrationInstanceRef | None,
         config: dict[str, Any],
         config_fingerprint: str,
     ) -> dict[str, Any]:
@@ -94,7 +94,7 @@ class IntegrationAdapterRegistry:
         component_id: str,
         operation: str,
         arguments: dict[str, Any],
-        instance_ref: IntegrationInstanceRef,
+        instance_ref: IntegrationInstanceRef | None,
         config: dict[str, Any],
         config_fingerprint: str,
     ) -> dict[str, Any]:
@@ -132,7 +132,7 @@ class MCPStdioIntegrationAdapter:
         component_id: str,
         operation: str,
         arguments: dict[str, Any],
-        instance_ref: IntegrationInstanceRef,
+        instance_ref: IntegrationInstanceRef | None,
         config: dict[str, Any],
         config_fingerprint: str,
     ) -> dict[str, Any]:
