@@ -2479,6 +2479,7 @@
         if (item.error) parts.push(item.error.replaceAll("_", " "));
         if (item.selection && item.selection.status !== "selected") {
           parts.push("connection " + String(item.selection.status || "unavailable").replaceAll("_", " "));
+          if (item.selection.error) parts.push(String(item.selection.error).replaceAll("_", " "));
         }
         const lines = [("  ".repeat(depth) + parts.join(" · "))];
         for (const child of item.blockers || []) lines.push(...describeDependency(child, depth + 1));
