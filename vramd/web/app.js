@@ -2938,6 +2938,26 @@
 
 
 
+  function hasPendingNewChatIntegrationSelection(tool) {
+    if (activeConversationId || !tool) return false;
+    const required = chatIntegrationSelections.filter((item) =>
+      item.tool?.plugin_id === tool.plugin_id
+      && item.tool?.component_id === tool.component_id
+    );
+    if (!required.length) return false;
+    return required.every((item) => {
+      const key = [
+        item.tool.plugin_id,
+        item.tool.component_id,
+        item.integration?.plugin_id,
+        item.integration?.component_id,
+      ].join("/");
+      const pendingInstanceId = pendingNewChatIntegrationSelections.get(key);
+      return Boolean(pendingInstanceId)
+        || item.effective_selection?.status === "selected";
+    });
+  }
+
   function renderChatToolSelector() {
     const listIds = ["chat-tools-list", "chat-config-tools-summary"];
     const status = byId("chat-tools-status");
@@ -2968,7 +2988,8 @@
         const pending = !activeConversationId ? pendingNewChatToolOverrides.get(key) : undefined;
         const runtime = toolboxRuntime.plugins?.[tool.plugin_id] || {state: "stopped"};
         const runtimeRunning = runtime.state === "running";
-        const canStart = Boolean(tool.effective_global_selection_available);
+        const canStart = Boolean(tool.effective_global_selection_available)
+          || hasPendingNewChatIntegrationSelection(tool);
         const checked = activeConversationId
           ? Boolean(tool.chat_active)
           : pending === true;
@@ -3603,7 +3624,8 @@
         item.plugin_id === input.dataset.pluginId && item.component_id === input.dataset.componentId
       );
       const runtime = toolboxRuntime.plugins?.[input.dataset.pluginId] || {state: "stopped"};
-      if (tool && tool.effective_global_selection_available) {
+      if (tool && (tool.effective_global_selection_available
+        || hasPendingNewChatIntegrationSelection(tool))) {
         void startPluginForChatTool(input.dataset.pluginId, input.dataset.componentId, input);
         return;
       }
