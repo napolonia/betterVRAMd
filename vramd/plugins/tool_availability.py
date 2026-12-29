@@ -326,6 +326,8 @@ class ToolAvailabilityService:
             if not isinstance(dependency_state, Mapping) or type(dependency_state.get("ready")) is not bool:
                 dependency_state = {"ready": False, "details": []}
             ready = dependency_state["ready"]
+            selection_ready = dependency_state.get("selection_ready", True) is True
+            selection_required = dependency_state.get("selection_required", False) is True
             raw_details = dependency_state.get("details", [])
             if isinstance(raw_details, list):
                 dependency_details = [
@@ -333,13 +335,17 @@ class ToolAvailabilityService:
                 ]
         else:
             ready = bool(self._dependency_ready(plugin_id, component_id, tool))
+            selection_ready = True
+            selection_required = False
         running = bool(self._runtime_ready(plugin_id, component_id, manifest, tool))
         result["dependencies_ready"] = ready
         result["dependency_details"] = dependency_details
+        result["integration_selection_ready"] = selection_ready
+        result["integration_selection_required"] = selection_required
         result["runtime_ready"] = running
         global_enabled = bool(result["global_enabled"])
         result["effective_global_selection_available"] = global_enabled and ready
-        result["effective_global_available"] = global_enabled and ready and running
+        result["effective_global_available"] = global_enabled and ready and selection_ready and running
         reasons: list[str] = []
         if not global_enabled:
             reasons.append("globally_disabled")
@@ -347,11 +353,13 @@ class ToolAvailabilityService:
             reasons.append("disabled_in_chat")
         if not ready:
             reasons.append("dependencies_not_ready")
+        if not selection_ready:
+            reasons.append("integration_selection_not_ready")
         if not running:
             reasons.append("runtime_not_ready")
         result["availability_reasons"] = reasons
         if conversation_id is not None:
-            result["available"] = bool(result["available"] and ready and running)
+            result["available"] = bool(result["available"] and ready and selection_ready and running)
         return result
 
     def require_available(self, plugin_id: str, component_id: str, conversation_id: str) -> dict[str, Any]:
