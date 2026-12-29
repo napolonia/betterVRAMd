@@ -2939,7 +2939,10 @@
 
 
   function hasPendingNewChatIntegrationSelection(tool) {
-    if (activeConversationId || !tool) return false;
+    if (
+      activeConversationId || !tool || tool.global_enabled !== true
+      || (!tool.dependencies_ready && !tool.activation_ready)
+    ) return false;
     const required = chatIntegrationSelections.filter((item) =>
       item.tool?.plugin_id === tool.plugin_id
       && item.tool?.component_id === tool.component_id
@@ -2953,8 +2956,12 @@
         item.integration?.component_id,
       ].join("/");
       const pendingInstanceId = pendingNewChatIntegrationSelections.get(key);
-      return Boolean(pendingInstanceId)
-        || item.effective_selection?.status === "selected";
+      if (pendingInstanceId) {
+        const instance = (Array.isArray(item.instances) ? item.instances : [])
+          .find((candidate) => candidate.instance_id === pendingInstanceId);
+        return Boolean(instance?.enabled && instance.config_valid && !instance.config_needs_migration);
+      }
+      return item.effective_selection?.status === "selected";
     });
   }
 
