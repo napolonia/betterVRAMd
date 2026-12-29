@@ -1197,7 +1197,7 @@ test("chat Tool availability controls render as accessible switches without chan
   assert.match(renderer, /input\.disabled = !canStart/);
   assert.match(renderer, /activeConversationId\s*\?\s*Boolean\(tool\.chat_active\)/);
   assert.match(renderer, /input\.disabled = !canStart && !checked/);
-  assert.match(renderer, /const canStart = Boolean\(tool\.effective_global_selection_available\)/);
+  assert.match(renderer, /const canStart = Boolean\(tool\.effective_global_selection_available\)[\s\S]*?hasPendingNewChatIntegrationSelection\(tool\)/);
   assert.match(renderer, /enabling starts the package and required Service dependencies/);
   assert.match(renderer, /pending === true/);
   assert.match(app, /let chatToolRowsLoaded = false/);
@@ -1222,7 +1222,7 @@ test("chat Tool availability controls render as accessible switches without chan
   assert.match(app, /\/v1\/plugins\/.*\/start/);
   assert.match(app, /startPluginForChatTool\(input\.dataset\.pluginId, input\.dataset\.componentId, input\)/);
   assert.match(app, /tool\.effective_global_selection_available/);
-  assert.match(app, /if \(tool && tool\.effective_global_selection_available\)/);
+  assert.match(app, /hasPendingNewChatIntegrationSelection\(tool\)/);
   assert.match(app, /const needsConfirmation = runtime\.state !== "running" \|\| !tool\?\.dependencies_ready/);
   assert.match(app, /setChatToolActive\(input\.dataset\.pluginId, input\.dataset\.componentId, input\.checked, input\)/);
   assert.match(app, /pendingNewChatToolOverrides\.set\(key, Boolean\(active\)\)/);
@@ -1239,6 +1239,7 @@ test("chat Tool availability controls render as accessible switches without chan
   assert.match(startFlow, /tool_component_ids: \[componentId\]/);
   assert.match(startFlow, /conversation_id: activeConversationId/);
   assert.match(startFlow, /pendingNewChatIntegrationSelections\.entries\(\)/);
+  assert.match(app, /function hasPendingNewChatIntegrationSelection\(tool\)/);
   assert.match(startFlow, /integration_selections: pendingIntegrationSelections/);
   assert.ok(pendingNewChatActivation > packageStart);
   assert.ok(selectorRefresh > savedChatActivation);
