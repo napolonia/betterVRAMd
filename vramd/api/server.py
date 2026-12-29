@@ -1152,6 +1152,7 @@ class BetterVRAMdAPI:
         self._managed_service_launcher = None
         self.managed_service_runtime = None
         self._managed_integration_processes: dict[str, ManagedIntegrationProcessHost] = {}
+        self._component_plugins_started: set[str] = set()
         self.integration_config_store = IntegrationConfigStore()
         self.integration_connections = IntegrationConnectionManager(
             start_process=self.start_integration_process,
@@ -2211,11 +2212,13 @@ class BetterVRAMdAPI:
         return sorted(targets)
 
     def start_plugin_components(self, plugin_id: str) -> dict[str, Any]:
-        """Start a package through its declared component runtimes.
+        """Activate a component package; its selected Integrations start on demand.
 
-        Legacy single-runtime packages retain PluginRuntimeService. Component
-        packages start the MCP Integrations backing their Tools; each Integration
-        starts and leases its declared managed Service dependencies.
+        Component packages can have chat-specific instance selections and
+        effective configuration overlays, so there is no single process
+        configuration to pre-start at package scope. The first authorized Tool
+        dispatch starts the exact selected Integration instance/configuration.
+        Legacy single-runtime packages retain PluginRuntimeService.
         """
         discovery = discover_installed_plugins(self.plugin_registry, self.plugin_root)
         installed = next(
@@ -2232,27 +2235,22 @@ class BetterVRAMdAPI:
         targets = self._plugin_component_integrations(plugin_id, manifest)
         if not targets:
             raise RuntimeError("Plugin declares no executable Tool Integration.")
-        connected: list[tuple[str, str]] = []
-        try:
-            for target_plugin, target_component in targets:
-                self.integration_connections.connect(target_plugin, target_component)
-                connected.append((target_plugin, target_component))
-        except Exception:
-            for target_plugin, target_component in reversed(connected):
-                try:
-                    self.integration_connections.stop(target_plugin, target_component)
-                except Exception:
-                    logger.exception(
-                        "Could not roll back Integration %s/%s after package start failed",
-                        target_plugin, target_component,
-                    )
-            raise
+        started = getattr(self, "_component_plugins_started", None)
+        if not isinstance(started, set):
+            started = set()
+            self._component_plugins_started = started
+        started.add(plugin_id)
         return {
             "plugin_id": plugin_id,
             "state": "running",
             "components": [
-                {"plugin_id": target_plugin, "component_id": target_component, "state": "running"}
-                for target_plugin, target_component in connected
+                {
+                    "plugin_id": target_plugin,
+                    "component_id": target_component,
+                    "state": "ready",
+                    "activation": "on_demand",
+                }
+                for target_plugin, target_component in targets
             ],
         }
 
@@ -2288,8 +2286,11 @@ class BetterVRAMdAPI:
                         and process.poll() is None
                         for host in hosts
                     ))
+            logically_started = plugin_id in getattr(
+                self, "_component_plugins_started", set()
+            )
             plugins[plugin_id] = {
-                "state": "running" if targets and all(active) else "stopped",
+                "state": "running" if logically_started or any(active) else "stopped",
                 "failure": None,
                 "cleanup_pending": False,
             }
@@ -2310,6 +2311,7 @@ class BetterVRAMdAPI:
         targets = self._plugin_component_integrations(plugin_id, installed.manifest)
         for target_plugin, target_component in targets:
             self.integration_connections.stop(target_plugin, target_component)
+        getattr(self, "_component_plugins_started", set()).discard(plugin_id)
         return {"plugin_id": plugin_id, "state": "stopped"}
 
     def start_auto_start_tools(self) -> None:
@@ -2400,7 +2402,7 @@ class BetterVRAMdAPI:
                 logger.info("Auto-started plugin %s from its Tool preferences", plugin_id)
 
         logger.info(
-            "Toolbox automatic startup check complete: %d plugin(s) with Tools, %d plugin process(es) started",
+            "Toolbox automatic startup check complete: %d plugin(s) with Tools, %d plugin(s) activated",
             eligible_count, started_count,
         )
 
