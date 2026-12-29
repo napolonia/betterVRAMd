@@ -2267,6 +2267,32 @@ class BetterVRAMdAPI:
                 if isinstance(blocker, Mapping)
             )
 
+        def component_activation_ready(item: Mapping[str, Any]) -> bool:
+            if item.get("status") == "ready":
+                return True
+            if item.get("type") == "service" and item.get("error") == "service_not_running":
+                return True
+            blockers = [
+                blocker for blocker in item.get("blockers", [])
+                if isinstance(blocker, Mapping)
+            ]
+            return (
+                item.get("status") == "blocked"
+                and item.get("error") is None
+                and bool(blockers)
+                and all(component_activation_ready(blocker) for blocker in blockers)
+            )
+
+        activation_ready = (
+            tool_resolution.status == "ready"
+            or (
+                tool_resolution.status == "blocked"
+                and tool_resolution.error is None
+                and bool(details)
+                and all(component_activation_ready(item) for item in details)
+            )
+        )
+
         def selection_ready(item: Mapping[str, Any]) -> bool:
             selection = item.get("selection")
             return (
@@ -2322,6 +2348,7 @@ class BetterVRAMdAPI:
             "ready": tool_resolution.status == "ready" and all(
                 component_ready(item) for item in details
             ),
+            "activation_ready": activation_ready,
             "selection_ready": all(selection_ready(item) for item in details),
             "selection_required": any(selection_required(item) for item in details),
             "selection_status": selection_status,
