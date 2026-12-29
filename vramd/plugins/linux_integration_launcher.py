@@ -8,7 +8,7 @@ from pathlib import Path
 
 from .bubblewrap import build_integration_bubblewrap_command
 from .integration_launch import IntegrationLaunchSpec
-from .integration_process import IntegrationProcess
+from .integration_process import IntegrationProcess, spawn_bubblewrap_integration
 from .linux_launcher import spawn_bubblewrap_plugin
 from .credential_channel import deliver_integration_credentials
 from .integration_config import ResolvedIntegrationCredentials
@@ -23,7 +23,7 @@ class LinuxIntegrationLaunchError(RuntimeError):
 
 
 class LinuxBubblewrapIntegrationLauncher:
-    """Launch a package- or provider-backed Integration under Linux controls."""
+    """Launch package-managed Services and instance-bound Integrations safely."""
 
     def __init__(
         self,
@@ -101,6 +101,32 @@ class LinuxBubblewrapIntegrationLauncher:
                 f"Integration sandbox command could not be prepared: {exc}"
             ) from exc
 
+    def launch_service(
+        self,
+        launch_spec: IntegrationLaunchSpec,
+        policy: SandboxPolicy,
+        *,
+        environment: Mapping[str, str] | None = None,
+    ) -> IntegrationProcess:
+        """Launch a package-managed Service without Integration credential IPC."""
+        try:
+            command = self.build_command(
+                launch_spec,
+                policy,
+                environment=environment,
+            )
+            return spawn_bubblewrap_integration(
+                command,
+                environment={},
+                cwd="/",
+            )
+        except Exception as exc:
+            if isinstance(exc, LinuxIntegrationLaunchError):
+                raise
+            raise LinuxIntegrationLaunchError(
+                f"Managed Service subprocess could not be started securely: {exc}"
+            ) from exc
+
     def launch(
         self,
         launch_spec: IntegrationLaunchSpec,
@@ -109,6 +135,7 @@ class LinuxBubblewrapIntegrationLauncher:
         environment: Mapping[str, str] | None = None,
         credentials: Any = None,
     ) -> IntegrationProcess:
+        """Launch an Integration, requiring its resolved instance credentials."""
         if not isinstance(credentials, ResolvedIntegrationCredentials) or not isinstance(
             credentials.instance_ref, IntegrationInstanceRef
         ):
