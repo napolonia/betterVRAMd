@@ -126,13 +126,17 @@ def test_review_exposes_effective_global_availability_and_dependency_diagnostics
         lambda plugin_id: _manifest(
             dependencies=[{"plugin_id": "integration.plugin", "component_id": "search"}]
         ) if plugin_id == "sample.plugin" else {},
-        dependency_review=lambda *_args: {"ready": False, "details": details},
+        dependency_review=lambda *_args: {
+            "ready": False, "activation_ready": True, "details": details
+        },
         runtime_ready=lambda *_args: False,
     )
     state = service.set_global("sample.plugin", "sample.tool", True)
 
     assert state["global_enabled"] is True
     assert state["dependencies_ready"] is False
+    assert state["activation_ready"] is True
+    assert state["effective_global_selection_available"] is True
     assert state["dependency_details"] == details
     assert state["runtime_ready"] is False
     assert state["effective_global_available"] is False
