@@ -214,14 +214,29 @@ Implement field-level chat-specific configuration-value overlays for Integration
 - User-reported focused execution of `.venv/bin/python -m pytest -q tests/test_plugin_integration_dispatch.py::test_chat_overlay_dispatch_uses_isolated_connection_identities`: **1 passed in 0.74s**. A5's combined dispatch/connection-manager mock regression is validated.
 - A live model Tool invocation is not required for A5 acceptance. Browser validation covered the editor's inherited values, save, reset, and saved-chat-only availability. Credential-binding mutation still has no API route; before introducing one, define process invalidation for every running variant of the affected Integration instance so no process continues with stale credentials. This remains a separate follow-up, not an A5 requirement.
 
-### Slice A6: Additional built-in and direct HTTP/API Integration adapters
+### Slice A6: Generic built-in and direct HTTP/API Integration adapter options
 <badge>NOT STARTED</badge>
 
-- Inspect the existing adapter contract and native MCP STDIO implementation before extending it.
-- Implement only the next explicitly selected adapter(s); keep each adapter independently testable.
-- Preserve process isolation and application-owned connection/credential handling.
-- Do not reimplement native MCP STDIO lifecycle or authorized dispatch, which are already implemented.
-- Add adapter contract and end-to-end dispatch coverage.
+**Scope decision**
+- There are currently no product Tools that need a built-in or direct HTTP/API Integration. A6 must therefore establish generic, reusable adapter options that future Tools can depend on; it must not invent a provider-specific integration or a demo/model-facing Tool just to exercise them.
+- Both strategies must be represented as first-class Integration adapter types alongside the existing native MCP STDIO strategy. They must be discoverable and usable when defining/configuring Integration components and instances, even before a Tool consumes them.
+- "Generic" means a stable application-owned adapter contract and registration/selection mechanism, not an unrestricted arbitrary-URL HTTP request Tool and not a fake adapter that reports successful operations without doing work.
+- The direct HTTP/API adapter must remain capability-bound: a future Tool's declared action contract and application policy will determine which operation can be invoked. Do not expose arbitrary methods, URLs, headers, or request bodies to the model by default. Define SSRF/network-target restrictions before implementing request execution.
+- The built-in adapter is an application-maintained extension point for future application-owned capabilities. Do not add a placeholder action or claim it performs a capability until a real built-in operation is defined.
+
+**Implementation**
+- Define a protocol-neutral adapter interface and an application-owned registry/resolver keyed by the Integration's declared adapter type. Keep MCP STDIO as the existing adapter implementation and preserve its current connection lifecycle unchanged.
+- Register generic built-in and direct HTTP/API adapter types as supported strategies. Ensure manifests, component catalog, Integration instance configuration/management, and readiness can identify these types without requiring a Tool dependency to exist yet.
+- Keep adapter type distinct from Integration component identity, configured instance identity, and provider implementation details. Do not overload MCP-specific fields such as remote MCP tool names for future non-MCP operations.
+- Preserve effective-config fingerprints, per-chat configuration overlays, instance usage leases, credential references/private delivery, sandbox/network boundaries, and deterministic shutdown semantics. An adapter may declare whether it needs a managed subprocess or is application-hosted; do not start unused adapters merely because an instance exists.
+- No-op/unbound adapters must be reported as available adapter options but not as executable Tool capabilities. A Tool dispatch must fail closed if no operation handler is registered for its declared action.
+
+**Tests and acceptance**
+- Add independent adapter contract/registry tests for built-in, direct HTTP/API, and MCP STDIO resolution.
+- Add manifest/catalog/instance-management coverage proving generic adapter types can be declared and configured without a consuming Tool.
+- Verify that unused generic instances do not start processes or make network requests, and that missing operation handlers cannot return fabricated success.
+- Preserve existing MCP STDIO, Web Search, authorized dispatch, credential, and Integration lifecycle regressions.
+- Add HTTP execution and end-to-end Tool dispatch tests only when a concrete Tool action contract is introduced; they are not prerequisites for this generic adapter-option slice.
 
 ## Workstream B: Tool capability and policy UX
 
