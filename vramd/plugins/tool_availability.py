@@ -338,6 +338,7 @@ class ToolAvailabilityService:
         result["dependency_details"] = dependency_details
         result["runtime_ready"] = running
         global_enabled = bool(result["global_enabled"])
+        result["effective_global_selection_available"] = global_enabled and ready
         result["effective_global_available"] = global_enabled and ready and running
         reasons: list[str] = []
         if not global_enabled:
