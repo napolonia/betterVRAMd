@@ -1664,6 +1664,45 @@
             if (blockers.length) {
               detail.append(toolboxElement("small", "toolbox-component-blockers", [...new Set(blockers)].join(" · ")));
             }
+            if (component.type === "integration" || component.type === "service") {
+              const policyDetails = document.createElement("details");
+              policyDetails.className = "toolbox-plugin-sandbox toolbox-component-sandbox";
+              policyDetails.append(toolboxElement("summary", "", "Sandbox permissions"));
+              if (component.type === "integration") {
+                const hasServiceDependency = (items) => (items || []).some((item) =>
+                  item?.type === "service" || hasServiceDependency(item?.dependencies));
+                const networkGranted = hasServiceDependency(componentStatus.dependencies);
+                policyDetails.append(toolboxElement("p", "muted compact",
+                  "Launch policy for this Integration. Its process starts lazily when an authorized Tool dispatch needs it. The component readiness inventory does not expose whether an Integration process is currently alive."));
+                policyDetails.append(toolboxElement("p", "muted compact",
+                  "Filesystem: installed package and selected Python provider environment are read-only; no additional writable filesystem grants are configured."));
+                policyDetails.append(toolboxElement("p", "muted compact",
+                  "Network access: " + (networkGranted
+                    ? "granted because this Integration declares a Managed Service endpoint dependency."
+                    : "denied because this Integration has no Managed Service endpoint dependency.")
+                  + " Child-process execution is denied."));
+                policyDetails.append(toolboxElement("p", "muted compact",
+                  "Environment: only the Integration configuration is allowlisted"
+                  + (networkGranted ? "; the Managed Service endpoint map is also allowlisted." : ".")
+                  + " Credentials are delivered through the private credential channel."));
+              } else {
+                const serviceRunning = componentStatus.status === "ready";
+                policyDetails.append(toolboxElement("p", "muted compact", serviceRunning
+                  ? "Enforced for this running Service process. The sandboxed launch succeeded and the Service passed its live endpoint readiness check."
+                  : "No running Service process is confirmed by the live readiness check. The launch policy applies only after a successful sandboxed launch."));
+                policyDetails.append(toolboxElement("p", "muted compact",
+                  "Filesystem: installed package, trusted runtime, and Service source are read-only; this Service's private data and configuration directories are read/write."));
+                policyDetails.append(toolboxElement("p", "muted compact",
+                  "Granted: network access for the local Service. Denied: child-process execution."));
+                policyDetails.append(toolboxElement("p", "muted compact",
+                  "No additional environment variables are granted by the Service sandbox policy."));
+              }
+              policyDetails.append(toolboxElement("p", "muted compact",
+                "No resource limits are configured. Memory/process-count caps require delegated cgroup v2; CPU-time limits are not CPU quotas."));
+              policyDetails.append(toolboxElement("p", "muted compact",
+                "Policy source: application-owned launch policy. Plugin manifest declarations do not grant sandbox permissions."));
+              detail.append(policyDetails);
+            }
           }
           row.append(detail);
           if (component.type === "tool") {
@@ -1713,7 +1752,7 @@
       } else if (Array.isArray(manifest.components)
         && manifest.components.some((component) => component.type === "integration" || component.type === "service")) {
         card.append(toolboxElement("p", "muted compact",
-          "No package-level Tool runtime. Integration processes use read-only package/provider mounts, allowlisted configuration and endpoint variables, and receive network access only when a Service endpoint dependency is present. Managed Services use read-only source with private data/configuration access and network access. Both deny child-process execution and have separate application-owned policies; no resource caps are currently configured. These are launch policies, not proof that a process is active: Integration processes start lazily on authorized Tool dispatch, while the Service status above reports provider readiness."));
+          "No package-level Tool runtime. Each Integration and Managed Service component has its own sandbox policy, shown under that component."));
       }
       if (runtime.failure || runtime.cleanup_pending) card.append(toolboxElement("p", "toolbox-plugin-error", runtime.failure || "Process cleanup is pending."));
       list.append(card);
