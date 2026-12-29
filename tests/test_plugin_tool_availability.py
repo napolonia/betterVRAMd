@@ -167,6 +167,7 @@ def test_unresolved_integration_selection_blocks_execution_not_chat_selection(tm
     assert state["dependencies_ready"] is True
     assert state["integration_selection_required"] is True
     assert state["integration_selection_ready"] is False
+    assert state["integration_selection_status"] == "selection_required"
     assert state["effective_global_selection_available"] is True
     assert state["effective_global_available"] is False
     assert "integration_selection_not_ready" in state["availability_reasons"]
