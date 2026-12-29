@@ -632,6 +632,10 @@ The Integration configuration and credential foundation was user-validated throu
 | Bounded private credential frame and process-bound channel contract | 64 passed |
 | Immutable sandbox policy and global/per-plugin resolution semantics | 39 passed |
 | Strict Python runtime entrypoint and trusted launch-spec resolution | 84 passed |
+| Generic Integration adapter registry, manifest/catalogue/configuration/dispatch, MCP connections, Managed Service, Web Search, and credential-channel regressions | 257 passed (user-run) | 
+| Integration API and instance-selection regressions | 35 passed (user-run) |
+| Integration launch/lifecycle regressions | 17 passed (user-run) |
+| Toolbox Integrations adapter-identity UI regression | 24 passed (user-run); live Integrations view confirmed |
 
 The cross-platform enforcement design was consolidated in Architecture. The Linux enforcement implementation: WSL Bubblewrap acceptance passed **25 tests**, including real filesystem/network/process denials, credential authentication, and process-tree cleanup; focused delegated-cgroup/launcher tests passed **26 tests**; registry-backed resolver/launcher tests passed **54 tests**. Earlier focused runs also validated the capability probe (21), Landlock/seccomp (33/38), private credential transport (37), process connection (52), and Bubblewrap command construction (9). These are separate focused runs, not one aggregate suite.
 
