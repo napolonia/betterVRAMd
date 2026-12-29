@@ -143,6 +143,20 @@ def test_review_exposes_effective_global_availability_and_dependency_diagnostics
     ]
 
 
+def test_dependency_review_failure_fails_closed(tmp_path):
+    service = ToolAvailabilityService(
+        ToolAvailabilityStore(tmp_path / "availability.sqlite3"),
+        lambda _plugin: _manifest(),
+        dependency_review=lambda *_args: (_ for _ in ()).throw(RuntimeError("catalog failed")),
+    )
+    state = service.set_global("sample.plugin", "sample.tool", True)
+
+    assert state["dependencies_ready"] is False
+    assert state["effective_global_selection_available"] is False
+    assert state["effective_global_available"] is False
+    assert "dependencies_not_ready" in state["availability_reasons"]
+
+
 def test_package_runtime_readiness_blocks_execution_but_not_chat_selection(tmp_path):
     service = ToolAvailabilityService(
         ToolAvailabilityStore(tmp_path / "availability.sqlite3"),
