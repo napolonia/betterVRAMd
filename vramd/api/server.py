@@ -10958,6 +10958,25 @@ class BetterVRAMdAPI:
                         raise ApiRequestError(500, "Conversation deletion failed.") from exc
                     if not deleted:
                         raise ApiRequestError(404, "Conversation not found.")
+                    integration_config_store = getattr(owner.manager, "integration_config_store", None)
+                    cleanup_overlays = getattr(integration_config_store, "clear_chat_config_overlays", None)
+                    if callable(cleanup_overlays):
+                        try:
+                            removed_overlays = cleanup_overlays(conversation_id)
+                            if removed_overlays:
+                                logger.info(
+                                    "Removed %s Integration configuration overlay(s) for deleted conversation %s",
+                                    removed_overlays,
+                                    conversation_id,
+                                )
+                        except Exception:
+                            # Conversation deletion is already committed in its own
+                            # database. Keep the successful delete response, but log
+                            # orphaned overlay cleanup for diagnosis/reconciliation.
+                            logger.exception(
+                                "Integration configuration overlay cleanup failed for deleted conversation %s",
+                                conversation_id,
+                            )
                     return {"deleted_conversation": conversation_id}
                 if path.startswith("/v1/models/"):
                     name = unquote(path[len("/v1/models/"):])
