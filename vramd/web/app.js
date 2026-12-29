@@ -3013,7 +3013,7 @@
         detail.textContent = (tool.plugin_name || tool.plugin_id)
           + (!tool.global_enabled ? " · disabled in Toolbox" : "")
           + (!tool.dependencies_ready && !tool.activation_ready ? " · component dependencies not ready" : "")
-          + (tool.integration_selection_status === "selection_required"
+          + (tool.integration_selection_status === "selection_required" && !hasPendingNewChatIntegrationSelection(tool)
             ? " · Integration connection needs selection"
             : tool.integration_selection_status === "unavailable"
               ? " · no eligible Integration connection"
