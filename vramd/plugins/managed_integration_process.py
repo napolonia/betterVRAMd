@@ -34,6 +34,7 @@ class ManagedIntegrationProcessHost:
         launch_spec: IntegrationLaunchSpec,
         policy: SandboxPolicy,
         environment: Mapping[str, str] | None = None,
+        credentials: Any = None,
         release_dependencies: Callable[[], None] | None = None,
     ) -> None:
         if not callable(getattr(launcher, "launch", None)):
@@ -55,6 +56,7 @@ class ManagedIntegrationProcessHost:
         self._launch_spec = launch_spec
         self._policy = policy
         self._environment = values
+        self._credentials = credentials
         self._release_dependencies = release_dependencies
         self._dependencies_released = False
         self._process: IntegrationProcess | None = None
@@ -79,11 +81,20 @@ class ManagedIntegrationProcessHost:
             raise ManagedIntegrationProcessError("Integration process is already active.")
         self._failure = None
         try:
-            process = self._launcher.launch(
-                self._launch_spec,
-                self._policy,
-                environment=self._environment,
-            )
+            if self._credentials is None:
+                process = self._launcher.launch(
+                    self._launch_spec,
+                    self._policy,
+                    environment=self._environment,
+                )
+            else:
+                process = self._launcher.launch(
+                    self._launch_spec,
+                    self._policy,
+                    environment=self._environment,
+                    credentials=self._credentials,
+                )
+                self._credentials = None
             if not isinstance(process, IntegrationProcess):
                 raise ManagedIntegrationProcessError(
                     "Integration launcher returned an invalid process handle."
@@ -101,6 +112,11 @@ class ManagedIntegrationProcessHost:
         except Exception as exc:
             self._failure = str(exc) or type(exc).__name__
             self._state = ManagedIntegrationProcessState.FAILED
+            if self._credentials is not None:
+                try:
+                    self._credentials.close()
+                finally:
+                    self._credentials = None
             self._close_exited_process()
             self._release_dependencies()
             if isinstance(exc, ManagedIntegrationProcessError):
