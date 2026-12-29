@@ -163,6 +163,27 @@ class IntegrationConnectionManager:
                 "Integration instance reference does not match the connection component."
             )
 
+    def is_connected(
+        self, plugin_id, component_id, *, instance_ref=None, config=None,
+        config_fingerprint=None,
+    ) -> bool:
+        """Return whether this exact immutable Integration identity is connected."""
+        if config is not None and not isinstance(config, dict):
+            raise IntegrationConnectionError("Effective Integration configuration must be an object.")
+        effective_config = {} if config is None else dict(config)
+        key, _fingerprint = self._identity(
+            plugin_id, component_id, instance_ref, effective_config, config_fingerprint
+        )
+        with self._lock:
+            connection = self._connections.get(key)
+            if connection is None:
+                return False
+            try:
+                connection._require_open()
+            except IntegrationConnectionError:
+                return False
+            return True
+
     def connect(
         self, plugin_id, component_id, *, instance_ref=None, config=None, config_fingerprint=None
     ) -> IntegrationConnection:
