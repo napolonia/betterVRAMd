@@ -309,7 +309,6 @@ def test_api_startup_bootstraps_dependencies_before_tool_auto_start(monkeypatch)
         "recover",
         "bootstrap",
         "remove_recovery",
-        "tool_auto_start",
         "conversation_reconciliation",
     ]
     _, state_store, registry, environment, managed_root = events[0]
@@ -317,6 +316,24 @@ def test_api_startup_bootstraps_dependencies_before_tool_auto_start(monkeypatch)
     assert registry is api.plugin_registry
     assert environment is environment_manager
     assert managed_root == api.plugin_root
+
+
+def test_api_runs_tool_auto_start_only_after_listener_and_workers_are_live(monkeypatch):
+    manager = FakeManager()
+    api = BetterVRAMdAPI(manager, manager.config, port=0, queue_worker=False)
+    observed = []
+
+    def auto_start():
+        assert api._server is not None
+        assert api._thread is not None and api._thread.is_alive()
+        observed.append(api.address)
+
+    monkeypatch.setattr(api, "start_auto_start_tools", auto_start)
+    api.start()
+    try:
+        assert observed == [api.address]
+    finally:
+        api.stop()
 
 
 def request_json(url, *, method="GET", payload=None, headers=None, include_headers=False):
