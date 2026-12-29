@@ -205,6 +205,9 @@ class ToolAvailabilityService:
         dependency_ready: Callable[[str, str, Mapping[str, Any]], bool] | None = None,
         runtime_ready: Callable[[str, str, Mapping[str, Any], Mapping[str, Any]], bool] | None = None,
         installation_identity: Callable[[str], str] | None = None,
+        dependency_review: Callable[
+            [str, str, Mapping[str, Any], str | None], Mapping[str, Any]
+        ] | None = None,
     ) -> None:
         if not isinstance(store, ToolAvailabilityStore) or not callable(manifest_resolver):
             raise TypeError("Availability store and installed manifest resolver are required.")
@@ -212,6 +215,8 @@ class ToolAvailabilityService:
             raise TypeError("runtime_ready must be callable.")
         if installation_identity is not None and not callable(installation_identity):
             raise TypeError("installation_identity must be callable.")
+        if dependency_review is not None and not callable(dependency_review):
+            raise TypeError("dependency_review must be callable.")
         self._store = store
         self._manifest_resolver = manifest_resolver
         self._installation_identity = installation_identity or (lambda _plugin: "default")
@@ -223,6 +228,7 @@ class ToolAvailabilityService:
         self._runtime_ready = runtime_ready or (
             lambda _plugin, _component, _manifest, _tool: True
         )
+        self._dependency_review = dependency_review
 
     def _tool(self, plugin_id: str, component_id: str) -> tuple[Mapping[str, Any], Mapping[str, Any]]:
         ToolAvailabilityStore._validate(plugin_id, component_id)
@@ -309,10 +315,40 @@ class ToolAvailabilityService:
         result["any_chat_authorized"] = self._store.get_any_chat_authorized(
             plugin_id, component_id, identity
         )
-        ready = bool(self._dependency_ready(plugin_id, component_id, tool))
+        dependency_details: list[dict[str, Any]] = []
+        if self._dependency_review is not None:
+            try:
+                dependency_state = self._dependency_review(
+                    plugin_id, component_id, tool, conversation_id
+                )
+            except Exception:
+                dependency_state = {"ready": False, "details": []}
+            if not isinstance(dependency_state, Mapping) or type(dependency_state.get("ready")) is not bool:
+                dependency_state = {"ready": False, "details": []}
+            ready = dependency_state["ready"]
+            raw_details = dependency_state.get("details", [])
+            if isinstance(raw_details, list):
+                dependency_details = [
+                    dict(item) for item in raw_details if isinstance(item, Mapping)
+                ]
+        else:
+            ready = bool(self._dependency_ready(plugin_id, component_id, tool))
         running = bool(self._runtime_ready(plugin_id, component_id, manifest, tool))
         result["dependencies_ready"] = ready
+        result["dependency_details"] = dependency_details
         result["runtime_ready"] = running
+        global_enabled = bool(result["global_enabled"])
+        result["effective_global_available"] = global_enabled and ready and running
+        reasons: list[str] = []
+        if not global_enabled:
+            reasons.append("globally_disabled")
+        if conversation_id is not None and result.get("chat_override") is False:
+            reasons.append("disabled_in_chat")
+        if not ready:
+            reasons.append("dependencies_not_ready")
+        if not running:
+            reasons.append("runtime_not_ready")
+        result["availability_reasons"] = reasons
         if conversation_id is not None:
             result["available"] = bool(result["available"] and ready and running)
         return result
