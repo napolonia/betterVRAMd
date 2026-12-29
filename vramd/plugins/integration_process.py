@@ -1,8 +1,8 @@
 """Application-owned subprocess handle for local Integration transports.
 
-This module deliberately contains no plugin identity, credential channel, or
-JSON-RPC protocol logic. It reuses the Bubblewrap parent-guard primitive while
-leaving stdin/stdout available to the owning Integration transport client.
+This module owns process streams and the authenticated private credential
+channel for the child, but contains no credential protocol or JSON-RPC logic.
+It leaves stdin/stdout available to the owning Integration transport client.
 """
 from __future__ import annotations
 
