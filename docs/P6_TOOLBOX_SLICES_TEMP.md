@@ -215,7 +215,7 @@ Implement field-level chat-specific configuration-value overlays for Integration
 - A live model Tool invocation is not required for A5 acceptance. Browser validation covered the editor's inherited values, save, reset, and saved-chat-only availability. Credential-binding mutation still has no API route; before introducing one, define process invalidation for every running variant of the affected Integration instance so no process continues with stale credentials. This remains a separate follow-up, not an A5 requirement.
 
 ### Slice A6: Generic built-in and direct HTTP/API Integration adapter options
-<badge>NOT STARTED</badge>
+<badge>IN PROGRESS</badge>
 
 **Scope decision**
 - There are currently no product Tools that need a built-in or direct HTTP/API Integration. A6 must therefore establish generic, reusable adapter options that future Tools can depend on; it must not invent a provider-specific integration or a demo/model-facing Tool just to exercise them.
@@ -225,7 +225,12 @@ Implement field-level chat-specific configuration-value overlays for Integration
 - The built-in adapter is an application-maintained extension point for future application-owned capabilities. Do not add a placeholder action or claim it performs a capability until a real built-in operation is defined.
 
 **Implementation**
-- Define a protocol-neutral adapter interface and an application-owned registry/resolver keyed by the Integration's declared adapter type. Keep MCP STDIO as the existing adapter implementation and preserve its current connection lifecycle unchanged.
+- Implemented the protocol-neutral `IntegrationAdapter` invocation contract and application-owned `IntegrationAdapterRegistry`, keyed by the new manifest `adapter_type` field.
+- Registered `builtin` and `http.api` as discoverable adapter choices without executable handlers. Registered `mcp.stdio` through a wrapper around the existing `IntegrationConnectionManager`; the MCP connection/session lifecycle remains unchanged.
+- Added `adapter_type` to validated Integration manifests and the component catalogue. `integration_type` remains the capability identity and is not used to select the transport.
+- Legacy manifests without `adapter_type` normalize to `mcp.stdio` to preserve their existing behavior. The Web Search manifest now declares `adapter_type: mcp.stdio` explicitly.
+- Tool dispatch resolves the declared adapter through the registry. Registered adapter types without an executable handler fail closed with `integration_adapter_unavailable`; no placeholder success path exists.
+- Generic adapter options remain configuration/instance-manageable through the existing Integration configuration contract. No generic HTTP request engine, built-in operation, or new Tool action mapping has been added.
 - Register generic built-in and direct HTTP/API adapter types as supported strategies. Ensure manifests, component catalog, Integration instance configuration/management, and readiness can identify these types without requiring a Tool dependency to exist yet.
 - Keep adapter type distinct from Integration component identity, configured instance identity, and provider implementation details. Do not overload MCP-specific fields such as remote MCP tool names for future non-MCP operations.
 - Preserve effective-config fingerprints, per-chat configuration overlays, instance usage leases, credential references/private delivery, sandbox/network boundaries, and deterministic shutdown semantics. An adapter may declare whether it needs a managed subprocess or is application-hosted; do not start unused adapters merely because an instance exists.
