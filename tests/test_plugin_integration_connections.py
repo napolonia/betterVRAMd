@@ -112,14 +112,14 @@ def test_integration_connection_preserves_mcp_protocol_error_details():
 def test_connection_stop_waits_for_an_in_flight_mcp_call():
     processes: list[IntegrationProcess] = []
 
-    def start(_plugin_id: str, _component_id: str) -> IntegrationProcess:
+    def start(_plugin_id: str, _component_id: str, _instance_ref, _config, _fingerprint) -> IntegrationProcess:
         process = spawn_bubblewrap_integration(
             (sys.executable, "-u", "-c", _SERVER)
         )
         processes.append(process)
         return process
 
-    def stop(_plugin_id: str, _component_id: str) -> None:
+    def stop(_plugin_id: str, _component_id: str, _instance_ref, _fingerprint) -> None:
         process = processes[-1]
         if process.poll() is None:
             process.wait()
