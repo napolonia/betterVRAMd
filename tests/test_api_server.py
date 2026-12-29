@@ -6285,6 +6285,97 @@ def test_tool_dependency_readiness_rejects_missing_or_cyclic_dependencies(tmp_pa
 
 
 
+def test_tool_dependency_review_reports_blocked_service_chain(tmp_path):
+    api = BetterVRAMdAPI.__new__(BetterVRAMdAPI)
+    tool = {
+        "id": "web-search",
+        "type": "tool",
+        "dependencies": [{"plugin_id": "web.search", "component_id": "searxng-mcp"}],
+    }
+    components = [
+        tool,
+        {
+            "id": "searxng-mcp",
+            "type": "integration",
+            "dependencies": [{"plugin_id": "web.search", "component_id": "searxng-engine"}],
+        },
+        {"id": "searxng-engine", "type": "service", "dependencies": []},
+    ]
+    refs = [
+        ComponentRef("web.search", "web-search"),
+        ComponentRef("web.search", "searxng-mcp"),
+        ComponentRef("web.search", "searxng-engine"),
+    ]
+    catalog = resolve_components(
+        SimpleNamespace(plugins=(SimpleNamespace(
+            status="installed",
+            entry=SimpleNamespace(plugin_id="web.search"),
+            manifest={"plugin": {"name": "Web Search"}, "components": components},
+        ),)),
+        enabled_components=refs,
+    )
+    api._build_integration_component_catalog = lambda: catalog
+    api.integration_config_store = SimpleNamespace(
+        resolve_selection=lambda *_args, **_kwargs: SimpleNamespace(
+            status="blocked", source=None, selected=None, error="Service is not running."
+        )
+    )
+
+    result = api._tool_dependency_review("web.search", "web-search", tool, None)
+
+    assert result["ready"] is False
+    integration = result["details"][0]
+    assert integration["name"] == "searxng-mcp"
+    assert integration["status"] == "blocked"
+    assert integration["blockers"][0]["component_id"] == "searxng-engine"
+    assert integration["blockers"][0]["error"] == "service_not_running"
+    assert integration["selection"]["status"] == "blocked"
+
+
+def test_tool_dependency_review_requires_a_resolved_integration_instance(tmp_path):
+    api = BetterVRAMdAPI.__new__(BetterVRAMdAPI)
+    tool = {
+        "id": "web-search",
+        "type": "tool",
+        "dependencies": [{"plugin_id": "web.search", "component_id": "searxng-mcp"}],
+    }
+    components = [
+        tool,
+        {"id": "searxng-mcp", "type": "integration", "dependencies": []},
+    ]
+    refs = [
+        ComponentRef("web.search", "web-search"),
+        ComponentRef("web.search", "searxng-mcp"),
+    ]
+    catalog = resolve_components(
+        SimpleNamespace(plugins=(SimpleNamespace(
+            status="installed",
+            entry=SimpleNamespace(plugin_id="web.search"),
+            manifest={"plugin": {"name": "Web Search"}, "components": components},
+        ),)),
+        enabled_components=refs,
+    )
+    api._build_integration_component_catalog = lambda: catalog
+    selection = {"status": "selection_required"}
+    api.integration_config_store = SimpleNamespace(
+        resolve_selection=lambda *_args, **_kwargs: SimpleNamespace(
+            status=selection["status"],
+            source="automatic" if selection["status"] == "selected" else None,
+            selected=SimpleNamespace(instance_id="default") if selection["status"] == "selected" else None,
+            error=None if selection["status"] == "selected" else "Choose a connection.",
+        )
+    )
+
+    unresolved = api._tool_dependency_review("web.search", "web-search", tool, "chat-a")
+    assert unresolved["ready"] is False
+    assert unresolved["details"][0]["selection"]["status"] == "selection_required"
+
+    selection["status"] = "selected"
+    resolved = api._tool_dependency_review("web.search", "web-search", tool, "chat-a")
+    assert resolved["ready"] is True
+    assert resolved["details"][0]["selection"]["instance_id"] == "default"
+
+
 def test_component_plugin_start_defers_selected_integration_until_tool_dispatch(monkeypatch, tmp_path):
     api = BetterVRAMdAPI.__new__(BetterVRAMdAPI)
     api.plugin_registry = object()
