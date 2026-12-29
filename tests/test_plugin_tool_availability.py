@@ -172,6 +172,10 @@ def test_unresolved_integration_selection_blocks_execution_not_chat_selection(tm
     assert state["effective_global_available"] is False
     assert "integration_selection_not_ready" in state["availability_reasons"]
 
+    chat_state = service.set_chat("sample.plugin", "sample.tool", "chat-a", True)
+    assert chat_state["chat_active"] is True
+    assert chat_state["available"] is False
+
 
 def test_dependency_review_failure_fails_closed(tmp_path):
     service = ToolAvailabilityService(
