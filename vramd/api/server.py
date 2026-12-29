@@ -2385,12 +2385,11 @@ class BetterVRAMdAPI:
     ) -> dict[str, Any]:
         """Start selected Tool components and their complete Integration chains.
 
-        Service providers start first. Each Tool's globally selected Integration
-        instance is then resolved, its effective configuration is loaded, and
-        its managed process is connected and initialized before the Tool package
-        is reported running. Chat-specific overrides are started when that chat
-        activates the Tool, because they cannot be known during application
-        startup.
+        Service providers start first. Each Tool's selected Integration
+        instance (global selection for application/package startup, or the
+        supplied chat override for chat activation) is resolved, its effective
+        configuration is loaded, and its managed process is connected and
+        initialized before the Tool package is reported running.
         """
         discovery = discover_installed_plugins(self.plugin_registry, self.plugin_root)
         installed = next(
