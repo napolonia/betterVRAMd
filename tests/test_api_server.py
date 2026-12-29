@@ -5962,8 +5962,12 @@ def test_application_startup_autostarts_each_eligible_tool_and_continues_after_f
         def get_auto_start_enabled(self):
             return True
 
-        def get_global(self, plugin_id, _component_id):
-            return plugin_id != "disabled.plugin"
+    class AvailabilityService:
+        def review(self, plugin_id, _component_id):
+            # Mirrors the installation-aware availability service. In
+            # particular, Auto-start must not read the store's "default"
+            # installation row directly.
+            return {"global_enabled": plugin_id != "disabled.plugin"}
 
     class ConfigStore:
         configs = {
@@ -5997,6 +6001,7 @@ def test_application_startup_autostarts_each_eligible_tool_and_continues_after_f
 
     runtime = Runtime()
     api.plugin_tool_availability_store = SettingsStore()
+    api.plugin_tool_availability = AvailabilityService()
     api.plugin_config_store = ConfigStore()
     api.plugin_runtime_service = runtime
     # Auto-start delegates to the component lifecycle; keep this test focused
