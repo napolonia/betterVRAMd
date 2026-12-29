@@ -326,6 +326,7 @@ class ToolAvailabilityService:
             if not isinstance(dependency_state, Mapping) or type(dependency_state.get("ready")) is not bool:
                 dependency_state = {"ready": False, "details": []}
             ready = dependency_state["ready"]
+            activation_ready = dependency_state.get("activation_ready", False) is True
             selection_ready = dependency_state.get("selection_ready", True) is True
             selection_required = dependency_state.get("selection_required", False) is True
             selection_status = dependency_state.get(
@@ -344,18 +345,20 @@ class ToolAvailabilityService:
                 ]
         else:
             ready = bool(self._dependency_ready(plugin_id, component_id, tool))
+            activation_ready = False
             selection_ready = True
             selection_required = False
             selection_status = "not_required"
         running = bool(self._runtime_ready(plugin_id, component_id, manifest, tool))
         result["dependencies_ready"] = ready
+        result["activation_ready"] = activation_ready
         result["dependency_details"] = dependency_details
         result["integration_selection_ready"] = selection_ready
         result["integration_selection_required"] = selection_required
         result["integration_selection_status"] = selection_status
         result["runtime_ready"] = running
         global_enabled = bool(result["global_enabled"])
-        result["effective_global_selection_available"] = global_enabled and ready
+        result["effective_global_selection_available"] = global_enabled and (ready or activation_ready)
         result["effective_global_available"] = global_enabled and ready and selection_ready and running
         reasons: list[str] = []
         if not global_enabled:
