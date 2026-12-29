@@ -137,7 +137,7 @@ Implement field-level chat-specific configuration-value overlays for Integration
 
 **Remaining design and implementation work**
 - Overlay persistence identity is confirmed as `(chat_id, IntegrationInstanceRef)`, not Tool identity. The store layer now implements this identity.
-- The chat-overlay API shape is implemented; the Configure UI for editing and resetting chat-specific fields remains open.
+- The chat-overlay API shape and per-chat Configure editor are implemented. The editor is shown beside the selected Integration in Configure → Tools → Integrations; it displays inherited versus overridden top-level fields, saves sparse recursive differences, and supports per-field and full-overlay reset.
 - Integrate conversation deletion with the store's overlay cleanup operation, including explicit handling of cleanup failure after the conversation record has been deleted.
 - **Agreed merge behavior:** recursively merge nested JSON objects. At each level, absent overlay keys inherit from the base; when both base and overlay values are objects, merge recursively. Arrays and scalar values replace the inherited value entirely. Explicit `null` is a scalar override. Clearing an override is a separate operation that removes the overlay key and restores inheritance.
 - Validate the fully resolved configuration against the current Integration schema before it can be used to start or reuse a process.
@@ -191,6 +191,7 @@ Implement field-level chat-specific configuration-value overlays for Integration
 - Local validation update (2026-12-29): the user ran the credential/process lifecycle group with **55 passed**, and the focused API launch/lazy activation group with **3 passed**. The authenticated Integration credential handoff and lazy activation tests are green.
 - Added `GET`, `PUT`, and `DELETE` chat-overlay API operations under `/v1/plugins/integrations/instances/{plugin_id}/{component_id}/{instance_id}/config-overlay`. GET returns base, sparse overlay, effective config and fingerprint; PUT replaces the sparse overlay; DELETE clears the full overlay or a selected object-key path. All operations require an existing `conversation_id`, and the API never returns credential bindings or secret values.
 - Added an API regression test for recursive effective values, per-chat isolation, nested path reset/inheritance, full reset and missing-chat handling. Local execution of the new API test is pending.
+- Chat Configure UI implementation: the overlay GET response now includes the Integration's declared `config_schema`; `app.js` renders the editor only for a saved chat with a selected Integration instance, uses the existing schema-driven field builder, saves only differences from the instance base config, and provides per-field/full reset actions. `style.css` adds the editor layout. Added a Node regression test in `tests/test_webui_chat_interactions.js`; local Node execution and browser/live validation are pending.
 - Remaining validation: run the focused Integration config/API tests, then add the chat Configure UI for editing/resetting fields. Credential-binding mutation still has no API route; before introducing one, define process invalidation for every running variant of the affected Integration instance so no process continues with stale credentials.
 
 ### Slice A6: Additional built-in and direct HTTP/API Integration adapters
