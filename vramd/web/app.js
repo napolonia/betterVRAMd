@@ -1646,7 +1646,11 @@
           if (componentStatus) {
             const statusLabel = component.type === "tool"
               ? (componentStatus.status === "ready" ? "Component dependencies ready" : "Component dependencies blocked")
-              : (componentStatus.status === "ready" ? "Ready" : componentStatus.status === "missing" ? "Missing" : "Blocked");
+              : component.type === "integration"
+                ? (componentStatus.status === "ready" ? "Dependencies ready · process lazy" : "Dependencies blocked")
+                : component.type === "service"
+                  ? (componentStatus.status === "ready" ? "Running" : "Not running")
+                  : (componentStatus.status === "ready" ? "Ready" : componentStatus.status === "missing" ? "Missing" : "Blocked");
             detail.append(toolboxElement("small", "toolbox-component-readiness", statusLabel));
             const blockers = [];
             const collectBlockers = (item) => {
