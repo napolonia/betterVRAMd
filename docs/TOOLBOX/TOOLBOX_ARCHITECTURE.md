@@ -230,7 +230,7 @@ Each plugin package has one versioned, machine-readable UTF-8 JSON manifest. The
 - **Component inventory:** one root **components** array describing every Tool, Integration, and package-managed Service supplied by the package.
 - **Component identity:** a stable component identifier unique within the plugin, a component type (**tool**, **integration**, or **service**), human-readable name and non-empty description, and an explicit dependency array.
 - **Tool declarations:** a model-facing Tool identity and one or more individually identified actions. Each action declares its stable identifier, name, description, and permission/policy requirement identifiers.
-- **Integration declarations:** an implementation-neutral **integration_type** capability identifier. The manifest does not make MCP a component type or require an Integration to use MCP.
+- **Integration declarations:** an implementation-neutral **integration_type** capability identifier and a separate **adapter_type** implementation-strategy selector. The manifest does not make MCP a component type or require an Integration to use MCP. Supported adapter types are `builtin`, `http.api`, and `mcp.stdio`.
 - **Dependencies:** explicit references containing both **plugin_id** and **component_id**. Dependencies belong to individual components and may connect Tools, Integrations, and Services.
 
 A component with no dependencies declares an empty dependency array. References to components in the same plugin must resolve within the manifest. References to another plugin remain explicit external references for package-level dependency resolution; they must not be silently treated as local or discarded.
@@ -361,11 +361,13 @@ The application owns startup, dependency resolution, package runtime orchestrati
 
 The betterVRAMd Integration model is independent of any one connection protocol. A Tool depends on an Integration component through the declared component dependency contract; the application resolves the appropriate configured Integration instance and supplies the capability through the trusted Tool invocation path.
 
-The architecture supports three implementation strategies that may coexist:
+The architecture supports three implementation strategies that may coexist. The manifest's `adapter_type` selects one of these strategies; `integration_type` remains the capability identity and is never used as a transport selector.
 
-- **Built-in Integrations:** maintained by betterVRAMd for capabilities whose implementation and lifecycle should be controlled directly by the application.
-- **Direct HTTP/API Integrations:** connect to external services where a direct protocol is appropriate or no suitable MCP server exists.
-- **MCP-backed Integrations:** use betterVRAMd's native MCP adapter and server-connection subsystem to connect to MCP-compatible servers.
+- **`builtin` Integrations:** maintained by betterVRAMd for capabilities whose implementation and lifecycle should be controlled directly by the application.
+- **`http.api` Integrations:** connect to external services where a direct protocol is appropriate or no suitable MCP server exists.
+- **`mcp.stdio` Integrations:** use betterVRAMd's native MCP adapter and server-connection subsystem to connect to MCP-compatible servers.
+
+The application-owned adapter registry currently recognizes all three types. MCP STDIO is connected to its existing executable implementation. Built-in and direct HTTP/API are registered as adapter choices but do not yet have operation handlers; dispatch through either type fails closed. Legacy manifests that predate `adapter_type` retain the existing MCP behavior through a compatibility default. New non-MCP Integration declarations must state their adapter type explicitly.
 
 MCP is a native betterVRAMd capability, not a requirement imposed on plugins and not an installable plugin users must add to obtain MCP support. The MCP subsystem may be internally modular or plugin-like, but it is not thereby a user-installed plugin package. First-party and third-party plugins use the same betterVRAMd plugin contract; neither is required to implement or expose an MCP server.
 
@@ -378,6 +380,8 @@ Tools must not depend on the implementation strategy behind an Integration. For 
 MCP server capabilities are not exposed directly to the model as an uncontrolled collection of remote operations. The adapter maps discovered MCP capabilities into betterVRAMd's Integration and Tool model. The application wraps or maps operations through its own Tool definitions, so model-facing schemas, action invocation, availability, authorization, approval, and event handling remain governed by the same trusted application path used by built-in and direct-API-backed Tools.
 
 The MCP adapter is a connection and capability-translation boundary. It is not the plugin execution authority, Tool authorization service, or model-facing protocol. The model receives only the eligible betterVRAMd Tool definitions selected for its current chat, not raw server capabilities or Integration ownership details.
+
+The application-owned Integration adapter registry exposes a protocol-neutral invocation contract. Its current MCP registration wraps the existing MCP connection manager without changing process identity, configuration fingerprinting, leases, credential delivery, or shutdown. The generic `builtin` and `http.api` registrations intentionally have no executor yet. The existing manifest action mapping that names a remote MCP `tool` remains MCP-specific; a future non-MCP Tool must define an explicit bounded operation contract before an executor is added. In particular, `http.api` must not become an arbitrary method/URL/header/body request surface, and network-target/SSRF policy must be defined before HTTP execution is implemented.
 
 The first milestone includes backend MCP adapter and server-connection support, including mapping MCP capabilities into the betterVRAMd Integration/Tool model. The complete Toolbox UI for adding and managing MCP servers may follow later. Direct HTTP/API and built-in Integration paths are also required for the initial Tools. Additional connection mechanisms may be added without redesigning the Tool interface.
 
