@@ -50,7 +50,9 @@ def _function_with_argument(definitions, argument_name):
 def _stub_integration_instance_dispatch(api):
     api._resolve_tool_integration_instance = lambda **_kwargs: (None, object())
     api.integration_config_store = SimpleNamespace(
-        lease_instance=lambda *_args: nullcontext()
+        resolve_effective_config=lambda *_args, **_kwargs: {},
+        effective_config_fingerprint=lambda _config: "0" * 64,
+        lease_instance=lambda *_args: nullcontext(),
     )
 
 
