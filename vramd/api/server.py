@@ -9461,7 +9461,8 @@ class BetterVRAMdAPI:
                         "integration_plugin_id", "integration_component_id", "instance_id",
                     }
                     if integration_selections is not None and (
-                        not isinstance(integration_selections, list)
+                        conversation_id is not None
+                        or not isinstance(integration_selections, list)
                         or any(
                             not isinstance(item, dict)
                             or set(item) != selection_fields
@@ -9469,7 +9470,7 @@ class BetterVRAMdAPI:
                             for item in integration_selections
                         )
                     ):
-                        raise ApiRequestError(400, "integration_selections contains an invalid selection.")
+                        raise ApiRequestError(400, "integration_selections is valid only for New Chat and must contain complete selections.")
                     try:
                         if (
                             conversation_id is None and tool_component_ids is None
