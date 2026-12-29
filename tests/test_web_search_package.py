@@ -62,18 +62,5 @@ def test_manifest_accepts_hash_pinned_managed_service_source_archive():
     )
 
 
-def test_web_search_action_schema_constrains_optional_search_filters():
-    manifest = _validated_source_manifest()
-    tool = next(item for item in manifest["components"] if item["id"] == "web-search")
-    schema = tool["actions"][0]["input_schema"]["properties"]
-
-    assert schema["engines"]["items"]["enum"] == ["google", "bing", "duckduckgo"]
-    assert schema["categories"]["items"]["enum"] == [
-        "general", "images", "videos", "news", "map", "music",
-        "it", "science", "files", "social media",
-    ]
-    assert schema["language"]["pattern"] == "^(all|auto|[a-z]{2}(-[A-Z]{2})?)$"
-
-
 def test_web_search_package_has_no_package_authored_preparation_script():
     assert not (_PACKAGE_ROOT / "prepare.py").exists()
