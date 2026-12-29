@@ -199,6 +199,7 @@ def test_integration_bubblewrap_command_uses_shared_sandbox_base(tmp_path):
     assert "runpy.run_path(" in bootstrap[5]
     assert "__bettervramd_credentials__" in bootstrap[5]
     assert "announce_unix_credential_channel" in bootstrap[5]
+    assert bootstrap[5].index("announce_unix_credential_channel(credential_endpoint") < bootstrap[5].index("apply_seccomp_policy(")
     assert "sys.path[:] = [dependency_root, entrypoint_root, package_root, *base_sys_path]" in bootstrap[5]
     compile(bootstrap[5], "<integration-bootstrap>", "exec")
     assert str(spec.argv[0]) in bootstrap[8]
