@@ -462,9 +462,15 @@ def test_chat_overlay_dispatch_uses_isolated_connection_identities(
     assert [item[0] for item in calls] == [starts[0], starts[1], starts[0]]
     assert starts[0]["fingerprint"] != starts[1]["fingerprint"]
     assert starts[0]["instance_ref"] == starts[1]["instance_ref"] == ref
-    assert calls[0][1:] == ("web_search", {"query": "overlay identity"})
-    assert calls[1][1:] == ("web_search", {"query": "overlay identity"})
-    assert calls[2][1:] == ("web_search", {"query": "overlay identity"})
+    expected_arguments = {
+        "query": "overlay identity",
+        "engines": ["google"],
+        "language": "en",
+        "max_results": 10,
+    }
+    assert calls[0][1:] == ("web_search", expected_arguments)
+    assert calls[1][1:] == ("web_search", expected_arguments)
+    assert calls[2][1:] == ("web_search", expected_arguments)
     assert api.integration_config_store.usage_tracker.usage_count(ref) == 0
     assert api.integration_config_store.list_instances_for_component(
         catalog, INTEGRATION_REF
