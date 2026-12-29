@@ -6722,6 +6722,94 @@ def test_integration_instance_api_create_inspect_update_and_remove(api_server, t
     ).status == "unavailable"
 
 
+def test_integration_chat_config_overlay_api_reads_merges_and_resets_paths(
+    api_server, tmp_path, monkeypatch
+):
+    manager, api, base = api_server
+    _catalog, _tool_ref, _integration_ref, plugin_id, component_id = (
+        _configure_integration_instance_api(api, tmp_path, monkeypatch)
+    )
+    collection_url = base + "/v1/plugins/integrations/instances"
+    instance_url = collection_url + f"/{plugin_id}/{component_id}/personal"
+    created = request_json(
+        collection_url,
+        method="POST",
+        payload={
+            "plugin_id": plugin_id,
+            "component_id": component_id,
+            "instance_id": "personal",
+            "config": {
+                "region": "eu",
+                "headers": {"accept": "application/json", "language": "en"},
+            },
+        },
+    )
+    assert created[0] == 200
+    conversation = manager.conversation_database.create_conversation("Overlay API")
+    other_conversation = manager.conversation_database.create_conversation("Other overlay API")
+    overlay_url = instance_url + "/config-overlay?conversation_id=" + conversation["id"]
+
+    initial = request_json(overlay_url)
+    assert initial[0] == 200
+    assert initial[1]["data"]["overlay"] == {}
+    assert initial[1]["data"]["effective_config"] == {
+        "region": "eu",
+        "headers": {"accept": "application/json", "language": "en"},
+    }
+
+    saved = request_json(
+        instance_url + "/config-overlay",
+        method="PUT",
+        payload={
+            "conversation_id": conversation["id"],
+            "overlay": {"region": "us", "headers": {"language": "fr"}},
+        },
+    )
+    assert saved[0] == 200
+    assert saved[1]["data"]["overlay"] == {
+        "region": "us", "headers": {"language": "fr"}
+    }
+    assert saved[1]["data"]["effective_config"] == {
+        "region": "us",
+        "headers": {"accept": "application/json", "language": "fr"},
+    }
+
+    other = request_json(
+        instance_url + "/config-overlay?conversation_id=" + other_conversation["id"]
+    )
+    assert other[0] == 200
+    assert other[1]["data"]["overlay"] == {}
+    assert other[1]["data"]["effective_config"]["region"] == "eu"
+
+    path_reset = request_json(
+        instance_url + "/config-overlay",
+        method="DELETE",
+        payload={"conversation_id": conversation["id"], "path": ["headers", "language"]},
+    )
+    assert path_reset[0] == 200
+    assert path_reset[1]["data"]["cleared"] is True
+    assert path_reset[1]["data"]["effective_config"]["headers"] == {
+        "accept": "application/json", "language": "en"
+    }
+
+    whole_reset = request_json(
+        instance_url + "/config-overlay",
+        method="DELETE",
+        payload={"conversation_id": conversation["id"]},
+    )
+    assert whole_reset[0] == 200
+    assert whole_reset[1]["data"]["cleared"] is True
+    assert whole_reset[1]["data"]["effective_config"] == {
+        "region": "eu",
+        "headers": {"accept": "application/json", "language": "en"},
+    }
+
+    missing_chat = request_json(
+        instance_url + "/config-overlay?conversation_id=missing-chat"
+    )
+    assert missing_chat[0] == 404
+
+
 def test_integration_instance_api_enforces_manifest_cardinality_and_component_type(
     api_server, tmp_path, monkeypatch
 ):
