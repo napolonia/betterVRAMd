@@ -144,6 +144,26 @@ test("Toolbox Manage uses simple package rows with collapsible component auto-st
 });
 
 
+test("Toolbox Manage explains component readiness and package sandbox enforcement", () => {
+  assert.match(app, /api\("\/v1\/plugins\/components"\)/);
+  assert.match(app, /toolboxComponentStatuses/);
+  assert.match(app, /Dependencies ready/);
+  assert.match(app, /Dependencies blocked/);
+  assert.match(app, /Sandbox permissions/);
+  assert.match(app, /Enforced for this running package process/);
+  assert.match(app, /Not currently enforced:/);
+  assert.match(app, /CPU-time limits are not CPU quotas/);
+  assert.match(app, /Integration and Managed Service processes use separate application-owned policies/);
+});
+
+test("Toolbox Settings distinguishes selection eligibility from execution readiness", () => {
+  assert.match(app, /effective_global_selection_available/);
+  assert.match(app, /effective_global_available/);
+  assert.match(app, /Dependency details:/);
+  assert.match(app, /Execution readiness:/);
+  assert.match(app, /This Tool can be selected\. Its package runtime must start before actions can execute\./);
+});
+
 test("Toolbox Integrations lists installed components and creates schema-driven named connections", () => {
   assert.match(html, /id="toolbox-integrations-refresh"/);
   assert.match(html, /id="toolbox-integrations-status"/);
