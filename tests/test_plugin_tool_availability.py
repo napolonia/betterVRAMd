@@ -144,6 +144,7 @@ def test_review_exposes_effective_global_availability_and_dependency_diagnostics
     assert state["effective_global_available"] is False
     assert state["availability_reasons"] == [
         "dependencies_not_ready",
+        "integration_selection_not_ready",
         "runtime_not_ready",
     ]
 
