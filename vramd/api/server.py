@@ -8179,8 +8179,17 @@ class BetterVRAMdAPI:
                                     or integration_resolution.component.component_type != "integration"
                                 ):
                                     continue
-                                records = owner.integration_config_store.list_instances_for_component(
-                                    catalog, integration_ref
+                                # A Tool may declare an Integration dependency whose
+                                # Service graph is currently blocked. Keep the selection
+                                # overview readable in that state; resolving the selection
+                                # itself reports "blocked" without validating unusable
+                                # persisted instances against a non-ready catalog.
+                                records = (
+                                    owner.integration_config_store.list_instances_for_component(
+                                        catalog, integration_ref
+                                    )
+                                    if integration_resolution.status == "ready"
+                                    else ()
                                 )
                                 instances = [{
                                     "instance_id": record.instance.ref.instance_id,
