@@ -6447,7 +6447,10 @@ def test_component_plugin_start_connects_the_selected_integration_before_reporti
             ("stop", plugin_id, component_id)
         )
     )
-    api._resolve_tool_integration_instance = lambda **_kwargs: (object(), instance_ref)
+    resolver_calls = []
+    api._resolve_tool_integration_instance = lambda **kwargs: (
+        resolver_calls.append(kwargs) or (object(), instance_ref)
+    )
     api._resolve_installed_plugin_manifest = lambda _plugin_id: {
         "components": [{
             "id": "searxng-mcp", "type": "integration",
@@ -6491,7 +6494,18 @@ def test_component_plugin_start_connects_the_selected_integration_before_reporti
         lambda _registry, _root: SimpleNamespace(plugins=[installed]),
     )
 
-    result = api.start_plugin_components("web.search")
+    result = api.start_plugin_components(
+        "web.search",
+        tool_component_ids=["web-search"],
+        conversation_id="chat-1",
+        integration_selections=[{
+            "tool_plugin_id": "web.search",
+            "tool_component_id": "web-search",
+            "integration_plugin_id": "web.search",
+            "integration_component_id": "searxng-mcp",
+            "instance_id": "default",
+        }],
+    )
 
     assert result["state"] == "running"
     assert result["components"] == [{
@@ -6502,6 +6516,8 @@ def test_component_plugin_start_connects_the_selected_integration_before_reporti
         "instance_id": "default",
     }]
     assert service_calls == [("start", "web.search", "searxng-mcp")]
+    assert resolver_calls[0]["conversation_id"] == "chat-1"
+    assert resolver_calls[0]["instance_override_id"] == "default"
     assert len(calls) == 1
     assert calls[0][0] == "connect"
     assert calls[0][1] == ("web.search", "searxng-mcp")
