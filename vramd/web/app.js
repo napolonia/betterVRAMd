@@ -2418,7 +2418,7 @@
       Boolean(toolboxPluginPreferences[tool.plugin_id]?.[tool.component_id])
     ).length;
     if (status) status.textContent = enabledCount + " of " + toolboxSettingsRows.length
-      + " Tools are globally enabled and dependency-ready · " + autoStartCount + " marked for Auto-start"
+      + " Tools are globally enabled and eligible for chat selection · " + autoStartCount + " marked for Auto-start"
       + (toolboxAutoStartEnabled ? " · master switch on" : " · master switch off");
     for (const tool of toolboxSettingsRows) {
       const details = toolboxElement("details", "toolbox-settings-tool");
@@ -2533,8 +2533,14 @@
         details.append(toolboxElement("p", "muted compact",
           "Dependency details: " + dependencyLines.join(" | ")));
       }
+      if (tool.activation_ready && !tool.dependencies_ready) {
+        details.append(toolboxElement("p", "muted compact",
+          "The required Service can be started by enabling this Tool in a chat. Starting it requires confirmation."));
+      }
       const selectionReasons = (tool.availability_reasons || []).filter((reason) =>
-        reason !== "runtime_not_ready" && reason !== "integration_selection_not_ready"
+        reason !== "runtime_not_ready"
+        && reason !== "integration_selection_not_ready"
+        && !(reason === "dependencies_not_ready" && tool.activation_ready)
       );
       if (selectionReasons.length) {
         const reasonText = selectionReasons.map((reason) => ({
@@ -2550,7 +2556,7 @@
       } else if (tool.integration_selection_required && tool.integration_selection_status === "unavailable") {
         details.append(toolboxElement("p", "toolbox-warning",
           "No enabled, valid Integration connection is available. Create or enable one in Toolbox → Integrations."));
-      } else if (tool.integration_selection_required && tool.integration_selection_status === "blocked") {
+      } else if (tool.integration_selection_required && tool.integration_selection_status === "blocked" && !tool.activation_ready) {
         details.append(toolboxElement("p", "toolbox-warning",
           "Integration selection is blocked until its component dependencies are ready. See the dependency details above."));
       }
@@ -2871,10 +2877,10 @@
   function renderChatToolSelector() {
     const listIds = ["chat-tools-list", "chat-config-tools-summary"];
     const status = byId("chat-tools-status");
-    const globallyAvailable = chatToolRows.filter((tool) => tool.global_enabled && tool.dependencies_ready);
+    const globallyAvailable = chatToolRows.filter((tool) => tool.global_enabled && (tool.dependencies_ready || tool.activation_ready));
     if (status) {
       status.textContent = chatToolRows.length
-        ? globallyAvailable.length + " of " + chatToolRows.length + " installed Tools are globally enabled and dependency-ready. Select which this chat can use."
+        ? globallyAvailable.length + " of " + chatToolRows.length + " installed Tools are globally enabled and eligible for chat selection. Select which this chat can use."
         : "No installed Tools are currently available.";
     }
     for (const id of listIds) {
@@ -2898,7 +2904,7 @@
         const pending = !activeConversationId ? pendingNewChatToolOverrides.get(key) : undefined;
         const runtime = toolboxRuntime.plugins?.[tool.plugin_id] || {state: "stopped"};
         const runtimeRunning = runtime.state === "running";
-        const canStart = Boolean(tool.global_enabled && tool.dependencies_ready);
+        const canStart = Boolean(tool.global_enabled && (tool.dependencies_ready || tool.activation_ready));
         const checked = activeConversationId
           ? Boolean(tool.chat_active)
           : pending === true;
@@ -2918,7 +2924,7 @@
         const detail = document.createElement("small");
         detail.textContent = (tool.plugin_name || tool.plugin_id)
           + (!tool.global_enabled ? " · disabled in Toolbox" : "")
-          + (!tool.dependencies_ready ? " · component dependencies not ready" : "")
+          + (!tool.dependencies_ready ? (tool.activation_ready ? " · enabling starts required Service dependencies" : " · component dependencies not ready") : "")
           + (tool.integration_selection_status === "selection_required"
             ? " · Integration connection needs selection"
             : tool.integration_selection_status === "unavailable"
@@ -3495,7 +3501,7 @@
         item.plugin_id === input.dataset.pluginId && item.component_id === input.dataset.componentId
       );
       const runtime = toolboxRuntime.plugins?.[input.dataset.pluginId] || {state: "stopped"};
-      if (tool && tool.global_enabled && tool.dependencies_ready && runtime.state !== "running") {
+      if (tool && tool.global_enabled && (tool.dependencies_ready || tool.activation_ready) && runtime.state !== "running") {
         void startPluginForChatTool(input.dataset.pluginId, input.dataset.componentId, input);
         return;
       }
