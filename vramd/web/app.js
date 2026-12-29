@@ -1704,7 +1704,8 @@
         policyDetails.append(toolboxElement("p", "muted compact",
           "This policy applies to the package-level Tool runtime. Integration and Managed Service processes use separate application-owned policies."));
         card.append(policyDetails);
-      } else if (components.some((component) => component.type === "integration" || component.type === "service")) {
+      } else if (Array.isArray(manifest.components)
+        && manifest.components.some((component) => component.type === "integration" || component.type === "service")) {
         card.append(toolboxElement("p", "muted compact",
           "No package-level Tool runtime. Integration processes use read-only package/provider mounts, allowlisted configuration and endpoint variables, and receive network access only when a Service endpoint dependency is present. Managed Services use read-only source with private data/configuration access and network access. These processes have separate application-owned policies; no resource caps are currently configured."));
       }
