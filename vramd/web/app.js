@@ -2359,7 +2359,7 @@
       return;
     }
     const renderedPluginSettings = new Set();
-    const enabledCount = toolboxSettingsRows.filter((tool) => tool.effective_global_available === true).length;
+    const enabledCount = toolboxSettingsRows.filter((tool) => tool.effective_global_selection_available === true).length;
     const autoStartCount = toolboxSettingsRows.filter((tool) =>
       Boolean(toolboxPluginPreferences[tool.plugin_id]?.[tool.component_id])
     ).length;
@@ -2377,7 +2377,7 @@
         toolboxElement("small", "", (tool.plugin_name || tool.plugin_id) + " · " + tool.component_id)
       );
       const stateLabel = !tool.global_enabled ? "Disabled globally"
-        : (tool.effective_global_available ? "Eligible for chat selection" : "Not currently eligible");
+        : (tool.effective_global_selection_available ? "Eligible for chat selection" : "Blocked from chat selection");
       const state = toolboxElement("span", "toolbox-settings-tool-state", stateLabel);
       summary.append(identity, state);
       details.append(summary);
@@ -2453,7 +2453,7 @@
         "Global switch: " + (tool.global_enabled ? "on" : "off")
           + " · Dependencies and connection selection: " + (tool.dependencies_ready ? "ready" : "blocked")
           + " · Package runtime: " + runtimeReadiness
-          + " · Effective global eligibility: " + (tool.effective_global_available ? "eligible" : "blocked")));
+          + " · Execution readiness: " + (tool.effective_global_available ? "ready" : "blocked")));
       const describeDependency = (item, depth = 0) => {
         const parts = [
           (item.name || item.component_id || "Dependency") + ": " + (item.status || "unknown"),
@@ -2471,14 +2471,17 @@
         details.append(toolboxElement("p", "muted compact",
           "Dependency details: " + dependencyLines.join(" | ")));
       }
-      if (tool.availability_reasons?.length) {
-        const reasonText = tool.availability_reasons.map((reason) => ({
+      const selectionReasons = (tool.availability_reasons || []).filter((reason) => reason !== "runtime_not_ready");
+      if (selectionReasons.length) {
+        const reasonText = selectionReasons.map((reason) => ({
           globally_disabled: "global availability is off",
           disabled_in_chat: "disabled in this chat",
           dependencies_not_ready: "dependencies or required Integration selection are blocked",
-          runtime_not_ready: "the package runtime is not ready",
         }[reason] || reason.replaceAll("_", " "))).join("; ");
-        details.append(toolboxElement("p", "toolbox-warning", "Not currently eligible: " + reasonText + "."));
+        details.append(toolboxElement("p", "toolbox-warning", "Not eligible for chat selection: " + reasonText + "."));
+      } else if (tool.runtime_required && !tool.runtime_ready) {
+        details.append(toolboxElement("p", "muted compact",
+          "This Tool can be selected. Its package runtime must start before actions can execute."));
       }
       if (tool.runtime_required) {
         details.append(toolboxElement("p", "muted compact",
