@@ -254,3 +254,12 @@ WebUI operations use a shared custom popup for live progress and success or fail
 The session-only Activity panel lists in-progress operations and the last 20 finished results. Results can be reopened, and Clear finished removes completed entries without affecting active operations. Activity history is not persisted to the database.
 
 Implementation: commits `86d962b` and `302e106` on `vmm-sleep-wake`.
+
+
+## 13. Refactor the text - WebUI
+
+**Scope:** betterVRAMd - WebUI
+**Status:** To be implemented
+
+WebUI needs much less text, if one thing needs explanation it should be made available in a better visual way.
+Too much text is not a good thing.
