@@ -2634,13 +2634,16 @@ class BetterVRAMdAPI:
         return catalog, component, component_ref, integration_type, cardinality
 
     @staticmethod
-    def _integration_instance_api_data(record) -> dict[str, Any]:
-        """Return non-secret instance data; credential bindings never leave the store."""
+    def _integration_instance_api_data(
+        record, *, adapter_type: str = "mcp.stdio"
+    ) -> dict[str, Any]:
+        """Return non-secret instance data and its declared adapter type."""
         return {
             "plugin_id": record.instance.ref.component.plugin_id,
             "component_id": record.instance.ref.component.component_id,
             "instance_id": record.instance.ref.instance_id,
             "integration_type": record.instance.integration_type,
+            "adapter_type": adapter_type,
             "enabled": record.instance.enabled,
             "config": dict(record.config),
             "config_valid": record.config_valid,
@@ -8207,7 +8210,9 @@ class BetterVRAMdAPI:
                             if resolution is None:
                                 continue
                             records.extend(
-                                owner._integration_instance_api_data(record)
+                                owner._integration_instance_api_data(
+                                    record, adapter_type=resolution.component.adapter_type or "mcp.stdio"
+                                )
                                 for record in owner.integration_config_store.list_instances_for_component(
                                     catalog, resolution.component.ref
                                 )
@@ -8293,6 +8298,8 @@ class BetterVRAMdAPI:
                                         "plugin_id": integration_ref.plugin_id,
                                         "component_id": integration_ref.component_id,
                                         "name": integration_resolution.component.component_name,
+                                        "integration_type": integration_resolution.component.integration_type,
+                                        "adapter_type": integration_resolution.component.adapter_type or "mcp.stdio",
                                         "status": integration_resolution.status,
                                         "error": integration_resolution.error,
                                     },
@@ -8322,7 +8329,7 @@ class BetterVRAMdAPI:
                     except ConversationNotFoundError as exc:
                         raise ApiRequestError(404, "Conversation not found.") from exc
                     try:
-                        catalog, _component, component_ref, _type, _cardinality = (
+                        catalog, component, component_ref, _type, _cardinality = (
                             owner._integration_instance_component(plugin_id, component_id)
                         )
                         ref = IntegrationInstanceRef(component_ref, instance_id)
@@ -8368,7 +8375,9 @@ class BetterVRAMdAPI:
                             raise IntegrationConfigError(
                                 "instance_not_found", "Integration instance was not found."
                             )
-                        return {"data": owner._integration_instance_api_data(record)}
+                        return {"data": owner._integration_instance_api_data(
+                            record, adapter_type=component.get("adapter_type", "mcp.stdio")
+                        )}
                     except (IntegrationConfigError, IntegrationInUseError) as exc:
                         owner._raise_integration_instance_api_error(exc)
                 if path == "/v1/plugins/settings":
@@ -8730,7 +8739,7 @@ class BetterVRAMdAPI:
                     if type(enabled) is not bool:
                         raise ApiRequestError(400, "'enabled' must be a boolean.")
                     try:
-                        catalog, _component, component_ref, integration_type, cardinality = (
+                        catalog, component, component_ref, integration_type, cardinality = (
                             owner._integration_instance_component(
                                 payload["plugin_id"], payload["component_id"]
                             )
@@ -8755,7 +8764,9 @@ class BetterVRAMdAPI:
                             catalog, ref, integration_type, config=config, enabled=enabled,
                             max_instances_for_component=1 if cardinality == "single" else None,
                         )
-                        return {"data": owner._integration_instance_api_data(stored)}
+                        return {"data": owner._integration_instance_api_data(
+                            stored, adapter_type=component.get("adapter_type", "mcp.stdio")
+                        )}
                     except (IntegrationConfigError, IntegrationInUseError) as exc:
                         owner._raise_integration_instance_api_error(exc)
                 if path == "/v1/plugins/integrations/selections":
@@ -10663,7 +10674,7 @@ class BetterVRAMdAPI:
                     if type(payload["enabled"]) is not bool:
                         raise ApiRequestError(400, "'enabled' must be a boolean.")
                     try:
-                        catalog, _component, component_ref, integration_type, cardinality = (
+                        catalog, component, component_ref, integration_type, cardinality = (
                             owner._integration_instance_component(plugin_id, component_id)
                         )
                         records = owner.integration_config_store.list_instances_for_component(
@@ -10687,7 +10698,9 @@ class BetterVRAMdAPI:
                             catalog, ref, integration_type,
                             config=payload["config"], enabled=payload["enabled"],
                         )
-                        return {"data": owner._integration_instance_api_data(stored)}
+                        return {"data": owner._integration_instance_api_data(
+                            stored, adapter_type=component.get("adapter_type", "mcp.stdio")
+                        )}
                     except (IntegrationConfigError, IntegrationInUseError) as exc:
                         owner._raise_integration_instance_api_error(exc)
                 if path.startswith("/v1/plugins/") and path.endswith("/package"):
