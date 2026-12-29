@@ -227,6 +227,13 @@ class IntegrationConnectionManager:
             ) from exc
 
     def stop(self, plugin_id, component_id, *, instance_ref=None, config_fingerprint=None) -> None:
+        if instance_ref is not None and (
+            not isinstance(instance_ref, IntegrationInstanceRef)
+            or instance_ref.component != ComponentRef(plugin_id, component_id)
+        ):
+            raise IntegrationConnectionError(
+                "Integration instance reference does not match the connection component."
+            )
         with self._lock:
             keys = [
                 key for key in self._connections
