@@ -5987,7 +5987,11 @@ def test_application_startup_autostarts_each_eligible_plugin_once_and_continues_
 
     api.start_auto_start_tools()
 
-    assert runtime.started == [\n        ("first.plugin", ["first.tool", "second.tool"]),\n        ("failing.plugin", ["failing.tool"]),\n        ("last.plugin", ["last.tool"]),\n    ]
+    assert runtime.started == [
+        ("first.plugin", ["first.tool", "second.tool"]),
+        ("failing.plugin", ["failing.tool"]),
+        ("last.plugin", ["last.tool"]),
+    ]
 
 
 def test_application_startup_skips_plugins_when_global_autostart_is_disabled(api_server, monkeypatch):
