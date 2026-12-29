@@ -1713,7 +1713,7 @@
       } else if (Array.isArray(manifest.components)
         && manifest.components.some((component) => component.type === "integration" || component.type === "service")) {
         card.append(toolboxElement("p", "muted compact",
-          "No package-level Tool runtime. Integration processes use read-only package/provider mounts, allowlisted configuration and endpoint variables, and receive network access only when a Service endpoint dependency is present. Managed Services use read-only source with private data/configuration access and network access. These processes have separate application-owned policies; no resource caps are currently configured."));
+          "No package-level Tool runtime. Integration processes use read-only package/provider mounts, allowlisted configuration and endpoint variables, and receive network access only when a Service endpoint dependency is present. Managed Services use read-only source with private data/configuration access and network access. Both deny child-process execution and have separate application-owned policies; no resource caps are currently configured."));
       }
       if (runtime.failure || runtime.cleanup_pending) card.append(toolboxElement("p", "toolbox-plugin-error", runtime.failure || "Process cleanup is pending."));
       list.append(card);
