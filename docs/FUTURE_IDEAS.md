@@ -261,5 +261,5 @@ Implementation: commits `86d962b` and `302e106` on `vmm-sleep-wake`.
 **Scope:** betterVRAMd - WebUI
 **Status:** To be implemented
 
-WebUI needs much less text, if one thing needs explanation it should be made available in a better visual way.
+WebUI needs much less text explanations, if one thing needs explanation it should be made available in a better visual way hidden until the user needs it.
 Too much text is not a good thing.
