@@ -6434,11 +6434,13 @@ def test_component_plugin_start_connects_the_selected_integration_before_reporti
     service_calls = []
     lifecycle_calls = []
     startup_order = []
+    def start_runtime(plugin_id):
+        lifecycle_calls.append(("runtime_start", plugin_id))
+        startup_order.append("tool_runtime")
+        return {"plugin_id": plugin_id, "state": "running", "pid": 4321}
+
     api.plugin_runtime_service = SimpleNamespace(
-        start=lambda plugin_id: (
-            (lifecycle_calls.append(("runtime_start", plugin_id)), startup_order.append("tool_runtime"))
-            or {"plugin_id": plugin_id, "state": "running", "pid": 4321}
-        ),
+        start=start_runtime,
         stop=lambda plugin_id: (
             lifecycle_calls.append(("runtime_stop", plugin_id))
             or {"plugin_id": plugin_id, "state": "stopped"}
@@ -6447,18 +6449,21 @@ def test_component_plugin_start_connects_the_selected_integration_before_reporti
     instance_ref = IntegrationInstanceRef(
         ComponentRef("web.search", "searxng-mcp"), "default"
     )
+    def connect_integration(*args, **kwargs):
+        calls.append(("connect", args, kwargs))
+        startup_order.append("integration")
+        return SimpleNamespace(tools=[{"name": "web_search"}]), True
+
+    def start_service(plugin_id, component_id, *_identity):
+        service_calls.append(("start", plugin_id, component_id))
+        startup_order.append("service")
+        return {}
+
     api.integration_connections = SimpleNamespace(
-        connect_with_status=lambda *args, **kwargs: (
-            (calls.append(("connect", args, kwargs)), startup_order.append("integration"))
-            or (SimpleNamespace(tools=[{"name": "web_search"}]), True)
-        ),
+        connect_with_status=connect_integration,
         stop=lambda *args, **kwargs: calls.append(("stop", args, kwargs)),
     )
-    api.start_integration_service_dependencies = (
-        lambda plugin_id, component_id, *_identity: (
-            (service_calls.append(("start", plugin_id, component_id)), startup_order.append("service")) or {}
-        )
-    )
+    api.start_integration_service_dependencies = start_service
     api.stop_integration_service_dependencies = (
         lambda plugin_id, component_id, *_identity: service_calls.append(
             ("stop", plugin_id, component_id)
