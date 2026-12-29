@@ -2579,6 +2579,7 @@ class BetterVRAMdAPI:
             started = set()
             self._component_plugins_started = started
         started.add(plugin_id)
+        service_consumers.update(service_targets)
         getattr(self, "_component_plugin_start_failures", {}).pop(plugin_id, None)
         return {
             "plugin_id": plugin_id,
