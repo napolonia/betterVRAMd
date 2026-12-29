@@ -2483,22 +2483,15 @@ class BetterVRAMdAPI:
                     fingerprint = self.integration_config_store.effective_config_fingerprint(
                         effective_config
                     )
-                    was_connected = self.integration_connections.is_connected(
-                        target_plugin,
-                        target_component,
-                        instance_ref=instance_ref,
-                        config=effective_config,
-                        config_fingerprint=fingerprint,
-                    )
                     with self.integration_config_store.lease_instance(catalog, instance_ref):
-                        connection = self.integration_connections.connect(
+                        connection, created = self.integration_connections.connect_with_status(
                             target_plugin,
                             target_component,
                             instance_ref=instance_ref,
                             config=effective_config,
                             config_fingerprint=fingerprint,
                         )
-                    if not was_connected:
+                    if created:
                         started_connections.append(
                             (target_plugin, target_component, instance_ref, fingerprint)
                         )
