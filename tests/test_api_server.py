@@ -6129,6 +6129,7 @@ def test_api_launches_integration_after_service_and_injects_provider_endpoint(
         "web.search", "searxng-mcp", instance_ref, effective_config, fingerprint
     )
 
+    assert f"web.search/searxng-mcp/primary/{fingerprint}" in api._managed_integration_processes
     assert process.poll() is None
     assert launcher.environment == {
         "BETTER_VRAMD_INTEGRATION_CONFIG": (
