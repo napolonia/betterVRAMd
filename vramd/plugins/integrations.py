@@ -74,11 +74,14 @@ def _validate_instance(instance: IntegrationInstance) -> None:
 def validate_integration_instances(
     catalog: ComponentCatalog,
     instances: Iterable[IntegrationInstance],
+    *,
+    require_ready: bool = True,
 ) -> tuple[IntegrationInstance, ...]:
-    """Validate and return a deterministic snapshot of configured instances.
+    """Validate a deterministic snapshot of configured Integration instances.
 
-    Every instance belongs to an installed Integration component that is
-    graph-ready. Multiple instances may belong to the same component.
+    Execution callers require a graph-ready component. Configuration-management
+    callers may validate an enabled component while its dependencies are stopped;
+    that does not make the instance eligible for dispatch.
     """
     if not isinstance(catalog, ComponentCatalog):
         raise IntegrationError("catalog must be a ComponentCatalog")
@@ -92,8 +95,10 @@ def validate_integration_instances(
             raise IntegrationError("instance references an unknown Integration component")
         if resolution.component.integration_type != instance.integration_type:
             raise IntegrationError("instance integration_type does not match its component")
-        if resolution.status != "ready":
-            raise IntegrationError("Integration component must be enabled and dependency-ready")
+        if not resolution.enabled:
+            raise IntegrationError("Integration component must be enabled")
+        if require_ready and resolution.status != "ready":
+            raise IntegrationError("Integration component must be dependency-ready")
         records[instance.ref] = instance
     return tuple(records[ref] for ref in sorted(records))
 
@@ -129,18 +134,24 @@ def resolve_integration_selection(
         raise IntegrationError("unknown Integration component")
     if integration not in tool_resolution.component.dependencies:
         raise IntegrationError("Integration is not a declared dependency of this Tool")
-    if tool_resolution.status != "ready":
-        return IntegrationSelection(tool, integration, "blocked", error="tool_not_ready")
-    if integration_resolution.status != "ready":
-        return IntegrationSelection(tool, integration, "blocked", error="integration_not_ready")
-
-    snapshot = validate_integration_instances(catalog, instances)
+    snapshot = validate_integration_instances(catalog, instances, require_ready=False)
     candidates = tuple(
         item.ref for item in snapshot
         if item.ref.component == integration and item.enabled
     )
     requested = chat_override if chat_override is not None else global_selection
     source = "chat" if chat_override is not None else ("global" if global_selection is not None else None)
+
+    if not tool_resolution.enabled:
+        return IntegrationSelection(tool, integration, "blocked", candidates=candidates, error="tool_disabled")
+    if not integration_resolution.enabled:
+        return IntegrationSelection(tool, integration, "blocked", candidates=candidates, error="integration_disabled")
+    if tool_resolution.status != "ready" or integration_resolution.status != "ready":
+        selected = requested if requested in candidates else None
+        error = "tool_not_ready" if tool_resolution.status != "ready" else "integration_not_ready"
+        return IntegrationSelection(
+            tool, integration, "blocked", selected, candidates, source, error
+        )
 
     if requested is not None:
         if requested.component != integration or requested not in candidates:
