@@ -1542,14 +1542,14 @@ def test_web_search_model_tool_dispatch_uses_trusted_chat_and_integration_path(
             "functional_test_mode": False,
         }
 
-    bound_instances = []
     calls = []
 
-    def bind_instance(plugin_id, component_id, instance_ref):
-        bound_instances.append((plugin_id, component_id, instance_ref))
-
-    def call_tool(plugin_id, component_id, tool_name, arguments, *, instance_ref):
-        assert bound_instances == [(plugin_id, component_id, instance_ref)]
+    def call_tool(
+        plugin_id, component_id, tool_name, arguments, *,
+        instance_ref, config, config_fingerprint,
+    ):
+        assert config == {}
+        assert config_fingerprint == "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
         assert api.integration_config_store.usage_tracker.usage_count(instance_ref) == 1
         calls.append((plugin_id, component_id, tool_name, arguments, instance_ref))
         return {
@@ -1559,10 +1559,7 @@ def test_web_search_model_tool_dispatch_uses_trusted_chat_and_integration_path(
             ],
         }
 
-    api.integration_connections = SimpleNamespace(
-        bind_instance=bind_instance,
-        call_tool=call_tool,
-    )
+    api.integration_connections = SimpleNamespace(call_tool=call_tool)
 
     outcomes = api.dispatch_model_tool_calls(
         request_id,
