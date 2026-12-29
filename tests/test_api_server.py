@@ -6290,8 +6290,20 @@ def test_component_plugin_start_defers_selected_integration_until_tool_dispatch(
     api.plugin_registry = object()
     api.plugin_root = tmp_path
     calls = []
+    service_calls = []
     api.integration_connections = SimpleNamespace(
-        connect=lambda plugin_id, component_id: calls.append((plugin_id, component_id))
+        connect=lambda plugin_id, component_id: calls.append(("connect", plugin_id, component_id)),
+        stop=lambda plugin_id, component_id: calls.append(("stop", plugin_id, component_id)),
+    )
+    api.start_integration_service_dependencies = (
+        lambda plugin_id, component_id, *_identity: (
+            service_calls.append(("start", plugin_id, component_id)) or {}
+        )
+    )
+    api.stop_integration_service_dependencies = (
+        lambda plugin_id, component_id, *_identity: service_calls.append(
+            ("stop", plugin_id, component_id)
+        )
     )
     manifest = {
         "plugin": {"id": "web.search"},
@@ -6325,7 +6337,10 @@ def test_component_plugin_start_defers_selected_integration_until_tool_dispatch(
 
     result = api.start_plugin_components("web.search")
 
+    # Package activation starts its required Service, but the selected
+    # Integration process remains lazy until an authorized Tool dispatch.
     assert calls == []
+    assert service_calls == [("start", "web.search", "searxng-mcp")]
     assert result["state"] == "running"
     assert result["components"] == [{
         "plugin_id": "web.search",
@@ -6333,6 +6348,14 @@ def test_component_plugin_start_defers_selected_integration_until_tool_dispatch(
         "state": "ready",
         "activation": "on_demand",
     }]
+
+    stopped = api.stop_plugin_components("web.search")
+    assert stopped["state"] == "stopped"
+    assert calls == [("stop", "web.search", "searxng-mcp")]
+    assert service_calls == [
+        ("start", "web.search", "searxng-mcp"),
+        ("stop", "web.search", "searxng-mcp"),
+    ]
 
 
 def test_component_plugin_start_does_not_prestart_unselected_integrations(monkeypatch, tmp_path):
@@ -6344,6 +6367,8 @@ def test_component_plugin_start_does_not_prestart_unselected_integrations(monkey
         connect=lambda *_args, **_kwargs: calls.append("unexpected connect"),
         stop=lambda *_args, **_kwargs: calls.append("unexpected stop"),
     )
+    api.start_integration_service_dependencies = lambda *_args, **_kwargs: {}
+    api.stop_integration_service_dependencies = lambda *_args, **_kwargs: None
     manifest = {
         "components": [
             {"id": "tool", "type": "tool", "actions": [
