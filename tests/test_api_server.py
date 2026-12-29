@@ -6128,6 +6128,14 @@ def test_api_launches_integration_after_service_and_injects_provider_endpoint(
     )
     api.plugin_credential_store = object()
     api._build_integration_component_catalog = lambda: object()
+    api.integration_config_store.list_instances_for_component = (
+        lambda _catalog, _component: (
+            SimpleNamespace(
+                instance=SimpleNamespace(ref=instance_ref),
+                credential_bindings=(("api_token", "opaque-reference"),),
+            ),
+        )
+    )
     api.integration_config_store.resolve_credentials = (
         lambda _catalog, ref, _store: ResolvedIntegrationCredentials(
             {"api_token": bytearray(b"private-smoke-secret")},
