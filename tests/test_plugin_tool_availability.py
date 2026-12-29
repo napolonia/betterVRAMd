@@ -143,6 +143,35 @@ def test_review_exposes_effective_global_availability_and_dependency_diagnostics
     ]
 
 
+def test_unresolved_integration_selection_blocks_execution_not_chat_selection(tmp_path):
+    service = ToolAvailabilityService(
+        ToolAvailabilityStore(tmp_path / "availability.sqlite3"),
+        lambda _plugin: _manifest(
+            dependencies=[{"plugin_id": "integration.plugin", "component_id": "search"}]
+        ),
+        dependency_review=lambda *_args: {
+            "ready": True,
+            "selection_ready": False,
+            "selection_required": True,
+            "details": [{
+                "type": "integration",
+                "status": "ready",
+                "selection": {"status": "selection_required"},
+                "blockers": [],
+            }],
+        },
+        runtime_ready=lambda *_args: True,
+    )
+    state = service.set_global("sample.plugin", "sample.tool", True)
+
+    assert state["dependencies_ready"] is True
+    assert state["integration_selection_required"] is True
+    assert state["integration_selection_ready"] is False
+    assert state["effective_global_selection_available"] is True
+    assert state["effective_global_available"] is False
+    assert "integration_selection_not_ready" in state["availability_reasons"]
+
+
 def test_dependency_review_failure_fails_closed(tmp_path):
     service = ToolAvailabilityService(
         ToolAvailabilityStore(tmp_path / "availability.sqlite3"),
