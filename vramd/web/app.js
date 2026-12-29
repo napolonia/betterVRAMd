@@ -3539,9 +3539,10 @@
     try {
       await api("/v1/plugins/" + encodeURIComponent(pluginId) + "/start", {
         method: "POST",
-        body: JSON.stringify(activeConversationId
-          ? {conversation_id: activeConversationId}
-          : {}),
+        body: JSON.stringify({
+          tool_component_ids: [componentId],
+          ...(activeConversationId ? {conversation_id: activeConversationId} : {}),
+        }),
       });
       if (activeConversationId) {
         await api("/v1/plugins/tools/availability", {
