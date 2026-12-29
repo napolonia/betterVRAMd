@@ -144,7 +144,7 @@ test("Toolbox Manage uses simple package rows with collapsible component auto-st
 });
 
 
-test("Toolbox Manage explains component readiness and package sandbox enforcement", () => {
+test("Toolbox Manage explains component readiness and per-component sandbox policies", () => {
   assert.match(app, /api\("\/v1\/plugins\/components"\)/);
   assert.match(app, /toolboxComponentStatuses/);
   assert.match(app, /Component dependencies ready/);
@@ -156,8 +156,14 @@ test("Toolbox Manage explains component readiness and package sandbox enforcemen
   assert.match(app, /Policy source: the application-owned restrictive default/);
   assert.match(app, /CPU-time limits are not CPU quotas/);
   assert.match(app, /Dependencies ready · process lazy/);
-  assert.match(app, /Integration and Managed Service processes use separate application-owned policies/);
-  assert.match(app, /These are launch policies, not proof that a process is active/);
+  assert.match(app, /toolbox-component-sandbox/);
+  assert.match(app, /Launch policy for this Integration/);
+  assert.match(app, /does not expose whether an Integration process is currently alive/);
+  assert.match(app, /Filesystem: installed package and selected Python provider environment are read-only/);
+  assert.match(app, /Network access: /);
+  assert.match(app, /Enforced for this running Service process/);
+  assert.match(app, /private data and configuration directories are read\/write/);
+  assert.match(app, /No resource limits are configured/);
 });
 
 test("Toolbox Settings distinguishes selection eligibility from execution readiness", () => {
