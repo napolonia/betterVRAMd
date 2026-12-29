@@ -6582,7 +6582,7 @@ def test_managed_logs_api_does_not_follow_symlinked_log_files(api_server, tmp_pa
     assert status == 404
 
 
-def _configure_integration_instance_api(api, tmp_path, monkeypatch, *, cardinality="multiple", blocked=False):
+def _configure_integration_instance_api(api, tmp_path, monkeypatch, *, cardinality="multiple", blocked=False, config_schema=None):
     plugin_id = "sample.plugin"
     integration_id = "search"
     tool_id = "web-search"
@@ -6598,6 +6598,7 @@ def _configure_integration_instance_api(api, tmp_path, monkeypatch, *, cardinali
             "name": "Search Integration",
             "description": "Integration API fixture",
             "integration_type": "mcp.stdio",
+            "config_schema": config_schema or {},
             "dependencies": dependency,
             "provides": [{
                 "id": "sample.search",
@@ -6727,7 +6728,24 @@ def test_integration_chat_config_overlay_api_reads_merges_and_resets_paths(
 ):
     manager, api, base = api_server
     _catalog, _tool_ref, _integration_ref, plugin_id, component_id = (
-        _configure_integration_instance_api(api, tmp_path, monkeypatch)
+        _configure_integration_instance_api(
+            api, tmp_path, monkeypatch,
+            config_schema={
+                "type": "object",
+                "properties": {
+                    "region": {"type": "string"},
+                    "headers": {
+                        "type": "object",
+                        "properties": {
+                            "accept": {"type": "string"},
+                            "language": {"type": "string"},
+                        },
+                        "additionalProperties": False,
+                    },
+                },
+                "additionalProperties": False,
+            },
+        )
     )
     collection_url = base + "/v1/plugins/integrations/instances"
     instance_url = collection_url + f"/{plugin_id}/{component_id}/personal"
