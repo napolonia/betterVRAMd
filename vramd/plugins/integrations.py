@@ -146,6 +146,16 @@ def resolve_integration_selection(
         item.ref for item in snapshot
         if item.ref.component == integration and item.enabled
     )
+    # A running Service cannot make an Integration usable when there is
+    # no enabled connection instance to call. Check candidates before
+    # dependency readiness so a stopped Service only produces an activatable
+    # blocker when a real enabled connection exists.
+    if not candidates:
+        return IntegrationSelection(
+            tool, integration, "unavailable", candidates=candidates,
+            source=source, error="no_enabled_instance",
+        )
+
     if tool_resolution.status != "ready" or integration_resolution.status != "ready":
         selected = requested if requested in candidates else None
         error = "tool_not_ready" if tool_resolution.status != "ready" else "integration_not_ready"
