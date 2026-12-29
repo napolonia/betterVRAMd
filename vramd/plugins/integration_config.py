@@ -32,7 +32,7 @@ from .integrations import (
 from .registry import default_plugin_registry_path
 
 
-_SCHEMA_VERSION = 1
+_SCHEMA_VERSION = 2
 _MAX_STORE_BYTES = 1024 * 1024
 _MAX_INSTANCES = 256
 _MAX_CHAT_ID = 128
@@ -229,7 +229,7 @@ class IntegrationConfigStore:
         self._lock = threading.RLock()
 
     def _empty(self) -> dict[str, Any]:
-        return {"schema_version": _SCHEMA_VERSION, "instances": [], "global_selections": [], "chat_overrides": []}
+        return {"schema_version": _SCHEMA_VERSION, "instances": [], "global_selections": [], "chat_overrides": [], "chat_config_overlays": []}
 
     def _ensure_parent(self, *, create: bool) -> None:
         try:
@@ -279,13 +279,17 @@ class IntegrationConfigStore:
         finally:
             if descriptor >= 0:
                 os.close(descriptor)
-        if (
-            not isinstance(raw, dict)
-            or set(raw) != {"schema_version", "instances", "global_selections", "chat_overrides"}
-            or type(raw.get("schema_version")) is not int
-            or raw["schema_version"] != _SCHEMA_VERSION
-            or not all(isinstance(raw.get(key), list) for key in ("instances", "global_selections", "chat_overrides"))
-        ):
+        legacy_keys = {"schema_version", "instances", "global_selections", "chat_overrides"}
+        current_keys = legacy_keys | {"chat_config_overlays"}
+        if not isinstance(raw, dict) or type(raw.get("schema_version")) is not int:
+            raise IntegrationConfigError("unsupported_schema", "Integration configuration has an unsupported schema.")
+        if raw["schema_version"] == 1 and set(raw) == legacy_keys:
+            # Read legacy stores without rewriting them. The next ordinary
+            # successful mutation persists the v2 shape atomically.
+            raw = {**raw, "schema_version": _SCHEMA_VERSION, "chat_config_overlays": []}
+        elif raw["schema_version"] != _SCHEMA_VERSION or set(raw) != current_keys:
+            raise IntegrationConfigError("unsupported_schema", "Integration configuration has an unsupported schema.")
+        if not all(isinstance(raw.get(key), list) for key in ("instances", "global_selections", "chat_overrides", "chat_config_overlays")):
             raise IntegrationConfigError("unsupported_schema", "Integration configuration has an unsupported schema.")
         if len(raw["instances"]) > _MAX_INSTANCES:
             raise IntegrationConfigError("too_many_instances", "Integration instance limit exceeded.")
@@ -295,6 +299,22 @@ class IntegrationConfigStore:
             if record.instance.ref in instance_refs:
                 raise IntegrationConfigError("duplicate_instance", "Integration configuration contains duplicate instance references.")
             instance_refs.add(record.instance.ref)
+        overlay_keys: set[tuple[str, IntegrationInstanceRef]] = set()
+        for item in raw["chat_config_overlays"]:
+            if not isinstance(item, dict) or set(item) != {"chat_id", "instance", "config"}:
+                raise IntegrationConfigError("invalid_config_overlay", "Stored Integration configuration overlay has invalid fields.")
+            chat_id = item["chat_id"]
+            if (
+                not isinstance(chat_id, str) or not chat_id.strip()
+                or len(chat_id) > _MAX_CHAT_ID or any(ord(char) < 32 for char in chat_id)
+            ):
+                raise IntegrationConfigError("invalid_chat_id", "Stored chat identifier is invalid.")
+            ref = _instance_ref(item["instance"])
+            _validate_config(item["config"])
+            identity = (chat_id, ref)
+            if identity in overlay_keys:
+                raise IntegrationConfigError("duplicate_config_overlay", "Integration configuration contains duplicate chat overlays.")
+            overlay_keys.add(identity)
         for collection, is_chat in ((raw["global_selections"], False), (raw["chat_overrides"], True)):
             seen: set[tuple[Any, ...]] = set()
             for item in collection:
@@ -768,12 +788,191 @@ class IntegrationConfigStore:
                 data["chat_overrides"] = [
                     item for item in data["chat_overrides"] if _instance_ref(item["instance"]) != ref
                 ]
+                data["chat_config_overlays"] = [
+                    item for item in data["chat_config_overlays"] if _instance_ref(item["instance"]) != ref
+                ]
                 self._write(data)
                 return True
 
         # The usage lock remains held throughout the store transaction, so an
         # operation cannot acquire a lease between the in-use check and removal.
         return self.usage_tracker.run_if_unused(ref, remove)
+
+    @staticmethod
+    def _merge_config_overlay(base: dict[str, Any], overlay: dict[str, Any]) -> dict[str, Any]:
+        """Recursively merge object values; arrays and scalars replace as a unit."""
+        merged = dict(base)
+        for key, value in overlay.items():
+            previous = merged.get(key)
+            if isinstance(previous, dict) and isinstance(value, dict):
+                merged[key] = IntegrationConfigStore._merge_config_overlay(previous, value)
+            else:
+                merged[key] = value
+        return merged
+
+    @staticmethod
+    def effective_config_fingerprint(config: dict[str, Any]) -> str:
+        """Return a stable identity for non-secret effective configuration."""
+        validated = _validate_config(config)
+        canonical = json.dumps(
+            validated, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False
+        ).encode("utf-8")
+        return hashlib.sha256(canonical).hexdigest()
+
+    def put_chat_config_overlay(
+        self, catalog: ComponentCatalog, ref: IntegrationInstanceRef, *,
+        chat_id: str, overlay: dict[str, Any],
+    ) -> dict[str, Any]:
+        """Replace one chat's sparse overlay for an Integration instance."""
+        if (
+            not isinstance(chat_id, str) or not chat_id.strip()
+            or len(chat_id) > _MAX_CHAT_ID or any(ord(char) < 32 for char in chat_id)
+        ):
+            raise IntegrationConfigError("invalid_chat_id", "Chat identifier is invalid.")
+        overlay_value = _validate_config(overlay)
+        with self._lock:
+            data = self._read()
+            raw = next((item for item in data["instances"] if _instance_ref(item["ref"]) == ref), None)
+            if raw is None:
+                raise IntegrationConfigError("instance_not_found", "Integration instance does not exist.")
+            record = self._instance_record(raw)
+            resolution = catalog.get(ref.component)
+            if resolution is None or resolution.component.component_type != "integration":
+                raise IntegrationConfigError("instance_catalog_mismatch", "Integration component is unavailable.")
+            checked = self._check_record_schema(record, resolution.component.config_schema)
+            if not checked.config_valid:
+                code = "configuration_migration_required" if checked.config_needs_migration else "configuration_invalid"
+                raise IntegrationConfigError(code, "Integration instance configuration must be valid before applying a chat overlay.")
+            if not record.instance.enabled:
+                raise IntegrationConfigError("integration_disabled", "Integration instance is disabled.")
+            effective = self._merge_config_overlay(record.config, overlay_value)
+            if resolution.component.config_schema is not None:
+                try:
+                    validate_integration_config(resolution.component.config_schema, effective)
+                except ConfigSchemaError as exc:
+                    raise IntegrationConfigError("config_schema_invalid", str(exc)) from exc
+            data["chat_config_overlays"] = [
+                item for item in data["chat_config_overlays"]
+                if not (item["chat_id"] == chat_id and _instance_ref(item["instance"]) == ref)
+            ]
+            if overlay_value:
+                data["chat_config_overlays"].append({
+                    "chat_id": chat_id, "instance": _ref_data(ref), "config": overlay_value,
+                })
+            self._write(data)
+            return effective
+
+    def resolve_effective_config(
+        self, catalog: ComponentCatalog, ref: IntegrationInstanceRef, *,
+        chat_id: str | None = None,
+    ) -> dict[str, Any]:
+        """Resolve and validate base plus the selected chat/instance overlay."""
+        if chat_id is not None and (
+            not isinstance(chat_id, str) or not chat_id.strip()
+            or len(chat_id) > _MAX_CHAT_ID or any(ord(char) < 32 for char in chat_id)
+        ):
+            raise IntegrationConfigError("invalid_chat_id", "Chat identifier is invalid.")
+        with self._lock:
+            data = self._read()
+            raw = next((item for item in data["instances"] if _instance_ref(item["ref"]) == ref), None)
+            if raw is None:
+                raise IntegrationConfigError("instance_not_found", "Integration instance does not exist.")
+            record = self._instance_record(raw)
+            resolution = catalog.get(ref.component)
+            if resolution is None or resolution.component.component_type != "integration":
+                raise IntegrationConfigError("instance_catalog_mismatch", "Integration component is unavailable.")
+            checked = self._check_record_schema(record, resolution.component.config_schema)
+            if not checked.config_valid:
+                code = "configuration_migration_required" if checked.config_needs_migration else "configuration_invalid"
+                raise IntegrationConfigError(code, "Integration instance configuration must be valid before use.")
+            if not record.instance.enabled:
+                raise IntegrationConfigError("integration_disabled", "Integration instance is disabled.")
+            overlay = {}
+            if chat_id is not None:
+                stored = next((
+                    item["config"] for item in data["chat_config_overlays"]
+                    if item["chat_id"] == chat_id and _instance_ref(item["instance"]) == ref
+                ), None)
+                if stored is not None:
+                    overlay = _validate_config(stored)
+            effective = self._merge_config_overlay(record.config, overlay)
+            if resolution.component.config_schema is not None:
+                try:
+                    validate_integration_config(resolution.component.config_schema, effective)
+                except ConfigSchemaError as exc:
+                    raise IntegrationConfigError("config_schema_invalid", str(exc)) from exc
+            return effective
+
+    def clear_chat_config_overlay(
+        self, *, ref: IntegrationInstanceRef, chat_id: str
+    ) -> bool:
+        """Remove the complete sparse overlay for one chat/instance pair."""
+        if (
+            not isinstance(chat_id, str) or not chat_id.strip()
+            or len(chat_id) > _MAX_CHAT_ID or any(ord(char) < 32 for char in chat_id)
+        ):
+            raise IntegrationConfigError("invalid_chat_id", "Chat identifier is invalid.")
+        with self._lock:
+            data = self._read()
+            kept = [
+                item for item in data["chat_config_overlays"]
+                if not (item["chat_id"] == chat_id and _instance_ref(item["instance"]) == ref)
+            ]
+            if len(kept) == len(data["chat_config_overlays"]):
+                return False
+            data["chat_config_overlays"] = kept
+            self._write(data)
+            return True
+
+    def clear_chat_config_overlay_path(
+        self, *, ref: IntegrationInstanceRef, chat_id: str, path: tuple[str, ...]
+    ) -> bool:
+        """Remove one object-key override path, restoring inheritance at that path."""
+        if not isinstance(path, tuple) or not path or any(not isinstance(part, str) or not part for part in path):
+            raise IntegrationConfigError("invalid_config_path", "Configuration override path is invalid.")
+        with self._lock:
+            data = self._read()
+            for item in data["chat_config_overlays"]:
+                if item["chat_id"] != chat_id or _instance_ref(item["instance"]) != ref:
+                    continue
+                target = item["config"]
+                parents: list[tuple[dict[str, Any], str]] = []
+                for part in path[:-1]:
+                    child = target.get(part)
+                    if not isinstance(child, dict):
+                        return False
+                    parents.append((target, part))
+                    target = child
+                if path[-1] not in target:
+                    return False
+                del target[path[-1]]
+                for parent, part in reversed(parents):
+                    child = parent.get(part)
+                    if isinstance(child, dict) and not child:
+                        del parent[part]
+                if not item["config"]:
+                    data["chat_config_overlays"] = [
+                        candidate for candidate in data["chat_config_overlays"] if candidate is not item
+                    ]
+                self._write(data)
+                return True
+            return False
+
+    def clear_chat_config_overlays(self, chat_id: str) -> int:
+        """Remove all configuration overlays owned by a deleted conversation."""
+        if (
+            not isinstance(chat_id, str) or not chat_id.strip()
+            or len(chat_id) > _MAX_CHAT_ID or any(ord(char) < 32 for char in chat_id)
+        ):
+            raise IntegrationConfigError("invalid_chat_id", "Chat identifier is invalid.")
+        with self._lock:
+            data = self._read()
+            kept = [item for item in data["chat_config_overlays"] if item["chat_id"] != chat_id]
+            removed = len(data["chat_config_overlays"]) - len(kept)
+            if removed:
+                data["chat_config_overlays"] = kept
+                self._write(data)
+            return removed
 
     @staticmethod
     def _selection_key(tool: ComponentRef, integration: ComponentRef) -> dict[str, str]:
