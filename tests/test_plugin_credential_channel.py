@@ -67,6 +67,12 @@ def test_binary_frame_round_trips_context_and_secret_bytes_without_json():
     with pytest.raises(CredentialChannelError) as wrong_recipient:
         decode_credential_frame(frame, expected_plugin_id="another.plugin")
     assert wrong_recipient.value.code == "credential_recipient_mismatch"
+    with pytest.raises(CredentialChannelError) as wrong_component:
+        decode_credential_frame(frame, expected_component_id="other")
+    assert wrong_component.value.code == "credential_recipient_mismatch"
+    with pytest.raises(CredentialChannelError) as wrong_instance:
+        decode_credential_frame(frame, expected_instance_id="secondary")
+    assert wrong_instance.value.code == "credential_recipient_mismatch"
 
 
 def test_frame_decoder_rejects_bad_magic_truncation_and_trailing_data():
