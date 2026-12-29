@@ -9405,21 +9405,34 @@ class BetterVRAMdAPI:
                     plugin_id = unquote(path[len("/v1/plugins/"):-len("/start")].rstrip("/"))
                     if not plugin_id or "/" in plugin_id:
                         raise ApiRequestError(400, "Invalid plugin id.")
-                    if not isinstance(payload, dict) or set(payload) - {"conversation_id"}:
-                        raise ApiRequestError(400, "Plugin start accepts only an optional conversation_id.")
+                    if not isinstance(payload, dict) or set(payload) - {
+                        "conversation_id", "tool_component_ids"
+                    }:
+                        raise ApiRequestError(
+                            400, "Plugin start accepts optional conversation_id and tool_component_ids."
+                        )
                     conversation_id = payload.get("conversation_id")
                     if conversation_id is not None and (
                         not isinstance(conversation_id, str) or not conversation_id.strip()
                     ):
                         raise ApiRequestError(400, "conversation_id must be a non-empty string.")
+                    tool_component_ids = payload.get("tool_component_ids")
+                    if tool_component_ids is not None and (
+                        not isinstance(tool_component_ids, list)
+                        or not tool_component_ids
+                        or any(not isinstance(item, str) or not item for item in tool_component_ids)
+                        or len(set(tool_component_ids)) != len(tool_component_ids)
+                    ):
+                        raise ApiRequestError(400, "tool_component_ids must be a non-empty list of unique component IDs.")
                     try:
-                        result = (
-                            owner.start_plugin_components(plugin_id)
-                            if conversation_id is None
-                            else owner.start_plugin_components(
-                                plugin_id, conversation_id=conversation_id
+                        if conversation_id is None and tool_component_ids is None:
+                            result = owner.start_plugin_components(plugin_id)
+                        else:
+                            result = owner.start_plugin_components(
+                                plugin_id,
+                                conversation_id=conversation_id,
+                                tool_component_ids=tool_component_ids,
                             )
-                        )
                         return {"data": result}
                     except PluginRuntimeServiceError as exc:
                         status = 400 if exc.code == "invalid_plugin_id" else (
