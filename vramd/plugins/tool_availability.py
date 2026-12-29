@@ -370,7 +370,12 @@ class ToolAvailabilityService:
             reasons.append("runtime_not_ready")
         result["availability_reasons"] = reasons
         if conversation_id is not None:
-            result["available"] = bool(result["available"] and ready and selection_ready and running)
+            result["chat_active"] = bool(
+                global_enabled and result.get("chat_override") is not False
+            )
+            result["available"] = bool(
+                result["chat_active"] and ready and selection_ready and running
+            )
         return result
 
     def require_available(self, plugin_id: str, component_id: str, conversation_id: str) -> dict[str, Any]:
