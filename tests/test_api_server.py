@@ -6370,6 +6370,8 @@ def test_tool_dependency_review_reports_blocked_service_chain(tmp_path):
     result = api._tool_dependency_review("web.search", "web-search", tool, None)
 
     assert result["ready"] is False
+    assert result["selection_ready"] is False
+    assert result["selection_required"] is True
     integration = result["details"][0]
     assert integration["name"] == "searxng-mcp"
     assert integration["status"] == "blocked"
@@ -6413,12 +6415,16 @@ def test_tool_dependency_review_requires_a_resolved_integration_instance(tmp_pat
     )
 
     unresolved = api._tool_dependency_review("web.search", "web-search", tool, "chat-a")
-    assert unresolved["ready"] is False
+    assert unresolved["ready"] is True
+    assert unresolved["selection_ready"] is False
+    assert unresolved["selection_required"] is True
     assert unresolved["details"][0]["selection"]["status"] == "selection_required"
 
     selection["status"] = "selected"
     resolved = api._tool_dependency_review("web.search", "web-search", tool, "chat-a")
     assert resolved["ready"] is True
+    assert resolved["selection_ready"] is True
+    assert resolved["selection_required"] is True
     assert resolved["details"][0]["selection"]["instance_id"] == "default"
 
 
