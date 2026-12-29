@@ -2382,6 +2382,7 @@ class BetterVRAMdAPI:
     def start_plugin_components(
         self, plugin_id: str, *, tool_component_ids: list[str] | None = None,
         conversation_id: str | None = None,
+        integration_selections: list[dict[str, str]] | None = None,
     ) -> dict[str, Any]:
         """Start selected Tool components and their complete Integration chains.
 
@@ -2434,6 +2435,26 @@ class BetterVRAMdAPI:
         if not tool_targets:
             raise RuntimeError("Selected Tool components declare no executable Integration.")
 
+        selection_overrides: dict[tuple[str, str, str, str], str] = {}
+        for item in integration_selections or []:
+            if not isinstance(item, dict):
+                raise RuntimeError("Pending Integration selection is invalid.")
+            key = (
+                item.get("tool_plugin_id"),
+                item.get("tool_component_id"),
+                item.get("integration_plugin_id"),
+                item.get("integration_component_id"),
+            )
+            instance_id = item.get("instance_id")
+            if (
+                key[0] != plugin_id
+                or any(not isinstance(value, str) or not value for value in key)
+                or not isinstance(instance_id, str) or not instance_id
+                or key in selection_overrides
+            ):
+                raise RuntimeError("Pending Integration selection is invalid.")
+            selection_overrides[key] = instance_id
+
         service_targets = sorted({(target_plugin, target_component)
                                   for _, target_plugin, target_component, _ in tool_targets})
         package_was_started = plugin_id in getattr(self, "_component_plugins_started", set())
@@ -2453,6 +2474,9 @@ class BetterVRAMdAPI:
                     integration_plugin_id=target_plugin,
                     integration_component_id=target_component,
                     conversation_id=conversation_id,
+                    instance_override_id=selection_overrides.get((
+                        plugin_id, tool_id, target_plugin, target_component
+                    )),
                 )
                 target_manifest = self._resolve_installed_plugin_manifest(target_plugin)
                 target_components = target_manifest.get("components", [])
