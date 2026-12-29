@@ -1235,6 +1235,7 @@ test("chat Tool availability controls render as accessible switches without chan
   const selectorRefresh = startFlow.lastIndexOf("await refreshChatToolSelector()");
   assert.ok(startFlow.includes("active: true"));
   assert.ok(packageStart >= 0 && savedChatActivation > packageStart);
+  assert.match(startFlow, /body: JSON\.stringify\(activeConversationId\\s*\\?/);
   assert.ok(pendingNewChatActivation > packageStart);
   assert.ok(selectorRefresh > savedChatActivation);
   assert.match(startFlow, /enable this Tool in the current chat/);
