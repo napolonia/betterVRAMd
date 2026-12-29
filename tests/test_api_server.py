@@ -6378,6 +6378,7 @@ def test_tool_dependency_review_reports_blocked_service_chain(tmp_path):
     assert result["ready"] is False
     assert result["selection_ready"] is False
     assert result["selection_required"] is True
+    assert result["selection_status"] == "blocked"
     integration = result["details"][0]
     assert integration["name"] == "searxng-mcp"
     assert integration["status"] == "blocked"
