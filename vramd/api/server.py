@@ -1679,7 +1679,17 @@ class BetterVRAMdAPI:
             raise RuntimeError("Managed Integration sandbox launcher is unavailable.")
         if not isinstance(plugin_id, str) or not plugin_id or not isinstance(component_id, str) or not component_id:
             raise ValueError("Integration component identity is invalid.")
+        if effective_config is not None and not isinstance(effective_config, dict):
+            raise ValueError("Effective Integration configuration must be an object.")
         effective_config = {} if effective_config is None else dict(effective_config)
+        computed_fingerprint = self.integration_config_store.effective_config_fingerprint(
+            effective_config
+        )
+        if config_fingerprint is not None and config_fingerprint != computed_fingerprint:
+            raise ValueError("Integration configuration fingerprint does not match its values.")
+        if instance_ref is not None and config_fingerprint is None:
+            raise ValueError("Instance-scoped Integration processes require a configuration fingerprint.")
+        config_fingerprint = computed_fingerprint if config_fingerprint is not None else None
         consumer_id = self._integration_service_consumer_id(
             plugin_id, component_id, instance_ref, config_fingerprint
         )
