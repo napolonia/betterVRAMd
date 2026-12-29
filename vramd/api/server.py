@@ -1566,6 +1566,11 @@ class BetterVRAMdAPI:
         config_fingerprint: str | None = None,
     ) -> str:
         """Return a component or immutable instance/configuration consumer key."""
+        if instance_ref is not None and (
+            not isinstance(instance_ref, IntegrationInstanceRef)
+            or instance_ref.component != ComponentRef(plugin_id, component_id)
+        ):
+            raise ValueError("Integration instance does not match the process component.")
         if instance_ref is None and config_fingerprint is None:
             return f"{plugin_id}/{component_id}"
         instance_id = instance_ref.instance_id if instance_ref is not None else "default"
