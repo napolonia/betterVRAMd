@@ -2933,8 +2933,15 @@ class BetterVRAMdAPI:
                 code="integration_unavailable",
             )
         adapter_type = target.get("adapter_type", "mcp.stdio")
+        adapter_registry = getattr(self, "integration_adapters", None)
+        if adapter_registry is None:
+            # Keep lightweight API harnesses and older embedders working when
+            # they construct the API without running its full initializer.
+            adapter_registry = IntegrationAdapterRegistry(
+                mcp_adapter=MCPStdioIntegrationAdapter(self.integration_connections)
+            )
         try:
-            adapter_registration = self.integration_adapters.resolve(adapter_type)
+            adapter_registration = adapter_registry.resolve(adapter_type)
         except IntegrationAdapterError as exc:
             raise ActionAuthorizationError(
                 "The declared Integration adapter is not registered.",
@@ -2969,7 +2976,7 @@ class BetterVRAMdAPI:
                 effective_config
             )
             with self.integration_config_store.lease_instance(catalog, instance_ref):
-                result = self.integration_adapters.invoke(
+                result = adapter_registry.invoke(
                     adapter_type,
                     plugin_id=target_plugin,
                     component_id=target_component,
