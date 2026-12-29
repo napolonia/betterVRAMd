@@ -2544,7 +2544,11 @@ class BetterVRAMdAPI:
                             "Could not roll back Service dependencies for %s/%s",
                             target_plugin, target_component,
                         )
-            raise
+            if isinstance(exc, RuntimeError):
+                raise
+            raise RuntimeError(
+                f"Tool dependency startup failed: {str(exc).strip() or type(exc).__name__}"
+            ) from exc
 
         started = getattr(self, "_component_plugins_started", None)
         if not isinstance(started, set):
