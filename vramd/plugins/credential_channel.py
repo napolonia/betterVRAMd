@@ -190,7 +190,6 @@ def deliver_integration_credentials(
     The credential bundle is consumed on every path.
     """
     frame: bytearray | None = None
-    delivered = False
     try:
         if isinstance(expected_pid, bool) or not isinstance(expected_pid, int) or expected_pid <= 0:
             raise CredentialChannelError("invalid_process_binding", "Expected sandbox process identity is invalid.")
@@ -214,7 +213,6 @@ def deliver_integration_credentials(
             channel.send_frame(frame, timeout=float(timeout))
         except Exception:
             raise CredentialChannelError("credential_delivery_failed", "Private credential delivery failed.") from None
-        delivered = True
     except CredentialChannelError:
         raise
     except Exception:
