@@ -187,6 +187,21 @@ class IntegrationConnectionManager:
     def connect(
         self, plugin_id, component_id, *, instance_ref=None, config=None, config_fingerprint=None
     ) -> IntegrationConnection:
+        """Connect and initialize one exact Integration identity, reusing a live session."""
+        connection, _created = self.connect_with_status(
+            plugin_id,
+            component_id,
+            instance_ref=instance_ref,
+            config=config,
+            config_fingerprint=config_fingerprint,
+        )
+        return connection
+
+    def connect_with_status(
+        self, plugin_id, component_id, *, instance_ref=None, config=None,
+        config_fingerprint=None,
+    ) -> tuple[IntegrationConnection, bool]:
+        """Connect and report atomically whether this call created the session."""
         if config is not None and not isinstance(config, dict):
             raise IntegrationConnectionError("Effective Integration configuration must be an object.")
         effective_config = {} if config is None else dict(config)
@@ -198,7 +213,7 @@ class IntegrationConnectionManager:
             if existing is not None:
                 try:
                     existing._require_open()
-                    return existing
+                    return existing, False
                 except IntegrationConnectionError:
                     self._connections.pop(key, None)
                     try:
@@ -215,7 +230,7 @@ class IntegrationConnectionManager:
                 ),
             )
             self._connections[key] = connection
-            return connection
+            return connection, True
 
     def call_tool(
         self, plugin_id, component_id, tool_name, arguments, *,
