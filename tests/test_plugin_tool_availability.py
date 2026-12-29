@@ -112,6 +112,47 @@ def test_ready_dependency_provider_allows_enabled_tool(tmp_path):
 
 
 @pytest.mark.parametrize("value", [1, "true", None])
+def test_review_exposes_effective_global_availability_and_dependency_diagnostics(tmp_path):
+    details = [{
+        "plugin_id": "integration.plugin",
+        "component_id": "search",
+        "name": "Search Integration",
+        "type": "integration",
+        "status": "blocked",
+        "error": "service_not_running",
+        "blockers": [],
+    }]
+    service = ToolAvailabilityService(
+        ToolAvailabilityStore(tmp_path / "availability.sqlite3"),
+        lambda plugin_id: _manifest(
+            dependencies=[{"plugin_id": "integration.plugin", "component_id": "search"}]
+        ) if plugin_id == "sample.plugin" else {},
+        dependency_review=lambda *_args: {"ready": False, "details": details},
+        runtime_ready=lambda *_args: False,
+    )
+    state = service.set_global("sample.plugin", "sample.tool", True)
+
+    assert state["global_enabled"] is True
+    assert state["dependencies_ready"] is False
+    assert state["dependency_details"] == details
+    assert state["runtime_ready"] is False
+    assert state["effective_global_available"] is False
+    assert state["availability_reasons"] == [
+        "dependencies_not_ready",
+        "runtime_not_ready",
+    ]
+
+
+def test_chat_availability_reasons_keep_global_and_chat_state_separate(tmp_path):
+    service, _store = _service(tmp_path)
+    state = service.review("sample.plugin", "sample.tool", "chat-a")
+
+    assert state["global_enabled"] is False
+    assert state["effective_global_available"] is False
+    assert state["available"] is False
+    assert state["availability_reasons"] == ["globally_disabled"]
+
+
 def test_global_switch_requires_boolean(tmp_path, value):
     service, _store = _service(tmp_path)
     with pytest.raises(ValueError):
