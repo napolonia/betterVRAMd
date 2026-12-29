@@ -2380,7 +2380,8 @@ class BetterVRAMdAPI:
         return sorted(targets)
 
     def start_plugin_components(
-        self, plugin_id: str, *, tool_component_ids: list[str] | None = None
+        self, plugin_id: str, *, tool_component_ids: list[str] | None = None,
+        conversation_id: str | None = None,
     ) -> dict[str, Any]:
         """Start selected Tool components and their complete Integration chains.
 
@@ -2451,7 +2452,7 @@ class BetterVRAMdAPI:
                     tool_component_id=tool_id,
                     integration_plugin_id=target_plugin,
                     integration_component_id=target_component,
-                    conversation_id=None,
+                    conversation_id=conversation_id,
                 )
                 target_manifest = self._resolve_installed_plugin_manifest(target_plugin)
                 target_components = target_manifest.get("components", [])
@@ -2477,7 +2478,7 @@ class BetterVRAMdAPI:
                             f"Managed Integration adapter {adapter_type!r} has no startup contract."
                         )
                     effective_config = self.integration_config_store.resolve_effective_config(
-                        catalog, instance_ref
+                        catalog, instance_ref, chat_id=conversation_id
                     )
                     fingerprint = self.integration_config_store.effective_config_fingerprint(
                         effective_config
@@ -9398,10 +9399,17 @@ class BetterVRAMdAPI:
                     plugin_id = unquote(path[len("/v1/plugins/"):-len("/start")].rstrip("/"))
                     if not plugin_id or "/" in plugin_id:
                         raise ApiRequestError(400, "Invalid plugin id.")
-                    if payload:
-                        raise ApiRequestError(400, "Plugin start does not accept request options.")
+                    if not isinstance(payload, dict) or set(payload) - {"conversation_id"}:
+                        raise ApiRequestError(400, "Plugin start accepts only an optional conversation_id.")
+                    conversation_id = payload.get("conversation_id")
+                    if conversation_id is not None and (
+                        not isinstance(conversation_id, str) or not conversation_id.strip()
+                    ):
+                        raise ApiRequestError(400, "conversation_id must be a non-empty string.")
                     try:
-                        return {"data": owner.start_plugin_components(plugin_id)}
+                        return {"data": owner.start_plugin_components(
+                            plugin_id, conversation_id=conversation_id
+                        )}
                     except PluginRuntimeServiceError as exc:
                         status = 400 if exc.code == "invalid_plugin_id" else (
                             409 if exc.code in {"plugin_already_active", "plugin_runtime_stopping", "plugin_process_unreaped"} else 503
