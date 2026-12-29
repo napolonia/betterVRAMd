@@ -137,7 +137,7 @@ Implement field-level chat-specific configuration-value overlays for Integration
 
 **Remaining design and implementation work**
 - Overlay persistence identity is confirmed as `(chat_id, IntegrationInstanceRef)`, not Tool identity. The store layer now implements this identity.
-- Define and implement the API shape and Configure UI for editing and resetting chat-specific fields.
+- The chat-overlay API shape is implemented; the Configure UI for editing and resetting chat-specific fields remains open.
 - Integrate conversation deletion with the store's overlay cleanup operation, including explicit handling of cleanup failure after the conversation record has been deleted.
 - **Agreed merge behavior:** recursively merge nested JSON objects. At each level, absent overlay keys inherit from the base; when both base and overlay values are objects, merge recursively. Arrays and scalar values replace the inherited value entirely. Explicit `null` is a scalar override. Clearing an override is a separate operation that removes the overlay key and restores inheritance.
 - Validate the fully resolved configuration against the current Integration schema before it can be used to start or reuse a process.
@@ -188,7 +188,10 @@ Implement field-level chat-specific configuration-value overlays for Integration
 - `BetterVRAMdAPI.start_integration_process` resolves credentials from the native credential store for the exact selected instance and passes the bundle through `ManagedIntegrationProcessHost` to the Linux launcher. Empty bindings are also delivered as an empty instance-bound frame, so Integration startup always follows the same authenticated handshake.
 - Component-package activation no longer attempts to pre-connect an Integration without a Tool/chat selection. It marks the package ready; the first authorized Tool dispatch lazily starts the selected instance/effective-config process. This avoids an invalid component-only startup path and supports chat-specific overlays.
 - Added focused tests for component/instance frame-recipient validation, API credential resolution/handoff, bootstrap contract, and real Bubblewrap smoke delivery of a secret to `__bettervramd_credentials__` when Linux sandbox prerequisites are available.
-- Validation pending: run `tests/test_plugin_credential_channel.py`, `tests/test_plugin_unix_credential_channel.py`, `tests/test_plugin_integration_launch.py`, `tests/test_plugin_managed_integration_process.py`, and the focused Integration launch/dispatch tests in `tests/test_api_server.py`. Also review whether future credential-binding mutation APIs stop every running process variant for that Integration instance before changing bindings; the current API exposes instance management but no credential-binding mutation route.
+- Local validation update (2026-12-29): the user ran the credential/process lifecycle group with **55 passed**, and the focused API launch/lazy activation group with **3 passed**. The authenticated Integration credential handoff and lazy activation tests are green.
+- Added `GET`, `PUT`, and `DELETE` chat-overlay API operations under `/v1/plugins/integrations/instances/{plugin_id}/{component_id}/{instance_id}/config-overlay`. GET returns base, sparse overlay, effective config and fingerprint; PUT replaces the sparse overlay; DELETE clears the full overlay or a selected object-key path. All operations require an existing `conversation_id`, and the API never returns credential bindings or secret values.
+- Added an API regression test for recursive effective values, per-chat isolation, nested path reset/inheritance, full reset and missing-chat handling. Local execution of the new API test is pending.
+- Remaining validation: run the focused Integration config/API tests, then add the chat Configure UI for editing/resetting fields. Credential-binding mutation still has no API route; before introducing one, define process invalidation for every running variant of the affected Integration instance so no process continues with stale credentials.
 
 ### Slice A6: Additional built-in and direct HTTP/API Integration adapters
 <badge>NOT STARTED</badge>
