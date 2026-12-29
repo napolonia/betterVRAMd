@@ -89,7 +89,7 @@ def test_frame_decoder_rejects_bad_magic_truncation_and_trailing_data():
         decode_credential_frame(bytes(frame) + b"x")
 
 
-def test_delivery_sends_once_then_closes_bundle_and_keeps_process_channel_open():
+def test_delivery_sends_one_startup_frame_then_closes_channel_and_bundle():
     credentials = bundle()
     channel = FakePrivateChannel()
 
@@ -99,24 +99,21 @@ def test_delivery_sends_once_then_closes_bundle_and_keeps_process_channel_open()
     frame, timeout = channel.frames[0]
     assert timeout == 2.5
     assert decode_credential_frame(frame)[3] == {"api_token": b"private-token"}
-    assert channel.close_calls == 0
+    assert channel.close_calls == 1
     assert credentials.names == ()
     assert credentials._closed is True
     assert channel.frame_buffers[0] == bytes(len(channel.frame_buffers[0]))
 
 
-def test_process_scoped_channel_accepts_multiple_deliveries_until_host_closes_it():
+def test_each_integration_startup_delivery_closes_its_private_channel():
     channel = FakePrivateChannel()
+    credentials = bundle({"api_token": b"startup-only"})
 
-    first = bundle({"api_token": b"first"})
-    deliver_integration_credentials(first, channel, expected_pid=4242)
-    second = bundle({"api_token": b"second"})
-    deliver_integration_credentials(second, channel, expected_pid=4242)
+    deliver_integration_credentials(credentials, channel, expected_pid=4242)
 
-    assert len(channel.frames) == 2
-    assert decode_credential_frame(channel.frames[0][0])[3] == {"api_token": b"first"}
-    assert decode_credential_frame(channel.frames[1][0])[3] == {"api_token": b"second"}
-    assert channel.close_calls == 0
+    assert len(channel.frames) == 1
+    assert channel.close_calls == 1
+    assert credentials._closed is True
 
 
 @pytest.mark.parametrize(
