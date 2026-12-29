@@ -5909,7 +5909,7 @@ def test_tool_auto_start_is_registered_as_manager_owned_startup_component(monkey
     assert calls == ["started"]
 
 
-def test_application_startup_autostarts_each_eligible_plugin_once_and_continues_after_failure(api_server, monkeypatch):
+def test_application_startup_autostarts_each_eligible_tool_and_continues_after_failure(api_server, monkeypatch):
     _manager, api, _base = api_server
     plugins = (
         SimpleNamespace(
@@ -5991,7 +5991,7 @@ def test_application_startup_autostarts_each_eligible_plugin_once_and_continues_
     api.plugin_config_store = ConfigStore()
     api.plugin_runtime_service = runtime
     # Auto-start delegates to the component lifecycle; keep this test focused
-    # on eligibility, one-start-per-package behavior, and failure isolation.
+    # on per-Tool eligibility, scope and failure isolation.
     api.start_plugin_components = runtime.start
 
     api.start_auto_start_tools()
