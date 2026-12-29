@@ -157,6 +157,7 @@ Implement field-level chat-specific configuration-value overlays for Integration
 - Application Auto-start passes only the Tool component IDs whose per-Tool Auto-start preference is enabled. A missing, disabled, ambiguous, or invalid connection fails that Tool startup and triggers rollback of started Integration connections and Service references; other packages continue starting.
 - Package-level manual Start still starts the declared Tool Integration chains. Chat-specific overrides remain distinct and are started against their own instance/configuration when the chat activates the Tool.
 - Added API tests for successful eager Integration connection, selected instance/config delivery, no-selection failure and Service rollback, plus Auto-start's per-Tool scope.
+- Startup verifies that the connected MCP server actually exposes each declared Tool operation. Newly created connections are tracked atomically so a later startup failure rolls back only sessions created by that attempt; already-running sessions and package Service references are preserved. Failure detail is included in the plugin runtime snapshot for Toolbox Manage.
 - **Commits:** `88a8e2e2` lifecycle implementation; `6d5e36ea` startup regression tests; `c6d2c209` test fixture correction; `c83c5419` architecture documentation.
 - **Validation pending:** user-run focused API/runtime tests and live restart/Auto-start verification. The earlier lazy-start live validation documents the previous behavior and is superseded by this change.
 
