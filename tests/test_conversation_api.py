@@ -2760,11 +2760,13 @@ def test_edited_latest_prompt_can_be_submitted_with_fresh_retry_context(conversa
                 "max_tokens": 512,
                 "temperature": 0.7,
                 "top_p": 0.95,
+                "top_k": 40,
             },
         },
     )
     assert status == 200
     edited_prompt = edited["data"]
+    assert edited_prompt["generation_options"]["top_k"] == 40
     assert edited_prompt["client_message_id"].startswith("edit-")
     assert edited_prompt["retry_context"] is None
 
