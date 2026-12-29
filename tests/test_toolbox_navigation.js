@@ -157,6 +157,7 @@ test("Toolbox Manage explains component readiness and package sandbox enforcemen
   assert.match(app, /CPU-time limits are not CPU quotas/);
   assert.match(app, /Dependencies ready · process lazy/);
   assert.match(app, /Integration and Managed Service processes use separate application-owned policies/);
+  assert.match(app, /These are launch policies, not proof that a process is active/);
 });
 
 test("Toolbox Settings distinguishes selection eligibility from execution readiness", () => {
