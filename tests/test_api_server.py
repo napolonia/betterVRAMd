@@ -3,6 +3,7 @@
 The tests bind only to an ephemeral loopback port and never load a model.
 """
 import base64
+from dataclasses import replace
 from contextlib import contextmanager
 import json
 import zipfile
@@ -7037,6 +7038,40 @@ def test_integration_selection_api_supports_global_defaults_chat_overrides_and_r
     assert reset["effective_selection"]["instance_id"] == "personal"
     assert reset["effective_selection"]["source"] == "global"
     assert reset["chat_override_active"] is False
+
+
+def test_integration_selection_api_remains_readable_when_dependency_is_blocked(
+    api_server, tmp_path, monkeypatch
+):
+    _manager, api, base = api_server
+    catalog, _tool_ref, integration_ref, _plugin_id, _component_id = (
+        _configure_integration_instance_api(api, tmp_path, monkeypatch)
+    )
+    api.integration_config_store.put_instance(
+        catalog, IntegrationInstanceRef(integration_ref, "saved"), "mcp.stdio"
+    )
+    blocked_catalog = replace(
+        catalog,
+        resolutions=tuple(
+            replace(resolution, status="blocked", error="service_not_running")
+            if resolution.component.ref == integration_ref else resolution
+            for resolution in catalog.resolutions
+        ),
+    )
+    api._build_integration_component_catalog = lambda: blocked_catalog
+
+    status, response = request_json(
+        base + "/v1/plugins/integrations/selections"
+    )
+
+    assert status == 200
+    assert len(response["data"]) == 1
+    selection = response["data"][0]
+    assert selection["integration"]["status"] == "blocked"
+    assert selection["integration"]["error"] == "service_not_running"
+    assert selection["instances"] == []
+    assert selection["global_selection"]["status"] == "blocked"
+    assert selection["effective_selection"]["status"] == "blocked"
 
 
 def test_integration_selection_api_rejects_disabled_or_undeclared_instances(
