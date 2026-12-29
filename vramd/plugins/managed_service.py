@@ -43,9 +43,9 @@ class ManagedServiceState(StrEnum):
 
 
 class ManagedServiceLauncher:
-    """Structural launcher contract implemented by the Integration launcher."""
+    """Structural Service-launch contract implemented by the sandbox launcher."""
 
-    def launch(
+    def launch_service(
         self, launch_spec: IntegrationLaunchSpec, policy: SandboxPolicy
     ) -> IntegrationProcess:
         raise NotImplementedError
@@ -67,8 +67,8 @@ class ManagedServiceHost:
         port_allocator: Callable[[], int] | None = None,
         http_open: Callable[..., Any] = urlopen,
     ) -> None:
-        if not callable(getattr(launcher, "launch", None)):
-            raise TypeError("launcher must provide launch(launch_spec, policy)")
+        if not callable(getattr(launcher, "launch_service", None)):
+            raise TypeError("launcher must provide launch_service(launch_spec, policy)")
         if not callable(launch_spec_factory):
             raise TypeError("launch_spec_factory must be callable")
         if not isinstance(policy, SandboxPolicy):
@@ -137,7 +137,7 @@ class ManagedServiceHost:
             launch_spec = self._launch_spec_factory(port)
             if not isinstance(launch_spec, IntegrationLaunchSpec):
                 raise ManagedServiceStartupError("Managed Service launch specification is invalid.")
-            process = self._launcher.launch(launch_spec, self._policy)
+            process = self._launcher.launch_service(launch_spec, self._policy)
             self._process = process
             deadline = time.monotonic() + self._startup_timeout
             readiness_url = endpoint + self._readiness_path
