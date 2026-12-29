@@ -248,6 +248,8 @@ class IntegrationConnectionManager:
                 except Exception as exc:
                     errors.append(exc)
             if errors:
+                if len(errors) == 1 and isinstance(errors[0], IntegrationConnectionError):
+                    raise errors[0]
                 raise IntegrationConnectionError(
                     "One or more matching Integration connections could not be stopped."
                 ) from errors[0]
