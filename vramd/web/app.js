@@ -2398,7 +2398,6 @@
       const availability = document.createElement("input");
       availability.type = "checkbox";
       availability.checked = Boolean(tool.global_enabled);
-      availability.disabled = !tool.dependencies_ready;
       availability.dataset.toolboxGlobalToolToggle = "true";
       availability.dataset.pluginId = tool.plugin_id;
       availability.dataset.componentId = tool.component_id;
