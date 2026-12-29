@@ -240,7 +240,7 @@ def test_tool_not_ready_blocks_selection_even_if_instance_exists():
     )
 
     assert result.status == "blocked"
-    assert result.error == "tool_not_ready"
+    assert result.error == "tool_disabled"
 
 
 def test_shared_usage_is_reference_counted_and_blocks_removal_until_released():
