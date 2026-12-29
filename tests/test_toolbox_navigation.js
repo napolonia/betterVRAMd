@@ -152,6 +152,7 @@ test("Toolbox Manage explains component readiness and package sandbox enforcemen
   assert.match(app, /Sandbox permissions/);
   assert.match(app, /Enforced for this running package process/);
   assert.match(app, /Not currently enforced:/);
+  assert.match(app, /Plugin manifest declarations do not grant sandbox permissions/);
   assert.match(app, /Policy source: the application-owned restrictive default/);
   assert.match(app, /CPU-time limits are not CPU quotas/);
   assert.match(app, /Dependencies ready · process lazy/);
