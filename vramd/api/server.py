@@ -129,6 +129,11 @@ from vramd.plugins.integration_launch import (
 from vramd.plugins.integration_provider_resolution import resolve_integration_python_provider
 from vramd.plugins.managed_integration_process import ManagedIntegrationProcessHost, ManagedIntegrationProcessState
 from vramd.plugins.integration_connections import IntegrationConnectionManager
+from vramd.plugins.integration_adapters import (
+    IntegrationAdapterError,
+    IntegrationAdapterRegistry,
+    MCPStdioIntegrationAdapter,
+)
 from vramd.plugins.components import ComponentRef, resolve_components
 from vramd.plugins.integration_config import IntegrationConfigError, IntegrationConfigStore
 from vramd.plugins.integrations import IntegrationInUseError, IntegrationInstanceRef
@@ -1158,6 +1163,9 @@ class BetterVRAMdAPI:
             start_process=self.start_integration_process,
             stop_process=self.stop_integration_process,
             usage_tracker=self.integration_config_store.usage_tracker,
+        )
+        self.integration_adapters = IntegrationAdapterRegistry(
+            mcp_adapter=MCPStdioIntegrationAdapter(self.integration_connections)
         )
         self._managed_integration_processes_lock = threading.RLock()
         self._integration_mutating_plugins: set[str] = set()
@@ -2919,10 +2927,23 @@ class BetterVRAMdAPI:
              and item.get("id") == target_component and item.get("type") == "integration"),
             None,
         )
-        if target is None or target.get("integration_type") != "mcp.stdio":
+        if target is None:
             raise ActionAuthorizationError(
-                "The declared Integration target is not an installed MCP STDIO Integration.",
+                "The declared Integration target is not installed.",
                 code="integration_unavailable",
+            )
+        adapter_type = target.get("adapter_type", "mcp.stdio")
+        try:
+            adapter_registration = self.integration_adapters.resolve(adapter_type)
+        except IntegrationAdapterError as exc:
+            raise ActionAuthorizationError(
+                "The declared Integration adapter is not registered.",
+                code="integration_adapter_unavailable",
+            ) from exc
+        if adapter_registration.adapter is None:
+            raise ActionAuthorizationError(
+                "The declared Integration adapter has no executable handler.",
+                code="integration_adapter_unavailable",
             )
         schema = action.get("input_schema")
         if isinstance(schema, dict):
@@ -2948,11 +2969,12 @@ class BetterVRAMdAPI:
                 effective_config
             )
             with self.integration_config_store.lease_instance(catalog, instance_ref):
-                result = self.integration_connections.call_tool(
-                    target_plugin,
-                    target_component,
-                    target_tool,
-                    arguments,
+                result = self.integration_adapters.invoke(
+                    adapter_type,
+                    plugin_id=target_plugin,
+                    component_id=target_component,
+                    operation=target_tool,
+                    arguments=arguments,
                     instance_ref=instance_ref,
                     config=effective_config,
                     config_fingerprint=config_fingerprint,
