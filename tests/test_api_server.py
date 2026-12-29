@@ -6745,6 +6745,17 @@ def test_integration_chat_config_overlay_api_reads_merges_and_resets_paths(
         },
     )
     assert created[0] == 200
+
+    class CredentialStore:
+        def retrieve_secret(self, _plugin_id, _reference):
+            return b"overlay-api-secret"
+
+    api.integration_config_store.bind_credential(
+        IntegrationInstanceRef(ComponentRef(plugin_id, component_id), "personal"),
+        "api_token",
+        "bvr1_" + "B" * 32,
+        CredentialStore(),
+    )
     conversation = manager.conversation_database.create_conversation("Overlay API")
     other_conversation = manager.conversation_database.create_conversation("Other overlay API")
     overlay_url = instance_url + "/config-overlay?conversation_id=" + conversation["id"]
@@ -6756,6 +6767,9 @@ def test_integration_chat_config_overlay_api_reads_merges_and_resets_paths(
         "region": "eu",
         "headers": {"accept": "application/json", "language": "en"},
     }
+    assert "overlay-api-secret" not in json.dumps(initial[1])
+    assert "B" * 32 not in json.dumps(initial[1])
+    assert "credential_bindings" not in initial[1]["data"]
 
     saved = request_json(
         instance_url + "/config-overlay",
@@ -6803,6 +6817,13 @@ def test_integration_chat_config_overlay_api_reads_merges_and_resets_paths(
         "region": "eu",
         "headers": {"accept": "application/json", "language": "en"},
     }
+
+    invalid_reset_path = request_json(
+        instance_url + "/config-overlay",
+        method="DELETE",
+        payload={"conversation_id": conversation["id"], "path": None},
+    )
+    assert invalid_reset_path[0] == 400
 
     missing_chat = request_json(
         instance_url + "/config-overlay?conversation_id=missing-chat"
