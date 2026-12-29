@@ -1608,12 +1608,12 @@ class BetterVRAMdAPI:
         instance_ref: IntegrationInstanceRef | None = None,
         config_fingerprint: str | None = None,
     ) -> dict[str, str]:
-        """Start the committed Service dependencies of one Integration component.
+        """Start Service references owned by one managed Integration process.
 
-        This is deliberately separate from PluginRuntimeService: Tool process
-        lifecycle does not own Integration activation or Service dependencies.
-        The returned map is keyed by provider installation ID and contains the
-        loopback endpoints to inject into that Integration's runtime context.
+        The consumer identity follows the Integration instance/configuration
+        process, while ManagedServiceRuntime continues sharing provider
+        processes across consumers. The returned map is keyed by provider
+        installation ID and contains loopback endpoints for the child process.
         """
         self._ensure_managed_component_runtime()
         runtime = self.managed_service_runtime
@@ -1672,11 +1672,12 @@ class BetterVRAMdAPI:
         effective_config: dict[str, Any] | None = None,
         config_fingerprint: str | None = None,
     ):
-        """Start one installed Integration after its required Services are ready.
+        """Start one immutable Integration instance/configuration process.
 
-        The application injects a generic provider-ID-to-endpoint map. Package
-        entrypoints translate only the provider IDs they declare into their
-        own configuration; no SearXNG-specific behavior lives in Toolbox.
+        The application injects the effective non-secret configuration and a
+        generic provider-ID-to-endpoint map. Package entrypoints translate
+        only provider IDs they declare; no provider-specific behavior lives
+        in Toolbox.
         """
         self._ensure_managed_component_runtime()
         launcher = self._managed_service_launcher
