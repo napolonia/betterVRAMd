@@ -9416,9 +9416,14 @@ class BetterVRAMdAPI:
                     ):
                         raise ApiRequestError(400, "conversation_id must be a non-empty string.")
                     try:
-                        return {"data": owner.start_plugin_components(
-                            plugin_id, conversation_id=conversation_id
-                        )}
+                        result = (
+                            owner.start_plugin_components(plugin_id)
+                            if conversation_id is None
+                            else owner.start_plugin_components(
+                                plugin_id, conversation_id=conversation_id
+                            )
+                        )
+                        return {"data": result}
                     except PluginRuntimeServiceError as exc:
                         status = 400 if exc.code == "invalid_plugin_id" else (
                             409 if exc.code in {"plugin_already_active", "plugin_runtime_stopping", "plugin_process_unreaped"} else 503
