@@ -1693,9 +1693,7 @@ class BetterVRAMdAPI:
         )
         if config_fingerprint is not None and config_fingerprint != computed_fingerprint:
             raise ValueError("Integration configuration fingerprint does not match its values.")
-        if instance_ref is not None and config_fingerprint is None:
-            raise ValueError("Instance-scoped Integration processes require a configuration fingerprint.")
-        config_fingerprint = computed_fingerprint if config_fingerprint is not None else None
+        config_fingerprint = computed_fingerprint
         consumer_id = self._integration_service_consumer_id(
             plugin_id, component_id, instance_ref, config_fingerprint
         )
