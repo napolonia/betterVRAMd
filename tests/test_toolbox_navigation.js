@@ -172,7 +172,7 @@ test("Toolbox Manage explains component readiness and per-component sandbox poli
 
 test("Toolbox Settings distinguishes selection eligibility from execution readiness", () => {
   assert.match(app, /effective_global_selection_available/);
-  assert.match(app, /const globallyAvailable = chatToolRows\.filter\(\(tool\) => tool\.effective_global_selection_available === true\)/);
+  assert.match(app, /const enabledCount = toolboxSettingsRows\.filter\(\(tool\) => tool\.effective_global_selection_available === true\)\.length/);
   assert.match(app, /effective_global_available/);
   assert.match(app, /tool\.activation_ready/);
   assert.match(app, /required Service can be started by enabling this Tool in a chat/);
