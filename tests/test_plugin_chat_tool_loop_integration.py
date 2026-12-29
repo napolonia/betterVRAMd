@@ -1560,6 +1560,16 @@ def test_web_search_model_tool_dispatch_uses_trusted_chat_and_integration_path(
         }
 
     api.integration_connections = SimpleNamespace(call_tool=call_tool)
+    # The application registry owns the adapter instance. Rebind it when this
+    # test replaces the connection manager, rather than leaving the adapter
+    # attached to the API's original manager.
+    from vramd.plugins.integration_adapters import MCPStdioIntegrationAdapter
+    api.integration_adapters.register(
+        "mcp.stdio",
+        MCPStdioIntegrationAdapter(api.integration_connections),
+        execution_mode="managed_process",
+        replace=True,
+    )
 
     outcomes = api.dispatch_model_tool_calls(
         request_id,
