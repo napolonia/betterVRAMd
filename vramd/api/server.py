@@ -8554,6 +8554,7 @@ class BetterVRAMdAPI:
                             state.update({
                                 "name": component.get("name", component.get("id")),
                                 "plugin_name": installed.manifest.get("plugin", {}).get("name", installed.entry.plugin_id),
+                                "runtime_required": isinstance(installed.manifest.get("runtime"), Mapping),
                                 "summary_enabled_default": summary_default,
                                 "summary_enabled_override": summary_override,
                                 "summary_enabled": (
@@ -8612,6 +8613,56 @@ class BetterVRAMdAPI:
                             status = 500
                         raise ApiRequestError(status, str(exc), exc.code) from exc
                     return {"data": config}
+                if path == "/v1/plugins/components":
+                    try:
+                        catalog = owner._build_integration_component_catalog()
+                    except Exception as exc:
+                        logger.exception("Component readiness inventory could not be resolved")
+                        raise ApiRequestError(
+                            503, "Component readiness is unavailable.", "component_readiness_unavailable"
+                        ) from exc
+
+                    def component_data(ref, ancestors=frozenset()):
+                        resolution = catalog.get(ref)
+                        if resolution is None:
+                            return {
+                                "plugin_id": ref.plugin_id,
+                                "component_id": ref.component_id,
+                                "name": ref.component_id,
+                                "type": "unknown",
+                                "status": "missing",
+                                "error": "dependency_missing",
+                                "dependencies": [],
+                            }
+                        record = resolution.component
+                        if ref in ancestors:
+                            return {
+                                "plugin_id": ref.plugin_id,
+                                "component_id": ref.component_id,
+                                "name": record.component_name,
+                                "type": record.component_type,
+                                "status": "blocked",
+                                "error": "dependency_cycle",
+                                "dependencies": [],
+                            }
+                        next_ancestors = ancestors | {ref}
+                        return {
+                            "plugin_id": ref.plugin_id,
+                            "component_id": ref.component_id,
+                            "name": record.component_name,
+                            "type": record.component_type,
+                            "status": resolution.status,
+                            "error": resolution.error,
+                            "dependencies": [
+                                component_data(dependency, next_ancestors)
+                                for dependency in record.dependencies
+                            ],
+                        }
+
+                    return {"data": [
+                        component_data(resolution.component.ref)
+                        for resolution in catalog.resolutions
+                    ]}
                 if path == "/v1/plugins":
                     try:
                         result = discover_installed_plugins(owner.plugin_registry, owner.plugin_root)
