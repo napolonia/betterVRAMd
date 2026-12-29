@@ -674,7 +674,7 @@ class ConversationDatabase:
         if not isinstance(options, dict):
             raise TypeError("Generation options must be an object.")
         allowed = {
-            "model", "max_tokens", "temperature", "top_p", "thinking",
+            "model", "max_tokens", "temperature", "top_p", "top_k", "thinking",
             "reasoning_budget_tokens", "stop", "timeout", "force",
         }
         if set(options) - allowed:
@@ -700,6 +700,11 @@ class ConversationDatabase:
             if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(float(value)) or not 0 < float(value) <= 1:
                 raise ValueError("Generation option top_p must be a finite number between 0 and 1.")
             normalized["top_p"] = float(value)
+        if "top_k" in options:
+            value = options["top_k"]
+            if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+                raise ValueError("Generation option top_k must be a non-negative integer.")
+            normalized["top_k"] = value
         if "thinking" in options:
             if not isinstance(options["thinking"], bool):
                 raise ValueError("Generation option thinking must be boolean.")
