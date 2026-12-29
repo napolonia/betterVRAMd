@@ -7,7 +7,10 @@ from pathlib import Path
 
 from .bubblewrap import build_integration_bubblewrap_command
 from .integration_launch import IntegrationLaunchSpec
-from .integration_process import IntegrationProcess, spawn_bubblewrap_integration
+from .integration_process import IntegrationProcess
+from .linux_launcher import LinuxPluginLaunchError, spawn_bubblewrap_plugin
+from .credential_channel import deliver_integration_credentials
+from .integrations import IntegrationInstanceRef
 from .linux_sandbox import LinuxSandboxCapabilities, probe_linux_sandbox
 from .sandbox_bootstrap import build_integration_sandbox_bootstrap_argv
 from .sandbox_policy import SandboxPolicy
@@ -52,6 +55,9 @@ class LinuxBubblewrapIntegrationLauncher:
         policy: SandboxPolicy,
         *,
         environment: Mapping[str, str] | None = None,
+        credential_fd: int | None = None,
+        status_fd: int | None = None,
+        instance_ref: IntegrationInstanceRef | None = None,
     ) -> tuple[str, ...]:
         if not isinstance(launch_spec, IntegrationLaunchSpec):
             raise LinuxIntegrationLaunchError("Integration launch specification is invalid.")
@@ -62,11 +68,17 @@ class LinuxBubblewrapIntegrationLauncher:
                 "Integration subprocess execution is not granted by this launcher."
             )
         try:
+            if credential_fd is not None and not isinstance(instance_ref, IntegrationInstanceRef):
+                raise LinuxIntegrationLaunchError("A selected Integration instance is required for credential delivery.")
             bootstrap = build_integration_sandbox_bootstrap_argv(
                 launch_spec,
                 policy,
                 application_package=self._application_package,
                 runtime_roots=self._runtime_roots,
+                credential_fd=credential_fd,
+                plugin_id="" if instance_ref is None else instance_ref.component.plugin_id,
+                component_id="" if instance_ref is None else instance_ref.component.component_id,
+                instance_id="" if instance_ref is None else instance_ref.instance_id,
             )
             return build_integration_bubblewrap_command(
                 self._capabilities.bubblewrap_path,
@@ -76,6 +88,11 @@ class LinuxBubblewrapIntegrationLauncher:
                 application_package=self._application_package,
                 bootstrap_argv=bootstrap,
                 environment=environment,
+                credential_fd=credential_fd,
+                status_fd=status_fd,
+                plugin_id="" if instance_ref is None else instance_ref.component.plugin_id,
+                component_id="" if instance_ref is None else instance_ref.component.component_id,
+                instance_id="" if instance_ref is None else instance_ref.instance_id,
             )
         except Exception as exc:
             raise LinuxIntegrationLaunchError(
@@ -88,19 +105,61 @@ class LinuxBubblewrapIntegrationLauncher:
         policy: SandboxPolicy,
         *,
         environment: Mapping[str, str] | None = None,
+        credentials: Any = None,
     ) -> IntegrationProcess:
-        command = self.build_command(
-            launch_spec, policy, environment=environment
-        )
+        if credentials is None or not isinstance(
+            getattr(credentials, "instance_ref", None), IntegrationInstanceRef
+        ):
+            raise LinuxIntegrationLaunchError(
+                "A resolved instance-bound credential bundle is required for Integration startup."
+            )
+        instance_ref = credentials.instance_ref
+        plugin_id = instance_ref.component.plugin_id
         try:
-            return spawn_bubblewrap_integration(
-                command,
+            launched = spawn_bubblewrap_plugin(
+                plugin_id,
+                lambda credential_fd, status_fd: self.build_command(
+                    launch_spec,
+                    policy,
+                    environment=environment,
+                    credential_fd=credential_fd,
+                    status_fd=status_fd,
+                    instance_ref=instance_ref,
+                ),
                 environment={},
                 cwd="/",
             )
+            process = IntegrationProcess(
+                launched.process,
+                launched.diagnostic_stream,
+                launched.parent_guard_thread,
+                credential_channel=launched.credential_channel,
+                status_fd=launched.status_fd,
+                plugin_pid=launched.plugin_pid,
+            )
+            try:
+                deliver_integration_credentials(
+                    credentials,
+                    launched.credential_channel,
+                    expected_pid=launched.plugin_pid,
+                )
+            except Exception:
+                if process.poll() is None:
+                    process.terminate(timeout=2.0)
+                process.close()
+                raise
+            return process
         except Exception as exc:
+            # Credential delivery consumes the bundle on every path. If launch
+            # failed before delivery, close it here as well.
+            try:
+                credentials.close()
+            except Exception:
+                pass
+            if isinstance(exc, LinuxIntegrationLaunchError):
+                raise
             raise LinuxIntegrationLaunchError(
-                f"Integration subprocess could not be started: {exc}"
+                f"Integration subprocess could not be started securely: {exc}"
             ) from exc
 
 
