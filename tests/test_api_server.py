@@ -6763,6 +6763,7 @@ def test_integration_chat_config_overlay_api_reads_merges_and_resets_paths(
     initial = request_json(overlay_url)
     assert initial[0] == 200
     assert initial[1]["data"]["overlay"] == {}
+    assert initial[1]["data"]["config_schema"]["properties"]
     assert initial[1]["data"]["effective_config"] == {
         "region": "eu",
         "headers": {"accept": "application/json", "language": "en"},
