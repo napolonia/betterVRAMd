@@ -116,7 +116,10 @@ def encode_credential_frame(
 
 
 def decode_credential_frame(
-    frame: bytes | bytearray | memoryview, *, expected_plugin_id: str | None = None
+    frame: bytes | bytearray | memoryview, *,
+    expected_plugin_id: str | None = None,
+    expected_component_id: str | None = None,
+    expected_instance_id: str | None = None,
 ) -> tuple[str, str, str, dict[str, bytes]]:
     """Strict reference decoder used by transport adapters and protocol tests."""
     if not isinstance(frame, (bytes, bytearray, memoryview)) or len(frame) < _HEADER.size or len(frame) > MAX_CREDENTIAL_FRAME_BYTES:
@@ -145,6 +148,10 @@ def decode_credential_frame(
     if expected_plugin_id is not None and plugin != expected_plugin_id:
         raise CredentialChannelError("credential_recipient_mismatch", "Credential frame targets a different plugin.")
     _identity_bytes(instance, _INSTANCE_ID, "instance id")
+    if expected_component_id is not None and component != expected_component_id:
+        raise CredentialChannelError("credential_recipient_mismatch", "Credential frame targets a different Integration component.")
+    if expected_instance_id is not None and instance != expected_instance_id:
+        raise CredentialChannelError("credential_recipient_mismatch", "Credential frame targets a different Integration instance.")
 
     values: dict[str, bytes] = {}
     for _ in range(count):
