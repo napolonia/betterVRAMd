@@ -166,6 +166,8 @@ class IntegrationConnectionManager:
     def connect(
         self, plugin_id, component_id, *, instance_ref=None, config=None, config_fingerprint=None
     ) -> IntegrationConnection:
+        if config is not None and not isinstance(config, dict):
+            raise IntegrationConnectionError("Effective Integration configuration must be an object.")
         effective_config = {} if config is None else dict(config)
         key, fingerprint = self._identity(
             plugin_id, component_id, instance_ref, effective_config, config_fingerprint
