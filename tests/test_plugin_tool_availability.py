@@ -127,7 +127,9 @@ def test_review_exposes_effective_global_availability_and_dependency_diagnostics
             dependencies=[{"plugin_id": "integration.plugin", "component_id": "search"}]
         ) if plugin_id == "sample.plugin" else {},
         dependency_review=lambda *_args: {
-            "ready": False, "activation_ready": True, "details": details
+            "ready": False, "activation_ready": True,
+            "selection_ready": False, "selection_required": True,
+            "selection_status": "blocked", "details": details
         },
         runtime_ready=lambda *_args: False,
     )
