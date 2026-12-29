@@ -679,3 +679,119 @@ def test_put_instance_enforces_component_cardinality_inside_store_transaction(tm
         item.instance.ref.instance_id
         for item in store.list_instances(catalog)
     ] == ["primary"]
+
+
+def test_chat_config_overlay_recursively_merges_and_isolates_chat_and_instance(tmp_path: Path):
+    catalog, _, integration_ref = setup_catalog()
+    store = IntegrationConfigStore(tmp_path / "integrations.json")
+    first = instance_ref(integration_ref, "first")
+    second = instance_ref(integration_ref, "second")
+    base = {"endpoint": "https://base.example", "options": {"timeout": 30, "region": "eu"}, "headers": ["a", "b"]}
+    store.put_instance(catalog, first, "web.search", config=base)
+    store.put_instance(catalog, second, "web.search", config={"endpoint": "https://other.example"})
+
+    effective = store.put_chat_config_overlay(
+        catalog, first, chat_id="chat-a",
+        overlay={"options": {"timeout": 8}, "headers": ["custom"], "nullable": None},
+    )
+
+    assert effective == {
+        "endpoint": "https://base.example",
+        "options": {"timeout": 8, "region": "eu"},
+        "headers": ["custom"],
+        "nullable": None,
+    }
+    assert store.resolve_effective_config(catalog, first, chat_id="chat-a") == effective
+    assert store.resolve_effective_config(catalog, first, chat_id="chat-b") == base
+    assert store.resolve_effective_config(catalog, second, chat_id="chat-a") == {"endpoint": "https://other.example"}
+    assert store.list_instances(catalog)[0].config == base
+
+
+def test_chat_config_overlay_persists_and_fingerprint_is_canonical(tmp_path: Path):
+    catalog, _, integration_ref = setup_catalog()
+    path = tmp_path / "integrations.json"
+    store = IntegrationConfigStore(path)
+    ref = instance_ref(integration_ref, "primary")
+    store.put_instance(catalog, ref, "web.search", config={"a": 1, "b": {"x": 2}})
+    store.put_chat_config_overlay(catalog, ref, chat_id="chat-1", overlay={"b": {"x": 3}})
+
+    reopened = IntegrationConfigStore(path)
+    effective = reopened.resolve_effective_config(catalog, ref, chat_id="chat-1")
+    assert effective == {"a": 1, "b": {"x": 3}}
+    assert reopened.effective_config_fingerprint({"b": {"x": 3}, "a": 1}) == reopened.effective_config_fingerprint(effective)
+
+
+def test_clearing_one_overlay_path_restores_inheritance_and_empty_overlay_is_removed(tmp_path: Path):
+    catalog, _, integration_ref = setup_catalog()
+    path = tmp_path / "integrations.json"
+    store = IntegrationConfigStore(path)
+    ref = instance_ref(integration_ref, "primary")
+    base = {"options": {"timeout": 30, "region": "eu"}, "endpoint": "https://base.example"}
+    store.put_instance(catalog, ref, "web.search", config=base)
+    store.put_chat_config_overlay(
+        catalog, ref, chat_id="chat-1", overlay={"options": {"timeout": 5, "region": "us"}}
+    )
+
+    assert store.clear_chat_config_overlay_path(ref=ref, chat_id="chat-1", path=("options", "timeout"))
+    assert store.resolve_effective_config(catalog, ref, chat_id="chat-1") == {
+        "options": {"timeout": 30, "region": "us"}, "endpoint": "https://base.example"
+    }
+    assert store.clear_chat_config_overlay_path(ref=ref, chat_id="chat-1", path=("options", "region"))
+    assert store.resolve_effective_config(catalog, ref, chat_id="chat-1") == base
+    assert store.clear_chat_config_overlay(ref=ref, chat_id="chat-1") is False
+
+
+def test_chat_config_overlay_validates_merged_configuration_against_schema(tmp_path: Path):
+    schema = {
+        "type": "object",
+        "properties": {"endpoint": {"type": "string"}, "timeout": {"type": "integer"}},
+        "required": ["endpoint", "timeout"],
+        "additionalProperties": False,
+    }
+    catalog, _, integration_ref = setup_catalog(schema)
+    store = IntegrationConfigStore(tmp_path / "integrations.json")
+    ref = instance_ref(integration_ref, "primary")
+    store.put_instance(catalog, ref, "web.search", config={"endpoint": "https://base.example", "timeout": 30})
+
+    with pytest.raises(IntegrationConfigError) as error:
+        store.put_chat_config_overlay(catalog, ref, chat_id="chat-1", overlay={"timeout": "fast"})
+    assert error.value.code == "config_schema_invalid"
+    assert store.resolve_effective_config(catalog, ref, chat_id="chat-1")["timeout"] == 30
+
+
+def test_instance_removal_and_conversation_cleanup_remove_chat_config_overlays(tmp_path: Path):
+    catalog, _, integration_ref = setup_catalog()
+    store = IntegrationConfigStore(tmp_path / "integrations.json")
+    first = instance_ref(integration_ref, "first")
+    second = instance_ref(integration_ref, "second")
+    store.put_instance(catalog, first, "web.search")
+    store.put_instance(catalog, second, "web.search")
+    store.put_chat_config_overlay(catalog, first, chat_id="chat-1", overlay={"region": "eu"})
+    store.put_chat_config_overlay(catalog, second, chat_id="chat-1", overlay={"region": "us"})
+    store.put_chat_config_overlay(catalog, second, chat_id="chat-2", overlay={"region": "ca"})
+
+    assert store.remove_instance(first)
+    assert store.clear_chat_config_overlays("chat-1") == 1
+    assert store.resolve_effective_config(catalog, second, chat_id="chat-2") == {"region": "ca"}
+    assert store.clear_chat_config_overlays("chat-2") == 1
+
+
+def test_schema_v1_store_is_read_without_rewrite_and_upgraded_on_next_mutation(tmp_path: Path):
+    catalog, _, integration_ref = setup_catalog()
+    path = tmp_path / "integrations.json"
+    legacy = {
+        "schema_version": 1,
+        "instances": [],
+        "global_selections": [],
+        "chat_overrides": [],
+    }
+    path.write_text(json.dumps(legacy), encoding="utf-8")
+    store = IntegrationConfigStore(path)
+    assert store.list_instances(catalog) == ()
+    assert json.loads(path.read_text(encoding="utf-8")) == legacy
+
+    store.put_instance(catalog, instance_ref(integration_ref, "primary"), "web.search")
+    upgraded = json.loads(path.read_text(encoding="utf-8"))
+    assert upgraded["schema_version"] == 2
+    assert upgraded["chat_config_overlays"] == []
+
