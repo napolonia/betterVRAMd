@@ -88,7 +88,9 @@ def test_mcp_adapter_preserves_existing_connection_manager_contract():
 
     connections = FakeConnections()
     adapter = MCPStdioIntegrationAdapter(connections)
-    result = adapter.invoke(
+    registry = IntegrationAdapterRegistry(mcp_adapter=adapter)
+    result = registry.invoke(
+        "mcp.stdio",
         plugin_id="provider.plugin",
         component_id="mcp",
         operation="search",
