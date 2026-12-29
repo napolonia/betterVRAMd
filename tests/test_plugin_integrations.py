@@ -268,3 +268,46 @@ def test_releasing_an_unheld_instance_is_rejected():
     ref = IntegrationInstanceRef(ComponentRef("provider.plugin", "search"), "primary")
     with pytest.raises(IntegrationError, match="no active usage"):
         IntegrationUsageTracker().release(ref)
+
+
+def test_blocked_enabled_integration_keeps_saved_selection_visible_but_not_executable():
+    integration_ref = ComponentRef("provider.plugin", "search")
+    tool_ref = ComponentRef("consumer.plugin", "web_search")
+    service_ref = ComponentRef("provider.plugin", "engine")
+    integration_component = integration("search")
+    integration_component["dependencies"] = [{
+        "plugin_id": service_ref.plugin_id,
+        "component_id": service_ref.component_id,
+    }]
+    service_component = {
+        "id": "engine",
+        "type": "service",
+        "name": "engine",
+        "description": "Managed Service fixture",
+        "dependencies": [],
+    }
+    catalog = resolve_components(
+        SimpleNamespace(plugins=(
+            plugin("provider.plugin", [integration_component, service_component]),
+            plugin("consumer.plugin", [tool("web_search", integration_ref)]),
+        )),
+        enabled_components=[integration_ref, tool_ref, service_ref],
+    )
+    saved = instance(integration_ref, "default")
+
+    with pytest.raises(IntegrationError):
+        validate_integration_instances(catalog, [saved])
+    assert validate_integration_instances(
+        catalog, [saved], require_ready=False
+    ) == (saved,)
+
+    result = resolve_integration_selection(
+        catalog, [saved], tool=tool_ref, integration=integration_ref,
+        global_selection=saved.ref,
+    )
+
+    assert result.status == "blocked"
+    assert result.error == "integration_not_ready"
+    assert result.selected == saved.ref
+    assert result.source == "global"
+    assert result.candidates == (saved.ref,)
