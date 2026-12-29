@@ -36,6 +36,7 @@ _PROVIDER_SCOPES = frozenset({"package", "service-instance", "provider-isolated"
 _REQUIREMENT_KINDS = _PROVIDER_KINDS | {"application-capability"}
 _REQUIREMENT_SCOPES = _PROVIDER_SCOPES | {"application"}
 _SELECTION_POLICIES = frozenset({"reuse-compatible", "dedicated", "user-selected"})
+_INTEGRATION_ADAPTER_TYPES = frozenset({"builtin", "http.api", "mcp.stdio"})
 
 
 class ManifestIssue:
@@ -486,7 +487,7 @@ def validate_manifest(payload: Any) -> dict[str, Any]:
         if component_type == "tool":
             allowed = common | {"actions", "config_schema", "summary_enabled"}
         elif component_type == "integration":
-            allowed = common | {"integration_type", "config_schema", "runtime"}
+            allowed = common | {"integration_type", "adapter_type", "config_schema", "runtime"}
         elif component_type == "service":
             allowed = common | {"runtime"}
         else:
@@ -651,6 +652,22 @@ def validate_manifest(payload: Any) -> dict[str, Any]:
                 if integration_type is not None and not _IDENTIFIER.fullmatch(integration_type):
                     issues.append(ManifestIssue(f"{path}.integration_type", "must be a lowercase stable identifier"))
                 normalized["integration_type"] = integration_type
+                # Manifests predating adapter_type used the only implemented
+                # Integration transport. Preserve that behavior explicitly;
+                # new non-MCP Integrations must declare their adapter.
+                adapter_type = raw.get("adapter_type", "mcp.stdio")
+                if not _is_choice(adapter_type, _INTEGRATION_ADAPTER_TYPES):
+                    issues.append(ManifestIssue(
+                        f"{path}.adapter_type",
+                        "must be 'builtin', 'http.api', or 'mcp.stdio'",
+                    ))
+                    adapter_type = "mcp.stdio"
+                normalized["adapter_type"] = adapter_type
+                if adapter_type in {"builtin", "http.api"} and "runtime" in raw:
+                    issues.append(ManifestIssue(
+                        f"{path}.runtime",
+                        "is not valid for application-hosted Integration adapters",
+                    ))
             elif "runtime" not in raw:
                 issues.append(ManifestIssue(f"{path}.runtime", "service components must declare a package-owned Python runtime"))
 
