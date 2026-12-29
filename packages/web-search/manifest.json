@@ -3,7 +3,7 @@
   "plugin": {
     "id": "web.search",
     "name": "Web Search",
-    "version": "0.2.6"
+    "version": "0.2.5"
   },
   "components": [
     {
@@ -51,38 +51,17 @@
               "categories": {
                 "type": "array",
                 "items": {
-                  "type": "string",
-                  "enum": [
-                    "general",
-                    "images",
-                    "videos",
-                    "news",
-                    "map",
-                    "music",
-                    "it",
-                    "science",
-                    "files",
-                    "social media"
-                  ]
-                },
-                "description": "Optional SearXNG category filters. Use supported category names only; omit when unsure."
+                  "type": "string"
+                }
               },
               "engines": {
                 "type": "array",
                 "items": {
-                  "type": "string",
-                  "enum": [
-                    "google",
-                    "bing",
-                    "duckduckgo"
-                  ]
-                },
-                "description": "Optional SearXNG engine identifiers. Use only supported engine names; omit to use configured defaults."
+                  "type": "string"
+                }
               },
               "language": {
-                "type": "string",
-                "description": "Optional SearXNG language code, such as en, en-US, all, or auto. Do not use a search topic as a language.",
-                "pattern": "^(all|auto|[a-z]{2}(-[A-Z]{2})?)$"
+                "type": "string"
               },
               "max_results": {
                 "type": "integer",
