@@ -158,7 +158,8 @@ test("Toolbox Manage explains component readiness and per-component sandbox poli
   assert.match(app, /Plugin manifest declarations do not grant sandbox permissions/);
   assert.match(app, /Policy source: the application-owned restrictive default/);
   assert.match(app, /CPU-time limits are not CPU quotas/);
-  assert.match(app, /Dependencies ready · process lazy/);
+  assert.match(app, /Dependencies ready · process state not exposed/);
+  assert.match(app, /Its process starts as part of starting a dependent Tool, including application Auto-start/);
   assert.match(app, /toolbox-component-sandbox/);
   assert.match(app, /Launch policy for this Integration/);
   assert.match(app, /does not expose whether an Integration process is currently alive/);
