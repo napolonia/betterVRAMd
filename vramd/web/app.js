@@ -2858,14 +2858,14 @@
         const runtimeRunning = runtime.state === "running";
         const canStart = Boolean(tool.global_enabled && tool.dependencies_ready);
         const checked = activeConversationId
-          ? Boolean(tool.available)
+          ? Boolean(tool.chat_active)
           : pending === true;
         const label = document.createElement("label");
         label.className = "chat-tool-option";
         const input = document.createElement("input");
         input.type = "checkbox";
         input.checked = checked;
-        input.disabled = !canStart;
+        input.disabled = !canStart && !checked;
         input.role = "switch";
         input.dataset.chatToolToggle = "true";
         input.dataset.pluginId = tool.plugin_id;
@@ -2876,8 +2876,14 @@
         const detail = document.createElement("small");
         detail.textContent = (tool.plugin_name || tool.plugin_id)
           + (!tool.global_enabled ? " · disabled in Toolbox" : "")
-          + (!tool.dependencies_ready ? " · dependencies not ready" : "")
-          + (canStart && !runtimeRunning ? " · stopped globally, click to start" : "");
+          + (!tool.dependencies_ready ? " · component dependencies not ready" : "")
+          + (tool.integration_selection_required && !tool.integration_selection_ready
+            ? " · Integration connection not selected" : "")
+          + (activeConversationId && tool.chat_active && !tool.available
+            ? " · selected but not currently available" : "")
+          + (canStart && !runtimeRunning
+            ? (checked ? " · package stopped; start it in Toolbox Manage" : " · selecting starts the package")
+            : "");
         copy.append(name, detail);
         const toggle = document.createElement("span");
         toggle.className = "chat-tool-switch";
