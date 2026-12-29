@@ -325,3 +325,50 @@ def test_toolbox_search_settings_are_validated_against_component_schema(
         api._validate_plugin_component_config("web.search", config)
 
     assert error.value.code == "invalid_config"
+
+
+def test_declared_tool_dispatch_resolves_chat_overlay_before_connection_lookup(tmp_path: Path):
+    calls = []
+    api = _api(tmp_path)
+    catalog = api._build_integration_component_catalog()
+    ref = IntegrationInstanceRef(INTEGRATION_REF, "default")
+    api.integration_config_store.put_instance(
+        catalog, ref, "mcp.stdio", config={"endpoint": "https://base.example"}
+    )
+    api.integration_config_store.put_chat_config_overlay(
+        catalog, ref, chat_id="chat-a",
+        overlay={"endpoint": "https://chat-a.example"},
+    )
+    api.integration_config_store.put_chat_config_overlay(
+        catalog, ref, chat_id="chat-b",
+        overlay={"endpoint": "https://chat-b.example"},
+    )
+
+    def call_tool(*_args, **kwargs):
+        calls.append((dict(kwargs["config"]), kwargs["config_fingerprint"]))
+        return {
+            "isError": False,
+            "content": [{"type": "text", "text": "search results"}],
+        }
+
+    api.integration_connections = SimpleNamespace(call_tool=call_tool)
+
+    for chat_id in ("chat-a", "chat-b", "chat-a"):
+        result = api._invoke_declared_tool_action(
+            "web.search", "web-search", "search", {"query": "python"},
+            conversation_id=chat_id,
+        )
+        assert result["ok"] is True
+
+    assert [config for config, _fingerprint in calls] == [
+        {"endpoint": "https://chat-a.example"},
+        {"endpoint": "https://chat-b.example"},
+        {"endpoint": "https://chat-a.example"},
+    ]
+    assert calls[0][1] == calls[2][1]
+    assert calls[0][1] != calls[1][1]
+    stored = api.integration_config_store.list_instances_for_component(
+        catalog, INTEGRATION_REF
+    )
+    assert len(stored) == 1
+    assert stored[0].config == {"endpoint": "https://base.example"}
