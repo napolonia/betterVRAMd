@@ -1456,3 +1456,18 @@ test("Library image previews allow blob CSP and release object URLs only after d
   assert.match(app, /activeViewName === "library" && selected !== "library"\) closeLibraryPreview\(\)/);
   assert.match(app, /libraryPreviewFileId === file\.id \|\| libraryPreviewRequestFileId === file\.id/);
 });
+
+
+test("chat Configure exposes isolated Integration config overlays with field and full reset", () => {
+  assert.match(apiServer, /"config_schema": dict\(_component\.config_schema or \{\}\)/);
+  assert.match(app, /data-chat-integration-config/);
+  assert.match(app, /function integrationConfigDifference\(base, edited\)/);
+  assert.match(app, /"Overridden in this chat"/);
+  assert.match(app, /"Inherited from connection"/);
+  assert.match(app, /data-reset-chat-integration-field/);
+  assert.match(app, /data-reset-chat-integration-all/);
+  assert.match(app, /method: "PUT",[\s\S]*?overlay: sparse/);
+  assert.match(app, /method: "DELETE",[\s\S]*?path: pathParts/);
+  assert.match(app, /Changes here do not affect global defaults or other chats/);
+  assert.match(css, /\.chat-integration-config-editor/);
+});
