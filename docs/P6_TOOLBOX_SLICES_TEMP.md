@@ -108,21 +108,34 @@ Implement field-level chat-specific configuration-value overlays for Integration
 **Initial audit (2026-12-28)**
 - Inspected `vramd/plugins/integration_config.py`, the Tool→Integration dispatch path in `vramd/api/server.py`, `vramd/plugins/managed_integration_process.py`, and the permanent Toolbox Architecture and Design documents.
 - Existing Integration instance configuration is persisted per instance. Chat-specific instance selection is implemented, but chat-specific configuration-value overlays and their merge/persistence behavior are not.
-- **Runtime handoff requires verification before overlay design or implementation:** the inspected dispatch path resolves and binds the selected instance and acquires its usage lease, but the inspected Integration process-start boundary does not accept or pass an effective configuration object or conversation context. This suggests that saved instance configuration may not currently reach the Integration process. This is an audit finding to verify, not yet a confirmed end-to-end conclusion.
-- The initial audit did not establish how the Integration launcher delivers non-secret instance configuration or credentials. Do not implement an overlay API or UI before tracing that path.
+- The dispatch path resolves and binds the selected instance and acquires its usage lease, but the Integration process-start boundary does not accept or pass an effective configuration object or conversation context.
+- No A5 implementation or tests had been added at this point.
 
-**Next audit**
-- Inspect `vramd/plugins/integration_launch.py`, concrete launcher implementations, private credential-channel wiring, `IntegrationConnectionManager` connection identity/rebinding and active-use behavior, and relevant launch/dispatch tests.
-- Confirm exactly how (or whether) non-secret instance configuration and credentials reach the Integration process, and what happens with concurrent chats or instance switches.
-- Use the verified runtime contract to determine whether A5 needs a configuration handoff change, connection identity change, or both. Preserve credential isolation and instance-owned credential bindings.
+**Runtime audit (2026-12-29)**
+- Inspected `integration_launch.py`, `linux_integration_launcher.py`, `integration_process.py`, `managed_integration_process.py`, `sandbox_bootstrap.py`, `bubblewrap.py`, `credential_channel.py`, `unix_credential_channel.py`, the API process lifecycle/dispatch path, and the Integration launch/connection/dispatch tests.
+- Confirmed: non-secret Integration instance configuration is not passed to the Integration process. `start_integration_process(plugin_id, component_id)` receives neither instance identity nor effective configuration; the Integration bootstrap receives only Service endpoint environment.
+- Confirmed: the private credential-channel implementation exists, including socket-pair transport, kernel peer authentication, instance-bound credential framing, and secure bundle cleanup. However, the Integration launch path does not create, pass, authenticate, or use that channel. The existing Plugin process launcher demonstrates a separate working descriptor-passing/bootstrap pattern, but Integration does not use it.
+- `IntegrationConnectionManager` currently keys connections and managed process lifecycle by `(plugin_id, component_id)`; it separately remembers one currently bound instance. Binding a different instance stops the previous component connection when its usage lease is clear, and fails while that instance is in use. This prevents independent concurrent use of different instances.
+- Integration Service dependency references and managed process records are also currently keyed by component identity, so those lifecycle keys must be reviewed when process ownership becomes instance-scoped.
+- Existing launch/dispatch tests cover component-scoped startup, selected-instance binding, lease handling, and stop behavior, but do not cover per-instance process isolation, effective configuration delivery, or end-to-end Integration credential delivery.
+
+**Agreed runtime direction (2026-12-29)**
+- User approved **one managed process and MCP connection per Integration instance**.
+- The intended connection/process identity is `(plugin_id, component_id, instance_id)`. Different instances can remain active concurrently; repeated calls selecting the same instance reuse its process and connection.
+- Instance selection remains chat/global selection state. It chooses the instance-scoped process; it does not mutate process configuration in place.
+- Each process start receives an application-resolved effective non-secret configuration for exactly that instance and its chat overlay context. The Integration process must not be shared across different effective configurations for the same instance if chat overlays can differ. The exact process-reuse strategy therefore remains to be designed: either one process per effective configuration identity/context, or a stateless per-call configuration delivery mechanism. Do not assume one process per instance alone resolves differing per-chat overlays.
+- Credential resolution and delivery remain separate from ordinary configuration. Credentials stay bound to the Integration instance and must be delivered over the private authenticated channel to the exact launched process. Never put secret values or credential references in ordinary configuration, chat records, browser state, environment variables, command-line arguments, logs or diagnostics.
+- Service dependency consumer/reference identity must follow the managed Integration process lifetime so stopping one instance does not release another instance's Service references.
+- Package update/removal must stop every instance-scoped process supplied by the affected plugin before mutation.
 
 **Design decisions still required**
-- Define overlay persistence identity and lifecycle, effective-configuration resolution, schema validation, API shape, and Configure UI only after the runtime audit.
-- Candidate behavior discussed but **not yet approved**: key overlays by conversation and selected Integration instance; inherit fields not overridden from that instance's saved configuration; validate the fully resolved configuration against the current schema; switching instances activates that instance's own overlay rather than transferring values; never mutate global/base instance configuration.
-- Confirm field-level and nested-object merge semantics with the user before implementation. Keep secrets and credential references out of overlays, chat records, browser state, diagnostics and logs.
+- Resolve the process reuse question for per-chat effective configurations before implementation. A single process per instance is only safe if its configuration is instance-wide and stable for the process lifetime; chat-specific overlays introduce potentially different effective configurations for the same instance.
+- Define overlay persistence identity and lifecycle, effective-configuration resolution, schema validation, API shape, and Configure UI.
+- Candidate overlay behavior remains unapproved: key overlays by conversation and selected Integration instance; inherit fields not overridden from that instance's saved configuration; validate the fully resolved configuration against the current schema; switching instances activates that instance's own overlay rather than transferring values; never mutate global/base instance configuration.
+- Confirm field-level and nested-object merge semantics with the user before implementation. Keep secrets and credential references out of overlays.
 
 **Validation**
-- No A5 implementation or tests have been added. Continue from this audit checkpoint; do not treat candidate merge semantics as approved.
+- Audit only. No A5 code or tests changed. The user-approved per-instance process direction is recorded; overlay semantics and effective-configuration process isolation remain open.
 
 - Implement field-level chat-specific configuration overlays for Integration instances.
 - Define merge semantics precisely: base instance configuration plus explicitly overridden fields for the chat; unspecified fields inherit.
