@@ -1206,6 +1206,7 @@ class BetterVRAMdAPI:
             self.plugin_tool_availability_store,
             self._resolve_installed_plugin_manifest,
             dependency_ready=self._tool_dependencies_ready,
+            dependency_review=self._tool_dependency_review,
             runtime_ready=self._tool_runtime_ready,
             installation_identity=lambda plugin_id: (
                 self.plugin_registry.get_entry(plugin_id).installed_at
@@ -2198,6 +2199,140 @@ class BetterVRAMdAPI:
                 if target not in visited:
                     stack.append((target, False))
         return True
+
+    def _tool_dependency_review(
+        self,
+        plugin_id: str,
+        component_id: str,
+        tool: Mapping[str, Any],
+        conversation_id: str | None,
+    ) -> dict[str, Any]:
+        """Resolve dependency graph and required Integration selection for one scope."""
+        raw_dependencies = tool.get("dependencies", [])
+        if not raw_dependencies:
+            return {"ready": True, "details": []}
+        try:
+            catalog = self._build_integration_component_catalog()
+        except Exception:
+            logger.warning(
+                "Could not resolve live component dependencies for Tool %s/%s",
+                plugin_id,
+                component_id,
+                exc_info=True,
+            )
+            return {
+                "ready": False,
+                "details": [{
+                    "status": "unavailable",
+                    "error": "component_catalog_unavailable",
+                    "blockers": [],
+                }],
+            }
+
+        tool_ref = ComponentRef(plugin_id, component_id)
+        tool_resolution = catalog.get(tool_ref)
+        if tool_resolution is None:
+            return {
+                "ready": False,
+                "details": [{
+                    "plugin_id": plugin_id,
+                    "component_id": component_id,
+                    "status": "missing",
+                    "error": "tool_component_missing",
+                    "blockers": [],
+                }],
+            }
+
+        def describe_component(
+            ref: ComponentRef,
+            parent_tool: ComponentRef,
+            ancestors: frozenset[ComponentRef],
+        ) -> dict[str, Any]:
+            resolution = catalog.get(ref)
+            if resolution is None:
+                return {
+                    "plugin_id": ref.plugin_id,
+                    "component_id": ref.component_id,
+                    "name": ref.component_id,
+                    "type": "unknown",
+                    "status": "missing",
+                    "error": "dependency_missing",
+                    "blockers": [],
+                }
+            record = resolution.component
+            item: dict[str, Any] = {
+                "plugin_id": ref.plugin_id,
+                "component_id": ref.component_id,
+                "name": record.component_name,
+                "type": record.component_type,
+                "status": resolution.status,
+                "error": resolution.error,
+                "blockers": [],
+            }
+            if ref in ancestors:
+                item["status"] = "blocked"
+                item["error"] = "dependency_cycle"
+                return item
+
+            if record.component_type == "integration":
+                try:
+                    selection = self.integration_config_store.resolve_selection(
+                        catalog,
+                        tool=parent_tool,
+                        integration=ref,
+                        chat_id=conversation_id,
+                    )
+                    item["selection"] = {
+                        "status": selection.status,
+                        "source": selection.source,
+                        "instance_id": (
+                            selection.selected.instance_id
+                            if selection.selected is not None else None
+                        ),
+                        "error": selection.error,
+                    }
+                except (IntegrationConfigError, IntegrationInUseError) as exc:
+                    item["selection"] = {
+                        "status": "unavailable",
+                        "source": None,
+                        "instance_id": None,
+                        "error": str(exc),
+                    }
+
+            next_parent_tool = ref if record.component_type == "tool" else parent_tool
+            next_ancestors = ancestors | {ref}
+            item["blockers"] = [
+                describe_component(dependency, next_parent_tool, next_ancestors)
+                for dependency in record.dependencies
+            ]
+            return item
+
+        details = [
+            describe_component(dependency, tool_ref, frozenset({tool_ref}))
+            for dependency in tool_resolution.component.dependencies
+        ]
+
+        def detail_ready(item: Mapping[str, Any]) -> bool:
+            selection = item.get("selection")
+            return (
+                item.get("status") == "ready"
+                and (
+                    not isinstance(selection, Mapping)
+                    or selection.get("status") == "selected"
+                )
+                and all(
+                    detail_ready(blocker)
+                    for blocker in item.get("blockers", [])
+                    if isinstance(blocker, Mapping)
+                )
+            )
+
+        return {
+            "ready": tool_resolution.status == "ready" and all(
+                detail_ready(item) for item in details
+            ),
+            "details": details,
+        }
 
     def _plugin_component_integrations(
         self, plugin_id: str, manifest: Mapping[str, Any]
