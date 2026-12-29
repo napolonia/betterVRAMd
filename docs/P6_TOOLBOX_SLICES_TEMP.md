@@ -243,7 +243,7 @@ Implement field-level chat-specific configuration-value overlays for Integration
 - [x] Add manifest, component-catalogue, and Integration instance-configuration coverage for generic adapter types without a consuming Tool.
 - [x] Verify that unbound HTTP/API dispatch fails closed and cannot invoke the existing MCP connection manager.
 - [x] User-reported focused manifest, component-catalogue, adapter, instance-configuration, dispatch, MCP connection, Managed Service, Web Search, and credential-channel regressions: **257 passed in 2.38s** (2026-12-29).
-- [ ] Preserve the existing credential and Integration lifecycle regressions in the local validation run.
+- [x] User-reported Integration launch/lifecycle regression: `tests/test_plugin_integration_launch.py` passed **17/17** (2026-12-29). Credential-channel and Managed Service lifecycle regressions are included in the 257-test focused run above.
 - HTTP execution and end-to-end non-MCP Tool dispatch tests remain deferred until a concrete Tool action contract is introduced.
 
 ## Workstream B: Tool capability and policy UX
