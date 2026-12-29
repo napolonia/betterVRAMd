@@ -228,6 +228,7 @@ Implement field-level chat-specific configuration-value overlays for Integration
 - [x] Add the protocol-neutral `IntegrationAdapter` invocation contract and application-owned `IntegrationAdapterRegistry`, keyed by manifest `adapter_type`.
 - [x] Register `builtin` and `http.api` as discoverable, application-hosted adapter choices without executable handlers. Register `mcp.stdio` through a wrapper around the existing `IntegrationConnectionManager` as a managed-process adapter; preserve the MCP connection/session lifecycle.
 - [x] Add `adapter_type` to validated Integration manifests and the component catalogue. Keep `integration_type` as the capability identity, independent of transport selection.
+- [x] Surface the declared adapter type in Integration instance and Tool-selection API data, and show it in Toolbox Integration settings so generic adapter choices remain visible while configuring instances.
 - [x] Preserve legacy manifests by normalizing a missing `adapter_type` to `mcp.stdio`. Declare the Web Search adapter explicitly.
 - [x] Route Tool dispatch through the registry. An adapter type without an executable handler fails closed with `integration_adapter_unavailable`; there is no placeholder success path.
 - [x] Keep adapter selection separate from Integration component identity, configured instance identity, and provider implementation details. Preserve effective-config fingerprints, chat overlays, instance leases, credential delivery, and MCP shutdown behavior.
