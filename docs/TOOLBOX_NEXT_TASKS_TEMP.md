@@ -8,10 +8,10 @@
 
 ### 1.1 Integration connections and lifecycle
 - Preserve the existing isolation boundary: Integration processes must not import from the app `.venv`, user site-packages, arbitrary `PYTHONPATH`, or other packages. No package hooks or arbitrary package-authored installation code.
-- Implement additional built-in and direct HTTP/API Integration adapters. Native MCP STDIO connection management and authorized Tool dispatch are implemented; do not treat them as unfinished infrastructure.
+- [x] Establish generic `builtin` and `http.api` adapter registrations alongside the existing executable MCP STDIO adapter. The application-owned adapter contract/registry, manifest selection, configuration discovery, fail-closed dispatch, and MCP wrapper are implemented and user-validated. Actual non-MCP operation mappings, HTTP SSRF/network-target enforcement, and real built-in operations remain deferred until concrete Tool capabilities require them.
 
 ### 1.2 Integration configuration experience
-- Implement field-level chat-specific configuration-value overlays. Global defaults and per-chat Integration instance selection are implemented; keep configuration-value overlays distinct from instance selection.
+- [x] Implement field-level chat-specific Integration configuration-value overlays, separately from instance selection. Sparse overlays, effective-config validation/fingerprints, process isolation, API/UI reset flows, and conversation cleanup are implemented and user-validated.
 
 ### 1.3 Workspace-restricted read-only Files Tool
 - Implement and verify read-only access restricted to the betterVRAMd workspace.
