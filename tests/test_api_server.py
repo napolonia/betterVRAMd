@@ -6630,6 +6630,7 @@ def _configure_integration_instance_api(api, tmp_path, monkeypatch, *, cardinali
             "name": "Search Integration",
             "description": "Integration API fixture",
             "integration_type": "mcp.stdio",
+            "adapter_type": "http.api",
             "config_schema": config_schema or {},
             "dependencies": dependency,
             "provides": [{
@@ -6698,6 +6699,7 @@ def test_integration_instance_api_create_inspect_update_and_remove(api_server, t
     )
     assert created[0] == 200
     assert created[1]["data"]["integration_type"] == "mcp.stdio"
+    assert created[1]["data"]["adapter_type"] == "http.api"
     assert created[1]["data"]["config"] == {"region": "eu"}
     assert "credential_bindings" not in created[1]["data"]
 
@@ -6721,9 +6723,11 @@ def test_integration_instance_api_create_inspect_update_and_remove(api_server, t
     listed = request_json(collection_url)
     assert listed[0] == 200
     assert [item["instance_id"] for item in listed[1]["data"]] == ["personal"]
+    assert listed[1]["data"][0]["adapter_type"] == "http.api"
     inspected = request_json(instance_url)
     assert inspected[0] == 200
     assert inspected[1]["data"]["config"] == {"region": "eu"}
+    assert inspected[1]["data"]["adapter_type"] == "http.api"
     assert "credential_bindings" not in inspected[1]["data"]
     assert "A" * 32 not in json.dumps(inspected[1])
 
@@ -6734,6 +6738,7 @@ def test_integration_instance_api_create_inspect_update_and_remove(api_server, t
     )
     assert updated[0] == 200
     assert updated[1]["data"]["config"] == {"region": "us"}
+    assert updated[1]["data"]["adapter_type"] == "http.api"
     assert updated[1]["data"]["enabled"] is False
     stored = api.integration_config_store.list_instances_for_component(
         catalog, integration_ref
