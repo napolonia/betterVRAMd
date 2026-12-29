@@ -5951,6 +5951,9 @@ def test_application_startup_autostarts_each_eligible_plugin_once_and_continues_
         def get_auto_start_enabled(self):
             return True
 
+        def get_global(self, _plugin_id, _component_id):
+            return True
+
     class ConfigStore:
         configs = {
             "first.plugin": {"bettervramd_auto_start_tools": {
