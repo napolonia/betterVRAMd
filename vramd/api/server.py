@@ -8351,7 +8351,7 @@ class BetterVRAMdAPI:
                             "component_id": component_id,
                             "instance_id": instance_id,
                             "base_config": dict(record.config),
-                            "config_schema": dict(_component.get("config_schema") or {}),
+                            "config_schema": dict(component.get("config_schema") or {}),
                             "overlay": overlay,
                             "effective_config": effective,
                             "effective_config_fingerprint": owner.integration_config_store.effective_config_fingerprint(effective),
@@ -8361,7 +8361,7 @@ class BetterVRAMdAPI:
                 if path.startswith("/v1/plugins/integrations/instances/"):
                     plugin_id, component_id, instance_id = owner._parse_integration_instance_path(path)
                     try:
-                        catalog, _component, component_ref, _type, _cardinality = (
+                        catalog, component, component_ref, _type, _cardinality = (
                             owner._integration_instance_component(plugin_id, component_id)
                         )
                         records = owner.integration_config_store.list_instances_for_component(
