@@ -2711,14 +2711,21 @@ class BetterVRAMdAPI:
                 )
                 continue
             preferences = config.get("bettervramd_auto_start_tools") if isinstance(config, dict) else None
-            enabled_tool_ids = sorted(
-                component_id for component_id in tool_ids
-                if (
-                    isinstance(preferences, dict)
-                    and preferences.get(component_id) is True
-                    and self.plugin_tool_availability_store.get_global(plugin_id, component_id)
+            try:
+                enabled_tool_ids = sorted(
+                    component_id for component_id in tool_ids
+                    if (
+                        isinstance(preferences, dict)
+                        and preferences.get(component_id) is True
+                        and self.plugin_tool_availability_store.get_global(plugin_id, component_id)
+                    )
                 )
-            )
+            except Exception:
+                logger.exception(
+                    "Could not resolve global Tool availability for Auto-start in plugin %s; skipping it",
+                    plugin_id,
+                )
+                continue
             if not enabled_tool_ids:
                 logger.info(
                     "Plugin %s has Tool components %s but none are marked for Auto-start",
