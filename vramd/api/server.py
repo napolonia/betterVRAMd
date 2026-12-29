@@ -6084,10 +6084,6 @@ class BetterVRAMdAPI:
         self._recover_installation_manager_operations()
         self._bootstrap_installation_manager_graph()
         self._recover_committed_plugin_removals()
-        # Tool Auto-start belongs to API startup, not Manager startup. The
-        # installation graph must be recovered and bootstrapped first so
-        # Service dependencies and selected Integration instances can resolve.
-        self.start_auto_start_tools()
         self._reconcile_conversation_turns()
         with self._request_condition:
             self._stopping = False
@@ -11806,6 +11802,12 @@ class BetterVRAMdAPI:
                             self._worker_thread = worker_thread
                         worker_thread.start()
                     self._worker_threads = started_workers
+
+            # Auto-start only after the API listener and queue workers are live.
+            # Managed Service health checks and Integration/package startup may
+            # depend on the application being fully available, just as they are
+            # when the user presses Start in Manage.
+            self.start_auto_start_tools()
         except Exception:
             # Startup is transactional: do not leave a bound HTTP socket,
             # plugin process, or partially started queue-consumer group behind.
