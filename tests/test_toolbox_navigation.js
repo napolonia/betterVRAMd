@@ -163,6 +163,9 @@ test("Toolbox Settings distinguishes selection eligibility from execution readin
   assert.match(app, /effective_global_available/);
   assert.match(app, /Dependency details:/);
   assert.match(app, /Execution readiness:/);
+  assert.match(app, /integration_selection_status/);
+  assert.match(app, /Multiple eligible Integration connections need an explicit selection/);
+  assert.match(app, /Integration selection is blocked until its component dependencies are ready/);
   assert.match(app, /This Tool can be selected\. Its package runtime must start before actions can execute\./);
 });
 
