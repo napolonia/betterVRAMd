@@ -2460,9 +2460,13 @@
       const runtimeReadiness = tool.runtime_required
         ? (tool.runtime_ready ? "Ready" : "Not ready")
         : "Not required";
+      const integrationSelection = !tool.integration_selection_required
+        ? "not required"
+        : (tool.integration_selection_ready ? "resolved" : "needs a connection");
       details.append(toolboxElement("p", "muted compact",
         "Global switch: " + (tool.global_enabled ? "on" : "off")
-          + " · Dependencies and connection selection: " + (tool.dependencies_ready ? "ready" : "blocked")
+          + " · Component dependencies: " + (tool.dependencies_ready ? "ready" : "blocked")
+          + " · Global Integration selection: " + integrationSelection
           + " · Package runtime: " + runtimeReadiness
           + " · Execution readiness: " + (tool.effective_global_available ? "ready" : "blocked")));
       const describeDependency = (item, depth = 0) => {
@@ -2482,7 +2486,9 @@
         details.append(toolboxElement("p", "muted compact",
           "Dependency details: " + dependencyLines.join(" | ")));
       }
-      const selectionReasons = (tool.availability_reasons || []).filter((reason) => reason !== "runtime_not_ready");
+      const selectionReasons = (tool.availability_reasons || []).filter((reason) =>
+        reason !== "runtime_not_ready" && reason !== "integration_selection_not_ready"
+      );
       if (selectionReasons.length) {
         const reasonText = selectionReasons.map((reason) => ({
           globally_disabled: "global availability is off",
@@ -2490,7 +2496,12 @@
           dependencies_not_ready: "dependencies or required Integration selection are blocked",
         }[reason] || reason.replaceAll("_", " "))).join("; ");
         details.append(toolboxElement("p", "toolbox-warning", "Not eligible for chat selection: " + reasonText + "."));
-      } else if (tool.runtime_required && !tool.runtime_ready) {
+      }
+      if (tool.integration_selection_required && !tool.integration_selection_ready) {
+        details.append(toolboxElement("p", "toolbox-warning",
+          "No global Integration connection is selected. Chats can choose an override in Configure → Tools → Integrations, or set a global default in Toolbox → Integrations."));
+      }
+      if (tool.runtime_required && !tool.runtime_ready) {
         details.append(toolboxElement("p", "muted compact",
           "This Tool can be selected. Its package runtime must start before actions can execute."));
       }
