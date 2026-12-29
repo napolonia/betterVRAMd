@@ -17,7 +17,7 @@ The application-owned plugin subsystem lives in `vramd/plugins/`:
 | Manifest and package validation | `manifest.py`, `validation.py`, `package.py`, `config_schema.py` |
 | Discovery and registry | `discovery.py`, `registry.py` |
 | Install/update/uninstall transactions | `installation.py`, `transaction.py`, `updates.py`, `uninstallation.py` |
-| Components and Integrations | `components.py`, `integrations.py`, `integration_config.py`, `integration_launch.py`, `integration_process.py`, `managed_integration_process.py`, `mcp_stdio.py`, `integration_provider_resolution.py` |
+| Components and Integrations | `components.py`, `integrations.py`, `integration_config.py`, `integration_adapters.py`, `integration_launch.py`, `integration_process.py`, `managed_integration_process.py`, `mcp_stdio.py`, `integration_provider_resolution.py` |
 | Plugin configuration and Tool availability | `configuration.py`, `tool_availability.py` |
 | Credentials and private delivery | `credentials.py`, `credential_channel.py`, `credential_linux.py`, `credential_windows.py`, `unix_credential_channel.py` |
 | Runtime host and RPC | `runtime.py`, `runtime_service.py`, `host.py`, `rpc.py`, `process_connection.py`, `managed_service.py`, `managed_service_runtime.py`, `service_archive_environment.py`, `linux_integration_launcher.py` |
@@ -412,6 +412,12 @@ The API exposes `GET /v1/plugins/integrations/selections` (optionally scoped by 
 
 Integration configuration schemas use JSON Schema Draft 2020-12. Defaults are applied only during explicit writes or migration, not silently on reads. The store fingerprints the normalized schema; a changed/missing fingerprint requires an explicit migration even if existing values still validate. Migration is blocked while the instance is in use, and failed migration preserves the prior record. Plugin-supplied migration code is not executed.
 
+### Integration adapter registry
+
+`vramd/plugins/integration_adapters.py` defines the protocol-neutral `IntegrationAdapter` invocation contract and application-owned `IntegrationAdapterRegistry`, keyed by the manifest's `adapter_type`. The registry exposes `builtin`, `http.api`, and `mcp.stdio` as distinct implementation choices; `integration_type` remains the capability identity. The `mcp.stdio` registration wraps the existing `IntegrationConnectionManager` and retains its instance/effective-configuration identity, leases, credential delivery, and shutdown lifecycle. `builtin` and `http.api` are application-hosted registrations without executable handlers yet. They can be declared and configured without a consuming Tool, but dispatch fails closed with `integration_adapter_unavailable`; there is no MCP fallback or placeholder success. Legacy manifests without `adapter_type` retain `mcp.stdio` behavior. The Toolbox Integrations view displays both capability and adapter identities.
+
+No arbitrary HTTP request executor is implemented. A future non-MCP Tool must define a bounded operation mapping, and HTTP execution must first define and enforce SSRF/network-target restrictions. Actual built-in operations are likewise deferred until an application-owned capability is specified.
+
 ### Native credential store
 
 `vramd/plugins/credentials.py` implements `PluginCredentialStore` over approved native OS credential backends:
@@ -687,7 +693,7 @@ Focused tests cover Integration process lifecycle, API endpoint injection, and t
 
 The plugin foundation and tested native Worker path are implemented, but the broader agreed first milestone is not complete. The following capabilities remain open:
 
-- **Integration connection implementations:** additional built-in and direct HTTP/API adapters remain future work. The native MCP STDIO client, persistent Integration connection management, MCP capability mapping, generic Service endpoint injection, and Service dependency lifetime are implemented and wired into authorized Tool dispatch for the installed Web Search path.
+- **Integration adapter execution:** the generic adapter contract and registry are implemented for `builtin`, `http.api`, and `mcp.stdio`. The native MCP STDIO registration is wired into the existing authorized dispatch and lifecycle path. The built-in and HTTP/API registrations are discoverable/configurable but intentionally have no executor yet; bounded non-MCP operation mapping, HTTP SSRF/network-target policy and actual built-in operations remain deferred until a concrete Tool capability requires them.
 - **Integration configuration experience:** the Toolbox Integrations subview for creating/configuring named Integration instances, managing enabled state, and selecting global defaults is implemented and user-verified. Per-chat instance selection is available in Chat → Configure → Tools → Integrations; existing-chat and new-chat persistence are user-validated. The same Configure area provides a schema-driven chat overlay editor for saved conversations, showing inherited values, saving sparse differences, and resetting individual fields or all overrides. Browser validation confirmed the editor behavior and its absence before a conversation exists. Focused Python Integration/config/API tests passed 61/61, and the WebUI chat-interaction suite passed 88/88. A combined dispatch/connection-manager mock regression passed 1/1: distinct chat-effective configurations start isolated connections, repeated identical configuration reuses its connection, dispatch receives the correct effective values, usage leases are released, and the saved instance configuration remains unchanged. Credential-binding mutation and invalidation of all running process variants remain deferred.
 - **Initial Web Search Tool and Integration:** implemented and user-verified end to end through the installed SearXNG-backed MCP path. Its narrow application-owned automatic-approval exception must not be generalized to other actions.
 - **Workspace-restricted read-only Files Tool:** implement and verify access restricted to the betterVRAMd workspace. Broader folder selection and write/delete access are not part of this initial capability.
