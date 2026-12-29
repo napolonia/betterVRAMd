@@ -1212,7 +1212,8 @@ test("chat Tool availability controls render as accessible switches without chan
   assert.match(app.slice(resetStart, resetEnd), /pendingNewChatToolOverrides\.clear\(\);[\s\S]*?chatToolRowsLoaded = false/);
   assert.match(app.slice(resetStart, resetEnd), /newChatToolDefaultsPending = true/);
   assert.match(app, /pendingNewChatToolOverrides\.clear\(\);\s*(?:pendingNewChatIntegrationSelections\.clear\(\);\s*)?newChatToolDefaultsPending = false;/);
-  assert.match(renderer, /stopped globally, click to start/);
+  assert.match(renderer, /package stopped; start it in Toolbox Manage/);
+  assert.match(renderer, /selecting starts the package/);
   assert.match(renderer, /toggle\.className = "chat-tool-switch"/);
   assert.match(app, /api\("\/v1\/plugins\/runtime"\)/);
   assert.match(app, /window\.betterVRAMdConfirmation\.confirm\([\s\S]*?confirmLabel: "Start Tool"/);
