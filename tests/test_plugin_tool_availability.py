@@ -143,6 +143,21 @@ def test_review_exposes_effective_global_availability_and_dependency_diagnostics
     ]
 
 
+def test_package_runtime_readiness_blocks_execution_but_not_chat_selection(tmp_path):
+    service = ToolAvailabilityService(
+        ToolAvailabilityStore(tmp_path / "availability.sqlite3"),
+        lambda _plugin: _manifest(),
+        dependency_review=lambda *_args: {"ready": True, "details": []},
+        runtime_ready=lambda *_args: False,
+    )
+    state = service.set_global("sample.plugin", "sample.tool", True)
+
+    assert state["effective_global_selection_available"] is True
+    assert state["effective_global_available"] is False
+    assert state["runtime_ready"] is False
+    assert state["availability_reasons"] == ["runtime_not_ready"]
+
+
 def test_chat_availability_reasons_keep_global_and_chat_state_separate(tmp_path):
     service, _store = _service(tmp_path)
     state = service.review("sample.plugin", "sample.tool", "chat-a")
