@@ -264,7 +264,7 @@ Implement field-level chat-specific configuration-value overlays for Integration
 - [x] Surface component dependency readiness and blocker chains in Toolbox Manage.
 - [x] Surface global enablement, dependency/selection blockers, package runtime readiness and effective execution eligibility in Toolbox Settings. Keep the global preference independently editable while blocked.
 - [x] Explain the read-only package-runtime sandbox policy and distinguish active enforcement, next-launch policy, unavailable runtime, and separate Integration/Managed Service policies.
-- [x] Add focused API, Tool-availability and WebUI regression tests; local execution remains pending.
+- [x] Add focused API, Tool-availability and WebUI regression tests. User-reported local validation (2026-12-29): `tests/test_api_server.py`, `tests/test_plugin_tool_availability.py`, and `tests/test_plugin_integration_config.py` passed **345/345**; `tests/test_toolbox_navigation.js` passed **26/26**; `node --check vramd/web/app.js` passed.
 
 **Acceptance**
 - [ ] Global enablement, chat activation, dependency readiness, Integration selection and runtime readiness remain independent; none silently overrides another.
@@ -369,6 +369,9 @@ Implement field-level chat-specific configuration-value overlays for Integration
 - VRAM-intensive Tool execution before Slice D1 is implemented and accepted.
 
 ## Session log
+
+- 2026-12-29: Added generic confirmed deletion to Toolbox → Integrations for configured Integration connections. The UI calls the existing DELETE instance API, warns that saved configuration, global defaults, chat selections and chat-specific configuration overlays are removed, and reports backend refusal if the instance is in use. User live-validated deletion; focused API/configuration/availability tests passed **345/345**, Toolbox navigation tests passed **26/26**, and JavaScript syntax check passed. Commits: `e5121ea3` (UI), `0b940e08` (style), `7ed7b619` and `c67ff701` (UI regression tests), `6d363438` (pytest collection fix).
+
 
 - 2026-12-29: Follow-up to A5 browser validation: the selections API now returns successfully for blocked Integrations, but SearXNG remained blocked because Service readiness required a live endpoint while the Service was only started during Integration process startup. This formed a dependency cycle that prevented Tool dispatch from reaching startup. Added package-activation ownership of committed Integration Service dependencies while preserving lazy Integration process startup; package stop releases those references after Integration processes stop. Commits `0eca38f0` and `c78b7748`; focused API/runtime tests and live browser validation are pending.
 - 2026-12-29: The first live check exposed a second lifecycle boundary error: package activation reached Service startup, but `ManagedServiceHost` called the Integration-only `.launch()` method, which correctly requires instance-bound Integration credentials. Added a distinct `.launch_service()` path using the same validated Bubblewrap command construction and sandbox policy but the credential-free `spawn_bubblewrap_integration()` process primitive. The Integration `.launch()` path still requires its resolved instance-bound credential bundle. Added focused Service-host and launcher regression tests. Commits `9c0a138b`, `17818490c`, `7f752f76`, and `b502f91b`; local tests and live browser validation are pending.
