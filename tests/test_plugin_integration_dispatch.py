@@ -452,6 +452,7 @@ def test_chat_overlay_dispatch_uses_isolated_connection_identities(
             conversation_id=chat_id,
         )
         assert result["ok"] is True
+        assert result["result"]["content"][0]["text"] == f"https://{chat_id}.example"
 
     assert len(starts) == 2
     assert [item["config"]["endpoint"] for item in starts] == [
