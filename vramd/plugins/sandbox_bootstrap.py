@@ -281,27 +281,29 @@ if provider_root:
 else:
     sys.path[:] = [dependency_root, entrypoint_root, package_root, *base_sys_path]
 # Authenticate this exact sandbox process before accepting any credentials.
-from vramd.plugins.unix_credential_channel import (
-    announce_unix_credential_channel, receive_unix_credential_frame
-)
-from vramd.plugins.credential_channel import decode_credential_frame
+__bettervramd_credentials__ = {}
+if credential_fd != "-1":
+    from vramd.plugins.unix_credential_channel import (
+        announce_unix_credential_channel, receive_unix_credential_frame
+    )
+    from vramd.plugins.credential_channel import decode_credential_frame
 
-credential_endpoint = socket.socket(fileno=int(credential_fd))
-try:
-    announce_unix_credential_channel(credential_endpoint, plugin_id)
-    credential_frame = receive_unix_credential_frame(credential_endpoint, timeout=15.0)
+    credential_endpoint = socket.socket(fileno=int(credential_fd))
     try:
-        frame_plugin, frame_component, frame_instance, credential_values = decode_credential_frame(
-            credential_frame,
-            expected_plugin_id=plugin_id,
-            expected_component_id=component_id,
-            expected_instance_id=instance_id,
-        )
-        __bettervramd_credentials__ = credential_values
+        announce_unix_credential_channel(credential_endpoint, plugin_id)
+        credential_frame = receive_unix_credential_frame(credential_endpoint, timeout=15.0)
+        try:
+            frame_plugin, frame_component, frame_instance, credential_values = decode_credential_frame(
+                credential_frame,
+                expected_plugin_id=plugin_id,
+                expected_component_id=component_id,
+                expected_instance_id=instance_id,
+            )
+            __bettervramd_credentials__ = credential_values
+        finally:
+            credential_frame[:] = bytes(len(credential_frame))
     finally:
-        credential_frame[:] = bytes(len(credential_frame))
-finally:
-    credential_endpoint.close()
+        credential_endpoint.close()
 
 os.chdir(cwd)
 sys.argv = argv
@@ -319,10 +321,10 @@ def build_integration_sandbox_bootstrap_argv(
     *,
     application_package: str | Path,
     runtime_roots: Sequence[str | Path],
-    credential_fd: int,
-    plugin_id: str,
-    component_id: str,
-    instance_id: str,
+    credential_fd: int | None = None,
+    plugin_id: str = "",
+    component_id: str = "",
+    instance_id: str = "",
 ) -> tuple[str, ...]:
     """Build the trusted bootstrap for a package- or provider-backed Integration."""
     from .integration_launch import IntegrationLaunchSpec
@@ -331,9 +333,13 @@ def build_integration_sandbox_bootstrap_argv(
         raise TypeError("launch_spec must be an IntegrationLaunchSpec.")
     if not isinstance(policy, SandboxPolicy):
         raise TypeError("policy must be a SandboxPolicy.")
-    if isinstance(credential_fd, bool) or not isinstance(credential_fd, int) or credential_fd < 3:
+    if credential_fd is not None and (
+        isinstance(credential_fd, bool) or not isinstance(credential_fd, int) or credential_fd < 3
+    ):
         raise SandboxBootstrapError("A valid private credential descriptor is required.")
-    if not all(isinstance(value, str) and value for value in (plugin_id, component_id, instance_id)):
+    if credential_fd is not None and not all(
+        isinstance(value, str) and value for value in (plugin_id, component_id, instance_id)
+    ):
         raise SandboxBootstrapError("Integration credential identity is incomplete.")
 
     app_package = _real_directory(
@@ -455,7 +461,7 @@ def build_integration_sandbox_bootstrap_argv(
         "" if provider_root is None else str(provider_root),
         "" if provider_libraries is None else str(provider_libraries[0]),
         "" if provider_libraries is None else str(provider_libraries[1]),
-        str(credential_fd),
+        str(credential_fd if credential_fd is not None else -1),
         plugin_id,
         component_id,
         instance_id,
