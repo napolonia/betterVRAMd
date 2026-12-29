@@ -163,6 +163,8 @@ test("Toolbox Manage explains component readiness and package sandbox enforcemen
 test("Toolbox Settings distinguishes selection eligibility from execution readiness", () => {
   assert.match(app, /effective_global_selection_available/);
   assert.match(app, /effective_global_available/);
+  assert.match(app, /tool\.activation_ready/);
+  assert.match(app, /required Service can be started by enabling this Tool in a chat/);
   assert.doesNotMatch(app, /availability\.disabled\s*=/);
   assert.match(app, /Boolean\(tool\.chat_active\)/);
   assert.match(app, /selected but not currently available/);
