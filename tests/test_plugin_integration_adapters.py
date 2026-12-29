@@ -23,8 +23,11 @@ def test_registry_exposes_generic_adapter_choices_without_fake_handlers():
 
     assert registry.registered_types == ("builtin", "http.api", "mcp.stdio")
     assert registry.resolve("builtin").adapter is None
+    assert registry.resolve("builtin").execution_mode == "application"
     assert registry.resolve("http.api").adapter is None
+    assert registry.resolve("http.api").execution_mode == "application"
     assert registry.resolve("mcp.stdio").adapter is None
+    assert registry.resolve("mcp.stdio").execution_mode == "managed_process"
 
     with pytest.raises(IntegrationAdapterError, match="no executable handler"):
         registry.invoke(
@@ -89,6 +92,7 @@ def test_mcp_adapter_preserves_existing_connection_manager_contract():
     connections = FakeConnections()
     adapter = MCPStdioIntegrationAdapter(connections)
     registry = IntegrationAdapterRegistry(mcp_adapter=adapter)
+    assert registry.resolve("mcp.stdio").execution_mode == "managed_process"
     result = registry.invoke(
         "mcp.stdio",
         plugin_id="provider.plugin",
