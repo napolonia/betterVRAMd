@@ -1459,7 +1459,7 @@ test("Library image previews allow blob CSP and release object URLs only after d
 
 
 test("chat Configure exposes isolated Integration config overlays with field and full reset", () => {
-  assert.match(apiServer, /"config_schema": dict\(_component\.config_schema or \{\}\)/);
+  assert.match(apiServer, /"config_schema": dict\(_component\.get\("config_schema"\) or \{\}\)/);
   assert.match(app, /data-chat-integration-config/);
   assert.match(app, /function integrationConfigDifference\(base, edited\)/);
   assert.match(app, /"Overridden in this chat"/);
