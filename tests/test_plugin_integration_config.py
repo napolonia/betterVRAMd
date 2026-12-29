@@ -80,7 +80,11 @@ def instance_ref(integration_ref, instance_id):
 def test_generic_adapter_instances_can_be_configured_without_tool_consumption(
     tmp_path: Path, adapter_type: str
 ):
-    catalog, _tool_ref, integration_ref = setup_catalog(adapter_type=adapter_type)
+    integration_ref = ComponentRef("provider.plugin", "search")
+    discovery = SimpleNamespace(plugins=(
+        plugin("provider.plugin", [integration(adapter_type=adapter_type)]),
+    ))
+    catalog = resolve_components(discovery, enabled_components=[integration_ref])
     store = IntegrationConfigStore(tmp_path / f"{adapter_type.replace('.', '-')}.json")
     ref = instance_ref(integration_ref, "generic")
 
