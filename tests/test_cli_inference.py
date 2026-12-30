@@ -111,6 +111,7 @@ def test_chat_help_documents_local_document_attachment(capsys):
     output = capsys.readouterr().out
     assert "/file PATH" in output
     assert "/image PATH" in output
+    assert "/tools" in output
     assert "active model, then the default model" in output
 
 
