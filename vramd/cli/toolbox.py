@@ -15,6 +15,7 @@ import sys
 from pathlib import Path
 import urllib.error
 import urllib.request
+from urllib.parse import quote
 
 from vramd.core.config import load_config
 from vramd.plugins.components import ComponentRef, resolve_components
@@ -76,25 +77,9 @@ class ToolboxAPIClient:
             raise ToolboxRuntimeStatusUnavailable(
                 "the HTTP API is disabled in application configuration"
             )
-        try:
-            package_size = package_path.stat().st_size
-        except OSError as exc:
-            raise ValueError(f"Unable to read package file '{package_path}': {exc}") from exc
-        if package_size < 1:
-            raise ValueError("Plugin package file is empty.")
-        if package_size > self.MAX_PACKAGE_BYTES:
-            raise ValueError("Plugin package exceeds the API's 16 MiB upload limit.")
-        try:
-            package_bytes = package_path.read_bytes()
-        except OSError as exc:
-            raise ValueError(f"Unable to read package file '{package_path}': {exc}") from exc
-        if len(package_bytes) != package_size:
-            raise ValueError("Plugin package changed while it was being read.")
-        payload = json.dumps({
-            "package_base64": base64.b64encode(package_bytes).decode("ascii")
-        }, separators=(",", ":")).encode("utf-8")
-        if len(payload) > 24 * 1024 * 1024:
-            raise ValueError("Encoded plugin package exceeds the API request-body limit.")
+        payload = json.dumps(
+            self._package_payload(package_path), separators=(",", ":")
+        ).encode("utf-8")
 
         url = self._api_url("/v1/plugins/install/stream")
         request = urllib.request.Request(
@@ -173,6 +158,84 @@ class ToolboxAPIClient:
         finally:
             response.close()
 
+    def update_package(self, plugin_id: str, package_path: Path) -> dict:
+        payload = self._package_payload(package_path)
+        return self._request_json(
+            "PUT",
+            f"/v1/plugins/{quote(plugin_id, safe='')}/package",
+            payload,
+        )
+
+    def uninstall_package(self, plugin_id: str, *, data_policy: str = "retain") -> dict:
+        if data_policy not in {"retain", "delete"}:
+            raise ValueError("Uninstall data policy must be 'retain' or 'delete'.")
+        return self._request_json(
+            "DELETE",
+            f"/v1/plugins/{quote(plugin_id, safe='')}",
+            {"data_policy": data_policy},
+        )
+
+    def _package_payload(self, package_path: Path) -> dict:
+        try:
+            package_size = package_path.stat().st_size
+        except OSError as exc:
+            raise ValueError(f"Unable to read package file '{package_path}': {exc}") from exc
+        if package_size < 1:
+            raise ValueError("Plugin package file is empty.")
+        if package_size > self.MAX_PACKAGE_BYTES:
+            raise ValueError("Plugin package exceeds the API's 16 MiB upload limit.")
+        try:
+            package_bytes = package_path.read_bytes()
+        except OSError as exc:
+            raise ValueError(f"Unable to read package file '{package_path}': {exc}") from exc
+        if len(package_bytes) != package_size:
+            raise ValueError("Plugin package changed while it was being read.")
+        payload = {
+            "package_base64": base64.b64encode(package_bytes).decode("ascii")
+        }
+        encoded = json.dumps(payload, separators=(",", ":")).encode("utf-8")
+        if len(encoded) > 24 * 1024 * 1024:
+            raise ValueError("Encoded plugin package exceeds the API request-body limit.")
+        return payload
+
+    def _request_json(self, method: str, path: str, payload: dict) -> dict:
+        if not bool(getattr(self.config, "api_enabled", False)):
+            raise ToolboxRuntimeStatusUnavailable(
+                "the HTTP API is disabled in application configuration"
+            )
+        body = json.dumps(payload, separators=(",", ":")).encode("utf-8")
+        request = urllib.request.Request(
+            self._api_url(path),
+            data=body,
+            headers=self._request_headers("application/json"),
+            method=method,
+        )
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        try:
+            response = opener.open(request, timeout=120.0)
+        except urllib.error.HTTPError as exc:
+            detail = self._read_api_error(exc)
+            raise ToolboxRuntimeStatusUnavailable(detail) from exc
+        except (urllib.error.URLError, http.client.HTTPException, TimeoutError, OSError) as exc:
+            raise ToolboxRuntimeStatusUnavailable(
+                "the configured API endpoint could not complete the Toolbox operation"
+            ) from exc
+        try:
+            try:
+                result = json.loads(response.read().decode("utf-8"))
+            except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+                raise ToolboxRuntimeStatusUnavailable(
+                    "The API returned an invalid JSON response."
+                ) from exc
+            data = result.get("data") if isinstance(result, dict) else None
+            if not isinstance(data, dict):
+                raise ToolboxRuntimeStatusUnavailable(
+                    "The API response did not contain a valid operation result."
+                )
+            return data
+        finally:
+            response.close()
+
     def _api_url(self, path: str) -> str:
         host = str(getattr(self.config, "api_host", "127.0.0.1") or "127.0.0.1")
         if host in {"0.0.0.0", ""}:
@@ -211,7 +274,7 @@ class ToolboxAPIClient:
                 return message
         except (UnicodeDecodeError, json.JSONDecodeError, OSError):
             pass
-        return f"The API rejected the installation request (HTTP {response.code})."
+        return f"The API rejected the Toolbox operation (HTTP {response.code})."
 
 
 class ToolboxRuntimeStatusClient:
@@ -494,6 +557,31 @@ def register_commands(subparsers) -> None:
     )
     manage_install.add_argument("package_file", type=Path, metavar="PACKAGE_FILE")
     manage_install.set_defaults(handler=handle_manage_install, requires_manager=False)
+    manage_update = manage_commands.add_parser(
+        "update", help="Update an installed package through the active application API."
+    )
+    manage_update.add_argument("plugin_id", metavar="PLUGIN")
+    manage_update.add_argument("package_file", type=Path, metavar="PACKAGE_FILE")
+    manage_update.add_argument("--yes", action="store_true", help="Confirm the update without an interactive prompt.")
+    manage_update.set_defaults(handler=handle_manage_update, requires_manager=False)
+    manage_uninstall = manage_commands.add_parser(
+        "uninstall", help="Uninstall a package through the active application API."
+    )
+    manage_uninstall.add_argument("plugin_id", metavar="PLUGIN")
+    uninstall_data = manage_uninstall.add_mutually_exclusive_group()
+    uninstall_data.add_argument(
+        "--keep-data", action="store_true",
+        help="Retain plugin configuration and credentials (the default).",
+    )
+    uninstall_data.add_argument(
+        "--delete-data", action="store_true",
+        help="Delete plugin configuration and credentials. Requires stronger confirmation.",
+    )
+    manage_uninstall.add_argument(
+        "--yes", action="store_true",
+        help="Confirm without an interactive prompt; use deliberately, especially with --delete-data.",
+    )
+    manage_uninstall.set_defaults(handler=handle_manage_uninstall, requires_manager=False)
     manage_list = manage_commands.add_parser("list", help="List installed packages and orphan directories.")
     manage_list.set_defaults(handler=handle_manage_list, requires_manager=False)
     manage_show = manage_commands.add_parser("show", help="Show one installed package.")
@@ -629,6 +717,67 @@ def handle_manage_install(args: argparse.Namespace) -> int:
     print(f"Plugin {plugin_id} v{version}: {status}.")
     if result.get("cleanup_pending"):
         print("Cleanup is pending; check Toolbox operation status.")
+    return 0
+
+
+def _confirm_package_operation(prompt: str, *, expected: str | None = None) -> bool:
+    try:
+        if not sys.stdin.isatty():
+            raise ValueError("This operation requires confirmation; use --yes from a deliberate non-interactive invocation.")
+        answer = input(prompt).strip()
+    except EOFError:
+        return False
+    return answer == expected if expected is not None else answer.lower() in {"y", "yes"}
+
+
+def handle_manage_update(args: argparse.Namespace) -> int:
+    if not getattr(args, "yes", False):
+        if not _confirm_package_operation(
+            f"Update {args.plugin_id} from package {args.package_file}? "
+            "The API may stop its runtime during the update. [y/N] "
+        ):
+            print("Update cancelled.")
+            return 1
+    result = ToolboxAPIClient(load_config()).update_package(
+        args.plugin_id, args.package_file
+    )
+    print(
+        f"Plugin {result.get('id', args.plugin_id)} "
+        f"v{result.get('version', 'unknown')}: {result.get('status', 'updated')}."
+    )
+    return 0
+
+
+def handle_manage_uninstall(args: argparse.Namespace) -> int:
+    data_policy = "delete" if args.delete_data else "retain"
+    if not getattr(args, "yes", False):
+        if data_policy == "delete":
+            prompt = (
+                f"DELETE configuration and credentials while uninstalling {args.plugin_id}. "
+                f"Type the exact Plugin ID to confirm: "
+            )
+            confirmed = _confirm_package_operation(prompt, expected=args.plugin_id)
+        else:
+            confirmed = _confirm_package_operation(
+                f"Uninstall {args.plugin_id} and keep its configuration and credentials? [y/N] "
+            )
+        if not confirmed:
+            print("Uninstall cancelled.")
+            return 1
+    result = ToolboxAPIClient(load_config()).uninstall_package(
+        args.plugin_id, data_policy=data_policy
+    )
+    print(
+        f"Plugin {result.get('id', args.plugin_id)}: "
+        f"{result.get('status', 'removed')}."
+    )
+    print(f"Data policy: {result.get('data_policy', data_policy)}.")
+    if result.get("cleanup_pending"):
+        print(
+            "Package removal committed, but cleanup is pending"
+            + (f" ({result['cleanup_name']})" if result.get("cleanup_name") else "")
+            + ". Check the application logs/operation state before reinstalling."
+        )
     return 0
 
 
