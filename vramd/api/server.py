@@ -8863,6 +8863,7 @@ class BetterVRAMdAPI:
                         },
                         "filesystem_baseline": [
                             {"scope": "installed package", "access": "read-only"},
+                            {"scope": "trusted application and Python runtime", "access": "read-only"},
                             {"scope": "private plugin data", "access": "read-write"},
                             {"scope": "private plugin workspace", "access": "read-write"},
                         ],
