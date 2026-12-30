@@ -181,6 +181,7 @@ Temporary next-session checklist. Implement remaining items in small slices, val
 - After each accepted slice, reconcile behavior and evidence into permanent `docs/TOOLBOX/` documentation and update the temporary slice checklist.
 - The backlog tracks Integration configuration/adapters, workspace-restricted read-only Files Tool, dependency/effective-policy explanation, operation cancellation and Force Quit, CLI Tool interaction parity, VRAM-intensive Tool coordination, Memory Tool, and platform enforcement/acceptance.
 - P6-specific CLI Tool interaction remains part of P6. The broader P9 CLI capability review is planned after P6, not before it.
+- Current active slice: C1, Operation cancellation and Force Quit. The backend checkpoint is recorded in `docs/P6_TOOLBOX_SLICES_TEMP.md` (commit `cbc3c6dd`): native package-runtime action correlation, cooperative JSON-RPC cancel notification, exact-operation process-tree Force Quit/reaping, Integration host Force Quit primitive, and the package-runtime lock-boundary refactor are in place. MCP operation correlation, Integration/API wiring, durable Worker outcomes, WebUI controls and full C1 acceptance remain open.
 
 
 ## 17. Optional KV-cache placement in system RAM
