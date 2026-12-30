@@ -25,13 +25,14 @@
 ### 1.5 Operation controls
 - Complete the distinct dependent-component Force Shutdown flow (P6 Slice C2), confirmation, interruption behavior, and cleanup/error contract. Normal shutdown must continue to be blocked while active-use leases exist. Operation-level Cancel and Force Quit are implemented and user-accepted in P6 Slice C1.
 
-### 1.6 CLI Tool interaction parity (P6 Slice C3; P9)
-- Deliver the interactive CLI Tool-use experience through the bounded tasks defined in `P6_TOOLBOX_SLICES_TEMP.md`: C3.1 Tool discovery/chat availability, C3.2 live Tool activity/results, C3.3 approval/denial, C3.4 active-operation Cancel/Force Quit, and C3.5 end-to-end acceptance.
+### 1.6 CLI Tool interaction parity (P6 Slice C3; depends on P9)
+- Deliver the interactive CLI Tool-use experience through the bounded tasks defined in `P6_TOOLBOX_SLICES_TEMP.md`: C3.1 Tool discovery/selection, C3.2 live Tool activity/results, C3.3 approval/denial, C3.4 active-operation Cancel/Force Quit, and C3.5 end-to-end acceptance.
+- **Sequence:** complete P9's `vramd toolbox` parity first. Tool activation from `run`/ `chat` depends on Toolbox being the authoritative source for Plugin, Integration, Service relationships, connection configuration/selection, enabled state, and lifecycle operations.
 - CLI message submission and streaming through Manager are already verified. Extend the CLI interaction layer without rewriting the shared Worker-turn lifecycle.
-- Keep the P3 CLI baseline closed. This item covers using Toolbox Tools from the CLI, not general parity with every WebUI feature.
-- Chat-history browsing, selection, and management remain WebUI-only. No CLI History feature is planned.
-- Keep `/tools` in `vramd chat` limited to the active chat's Tool availability/selection. Global Tool availability/settings, installed package lifecycle, and Integration administration belong to the separate P9 CLI parity audit and should be exposed under `vramd toolbox` where supported; they are not C3 work.
-- Do not fold unrelated WebUI Toolbox administration surfaces into C3. The broader post-P3 CLI parity audit remains tracked separately as P9 in `ROADMAP.md`.
+- Keep the P3 CLI baseline closed. Chat-history browsing, selection, and management remain WebUI-only; no CLI History feature is planned.
+- When C3 resumes, selecting a Tool by its user-facing name starts/enables that Tool and its required Plugin → Integration → Service dependency chain through existing Toolbox services. Users do not select dependency components separately.
+- Both `vramd run` and `vramd chat` expose the same `-t, --tools` aliases. One ephemeral Tool session is created per command invocation; omitted selection uses the Toolbox defaults. Global settings remain managed by `vramd toolbox`, not rewritten by invocation-scoped selection.
+- Do not implement a second configuration system in C3; reuse P9's Toolbox contracts and persisted state.
 
 ### 1.7 VRAM-intensive Tool coordination
 - Implement and accept the application-owned Sleep → resource grant → Tool execution → resource release → Wake coordinator.
