@@ -76,7 +76,10 @@ class ToolboxRuntimeStatusClient:
 
         request = urllib.request.Request(url, headers=headers, method="GET")
         try:
-            with urllib.request.urlopen(request, timeout=1.5) as response:
+            # This is a local application control-plane query. Do not route the
+            # configured API token through environment-configured HTTP proxies.
+            opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+            with opener.open(request, timeout=1.5) as response:
                 payload = json.loads(response.read().decode("utf-8"))
         except urllib.error.HTTPError as exc:
             if exc.code == 401:
