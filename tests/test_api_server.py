@@ -5029,6 +5029,43 @@ def test_plugin_approval_api_reviews_chat_scope_and_revokes_exact_action(api_ser
     assert missing["error"]["message"] == "Conversation not found."
 
 
+def test_confirmed_tool_cancellation_persists_cancelled_terminal_event(api_server, tmp_path, monkeypatch):
+    from vramd.db import ConversationDatabase
+    from vramd.plugins.action_authorization import ActionAuthorizationError, ActionExecutionContext
+
+    manager, api, _base = api_server
+    database = ConversationDatabase(tmp_path / "confirmed-cancel.sqlite3")
+    manager.conversation_database = database
+    conversation = database.create_conversation("Confirmed cancellation")
+    api.plugin_tool_availability.require_available = lambda *_args: None
+
+    class Authorization:
+        def invoke(self, runtime, *_args, **_kwargs):
+            return runtime.invoke_action()
+
+    api.plugin_action_authorization = Authorization()
+
+    def cancelled_dispatch(*_args, **_kwargs):
+        raise ActionAuthorizationError(
+            "The MCP server confirmed cancellation.", code="tool_operation_cancelled"
+        )
+
+    monkeypatch.setattr(api, "_invoke_declared_tool_action", cancelled_dispatch)
+
+    with pytest.raises(ActionAuthorizationError, match="confirmed cancellation"):
+        api.invoke_plugin_action(
+            "sample.plugin",
+            "sample_tool",
+            "read",
+            {"path": "README.md"},
+            ActionExecutionContext("chat", conversation["id"], True, True),
+        )
+
+    event = database.list_tool_events(conversation["id"])[0]
+    assert event["status"] == "cancelled"
+    assert event["error"]["code"] == "user_cancelled"
+
+
 def test_plugin_operation_cancel_api_requires_exact_active_conversation_event(api_server, tmp_path):
     from vramd.db import ConversationDatabase
 
