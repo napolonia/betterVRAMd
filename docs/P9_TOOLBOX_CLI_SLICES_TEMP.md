@@ -500,3 +500,7 @@ The source audit confirms the owner boundary must include all of the following, 
 - Added `tests/test_runtime_owner_identity.py` for private directory/capability permissions, symlink rejection, non-overwrite behavior, identity round-trip/schema validation, and unsafe file permissions.
 - Commits: `750b8be` (identity primitives), `7843b86` (tests).
 - **User validation pending.** Next: run the focused protocol/identity/service/API tests. These primitives do not yet create a socket/pipe, acquire an owner singleton lock, authenticate a connection, launch an owner process, or attach API/CLI clients. No runtime lifecycle has been moved.
+
+**User validation (2026-12-30):**
+- `.venv/bin/python -m pytest tests/test_runtime_owner_identity.py tests/test_runtime_owner_protocol.py tests/test_package_management_service.py tests/test_api_server.py` → **323 passed in 327.83s (5:27)** (Python 3.14.4, pytest 9.2.0).
+- This validates the identity and protocol primitives plus package-management/API regression coverage. It does not validate singleton locking, IPC transport, owner startup, or API/CLI attachment.
