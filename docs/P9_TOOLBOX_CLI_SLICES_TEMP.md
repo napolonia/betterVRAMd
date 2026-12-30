@@ -230,13 +230,24 @@ P9.2 is split so the read-only package tooling can be validated independently fr
 **Acceptance:** CLI installation has the same plan, dependency, provider, transaction, rollback and cleanup behavior as WebUI installation, with truthful progress and terminal status.
 
 #### P9.2.3 — Manage update and uninstall
-<badge color="warning">NOT STARTED</badge>
+<badge color="info">IMPLEMENTED · AWAITING USER VALIDATION</badge>
 
 - Add `manage update PLUGIN PACKAGE_FILE` through the existing API `PUT /v1/plugins/{plugin_id}/package` operation.
 - Add `manage uninstall PLUGIN [--keep-data | --delete-data]` through the existing API `DELETE /v1/plugins/{plugin_id}` operation.
 - Preserve API-side runtime mutation guards, Integration mutation barriers, dependency/provider ownership planning, leases, rollback, credentials/configuration retention/deletion and cleanup-pending outcomes.
 - Require explicit interactive confirmation for uninstall. `--delete-data` is destructive and must never silently default; non-interactive execution must fail closed unless a deliberate confirmation flag is supplied.
 - Show cleanup-pending distinctly; do not claim all cleanup completed when the API reports pending work.
+
+**Implementation:**
+- Added `manage update PLUGIN PACKAGE_FILE` using authenticated `PUT /v1/plugins/{plugin_id}/package` against the active application API.
+- Added `manage uninstall PLUGIN [--keep-data | --delete-data]` using authenticated `DELETE /v1/plugins/{plugin_id}` and the API's explicit `data_policy` contract.
+- Shared package upload validation/base64 encoding with install, retaining the 16 MiB package limit and 24 MiB encoded request-body guard.
+- JSON mutation requests bypass environment proxies, use configured API host/port and Bearer authentication, require a valid `{data: ...}` response, and surface API error messages.
+- Update asks for confirmation because the API may stop the package runtime during replacement. `--yes` is available for deliberate non-interactive use.
+- Uninstall defaults to retaining configuration and credentials. Interactive retain-data uninstall requires confirmation; `--delete-data` requires typing the exact Plugin ID. Non-interactive uninstall fails closed unless `--yes` is explicitly supplied. `--delete-data --yes` is therefore an explicit destructive choice.
+- Cleanup-pending output distinguishes a committed package removal from unfinished cleanup and includes the cleanup name when provided. The CLI does not implement its own dependency, lease, runtime, configuration or credential cleanup logic.
+- Added focused tests for update request construction, uninstall method/path/data policy, update confirmation/output, typed delete-data confirmation, cleanup-pending reporting, and cancellation before API invocation.
+- User validation is pending.
 
 **Acceptance:** package replacement/removal uses the exact existing application-owned transaction and cleanup paths.
 
