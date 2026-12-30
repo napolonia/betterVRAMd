@@ -103,6 +103,8 @@ class IntegrationConnection:
                         raise IntegrationConnectionError("Another Tool operation is already active on this Integration.")
                     self._active_operation_id = operation_id
             try:
+                if operation_id is None:
+                    return self.client.call_tool(name, arguments)
                 return self.client.call_tool(name, arguments, operation_id=operation_id)
             except MCPStdioError as exc:
                 detail = str(exc).strip() or "The MCP server returned no error detail."
@@ -129,14 +131,18 @@ class IntegrationConnection:
             raise IntegrationConnectionError("Integration connection is not running.")
 
     def close(self) -> None:
-        with self._lock:
-            if self._closed:
-                return
-            self._closed = True
-            try:
-                self.client.close()
-            finally:
-                self._stop_process()
+        # Preserve the existing Stop contract: component shutdown waits for an
+        # in-flight action. Operation cancellation deliberately bypasses this
+        # lock through cancel_tool().
+        with self._call_lock:
+            with self._lock:
+                if self._closed:
+                    return
+                self._closed = True
+                try:
+                    self.client.close()
+                finally:
+                    self._stop_process()
 
 
 class IntegrationConnectionManager:
