@@ -34,7 +34,7 @@ class ToolboxRuntimeStatusUnavailable(RuntimeError):
     """The active application API cannot provide authoritative runtime state."""
 
 
-class ToolboxAPIClient(ToolboxRuntimeStatusClient):
+class ToolboxAPIClient:
     """Invoke application-owned Toolbox operations through the active API."""
 
     MAX_PACKAGE_BYTES = 16 * 1024 * 1024
