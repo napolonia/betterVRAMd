@@ -711,7 +711,11 @@ class PackageManagementService:
         state = self.state_store.read_state()
         pending = []
         for operation in state.get("operations", []):
-            if operation.get("operation_type") != "remove" or operation.get("phase") != "cleanup_pending":
+            if (
+                operation.get("operation_type") != "remove"
+                or not operation.get("commit_marker")
+                or operation.get("phase") not in {"committed", "cleanup_pending"}
+            ):
                 continue
             plan = operation.get("plan_snapshot")
             target = plan.get("target") if isinstance(plan, dict) else None
