@@ -91,7 +91,7 @@ def _format_tool_inventory(tools):
         reasons = tool.get("availability_reasons")
         if isinstance(reasons, list) and reasons:
             lines.append("    " + ", ".join(str(reason).replace("_", " ") for reason in reasons))
-    return "\\n".join(lines)
+    return "\n".join(lines)
 
 
 def _handle_tools_command(message, session):
@@ -482,7 +482,7 @@ def handle_chat(args: argparse.Namespace, manager=None) -> int:
                 )
     
             return 0
-            finally:
+        finally:
             tool_session.close()
 
     return run_with_manager(
