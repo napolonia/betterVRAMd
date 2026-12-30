@@ -99,9 +99,14 @@ def test_toolbox_integrations_list_handles_empty_inventory(tmp_path, monkeypatch
 def test_toolbox_settings_show_reads_shared_tool_preferences(tmp_path, monkeypatch, capsys):
     plugin_data = _install_toolbox_fixture(tmp_path, monkeypatch)
 
+    from vramd.plugins.configuration import PluginConfigStore
     from vramd.plugins.tool_availability import ToolAvailabilityStore
     from vramd.plugins.tool_summary_preferences import ToolSummaryPreferenceStore
 
+    PluginConfigStore().set_config(
+        "sample.search",
+        {"bettervramd_auto_start_tools": {"search": True}},
+    )
     availability = ToolAvailabilityStore(plugin_data / "tool-availability.sqlite3")
     availability.set_auto_start_enabled(True)
     availability.set_global("sample.search", "search", True, "default")
@@ -119,6 +124,7 @@ def test_toolbox_settings_show_reads_shared_tool_preferences(tmp_path, monkeypat
     assert "Global Tool Auto-start: enabled" in output
     assert "Search (sample.search/search)" in output
     assert "Global availability: enabled" in output
+    assert "Auto-start: enabled" in output
     assert "Any-chat authorization: enabled" in output
     assert "Tool-result summary: disabled (effective disabled)" in output
     assert "Global package-runtime sandbox defaults:" in output
