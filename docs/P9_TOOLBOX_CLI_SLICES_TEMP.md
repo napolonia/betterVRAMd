@@ -27,7 +27,7 @@ The current P9.1/P9.2 implementation violated the required separation: CLI inven
 5. Revalidate P9.1 inventory/readiness and all P9.2 lifecycle commands without starting the WebUI.
 
 ### P9.0.1 — Shared local package installation service
-<badge color="info">IMPLEMENTED · USER TESTS PENDING</badge>
+<badge color="success">COMPLETE · USER-VALIDATED</badge>
 
 - Added `vramd/plugins/package_management.py` as the shared package-install domain service. It owns package inspection, dependency/provider planning, journal creation, transaction execution, recovery and provider-graph bootstrap.
 - Added `installation_manager_lock.py`, using an OS-level advisory lock beside the canonical Installation Manager state file. API startup recovery/bootstrap and package installation use the same lock, preventing two independent processes from concurrently running the install transaction or its startup recovery.
@@ -35,7 +35,8 @@ The current P9.1/P9.2 implementation violated the required separation: CLI inven
 - The CLI's read-only inventory, `manage list/show/components`, and Integration list/show no longer query the WebUI API. Runtime state and live component readiness are explicitly unknown in this offline inventory view; persisted Integration enabled state remains distinct from process readiness.
 - Removed the CLI's obsolete SSE install client. API SSE remains only the WebUI transport; the shared service reports progress through a callback.
 - Added `tests/test_package_management_service.py` for local transaction orchestration, blocked dependency plans, recovery/bootstrap, and symlink rejection. Updated CLI tests to assert no WebUI API request is made by inventory or install.
-- **Not yet user-validated.** Update and uninstall still use the old API client/preflight and are the next extraction slice (P9.0.2). Runtime lifecycle and cross-process ownership remain P9.0.3.
+- User validation: `.venv/bin/python -m pytest tests/test_package_management_service.py tests/test_cli_toolbox_inventory.py tests/test_cli_toolbox_package.py tests/test_api_server.py` → **316 passed in 292.49s** (Python 3.14.4, pytest 9.2.0).
+- P9.0.1 acceptance is complete. Update and uninstall still use the old API client/preflight and are the next extraction slice (P9.0.2). Runtime lifecycle and cross-process ownership remain P9.0.3.
 ## 1. WebUI and backend audit
 
 The WebUI Toolbox has three administration areas:
