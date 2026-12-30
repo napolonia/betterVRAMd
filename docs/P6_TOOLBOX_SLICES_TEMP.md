@@ -325,6 +325,7 @@ Implement field-level chat-specific configuration-value overlays for Integration
 - cd417f86 policy settings API.
 - 29215b9c, 8d074bd2, f1cc5259, d9785fa7 Settings UI and styling.
 - feddc390, c707a512, 7c884600, 0905b652, f63f01cb, 6182e2d3, c53f9d6f, be539ee8 persistence, runtime, API and UI regression coverage.
+- 987ea923, 3041dfc5, c5449f7b, 7eb8ff07, ea6f5938, d9c9a58a follow-up UI resilience, inherited-limit preservation, and policy validation fixes.
 - c1faf26e permanent architecture documentation.
 
 **Focused validation commands**
