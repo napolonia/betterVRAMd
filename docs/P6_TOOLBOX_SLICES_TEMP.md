@@ -86,6 +86,15 @@ node --test tests/test_toolbox_navigation.js
 - Existing plugin Stop already implements graceful shutdown → terminate → kill/reap. C1 Force Quit must remain an operation-specific immediate escalation, not reuse the component/package Stop route.
 - Existing Integration active-use leases and managed-process ownership are authoritative; operation interruption must preserve their release ordering.
 
+**Implementation checkpoint · 2026-12-30**
+- Added operation-ID correlation to native package-runtime Tool actions using the durable Tool event ID.
+- Added native plugin JSON-RPC active-request tracking and an independently writable `$/cancelRequest` notification, plus host/runtime cancellation entrypoints. This is a cooperative request only; it does not mark the event cancelled or guarantee plugin cooperation.
+- Added exact-operation package-runtime Force Quit. It bypasses protocol shutdown, invokes sandbox process-tree kill, waits for reaping, and fails closed if tree cleanup/reaping is uncertain.
+- Added an Integration process-host Force Quit primitive that kills/reaps the exact managed Integration process and releases its Service dependency lease only after exit is confirmed. It is not yet wired to MCP operation identity or the API.
+- Refactored package-runtime action invocation so the runtime service's global lock is not held while plugin code is running; this is required for concurrent operation controls.
+- Added focused host, runtime, process-connection and managed-Integration tests. They have not yet been run locally; the user performs validation.
+- Still open in C1: MCP request correlation and cooperative cancellation; exact Integration operation binding/Force Quit; application operation registry and authenticated conversation/event API; durable cancellation/Force Quit outcomes and Worker result mapping; WebUI controls/activity updates; race, lease and end-to-end regression coverage.
+
 ### Slice C2: Dependent-component Force Shutdown
 <badge>NOT STARTED</badge>
 
