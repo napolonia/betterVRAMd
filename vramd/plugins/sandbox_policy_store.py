@@ -360,7 +360,11 @@ class SandboxPolicyStore:
             raise SandboxPolicyStoreError("invalid_policy", "Plugin sandbox overrides are invalid.")
         with self._lock:
             value = self._read()
-            value["plugins"][plugin_id] = _serialize_overrides(overrides)
+            serialized = _serialize_overrides(overrides)
+            if serialized:
+                value["plugins"][plugin_id] = serialized
+            else:
+                value["plugins"].pop(plugin_id, None)
             self._write(value)
         return overrides
 
