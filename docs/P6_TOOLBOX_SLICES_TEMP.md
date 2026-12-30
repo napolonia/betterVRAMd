@@ -327,7 +327,7 @@ Implement field-level chat-specific configuration-value overlays for Integration
 - feddc390, c707a512, 7c884600, 0905b652, f63f01cb, 6182e2d3, c53f9d6f, be539ee8 persistence, runtime, API and UI regression coverage.
 - 987ea923, 3041dfc5, c5449f7b, 7eb8ff07, ea6f5938, d9c9a58a follow-up UI resilience, inherited-limit preservation, and policy validation fixes.
 - d8cb5fc3, ca08d92e, ca997f76, bf172337, 3dd97923, 3b9fb536, 495ffc99, 138c8ff6, 34cb6500, 9668c9e5, 64920072 final inheritance, wording, effective-source, determinism and test cleanup refinements.
-- fbc3fbba, 1bacb29b, 5d82dbae, dc10c3ed, 3a729657, af337861 clarify effective policy, trusted-runtime read-only baseline and denied host paths.
+- 1bacb29b, 5d82dbae, dc10c3ed, 3a729657, af337861 clarify trusted-runtime read-only baseline and denied host paths.
 - c1faf26e, fbc3fbba permanent architecture documentation.
 
 **Focused validation commands**
