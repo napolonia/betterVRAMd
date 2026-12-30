@@ -1256,6 +1256,9 @@ class BetterVRAMdAPI:
         # Approval outcomes for native Worker turns are routed back to the
         # original pending turn, never through a new inference submission.
         self._live_worker_turns = LiveWorkerTurnRegistry()
+        self._tool_operations_lock = threading.RLock()
+        self._active_tool_operations: dict[str, dict[str, Any]] = {}
+        self._cancel_requested_tool_events: set[str] = set()
         self._chat_continuation_bindings: dict[tuple[str, str], str] = {}
         self._chat_continuation_bindings_lock = threading.RLock()
         self._lifecycle_lock = threading.RLock()
@@ -3288,6 +3291,109 @@ class BetterVRAMdAPI:
             resolved[argument_name] = value
         return resolved
 
+    def _register_tool_operation(
+        self, operation_id: str, conversation_id: str, plugin_id: str,
+        component_id: str, action_id: str, cancel: Any,
+    ) -> None:
+        """Register trusted control callbacks for one executing durable Tool event."""
+        lock = getattr(self, "_tool_operations_lock", None)
+        if lock is None:
+            self._tool_operations_lock = threading.RLock()
+            lock = self._tool_operations_lock
+            self._active_tool_operations = {}
+            self._cancel_requested_tool_events = set()
+        with lock:
+            if operation_id in self._active_tool_operations:
+                raise ActionAuthorizationError(
+                    "Tool operation identity is already active.",
+                    code="tool_operation_conflict",
+                )
+            self._active_tool_operations[operation_id] = {
+                "conversation_id": conversation_id,
+                "plugin_id": plugin_id,
+                "component_id": component_id,
+                "action_id": action_id,
+                "cancel": cancel,
+            }
+
+    def _unregister_tool_operation(self, operation_id: str) -> None:
+        lock = getattr(self, "_tool_operations_lock", None)
+        if lock is None:
+            return
+        with lock:
+            self._active_tool_operations.pop(operation_id, None)
+
+    def cancel_plugin_action(self, conversation_id: str, tool_event_id: str) -> dict[str, Any]:
+        """Request cooperative cancellation for one active Tool event."""
+        if (
+            not isinstance(conversation_id, str) or not conversation_id.strip()
+            or not isinstance(tool_event_id, str) or len(tool_event_id) != 32
+            or any(char not in "0123456789abcdef" for char in tool_event_id)
+        ):
+            raise ActionAuthorizationError(
+                "Tool operation identity is invalid.", code="tool_event_identity_invalid"
+            )
+        database = getattr(self.manager, "conversation_database", None)
+        if database is None:
+            raise ActionAuthorizationError(
+                "Persistent conversation history is required.",
+                code="tool_event_storage_unavailable",
+            )
+        try:
+            event = database.get_tool_event(tool_event_id)
+        except (ConversationNotFoundError, ValueError) as exc:
+            raise ActionAuthorizationError(
+                "Tool event was not found.", code="tool_event_not_found"
+            ) from exc
+        if event.get("conversation_id") != conversation_id or event.get("status") != "running":
+            raise ActionAuthorizationError(
+                "Tool event is not an active operation in this conversation.",
+                code="tool_operation_not_active",
+            )
+        lock = getattr(self, "_tool_operations_lock", None)
+        if lock is None:
+            raise ActionAuthorizationError(
+                "Tool operation is no longer active.", code="tool_operation_not_active"
+            )
+        with lock:
+            active = self._active_tool_operations.get(tool_event_id)
+            if (
+                active is None
+                or active.get("conversation_id") != conversation_id
+                or active.get("plugin_id") != event.get("plugin_id")
+                or active.get("component_id") != event.get("component_id")
+                or active.get("action_id") != event.get("action_id")
+            ):
+                raise ActionAuthorizationError(
+                    "Tool operation is no longer active.",
+                    code="tool_operation_not_active",
+                )
+            cancel = active["cancel"]
+        try:
+            cancel()
+        except Exception as exc:
+            raise ActionAuthorizationError(
+                "The active Tool operation could not receive a cancellation request.",
+                code=getattr(exc, "code", "tool_cancel_failed"),
+            ) from exc
+        with lock:
+            self._cancel_requested_tool_events.add(tool_event_id)
+        return {
+            "tool_event_id": tool_event_id,
+            "conversation_id": conversation_id,
+            "cancel_requested": True,
+        }
+
+    def _consume_tool_cancel_request(self, tool_event_id: str) -> bool:
+        lock = getattr(self, "_tool_operations_lock", None)
+        if lock is None:
+            return False
+        with lock:
+            if tool_event_id not in self._cancel_requested_tool_events:
+                return False
+            self._cancel_requested_tool_events.discard(tool_event_id)
+            return True
+
     def _invoke_declared_tool_action(
         self,
         plugin_id: str,
@@ -3322,10 +3428,21 @@ class BetterVRAMdAPI:
 
         integration = action.get("integration")
         if integration is None:
-            return self.plugin_runtime_service.invoke_action(
-                plugin_id, component_id, action_id, arguments,
-                operation_id=operation_id,
+            if operation_id is None:
+                return self.plugin_runtime_service.invoke_action(
+                    plugin_id, component_id, action_id, arguments
+                )
+            self._register_tool_operation(
+                operation_id, conversation_id or "", plugin_id, component_id, action_id,
+                lambda: self.plugin_runtime_service.cancel_action(plugin_id, operation_id),
             )
+            try:
+                return self.plugin_runtime_service.invoke_action(
+                    plugin_id, component_id, action_id, arguments,
+                    operation_id=operation_id,
+                )
+            finally:
+                self._unregister_tool_operation(operation_id)
         if not isinstance(integration, dict):
             raise ActionAuthorizationError(
                 "Tool Integration mapping is invalid.",
@@ -3390,17 +3507,26 @@ class BetterVRAMdAPI:
                 effective_config
             )
             with self.integration_config_store.lease_instance(catalog, instance_ref):
-                result = adapter_registry.invoke(
-                    adapter_type,
-                    plugin_id=target_plugin,
-                    component_id=target_component,
-                    operation=target_tool,
-                    arguments=arguments,
-                    instance_ref=instance_ref,
-                    config=effective_config,
-                    config_fingerprint=config_fingerprint,
-                    operation_id=operation_id,
-                )
+                if operation_id is not None:
+                    self._register_tool_operation(
+                        operation_id, conversation_id or "", plugin_id, component_id, action_id,
+                        lambda: self.integration_connections.cancel_tool(operation_id),
+                    )
+                try:
+                    result = adapter_registry.invoke(
+                        adapter_type,
+                        plugin_id=target_plugin,
+                        component_id=target_component,
+                        operation=target_tool,
+                        arguments=arguments,
+                        instance_ref=instance_ref,
+                        config=effective_config,
+                        config_fingerprint=config_fingerprint,
+                        operation_id=operation_id,
+                    )
+                finally:
+                    if operation_id is not None:
+                        self._unregister_tool_operation(operation_id)
         except IntegrationConfigError as exc:
             raise ActionAuthorizationError(
                 str(exc), code=exc.code
@@ -3548,6 +3674,17 @@ class BetterVRAMdAPI:
                     )
                 except Exception as exc:
                     code = getattr(exc, "code", None)
+                    if code == "tool_operation_cancelled" or self._consume_tool_cancel_request(event_id):
+                        database.update_tool_event(
+                            context.scope_id,
+                            event_id,
+                            "cancelled",
+                            error={
+                                "code": "user_cancelled",
+                                "message": "The user cancelled this Tool operation.",
+                            },
+                        )
+                        raise
                     if not isinstance(code, str) or not code:
                         code = "tool_invocation_failed"
                     try:
@@ -9476,6 +9613,20 @@ class BetterVRAMdAPI:
                     except ValueError as exc:
                         raise ApiRequestError(400, str(exc)) from exc
                     return {"data": state}
+                if path == "/v1/plugins/operations/cancel":
+                    if set(payload) != {"conversation_id", "tool_event_id"}:
+                        raise ApiRequestError(
+                            400,
+                            "Tool cancellation requires conversation_id and tool_event_id.",
+                        )
+                    try:
+                        result = owner.cancel_plugin_action(
+                            payload["conversation_id"], payload["tool_event_id"]
+                        )
+                        return {"data": result}
+                    except ActionAuthorizationError as exc:
+                        status = 404 if exc.code == "tool_event_not_found" else 409
+                        raise ApiRequestError(status, str(exc), exc.code) from exc
                 if path == "/v1/plugins/approvals/resolve":
                     if set(payload) != {"request_id", "tool_event_id", "decision"}:
                         raise ApiRequestError(400, "Approval resolution requires request_id, tool_event_id, and decision.")
