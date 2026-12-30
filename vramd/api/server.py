@@ -102,8 +102,6 @@ from vramd.plugins import (
     FilesystemGrant,
     FilesystemAccess,
     bootstrap_registered_provider_graph,
-    build_inspected_package_install_plan,
-    execute_package_install_operation,
     execute_package_update_operation,
     InstallationExecutionError,
     InstallationPlanError,
