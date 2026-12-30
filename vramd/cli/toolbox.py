@@ -484,8 +484,13 @@ def register_commands(subparsers) -> None:
     package.add_argument("--force", action="store_true", help="Replace an existing output package.")
     package.set_defaults(handler=handle_package, requires_manager=False)
 
-    manage = commands.add_parser("manage", help="Inspect installed packages and components.")
+    manage = commands.add_parser("manage", help="Inspect and administer installed packages.")
     manage_commands = manage.add_subparsers(dest="toolbox_manage_command")
+    manage_install = manage_commands.add_parser(
+        "install", help="Install a .bvrplugin package through the active application API."
+    )
+    manage_install.add_argument("package_file", type=Path, metavar="PACKAGE_FILE")
+    manage_install.set_defaults(handler=handle_manage_install, requires_manager=False)
     manage_list = manage_commands.add_parser("list", help="List installed packages and orphan directories.")
     manage_list.set_defaults(handler=handle_manage_list, requires_manager=False)
     manage_show = manage_commands.add_parser("show", help="Show one installed package.")
@@ -600,6 +605,27 @@ def handle_package_inspect(package_path: Path) -> int:
     for item in inspection.files:
         print(f"  {item.path} ({item.size} bytes)")
     print("Inspection: valid; no files extracted and no package code executed.")
+    return 0
+
+
+def handle_manage_install(args: argparse.Namespace) -> int:
+    config = load_config()
+    client = ToolboxAPIClient(config)
+
+    def report_progress(message: str) -> None:
+        if not getattr(args, "quiet", False):
+            print(f"Install: {message}", file=sys.stderr, flush=True)
+
+    result = client.install_package(
+        args.package_file,
+        progress_callback=report_progress,
+    )
+    plugin_id = result.get("id", "unknown")
+    version = result.get("version", "unknown")
+    status = result.get("status", "installed")
+    print(f"Plugin {plugin_id} v{version}: {status}.")
+    if result.get("cleanup_pending"):
+        print("Cleanup is pending; check Toolbox operation status.")
     return 0
 
 
