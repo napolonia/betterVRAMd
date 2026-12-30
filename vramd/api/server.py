@@ -2701,6 +2701,138 @@ class BetterVRAMdAPI:
             }
         return snapshot
 
+    def force_shutdown_plugin_components(self, plugin_id: str) -> dict[str, Any]:
+        """Interrupt active dependent Tool operations, then stop one package.
+
+        The dependency graph is resolved from installed manifests. Only active
+        operations whose Tool component depends (directly or transitively) on a
+        component in the target package are eligible for interruption. Shared
+        native package processes are treated as one process scope: if stopping
+        one affected operation would also terminate an unrelated active Tool
+        operation in that package, the request fails closed before any process
+        is interrupted.
+        """
+        discovery = discover_installed_plugins(self.plugin_registry, self.plugin_root)
+        installed = next(
+            (item for item in discovery.plugins
+             if item.status == "installed" and item.entry.plugin_id == plugin_id),
+            None,
+        )
+        if installed is None or not isinstance(installed.manifest, dict):
+            raise RuntimeError("Installed plugin manifest is unavailable.")
+        raw_components = installed.manifest.get("components", [])
+        targets = {
+            ComponentRef(plugin_id, item["id"])
+            for item in raw_components
+            if isinstance(item, dict) and isinstance(item.get("id"), str)
+        }
+        if not targets:
+            raise RuntimeError("Plugin declares no executable components to shut down.")
+
+        catalog = self._build_integration_component_catalog()
+        reverse_dependencies: dict[ComponentRef, set[ComponentRef]] = {}
+        for record in catalog.components:
+            for dependency in record.dependencies:
+                reverse_dependencies.setdefault(dependency, set()).add(record.ref)
+        affected = set(targets)
+        pending = list(sorted(targets))
+        while pending:
+            dependency = pending.pop()
+            for dependant in sorted(reverse_dependencies.get(dependency, ())):
+                if dependant not in affected:
+                    affected.add(dependant)
+                    pending.append(dependant)
+
+        lock = getattr(self, "_tool_operations_lock", None)
+        if lock is None:
+            active_snapshot = {}
+        else:
+            with lock:
+                active_snapshot = {
+                    operation_id: dict(active)
+                    for operation_id, active in self._active_tool_operations.items()
+                    if ComponentRef(active.get("plugin_id", ""), active.get("component_id", "")) in affected
+                }
+                all_active = {
+                    operation_id: dict(active)
+                    for operation_id, active in self._active_tool_operations.items()
+                }
+
+        affected_ids = set(active_snapshot)
+        for operation_id, active in active_snapshot.items():
+            if not callable(active.get("force_quit")):
+                raise RuntimeError(
+                    f"Dependent Tool operation {operation_id} cannot be force-quit safely."
+                )
+            if active.get("process_scope") == "plugin":
+                unrelated = [
+                    other_id for other_id, other in all_active.items()
+                    if other.get("plugin_id") == active.get("plugin_id")
+                    and other_id not in affected_ids
+                    and other.get("process_scope") == "plugin"
+                ]
+                if unrelated:
+                    raise RuntimeError(
+                        "Force Shutdown would interrupt unrelated active Tool operations "
+                        f"in shared package runtime {active.get('plugin_id')}: "
+                        + ", ".join(sorted(unrelated))
+                    )
+
+        interrupted: list[str] = []
+        for operation_id, active in active_snapshot.items():
+            completed = active.get("completed")
+            if isinstance(completed, threading.Event) and completed.is_set():
+                continue
+            try:
+                self.force_quit_plugin_action(
+                    active.get("conversation_id", ""), operation_id
+                )
+                interrupted.append(operation_id)
+            except ActionAuthorizationError as exc:
+                if exc.code == "tool_operation_force_quit_pending":
+                    interrupted.append(operation_id)
+                elif exc.code == "tool_operation_not_active":
+                    if isinstance(completed, threading.Event) and completed.is_set():
+                        continue
+                    raise RuntimeError(
+                        f"Dependent Tool operation {operation_id} changed during Force Shutdown."
+                    ) from exc
+                else:
+                    raise RuntimeError(
+                        f"Dependent Tool operation {operation_id} could not be interrupted: {exc}"
+                    ) from exc
+
+        deadline = time.monotonic() + 15.0
+        for operation_id, active in active_snapshot.items():
+            completed = active.get("completed")
+            if not isinstance(completed, threading.Event):
+                raise RuntimeError(
+                    f"Dependent Tool operation {operation_id} has no completion signal; cleanup is uncertain."
+                )
+            remaining = max(0.0, deadline - time.monotonic())
+            if not completed.wait(timeout=remaining):
+                raise RuntimeError(
+                    f"Dependent Tool operation {operation_id} did not finish cleanup; shutdown was not continued."
+                )
+
+        stopped_dependents: list[str] = []
+        for ref in sorted(affected - targets):
+            resolution = catalog.get(ref)
+            if resolution is None or resolution.component.component_type != "integration":
+                continue
+            self.integration_connections.stop(ref.plugin_id, ref.component_id)
+            self.stop_integration_service_dependencies(ref.plugin_id, ref.component_id)
+            getattr(self, "_component_service_consumers_started", set()).discard(
+                (ref.plugin_id, ref.component_id)
+            )
+            stopped_dependents.append(f"{ref.plugin_id}/{ref.component_id}")
+
+        result = self.stop_plugin_components(plugin_id)
+        result["force_shutdown"] = True
+        result["interrupted_operations"] = interrupted
+        result["stopped_dependent_integrations"] = stopped_dependents
+        return result
+
     def stop_plugin_components(self, plugin_id: str) -> dict[str, Any]:
         """Stop the executable runtimes owned by a component package."""
         discovery = discover_installed_plugins(self.plugin_registry, self.plugin_root)
@@ -3442,6 +3574,7 @@ class BetterVRAMdAPI:
         self, operation_id: str, conversation_id: str, plugin_id: str,
         component_id: str, action_id: str, cancel: Any, force_quit: Any = None,
         request_id: str | int | None = None, tool_call_id: str | None = None,
+        process_scope: str = "operation",
     ) -> None:
         """Register trusted control callbacks for one executing durable Tool event."""
         lock = getattr(self, "_tool_operations_lock", None)
@@ -3471,6 +3604,8 @@ class BetterVRAMdAPI:
                 "action_id": action_id,
                 "cancel": cancel,
                 "force_quit": force_quit,
+                "process_scope": process_scope,
+                "completed": threading.Event(),
             }
 
     def _unregister_tool_operation(self, operation_id: str) -> None:
@@ -3478,7 +3613,11 @@ class BetterVRAMdAPI:
         if lock is None:
             return
         with lock:
-            self._active_tool_operations.pop(operation_id, None)
+            active = self._active_tool_operations.pop(operation_id, None)
+            if active is not None:
+                completed = active.get("completed")
+                if isinstance(completed, threading.Event):
+                    completed.set()
 
     def cancel_plugin_action(self, conversation_id: str, tool_event_id: str) -> dict[str, Any]:
         """Request cooperative cancellation for one active Tool event."""
@@ -3695,6 +3834,7 @@ class BetterVRAMdAPI:
                 lambda: self.plugin_runtime_service.force_quit(plugin_id, operation_id),
                 request_id=request_id,
                 tool_call_id=tool_call_id,
+                process_scope="plugin",
             )
             try:
                 return self.plugin_runtime_service.invoke_action(
@@ -3786,6 +3926,7 @@ class BetterVRAMdAPI:
                         lambda: self.integration_connections.force_quit_tool(operation_id),
                         request_id=request_id,
                         tool_call_id=tool_call_id,
+                        process_scope="integration",
                     )
                 try:
                     result = adapter_registry.invoke(
@@ -3811,9 +3952,9 @@ class BetterVRAMdAPI:
                             )
                         ) if request_id is not None else None,
                     )
-                finally:
-                    if operation_id is not None:
-                        self._unregister_tool_operation(operation_id)
+            finally:
+                if operation_id is not None:
+                    self._unregister_tool_operation(operation_id)
         except IntegrationConfigError as exc:
             raise ActionAuthorizationError(
                 str(exc), code=exc.code
@@ -10153,6 +10294,18 @@ class BetterVRAMdAPI:
                     except PluginRuntimeServiceError as exc:
                         status = 400 if exc.code == "invalid_plugin_id" else 503
                         raise ApiRequestError(status, str(exc), exc.code) from exc
+                if path.startswith("/v1/plugins/") and path.endswith("/force-shutdown"):
+                    plugin_id = unquote(path[len("/v1/plugins/"):-len("/force-shutdown")].rstrip("/"))
+                    if not plugin_id or "/" in plugin_id:
+                        raise ApiRequestError(400, "Invalid plugin id.")
+                    if payload:
+                        raise ApiRequestError(400, "Plugin Force Shutdown does not accept request options.")
+                    try:
+                        return {"data": owner.force_shutdown_plugin_components(plugin_id)}
+                    except RuntimeError as exc:
+                        message = str(exc)
+                        status = 404 if message == "Installed plugin manifest is unavailable." else 409
+                        raise ApiRequestError(status, message, "plugin_force_shutdown_failed") from exc
                 if path == "/v1/plugins/install":
                     if set(payload) != {"package_base64"} or not isinstance(payload.get("package_base64"), str):
                         raise ApiRequestError(400, "Plugin installation requires a package_base64 string.")
