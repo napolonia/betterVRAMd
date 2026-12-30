@@ -526,7 +526,7 @@ def test_cli_tool_session_reuses_application_inventory_and_cleans_up_scope(monke
     assert first.list_tools() == [{"session_id": first.session_id}]
     api = FakeAPI.instances[0]
     assert api.prepared is True
-    assert first.set_tool("web.search", "search", False)["available"] is True
+    assert first.set_tool("web.search", "search", False)["available"] is False
     assert api.plugin_tool_availability.updated == [
         ("web.search", "search", first.session_id, False)
     ]
