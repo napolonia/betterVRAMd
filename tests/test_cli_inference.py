@@ -320,3 +320,145 @@ def test_non_tty_chat_reports_file_bearing_inference_progress(
     assert "[generating] Model is ready; processing image input" in captured.err
     assert "Chatting with" not in captured.out
 
+
+
+def test_cli_tools_command_parsing_and_inventory_formatting():
+    from vramd.cli.inference import _format_tool_inventory, _parse_tools_command
+
+    assert _parse_tools_command("/tools") == ("list", None)
+    assert _parse_tools_command("/tools enable web.search/search") == (
+        "enable", ("web.search", "search")
+    )
+    assert _parse_tools_command("/tools reset web.search/search") == (
+        "reset", ("web.search", "search")
+    )
+    with pytest.raises(ValueError, match="PLUGIN/COMPONENT"):
+        _parse_tools_command("/tools enable invalid-reference")
+
+    rendered = _format_tool_inventory([{
+        "plugin_id": "web.search",
+        "component_id": "search",
+        "name": "Search",
+        "global_enabled": True,
+        "chat_override": False,
+        "available": False,
+        "availability_reasons": ["disabled_in_chat"],
+    }])
+    assert "web.search/search  Search" in rendered
+    assert "globally enabled" in rendered
+    assert "disabled in this chat" in rendered
+    assert "not currently available" in rendered
+    assert "disabled in chat" in rendered
+
+
+def test_cli_tools_commands_are_session_scoped_and_do_not_submit_inference(
+    monkeypatch, capsys
+):
+    import builtins
+    import sys
+
+    class PipedInput:
+        def isatty(self):
+            return False
+
+    class FakeToolSession:
+        def __init__(self, _manager):
+            self.session_id = "cli-test-session"
+            self.actions = []
+            self.closed = False
+            FakeToolSession.instances.append(self)
+
+        instances = []
+
+        def list_tools(self):
+            return [{
+                "plugin_id": "web.search",
+                "component_id": "search",
+                "name": "Search",
+                "global_enabled": True,
+                "chat_override": None,
+                "available": True,
+            }]
+
+        def set_tool(self, plugin_id, component_id, active):
+            self.actions.append((plugin_id, component_id, active))
+            return {"available": active is not False}
+
+        def close(self):
+            self.closed = True
+
+    class Manager:
+        config = SimpleNamespace(debug=False)
+
+        def run(self, **_kwargs):
+            raise AssertionError("Tool commands must not submit inference")
+
+    monkeypatch.setattr(sys, "stdin", PipedInput())
+    monkeypatch.setattr(inference, "CLIToolSession", FakeToolSession)
+    lines = iter((
+        "/tools",
+        "/tools disable web.search/search",
+        "/tools enable web.search/search",
+        "/tools reset web.search/search",
+        "/exit",
+    ))
+    monkeypatch.setattr(builtins, "input", lambda _prompt="": next(lines))
+
+    result = inference.handle_chat(
+        SimpleNamespace(
+            model=None, predict=32, force=False, quiet=True, debug=None,
+        ),
+        Manager(),
+    )
+    output = capsys.readouterr().out
+    session = FakeToolSession.instances[-1]
+
+    assert result == 0
+    assert session.actions == [
+        ("web.search", "search", False),
+        ("web.search", "search", True),
+        ("web.search", "search", None),
+    ]
+    assert session.closed is True
+    assert "Tools for this CLI chat:" in output
+    assert "web.search/search" in output
+
+
+def test_cli_tool_session_is_closed_on_prompt_interrupt(monkeypatch, capsys):
+    import builtins
+    import sys
+
+    class PipedInput:
+        def isatty(self):
+            return False
+
+    class FakeToolSession:
+        instance = None
+
+        def __init__(self, _manager):
+            self.closed = False
+            FakeToolSession.instance = self
+
+        def close(self):
+            self.closed = True
+
+    class Manager:
+        config = SimpleNamespace(debug=False)
+
+    monkeypatch.setattr(sys, "stdin", PipedInput())
+    monkeypatch.setattr(inference, "CLIToolSession", FakeToolSession)
+    monkeypatch.setattr(
+        builtins, "input",
+        lambda _prompt="": (_ for _ in ()).throw(KeyboardInterrupt()),
+    )
+
+    result = inference.handle_chat(
+        SimpleNamespace(
+            model=None, predict=32, force=False, quiet=True, debug=None,
+        ),
+        Manager(),
+    )
+    capsys.readouterr()
+
+    assert result == 130
+    assert FakeToolSession.instance.closed is True
