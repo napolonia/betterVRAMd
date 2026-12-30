@@ -38,6 +38,8 @@ class IntegrationConnection:
         self.client = MCPStdioClient(process)
         self._stop_process = stop_process
         self._lock = threading.RLock()
+        self._call_lock = threading.Lock()
+        self._active_operation_id: str | None = None
         self._tools: dict[str, dict[str, Any]] = {}
         self._closed = False
         try:
@@ -71,29 +73,56 @@ class IntegrationConnection:
             self._tools = tools
             return self.tools
 
-    def call_tool(self, name: str, arguments: dict[str, Any]) -> dict[str, Any]:
-        with self._lock:
-            self._require_open()
-            declaration = self._tools.get(name)
-            if declaration is None:
-                raise IntegrationConnectionError(
-                    f"Integration does not provide MCP tool {name!r}."
-                )
-            input_schema = declaration.get("inputSchema")
-            if isinstance(input_schema, dict):
-                try:
-                    validate_integration_config(input_schema, arguments)
-                except ConfigSchemaError as exc:
+    def call_tool(
+        self, name: str, arguments: dict[str, Any], *, operation_id: str | None = None
+    ) -> dict[str, Any]:
+        with self._call_lock:
+            with self._lock:
+                self._require_open()
+                declaration = self._tools.get(name)
+                if declaration is None:
                     raise IntegrationConnectionError(
-                        f"Arguments do not match the MCP tool {name!r} input schema."
-                    ) from exc
+                        f"Integration does not provide MCP tool {name!r}."
+                    )
+                input_schema = declaration.get("inputSchema")
+                if isinstance(input_schema, dict):
+                    try:
+                        validate_integration_config(input_schema, arguments)
+                    except ConfigSchemaError as exc:
+                        raise IntegrationConnectionError(
+                            f"Arguments do not match the MCP tool {name!r} input schema."
+                        ) from exc
+                if operation_id is not None:
+                    if (
+                        not isinstance(operation_id, str)
+                        or len(operation_id) != 32
+                        or any(char not in "0123456789abcdef" for char in operation_id)
+                    ):
+                        raise IntegrationConnectionError("Tool operation identity is invalid.")
+                    if self._active_operation_id is not None:
+                        raise IntegrationConnectionError("Another Tool operation is already active on this Integration.")
+                    self._active_operation_id = operation_id
             try:
-                return self.client.call_tool(name, arguments)
+                return self.client.call_tool(name, arguments, operation_id=operation_id)
             except MCPStdioError as exc:
                 detail = str(exc).strip() or "The MCP server returned no error detail."
                 raise IntegrationConnectionError(
                     f"Integration MCP tool invocation failed: {detail[:1000]}"
                 ) from exc
+            finally:
+                if operation_id is not None:
+                    with self._lock:
+                        if self._active_operation_id == operation_id:
+                            self._active_operation_id = None
+
+    def cancel_tool(self, operation_id: str) -> int:
+        with self._lock:
+            if self._active_operation_id != operation_id:
+                raise IntegrationConnectionError("The requested Tool operation is no longer active.")
+        try:
+            return self.client.cancel_request(operation_id)
+        except MCPStdioError as exc:
+            raise IntegrationConnectionError(str(exc)) from exc
 
     def _require_open(self) -> None:
         if self._closed or self.process.poll() is not None:
@@ -128,6 +157,7 @@ class IntegrationConnectionManager:
             raise TypeError("usage_tracker must be an IntegrationUsageTracker")
         self._usage_tracker = usage_tracker
         self._connections: dict[tuple[str, str, str | None, str], IntegrationConnection] = {}
+        self._active_operations: dict[str, IntegrationConnection] = {}
         self._lock = threading.RLock()
 
     @staticmethod
@@ -234,12 +264,37 @@ class IntegrationConnectionManager:
 
     def call_tool(
         self, plugin_id, component_id, tool_name, arguments, *,
-        instance_ref=None, config=None, config_fingerprint=None,
+        instance_ref=None, config=None, config_fingerprint=None, operation_id=None,
     ) -> dict[str, Any]:
-        return self.connect(
+        connection = self.connect(
             plugin_id, component_id, instance_ref=instance_ref,
             config=config, config_fingerprint=config_fingerprint,
-        ).call_tool(tool_name, arguments)
+        )
+        if operation_id is not None:
+            if (
+                not isinstance(operation_id, str)
+                or len(operation_id) != 32
+                or any(char not in "0123456789abcdef" for char in operation_id)
+            ):
+                raise IntegrationConnectionError("Tool operation identity is invalid.")
+            with self._lock:
+                if operation_id in self._active_operations:
+                    raise IntegrationConnectionError("Tool operation identity is already active.")
+                self._active_operations[operation_id] = connection
+        try:
+            return connection.call_tool(tool_name, arguments, operation_id=operation_id)
+        finally:
+            if operation_id is not None:
+                with self._lock:
+                    if self._active_operations.get(operation_id) is connection:
+                        self._active_operations.pop(operation_id, None)
+
+    def cancel_tool(self, operation_id: str) -> int:
+        with self._lock:
+            connection = self._active_operations.get(operation_id)
+        if connection is None:
+            raise IntegrationConnectionError("The requested Tool operation is no longer active.")
+        return connection.cancel_tool(operation_id)
 
     def _stop_key(self, key) -> None:
         plugin_id, component_id, instance_id, fingerprint = key
