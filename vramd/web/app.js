@@ -1881,7 +1881,7 @@
     const pluginName = toolboxPluginRows.find((plugin) => plugin.id === pluginId)?.manifest?.plugin?.name || pluginId;
     const accepted = await window.betterVRAMdConfirmation.confirm(
       "Force Shutdown " + pluginName + "? Active Tool operations in components that depend on this package will be interrupted. Dependent Integration processes will also be stopped. Unrelated active operations are protected; if a shared package process cannot be stopped safely, the request will fail without proceeding.",
-      {title: "Force Shutdown", confirmLabel: "Force Shutdown", confirmTone: "danger"}
+      {title: "Force Shutdown", confirmLabel: "Force Shutdown", tone: "danger"}
     );
     if (!accepted) return;
     const operationId = beginOperationFeedback(
