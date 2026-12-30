@@ -126,6 +126,8 @@ from vramd.plugins.installation_manager_api import build_inspected_package_updat
 from vramd.plugins.installation_manager_resolver import ProviderResolutionError, compare_versions
 from vramd.plugins.installation_manager_state import manager_graph_snapshot_digest
 from vramd.plugins.runtime_service import PluginRuntimeServiceError
+from vramd.plugins.installation_manager_lock import installation_manager_operation_lock
+from vramd.plugins.package_management import PackageManagementService, PackageManagementServiceError
 from vramd.plugins.integration_launch import (
     resolve_integration_launch_spec,
     resolve_provider_backed_integration_launch_spec,
@@ -1186,6 +1188,12 @@ class BetterVRAMdAPI:
         self.plugin_registry = PluginRegistry()
         self.plugin_root = default_plugin_root()
         self.installation_manager_state_store = InstallationManagerStateStore()
+        self.package_management_service = PackageManagementService(
+            registry=self.plugin_registry,
+            plugin_root=self.plugin_root,
+            state_store=self.installation_manager_state_store,
+            python_executable=sys.executable,
+        )
         self.plugin_config_store = PluginConfigStore(registry=self.plugin_registry)
         self.plugin_sandbox_policy_store = SandboxPolicyStore()
         self.plugin_credential_store = None
@@ -6923,9 +6931,10 @@ class BetterVRAMdAPI:
             )
         self._worker_threads = []
         self._worker_thread = None
-        self._recover_installation_manager_operations()
-        self._bootstrap_installation_manager_graph()
-        self._recover_committed_plugin_removals()
+        with installation_manager_operation_lock(self.installation_manager_state_store.path):
+            self._recover_installation_manager_operations()
+            self._bootstrap_installation_manager_graph()
+            self._recover_committed_plugin_removals()
         self._reconcile_conversation_turns()
         with self._request_condition:
             self._stopping = False
@@ -10450,91 +10459,48 @@ class BetterVRAMdAPI:
                             handle.flush()
                             os.fsync(handle.fileno())
                         progress = getattr(self, "_installation_progress_callback", None)
-                        if callable(progress):
-                            progress("Validating the package manifest and contents…")
-                        inspection = inspect_package(temporary_path)
-                        discovered = discover_installed_plugins(
-                            owner.plugin_registry, owner.plugin_root
-                        )
-                        installed_manifests = [
-                            (item.entry.plugin_id, item.manifest, item.status)
-                            for item in discovered.plugins
-                            if item.status == "installed" and isinstance(item.manifest, dict)
-                        ]
-                        expected_state_path = owner.plugin_registry.path.parent / "installation_manager.json"
-                        if owner.installation_manager_state_store.path != expected_state_path:
-                            owner.installation_manager_state_store = InstallationManagerStateStore(
-                                expected_state_path
+                        try:
+                            result = owner.package_management_service.install_package(
+                                temporary_path,
+                                progress_callback=progress if callable(progress) else None,
                             )
-                        state_store = owner.installation_manager_state_store
-                        if callable(progress):
-                            progress("Resolving required providers and installation steps…")
-                        plan = build_inspected_package_install_plan(
-                            package_path=temporary_path,
-                            package_manifest=inspection.manifest,
-                            package_sha256=hashlib.sha256(package_bytes).hexdigest(),
-                            installed_manifests=installed_manifests,
-                            state_snapshot=state_store.read_state(),
-                        )
-                        if not plan["executable"]:
-                            raise ApiRequestError(
-                                409,
-                                "The package has dependencies that cannot currently be installed.",
-                                "installation_plan_blocked",
+                        except PackageManagementServiceError as exc:
+                            status = 409 if exc.code in {"installation_plan_blocked", "already_registered"} else (
+                                413 if exc.code == "package_too_large" else 400
                             )
-                        state_store.create_operation_from_plan(plan)
-                        if callable(progress):
-                            progress("Preparing the installation transaction…")
-                        transaction_result = execute_package_install_operation(
-                            state_store,
-                            plan,
-                            temporary_path,
-                            owner.plugin_registry,
-                            PythonProviderEnvironmentManager(interpreter=sys.executable),
-                            managed_root=owner.plugin_root,
-                            artifact_cache=PythonArtifactCache(),
-                            **({"progress_callback": progress} if callable(progress) else {}),
-                        )
-                        result = transaction_result["registry_entry"]
-                    except PluginInstallTransactionError as exc:
-                        status = 409 if exc.code == "already_registered" else 500
-                        raise ApiRequestError(status, str(exc), exc.code) from exc
-                    except PackageInspectionError as exc:
-                        raise ApiRequestError(400, str(exc), exc.code) from exc
-                    except InstallationPlanError as exc:
-                        raise ApiRequestError(400, str(exc), exc.code) from exc
-                    except InstallationManagerStateError as exc:
-                        logger.exception("Installation Manager state update failed during plugin installation")
-                        raise ApiRequestError(500, str(exc), exc.code) from exc
-                    except InstallationExecutionError as exc:
-                        if exc.code == "package_already_installed":
-                            raise ApiRequestError(409, str(exc), "already_registered") from exc
-                        status = 409 if exc.code in {
-                            "package_target_exists", "stale_graph_snapshot",
-                            "unsupported_provider_strategy", "operation_plan_blocked",
-                            "operation_not_planned",
-                        } else 500
-                        raise ApiRequestError(status, str(exc), exc.code) from exc
-                    except PackageInstallationError as exc:
-                        status = 409 if exc.code in {"already_installed", "installation_busy"} else 400
-                        raise ApiRequestError(status, str(exc), exc.code) from exc
-                    except (PluginRegistryError, OSError) as exc:
-                        logger.exception("Plugin installation failed")
-                        raise ApiRequestError(500, "Plugin installation could not be completed.", "plugin_install_failed") from exc
+                            raise ApiRequestError(status, str(exc), exc.code) from exc
+                        except PluginInstallTransactionError as exc:
+                            status = 409 if exc.code == "already_registered" else 500
+                            raise ApiRequestError(status, str(exc), exc.code) from exc
+                        except PackageInspectionError as exc:
+                            raise ApiRequestError(400, str(exc), exc.code) from exc
+                        except InstallationPlanError as exc:
+                            raise ApiRequestError(400, str(exc), exc.code) from exc
+                        except InstallationManagerStateError as exc:
+                            logger.exception("Installation Manager state update failed during plugin installation")
+                            raise ApiRequestError(500, str(exc), exc.code) from exc
+                        except InstallationExecutionError as exc:
+                            if exc.code == "package_already_installed":
+                                raise ApiRequestError(409, str(exc), "already_registered") from exc
+                            status = 409 if exc.code in {
+                                "package_target_exists", "stale_graph_snapshot",
+                                "unsupported_provider_strategy", "operation_plan_blocked",
+                                "operation_not_planned",
+                            } else 500
+                            raise ApiRequestError(status, str(exc), exc.code) from exc
+                        except PackageInstallationError as exc:
+                            status = 409 if exc.code in {"already_installed", "installation_busy"} else 400
+                            raise ApiRequestError(status, str(exc), exc.code) from exc
+                        except (PluginRegistryError, OSError) as exc:
+                            logger.exception("Plugin installation failed")
+                            raise ApiRequestError(500, "Plugin installation could not be completed.", "plugin_install_failed") from exc
                     finally:
                         if temporary_path is not None:
                             try:
                                 temporary_path.unlink()
                             except OSError:
                                 logger.warning("Unable to remove temporary plugin upload %s", temporary_path)
-                    return {
-                        "data": {
-                            "id": result.plugin_id,
-                            "version": result.plugin_version,
-                            "installed_at": result.installed_at,
-                            "status": "installed",
-                        }
-                    }
+                    return {"data": result}
                 if path == "/v1/config/persist/reset":
                     if set(payload) != {"settings"} or not isinstance(payload.get("settings"), list):
                         raise ApiRequestError(
