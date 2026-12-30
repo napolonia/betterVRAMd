@@ -2824,7 +2824,7 @@ class BetterVRAMdAPI:
                     force_quit_requested.append(operation_id)
                 except ActionAuthorizationError as exc:
                     if exc.code == "tool_operation_force_quit_pending":
-                        interrupted.append(operation_id)
+                        force_quit_requested.append(operation_id)
                     elif exc.code == "tool_operation_not_active":
                         if isinstance(completed, threading.Event) and completed.is_set():
                             continue
