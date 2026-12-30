@@ -147,3 +147,67 @@ def test_mcp_stdio_client_sends_exit_notification():
         client.list_tools()
     client.close()
     process.close()
+
+
+def test_mcp_cancel_request_is_written_while_tools_call_is_waiting():
+    source = """
+import json
+import sys
+import time
+for line in sys.stdin:
+    message = json.loads(line)
+    method = message.get("method")
+    if method == "notifications/initialized":
+        continue
+    if method == "exit":
+        break
+    if method == "initialize":
+        result = {"protocolVersion": "2025-03-26", "capabilities": {"tools": {}},
+                  "serverInfo": {"name": "cancel-fixture", "version": "1"}}
+        print(json.dumps({"jsonrpc": "2.0", "id": message["id"], "result": result}), flush=True)
+    elif method == "tools/call":
+        time.sleep(0.35)
+        print(json.dumps({"jsonrpc": "2.0", "id": message["id"],
+                          "result": {"content": []}}), flush=True)
+    elif method == "notifications/cancelled":
+        open(sys.argv[1], "w").write(json.dumps(message))
+"""
+    import json
+    import threading
+    import time
+    from pathlib import Path
+    from tempfile import TemporaryDirectory
+
+    with TemporaryDirectory() as directory:
+        captured = Path(directory) / "cancel.json"
+        process = spawn_bubblewrap_integration(
+            (sys.executable, "-u", "-c", source, str(captured))
+        )
+        try:
+            client = MCPStdioClient(process)
+            client.initialize()
+            result = []
+            operation_id = "a" * 32
+            thread = threading.Thread(
+                target=lambda: result.append(
+                    client.call_tool("web_search", {"query": "slow"}, operation_id=operation_id)
+                )
+            )
+            thread.start()
+            deadline = time.monotonic() + 2
+            while client.active_request_id is None and time.monotonic() < deadline:
+                time.sleep(0.005)
+            request_id = client.cancel_request(operation_id)
+            thread.join(timeout=2)
+            assert not thread.is_alive()
+            assert result == [{"content": []}]
+            assert request_id == 2
+            message = json.loads(captured.read_text())
+            assert message["method"] == "notifications/cancelled"
+            assert message["params"] == {
+                "requestId": 2, "reason": "User requested cancellation"
+            }
+        finally:
+            if process.poll() is None:
+                process.terminate()
+            process.close()
