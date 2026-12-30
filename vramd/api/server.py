@@ -12483,7 +12483,7 @@ class BetterVRAMdAPI:
                                 if exc.code in {
                                     "plugin_manager_busy", "unsafe_managed_root", "unsafe_installation",
                                     "unsafe_package_entry", "recovery_required",
-                                    "dependency_removal_blocked",
+                                    "dependency_removal_blocked", "cleanup_pending",
                                 }:
                                     raise ApiRequestError(409, str(exc), exc.code) from exc
                                 logger.exception("Plugin uninstall failed")
