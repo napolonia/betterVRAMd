@@ -3734,7 +3734,6 @@ class BetterVRAMdAPI:
                         lambda: self.integration_connections.force_quit_tool(operation_id),
                         request_id=request_id,
                         tool_call_id=tool_call_id,
-                        tool_name=tool_name,
                     )
                     self._publish_tool_operation_started(
                         request_id=request_id,
@@ -3907,6 +3906,7 @@ class BetterVRAMdAPI:
                         operation_id=event_id,
                         request_id=request_id,
                         tool_call_id=tool_call_id,
+                        tool_name=tool_name,
                     )
                 except Exception as exc:
                     code = getattr(exc, "code", None)
