@@ -80,6 +80,13 @@ def _serialize_overrides(value: SandboxPolicyOverrides) -> dict[str, Any]:
         raise SandboxPolicyStoreError(
             "unsupported_policy", "Filesystem and unsupported host capabilities cannot be overridden in this slice."
         )
+    if value.environment_variables is not None:
+        try:
+            SandboxPolicy(environment_variables=value.environment_variables)
+        except SandboxPolicyError as exc:
+            raise SandboxPolicyStoreError(
+                "invalid_policy", "Environment variable names are invalid."
+            ) from exc
     result: dict[str, Any] = {}
     for name in _ALLOWED_FIELDS:
         item = getattr(value, name)
@@ -110,6 +117,12 @@ def _parse_overrides(value: Any) -> SandboxPolicyOverrides:
                 raise SandboxPolicyStoreError(
                     "invalid_policy", "Environment variable access must be a list of names."
                 )
+            try:
+                SandboxPolicy(environment_variables=tuple(item))
+            except SandboxPolicyError as exc:
+                raise SandboxPolicyStoreError(
+                    "invalid_policy", "Environment variable names are invalid."
+                ) from exc
             parsed[name] = tuple(item)
         elif name == "resource_limits":
             if not isinstance(item, dict) or set(item) - _LIMIT_FIELDS:
@@ -231,6 +244,7 @@ class SandboxPolicyStore:
         if (
             not isinstance(value, dict)
             or set(value) != {"schema_version", "global_defaults", "plugins"}
+            or type(value.get("schema_version")) is not int
             or value.get("schema_version") != _SCHEMA_VERSION
             or not isinstance(value.get("plugins"), dict)
         ):
