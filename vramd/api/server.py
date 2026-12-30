@@ -1114,6 +1114,61 @@ class BetterVRAMdHTTPServer(ThreadingHTTPServer):
     client_timeout_seconds = 120.0
 
 
+def _parse_sandbox_policy_overrides(value: Any) -> SandboxPolicyOverrides:
+    """Parse only the user-configurable, currently supported policy controls."""
+    allowed = {"network_access", "process_execution", "environment_variables", "resource_limits"}
+    if not isinstance(value, dict) or set(value) - allowed:
+        raise ApiRequestError(
+            400,
+            "Sandbox policy accepts network_access, process_execution, environment_variables, and resource_limits only.",
+            "invalid_sandbox_policy",
+        )
+    parsed: dict[str, Any] = {}
+    for name, item in value.items():
+        if name == "environment_variables":
+            if not isinstance(item, list) or any(
+                not isinstance(entry, str) for entry in item
+            ):
+                raise ApiRequestError(400, "'environment_variables' must be an array of variable names.")
+            parsed[name] = tuple(item)
+        elif name == "resource_limits":
+            if not isinstance(item, dict) or set(item) - {
+                "memory_bytes", "process_count", "open_files", "cpu_seconds"
+            }:
+                raise ApiRequestError(400, "'resource_limits' contains unsupported fields.")
+            try:
+                parsed[name] = SandboxResourceLimits(**item)
+            except (TypeError, ValueError) as exc:
+                raise ApiRequestError(400, "Sandbox resource limits are invalid.") from exc
+        else:
+            if type(item) is not bool:
+                raise ApiRequestError(400, f"'{name}' must be a boolean.")
+            parsed[name] = item
+    try:
+        return SandboxPolicyOverrides(**parsed)
+    except (TypeError, ValueError) as exc:
+        raise ApiRequestError(400, "Sandbox policy values are invalid.") from exc
+
+
+def _sandbox_policy_overrides_json(value: SandboxPolicyOverrides) -> dict[str, Any]:
+    result: dict[str, Any] = {}
+    for name in ("network_access", "process_execution", "environment_variables", "resource_limits"):
+        item = getattr(value, name)
+        if item is None:
+            continue
+        if name == "environment_variables":
+            result[name] = list(item)
+        elif name == "resource_limits":
+            result[name] = {
+                field: getattr(item, field)
+                for field in ("memory_bytes", "process_count", "open_files", "cpu_seconds")
+                if getattr(item, field) is not None
+            }
+        else:
+            result[name] = item
+    return result
+
+
 class BetterVRAMdAPI:
     """Threaded HTTP API bound to an existing application manager."""
 
@@ -8794,6 +8849,39 @@ class BetterVRAMdAPI:
                             })
                             tools.append(state)
                     return {"data": tools}
+                if path == "/v1/plugins/sandbox-policy":
+                    try:
+                        snapshot = owner.plugin_sandbox_policy_store.snapshot()
+                    except SandboxPolicyStoreError as exc:
+                        status = 409 if exc.code.startswith("unsafe_") else 500
+                        raise ApiRequestError(status, str(exc), exc.code) from exc
+                    return {"data": {
+                        "global_defaults": _sandbox_policy_overrides_json(snapshot["global_defaults"]),
+                        "plugin_overrides": {
+                            plugin_id: _sandbox_policy_overrides_json(overrides)
+                            for plugin_id, overrides in snapshot["plugins"].items()
+                        },
+                        "filesystem_baseline": [
+                            {"scope": "installed package", "access": "read-only"},
+                            {"scope": "private plugin data", "access": "read-write"},
+                            {"scope": "private plugin workspace", "access": "read-write"},
+                        ],
+                        "capabilities": {
+                            "network_access": "supported",
+                            "process_execution": "supported",
+                            "environment_variables": "supported",
+                            "resource_limits": {
+                                "open_files": "supported",
+                                "cpu_seconds": "supported",
+                                "memory_bytes": "requires delegated cgroup v2",
+                                "process_count": "requires delegated cgroup v2",
+                            },
+                            "system_information": "unsupported",
+                            "device_access": "unsupported",
+                            "clipboard_access": "unsupported",
+                            "desktop_automation": "unsupported",
+                        },
+                    }}
                 if path == "/v1/plugins/runtime":
                     return {"data": owner.plugin_runtime_snapshot()}
                 if path == "/v1/plugins/approvals":
@@ -11088,6 +11176,34 @@ class BetterVRAMdAPI:
                 self._dispatch("GET")
 
             def _put(self, path: str, payload: dict[str, Any]) -> Any:
+                if path == "/v1/plugins/sandbox-policy":
+                    if set(payload) != {"global_defaults"}:
+                        raise ApiRequestError(400, "Global sandbox policy update requires global_defaults.")
+                    overrides = _parse_sandbox_policy_overrides(payload["global_defaults"])
+                    try:
+                        stored = owner.plugin_sandbox_policy_store.set_global_defaults(overrides)
+                    except SandboxPolicyStoreError as exc:
+                        status = 400 if exc.code.startswith("invalid_") or exc.code == "unsupported_policy" else 500
+                        raise ApiRequestError(status, str(exc), exc.code) from exc
+                    return {"data": {"global_defaults": _sandbox_policy_overrides_json(stored)}}
+                if path.startswith("/v1/plugins/") and path.endswith("/sandbox-policy"):
+                    plugin_id = unquote(path[len("/v1/plugins/"):-len("/sandbox-policy")].rstrip("/"))
+                    if not plugin_id or "/" in plugin_id:
+                        raise ApiRequestError(400, "Invalid plugin id.")
+                    if owner.plugin_registry.get_entry(plugin_id) is None:
+                        raise ApiRequestError(404, "Plugin is not registered.", "not_registered")
+                    if set(payload) != {"overrides"}:
+                        raise ApiRequestError(400, "Plugin sandbox policy update requires overrides.")
+                    overrides = _parse_sandbox_policy_overrides(payload["overrides"])
+                    try:
+                        stored = owner.plugin_sandbox_policy_store.set_plugin_overrides(plugin_id, overrides)
+                    except SandboxPolicyStoreError as exc:
+                        status = 400 if exc.code.startswith("invalid_") or exc.code == "unsupported_policy" else 500
+                        raise ApiRequestError(status, str(exc), exc.code) from exc
+                    return {"data": {
+                        "plugin_id": plugin_id,
+                        "overrides": _sandbox_policy_overrides_json(stored),
+                    }}
                 if path.startswith("/v1/plugins/integrations/instances/") and path.endswith("/config-overlay"):
                     plugin_id, component_id, instance_id = owner._parse_integration_instance_path(
                         path[:-len("/config-overlay")]
@@ -11414,6 +11530,18 @@ class BetterVRAMdAPI:
                 raise ApiRequestError(404, "Endpoint not found.")
 
             def _delete(self, path: str, payload: dict[str, Any] | None = None) -> Any:
+                if path.startswith("/v1/plugins/") and path.endswith("/sandbox-policy"):
+                    plugin_id = unquote(path[len("/v1/plugins/"):-len("/sandbox-policy")].rstrip("/"))
+                    if not plugin_id or "/" in plugin_id:
+                        raise ApiRequestError(400, "Invalid plugin id.")
+                    if owner.plugin_registry.get_entry(plugin_id) is None:
+                        raise ApiRequestError(404, "Plugin is not registered.", "not_registered")
+                    try:
+                        cleared = owner.plugin_sandbox_policy_store.clear_plugin_overrides(plugin_id)
+                    except SandboxPolicyStoreError as exc:
+                        status = 409 if exc.code.startswith("unsafe_") else 500
+                        raise ApiRequestError(status, str(exc), exc.code) from exc
+                    return {"data": {"plugin_id": plugin_id, "cleared": cleared}}
                 if path.startswith("/v1/plugins/integrations/instances/") and path.endswith("/config-overlay"):
                     plugin_id, component_id, instance_id = owner._parse_integration_instance_path(
                         path[:-len("/config-overlay")]
