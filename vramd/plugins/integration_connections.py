@@ -147,6 +147,11 @@ class IntegrationConnection:
         with self._lock:
             if self._active_operation_id != operation_id:
                 raise IntegrationConnectionError("The requested Tool operation is no longer active.")
+            if self.process.poll() is not None:
+                raise IntegrationConnectionError(
+                    "The Integration process had already exited before Force Quit.",
+                    code="tool_operation_not_active",
+                )
             force_quit = self._force_quit_process
         if force_quit is None:
             raise IntegrationConnectionError(
