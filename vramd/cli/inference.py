@@ -1,6 +1,7 @@
 import argparse
 import shlex
 import sys
+import uuid
 
 from vramd.cli.execution import report_error, run_with_manager
 from vramd.cli.output import InferenceStream, LifecycleReporter
@@ -19,6 +20,99 @@ from vramd.inference.media import (
     load_image,
     validate_image_inputs,
 )
+
+class CLIToolSession:
+    """Ephemeral Tool-availability scope for one interactive CLI chat."""
+
+    def __init__(self, manager):
+        self.manager = manager
+        self.session_id = "cli-" + uuid.uuid4().hex
+        self._api = None
+
+    def _services(self):
+        if self._api is None:
+            from vramd.api.server import BetterVRAMdAPI
+
+            api = BetterVRAMdAPI(self.manager, queue_worker=False)
+            api.prepare_plugin_tool_inventory()
+            self._api = api
+        return self._api
+
+    def list_tools(self):
+        return self._services().list_plugin_tools(self.session_id)
+
+    def set_tool(self, plugin_id, component_id, active):
+        return self._services().plugin_tool_availability.set_chat(
+            plugin_id, component_id, self.session_id, active
+        )
+
+    def close(self):
+        if self._api is None:
+            return 0
+        return self._api.plugin_tool_availability_store.clear_chat_overrides(
+            self.session_id
+        )
+
+
+def _parse_tools_command(message):
+    try:
+        parts = shlex.split(message)
+    except ValueError as exc:
+        raise ValueError(f"Invalid /tools command: {exc}") from exc
+    if not parts or parts[0].lower() != "/tools":
+        return None
+    if len(parts) == 1 or (len(parts) == 2 and parts[1].lower() == "list"):
+        return "list", None
+    if len(parts) != 3 or parts[1].lower() not in {"enable", "disable", "reset"}:
+        raise ValueError(
+            "Usage: /tools [list] | /tools enable PLUGIN/COMPONENT | "
+            "/tools disable PLUGIN/COMPONENT | /tools reset PLUGIN/COMPONENT"
+        )
+    reference = parts[2]
+    if reference.count("/") != 1:
+        raise ValueError("Tool reference must be PLUGIN/COMPONENT.")
+    plugin_id, component_id = reference.split("/", 1)
+    if not plugin_id or not component_id:
+        raise ValueError("Tool reference must be PLUGIN/COMPONENT.")
+    return parts[1].lower(), (plugin_id, component_id)
+
+
+def _format_tool_inventory(tools):
+    if not tools:
+        return "No installed Tools were found."
+    lines = ["Tools for this CLI chat:"]
+    for tool in tools:
+        identity = f"{tool.get('plugin_id', '?')}/{tool.get('component_id', '?')}"
+        global_state = "globally enabled" if tool.get("global_enabled") else "globally disabled"
+        chat_state = "disabled in this chat" if tool.get("chat_override") is False else "enabled in this chat"
+        readiness = "ready" if tool.get("available") else "not currently available"
+        name = tool.get("name") or tool.get("component_id") or identity
+        lines.append(f"  {identity}  {name}: {global_state}, {chat_state}, {readiness}")
+        reasons = tool.get("availability_reasons")
+        if isinstance(reasons, list) and reasons:
+            lines.append("    " + ", ".join(str(reason).replace("_", " ") for reason in reasons))
+    return "\\n".join(lines)
+
+
+def _handle_tools_command(message, session):
+    parsed = _parse_tools_command(message)
+    if parsed is None:
+        return False
+    action, target = parsed
+    if action == "list":
+        print(_format_tool_inventory(session.list_tools()))
+        return True
+    plugin_id, component_id = target
+    active = {"enable": True, "disable": False, "reset": None}[action]
+    state = session.set_tool(plugin_id, component_id, active)
+    label = "reset to global default" if active is None else ("enabled" if active else "disabled")
+    print(f"Tool {plugin_id}/{component_id} {label} for this CLI chat.")
+    if state.get("available") is False and active is True:
+        print("The Tool is selected but is not currently ready.")
+    return True
+
+
+
 
 
 def register_commands(subparsers) -> None:
@@ -206,180 +300,190 @@ def handle_chat(args: argparse.Namespace, manager=None) -> int:
             print(
                 f"Chatting with {selected_model}. "
                 "Use /image PATH or /file PATH to attach media/documents, "
-                "/clear to reset context, or /exit to leave."
+                "/tools to inspect or configure Tools, /clear to reset context, or /exit to leave."
             )
 
-        while True:
-            try:
-                message = input("You> " if show_chat_ui else "").strip()
-            except EOFError:
-                if interactive:
-                    print()
-                break
-            except KeyboardInterrupt:
-                if interactive:
-                    print()
-                print("Interrupted.", file=sys.stderr)
-                return 130
-
-            if not message:
-                continue
-
-            command = message.lower()
-            if command in {"/exit", "/quit", "exit", "quit"}:
-                break
-            if command == "/clear":
-                history.clear()
-                pending_images.clear()
-                pending_documents.clear()
-                history_document_count = 0
-                history_document_bytes = 0
-                if show_chat_ui:
-                    print("Conversation context and pending attachments cleared.")
-                continue
-            if command.startswith("/image"):
+        tool_session = CLIToolSession(app)
+        try:
+            while True:
                 try:
-                    parsed = shlex.split(message)
-                    if len(parsed) != 2 or parsed[0].lower() != "/image":
-                        raise ValueError("Usage: /image PATH")
-                    candidate = load_image(parsed[1])
-                    pending_parts = [image.to_message_part() for image in pending_images]
-                    history_parts = [
-                        part
-                        for item in history
-                        if isinstance(item.get("content"), (list, tuple))
-                        for part in item["content"]
-                        if isinstance(part, dict) and part.get("type") == "image_file"
-                    ]
-                    all_parts = [*history_parts, *pending_parts, candidate.to_message_part()]
-                    if len(all_parts) > DEFAULT_MAX_IMAGES:
-                        raise ImageInputError(
-                            f"At most {DEFAULT_MAX_IMAGES} images are allowed in the conversation context."
-                        )
-                    total_bytes = sum(int(part["size_bytes"]) for part in all_parts)
-                    if total_bytes > DEFAULT_MAX_TOTAL_IMAGE_BYTES:
-                        raise ImageInputError(
-                            "Combined image size in the conversation exceeds the 16 MiB request limit."
-                        )
-                    pending_images[:] = list(validate_image_inputs([*pending_images, candidate]))
-                    if show_chat_ui:
-                        print("Attached image: " + str(candidate.path))
-                except Exception as exc:
-                    report_error(exc, getattr(args, "debug", app.config.debug))
-                continue
-            if message.lower().startswith("/file"):
-                try:
-                    parsed = shlex.split(message)
-                    if len(parsed) != 2 or parsed[0].lower() != "/file":
-                        raise ValueError("Usage: /file PATH")
-                    if history_document_count + len(pending_documents) >= MAX_CHAT_DOCUMENTS:
-                        raise DocumentInputError(
-                            f"At most {MAX_CHAT_DOCUMENTS} documents may be attached "
-                            "to one conversation."
-                        )
-                    document = load_document(parsed[1])
-                    combined_bytes = history_document_bytes + sum(
-                        int(item["content_text_size_bytes"]) for item in pending_documents
-                    ) + int(document["content_text_size_bytes"])
-                    if combined_bytes > MAX_CHAT_DOCUMENT_TEXT_BYTES:
-                        raise DocumentInputError(
-                            "Combined extracted document text exceeds the 128 KiB chat attachment limit."
-                        )
-                    pending_documents.append(document)
-                    if show_chat_ui:
-                        print("Attached document: " + str(document["filename"]))
-                except Exception as exc:
-                    report_error(exc, getattr(args, "debug", app.config.debug))
-                continue
-
-            user_text = message
-            if pending_documents:
-                document_blocks = [
-                    f"--- Attached document: {item['filename']} ---\n"
-                    f"{item['content_text']}\n"
-                    f"--- End attached document: {item['filename']} ---"
-                    for item in pending_documents
-                ]
-                user_text += "\n\n" + "\n\n".join(document_blocks)
-
-            turn_documents = list(pending_documents)
-            has_attachments = bool(pending_images or turn_documents)
-            user_content: object = user_text
-            if pending_images:
-                parts = [{"type": "text", "text": user_text}]
-                parts.extend(image.to_message_part() for image in pending_images)
-                user_content = parts
-            pending_images.clear()
-            pending_documents.clear()
-            pending_messages = [*history, {"role": "user", "content": user_content}]
-
-            stream = InferenceStream(content_title="Assistant", quiet=quiet)
-            # Keep ordinary piped text chat quiet, while exposing lifecycle
-            # progress for file-bearing requests. Interactive chat retains its
-            # normal progress display; --quiet suppresses both paths.
-            progress = LifecycleReporter(
-                enabled=not quiet and (interactive or has_attachments),
-                color=False if getattr(args, "no_color", False) else None,
-            )
-            progress.update("submitting", "Submitting chat request.")
-            stream_started = False
-
-            def report_progress(stage, message):
-                if not stream_started:
-                    progress.update(stage.replace("_", " "), message)
-
-            def on_event(channel, value):
-                nonlocal stream_started
-                if channel in {"thinking", "content"}:
-                    stream_started = True
-                    progress.finish()
-                stream.on_event(channel, value)
-
-            try:
-                result = app.run(
-                    model=args.model,
-                    messages=pending_messages,
-                    max_tokens=args.predict,
-                    force=args.force,
-                    on_event=on_event,
-                    on_progress=report_progress,
-                )
-                progress.finish()
-                stream.finish(result)
-                print()
-            except KeyboardInterrupt:
-                progress.finish()
-                cancel = getattr(app, "cancel_active_request", None)
-                if callable(cancel):
+                    message = input("You> " if show_chat_ui else "").strip()
+                except EOFError:
+                    if interactive:
+                        print()
+                    break
+                except KeyboardInterrupt:
+                    if interactive:
+                        print()
+                    print("Interrupted.", file=sys.stderr)
+                    return 130
+    
+                if not message:
+                    continue
+    
+                command = message.lower()
+                if command == "/tools" or command.startswith("/tools "):
                     try:
-                        cancel()
+                        _handle_tools_command(message, tool_session)
                     except Exception as exc:
                         report_error(exc, getattr(args, "debug", app.config.debug))
-                stream.finish()
-                print("Inference interrupted; exiting chat.", file=sys.stderr)
-                return 130
-            except InferenceCancelledError as exc:
-                progress.finish()
-                stream.finish()
-                print(f"Cancelled: {exc}", file=sys.stderr)
-                continue
-            except Exception as exc:
-                progress.finish()
-                stream.finish()
-                report_error(exc, getattr(args, "debug", app.config.debug))
-                continue
-
-            response = result.text
-            history.extend((
-                {"role": "user", "content": user_content},
-                {"role": "assistant", "content": response},
-            ))
-            history_document_count += len(turn_documents)
-            history_document_bytes += sum(
-                int(item["content_text_size_bytes"]) for item in turn_documents
-            )
-
-        return 0
+                    continue
+                if command in {"/exit", "/quit", "exit", "quit"}:
+                    break
+                if command == "/clear":
+                    history.clear()
+                    pending_images.clear()
+                    pending_documents.clear()
+                    history_document_count = 0
+                    history_document_bytes = 0
+                    if show_chat_ui:
+                        print("Conversation context and pending attachments cleared.")
+                    continue
+                if command.startswith("/image"):
+                    try:
+                        parsed = shlex.split(message)
+                        if len(parsed) != 2 or parsed[0].lower() != "/image":
+                            raise ValueError("Usage: /image PATH")
+                        candidate = load_image(parsed[1])
+                        pending_parts = [image.to_message_part() for image in pending_images]
+                        history_parts = [
+                            part
+                            for item in history
+                            if isinstance(item.get("content"), (list, tuple))
+                            for part in item["content"]
+                            if isinstance(part, dict) and part.get("type") == "image_file"
+                        ]
+                        all_parts = [*history_parts, *pending_parts, candidate.to_message_part()]
+                        if len(all_parts) > DEFAULT_MAX_IMAGES:
+                            raise ImageInputError(
+                                f"At most {DEFAULT_MAX_IMAGES} images are allowed in the conversation context."
+                            )
+                        total_bytes = sum(int(part["size_bytes"]) for part in all_parts)
+                        if total_bytes > DEFAULT_MAX_TOTAL_IMAGE_BYTES:
+                            raise ImageInputError(
+                                "Combined image size in the conversation exceeds the 16 MiB request limit."
+                            )
+                        pending_images[:] = list(validate_image_inputs([*pending_images, candidate]))
+                        if show_chat_ui:
+                            print("Attached image: " + str(candidate.path))
+                    except Exception as exc:
+                        report_error(exc, getattr(args, "debug", app.config.debug))
+                    continue
+                if message.lower().startswith("/file"):
+                    try:
+                        parsed = shlex.split(message)
+                        if len(parsed) != 2 or parsed[0].lower() != "/file":
+                            raise ValueError("Usage: /file PATH")
+                        if history_document_count + len(pending_documents) >= MAX_CHAT_DOCUMENTS:
+                            raise DocumentInputError(
+                                f"At most {MAX_CHAT_DOCUMENTS} documents may be attached "
+                                "to one conversation."
+                            )
+                        document = load_document(parsed[1])
+                        combined_bytes = history_document_bytes + sum(
+                            int(item["content_text_size_bytes"]) for item in pending_documents
+                        ) + int(document["content_text_size_bytes"])
+                        if combined_bytes > MAX_CHAT_DOCUMENT_TEXT_BYTES:
+                            raise DocumentInputError(
+                                "Combined extracted document text exceeds the 128 KiB chat attachment limit."
+                            )
+                        pending_documents.append(document)
+                        if show_chat_ui:
+                            print("Attached document: " + str(document["filename"]))
+                    except Exception as exc:
+                        report_error(exc, getattr(args, "debug", app.config.debug))
+                    continue
+    
+                user_text = message
+                if pending_documents:
+                    document_blocks = [
+                        f"--- Attached document: {item['filename']} ---\n"
+                        f"{item['content_text']}\n"
+                        f"--- End attached document: {item['filename']} ---"
+                        for item in pending_documents
+                    ]
+                    user_text += "\n\n" + "\n\n".join(document_blocks)
+    
+                turn_documents = list(pending_documents)
+                has_attachments = bool(pending_images or turn_documents)
+                user_content: object = user_text
+                if pending_images:
+                    parts = [{"type": "text", "text": user_text}]
+                    parts.extend(image.to_message_part() for image in pending_images)
+                    user_content = parts
+                pending_images.clear()
+                pending_documents.clear()
+                pending_messages = [*history, {"role": "user", "content": user_content}]
+    
+                stream = InferenceStream(content_title="Assistant", quiet=quiet)
+                # Keep ordinary piped text chat quiet, while exposing lifecycle
+                # progress for file-bearing requests. Interactive chat retains its
+                # normal progress display; --quiet suppresses both paths.
+                progress = LifecycleReporter(
+                    enabled=not quiet and (interactive or has_attachments),
+                    color=False if getattr(args, "no_color", False) else None,
+                )
+                progress.update("submitting", "Submitting chat request.")
+                stream_started = False
+    
+                def report_progress(stage, message):
+                    if not stream_started:
+                        progress.update(stage.replace("_", " "), message)
+    
+                def on_event(channel, value):
+                    nonlocal stream_started
+                    if channel in {"thinking", "content"}:
+                        stream_started = True
+                        progress.finish()
+                    stream.on_event(channel, value)
+    
+                try:
+                    result = app.run(
+                        model=args.model,
+                        messages=pending_messages,
+                        max_tokens=args.predict,
+                        force=args.force,
+                        on_event=on_event,
+                        on_progress=report_progress,
+                    )
+                    progress.finish()
+                    stream.finish(result)
+                    print()
+                except KeyboardInterrupt:
+                    progress.finish()
+                    cancel = getattr(app, "cancel_active_request", None)
+                    if callable(cancel):
+                        try:
+                            cancel()
+                        except Exception as exc:
+                            report_error(exc, getattr(args, "debug", app.config.debug))
+                    stream.finish()
+                    print("Inference interrupted; exiting chat.", file=sys.stderr)
+                    return 130
+                except InferenceCancelledError as exc:
+                    progress.finish()
+                    stream.finish()
+                    print(f"Cancelled: {exc}", file=sys.stderr)
+                    continue
+                except Exception as exc:
+                    progress.finish()
+                    stream.finish()
+                    report_error(exc, getattr(args, "debug", app.config.debug))
+                    continue
+    
+                response = result.text
+                history.extend((
+                    {"role": "user", "content": user_content},
+                    {"role": "assistant", "content": response},
+                ))
+                history_document_count += len(turn_documents)
+                history_document_bytes += sum(
+                    int(item["content_text_size_bytes"]) for item in turn_documents
+                )
+    
+            return 0
+            finally:
+            tool_session.close()
 
     return run_with_manager(
         operation,
