@@ -343,26 +343,50 @@ def test_cli_tools_command_parsing_and_inventory_formatting():
             "plugin_id": "web.search",
             "component_id": "search",
             "name": "Search",
+            "plugin_name": "Web Search",
             "global_enabled": True,
             "chat_override": False,
             "available": False,
             "availability_reasons": ["disabled_in_chat"],
+            "dependencies_ready": False,
+            "integration_selection_ready": False,
+            "dependency_details": [{
+                "plugin_id": "searxng",
+                "component_id": "integration",
+                "name": "SearXNG",
+                "type": "integration",
+                "status": "blocked",
+                "error": "service_not_running",
+                "selection": {
+                    "status": "selection_required",
+                    "source": None,
+                    "error": "No eligible connection selected.",
+                },
+                "blockers": [],
+            }],
         },
         {
             "plugin_id": "web.fetch",
             "component_id": "fetch",
             "name": "Fetch",
+            "plugin_name": "Web Fetch",
             "global_enabled": True,
             "chat_override": None,
             "available": False,
+            "runtime_required": True,
+            "runtime_ready": False,
             "availability_reasons": ["runtime_not_ready"],
         },
     ])
-    assert "web.search/search  Search" in rendered
+    assert "web.search/search  Web Search / Search" in rendered
     assert "globally enabled" in rendered
     assert "disabled in this chat" in rendered
     assert "not currently available" in rendered
     assert "runtime not ready" in rendered
+    assert "SearXNG" in rendered
+    assert "service is not running" in rendered
+    assert "connection selection: selection required" in rendered
+    assert "Plugin runtime is required but is not running." in rendered
 
 
 def test_cli_tools_commands_are_session_scoped_and_do_not_submit_inference(
