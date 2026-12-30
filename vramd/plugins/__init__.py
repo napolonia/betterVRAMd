@@ -60,6 +60,11 @@ from .sandbox_policy import (
     default_sandbox_policy,
     resolve_sandbox_policy,
 )
+from .sandbox_policy_store import (
+    SandboxPolicyStore,
+    SandboxPolicyStoreError,
+    default_sandbox_policy_path,
+)
 from .credential_channel import (
     MAX_CREDENTIAL_DELIVERY_TIMEOUT,
     CredentialChannelError,
@@ -333,6 +338,9 @@ __all__ = [
     "SandboxResourceLimits",
     "default_sandbox_policy",
     "resolve_sandbox_policy",
+    "SandboxPolicyStore",
+    "SandboxPolicyStoreError",
+    "default_sandbox_policy_path",
     "MAX_CREDENTIAL_DELIVERY_TIMEOUT",
     "CredentialChannelError",
     "PrivatePluginCredentialChannel",
