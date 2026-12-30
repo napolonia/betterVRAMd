@@ -3892,7 +3892,7 @@ class BetterVRAMdAPI:
                             arguments=arguments,
                             tool_event_id=operation_id,
                         )
-                    ) if request_id is not None else None,
+                    ),
                 )
             finally:
                 self._unregister_tool_operation(operation_id)
@@ -3991,7 +3991,7 @@ class BetterVRAMdAPI:
                                 arguments=arguments,
                                 tool_event_id=operation_id,
                             )
-                        ) if request_id is not None else None,
+                        ),
                     )
             finally:
                 if operation_id is not None:
