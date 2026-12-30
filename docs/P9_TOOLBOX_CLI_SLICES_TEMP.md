@@ -486,3 +486,8 @@ The source audit confirms the owner boundary must include all of the following, 
 - Commits: `03879cd` (protocol), `31f8ed1` (strict version typing), `200fd50` (tests), `5d2ee43` (envelope validation).
 - No local tests have been run by the assistant. The user should run `.venv/bin/python -m pytest tests/test_runtime_owner_protocol.py tests/test_package_management_service.py tests/test_api_server.py` before the next implementation slice.
 - This is only the transport contract primitive. There is not yet an owner process, endpoint, capability authentication, runtime attachment, or CLI/API routing. CLI update/uninstall remain API-backed and are not standalone-ready.
+
+**Latest user validation (2026-12-30):**
+- `.venv/bin/python -m pytest tests/test_runtime_owner_protocol.py tests/test_package_management_service.py tests/test_api_server.py` → **315 passed in 260.85s (4:20)** (Python 3.14.4, pytest 9.2.0).
+- This validates the protocol primitive, shared package-management service, and API regression coverage at this checkpoint. It does not validate a running Runtime Owner, cross-process lifecycle coordination, or standalone CLI update/uninstall.
+- The standalone CLI cleanup-recovery requirement above remains required and not yet implemented/validated; ensure the CLI Manage preflight retries committed-removal cleanup independently of API/WebUI startup before package mutations.
