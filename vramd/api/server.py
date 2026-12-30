@@ -2771,6 +2771,17 @@ class BetterVRAMdAPI:
 
         try:
             affected_ids = set(active_snapshot)
+            process_owners: dict[str, str] = {}
+            for operation_id, active in active_snapshot.items():
+                process_identity = active.get("process_identity")
+                if isinstance(process_identity, str) and process_identity:
+                    previous = process_owners.get(process_identity)
+                    if previous is not None:
+                        raise RuntimeError(
+                            "Force Shutdown cannot safely interrupt multiple active Tool operations "
+                            f"sharing execution process {process_identity}: {previous}, {operation_id}"
+                        )
+                    process_owners[process_identity] = operation_id
             for operation_id, active in active_snapshot.items():
                 if not callable(active.get("force_quit")):
                     raise RuntimeError(
@@ -3606,7 +3617,7 @@ class BetterVRAMdAPI:
         self, operation_id: str, conversation_id: str, plugin_id: str,
         component_id: str, action_id: str, cancel: Any, force_quit: Any = None,
         request_id: str | int | None = None, tool_call_id: str | None = None,
-        process_scope: str = "operation",
+        process_scope: str = "operation", process_identity: str | None = None,
     ) -> None:
         """Register trusted control callbacks for one executing durable Tool event."""
         lock = getattr(self, "_tool_operations_lock", None)
@@ -3642,6 +3653,7 @@ class BetterVRAMdAPI:
                 "cancel": cancel,
                 "force_quit": force_quit,
                 "process_scope": process_scope,
+                "process_identity": process_identity,
                 "ready": threading.Event(),
                 "completed": threading.Event(),
             }
@@ -3876,6 +3888,7 @@ class BetterVRAMdAPI:
                 request_id=request_id,
                 tool_call_id=tool_call_id,
                 process_scope="plugin",
+                process_identity=f"plugin:{plugin_id}",
             )
             try:
                 return self.plugin_runtime_service.invoke_action(
@@ -3968,6 +3981,11 @@ class BetterVRAMdAPI:
                         request_id=request_id,
                         tool_call_id=tool_call_id,
                         process_scope="integration",
+                        process_identity=(
+                            f"integration:{target_plugin}/{target_component}/"
+                            f"{instance_ref.instance_id if instance_ref is not None else 'default'}/"
+                            f"{config_fingerprint}"
+                        ),
                     )
                 try:
                     result = adapter_registry.invoke(
