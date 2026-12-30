@@ -100,6 +100,9 @@ class PluginRuntimeService:
         self._unavailable_reason = unavailable_reason
         self._hosts: dict[str, PluginProcessHost] = {}
         self._lock = threading.RLock()
+        self._host_control_counts: dict[str, int] = {}
+        self._service_release_lock = threading.RLock()
+        self._released_service_plugins: set[str] = set()
         self._closed = False
 
         if enabled and launcher is not None and not callable(getattr(launcher, "launch", None)):
@@ -292,12 +295,35 @@ class PluginRuntimeService:
                 },
             }
 
+    def _begin_host_control(self, plugin_id: str) -> None:
+        self._host_control_counts[plugin_id] = self._host_control_counts.get(plugin_id, 0) + 1
+
+    def _end_host_control(self, plugin_id: str) -> None:
+        count = self._host_control_counts.get(plugin_id, 0)
+        if count <= 1:
+            self._host_control_counts.pop(plugin_id, None)
+        else:
+            self._host_control_counts[plugin_id] = count - 1
+
+    def _release_services_once(self, plugin_id: str) -> None:
+        with self._service_release_lock:
+            if plugin_id in self._released_service_plugins:
+                return
+            if self._service_stop_callback is not None:
+                self._service_stop_callback(plugin_id)
+            self._released_service_plugins.add(plugin_id)
+
     def start(self, plugin_id: str) -> dict[str, Any]:
         self._validate_plugin_id(plugin_id)
         with self._lock:
             self._require_ready()
             if self._closed:
                 raise PluginRuntimeServiceError("Plugin runtime is shutting down.", code="plugin_runtime_stopping")
+            if self._host_control_counts.get(plugin_id, 0):
+                raise PluginRuntimeServiceError(
+                    "Plugin lifecycle control is still in progress.",
+                    code="plugin_lifecycle_in_progress",
+                )
             host = self._hosts.get(plugin_id)
             if host is not None and self._host_may_be_alive(host):
                 code = "plugin_process_unreaped" if host.state == PluginProcessState.FAILED else "plugin_already_active"
@@ -307,6 +333,8 @@ class PluginRuntimeService:
                 if self._service_start_callback is not None:
                     self._service_start_callback(plugin_id)
                     services_started = True
+                with self._service_release_lock:
+                    self._released_service_plugins.discard(plugin_id)
                 context = self._resolver(plugin_id)
                 policy = self._policy_factory(context)
                 if not isinstance(policy, SandboxPolicy):
@@ -320,9 +348,9 @@ class PluginRuntimeService:
                     host.sandbox_policy = policy
                 host.start()
             except PluginRuntimeServiceError:
-                if services_started and self._service_stop_callback is not None:
+                if services_started:
                     try:
-                        self._service_stop_callback(plugin_id)
+                        self._release_services_once(plugin_id)
                     except Exception:
                         logger.exception("Service dependency rollback failed for plugin %s", plugin_id)
                 raise
@@ -560,36 +588,40 @@ class PluginRuntimeService:
             )
         with self._lock:
             host = self._hosts.get(plugin_id)
-        if host is None:
-            raise PluginRuntimeServiceError(
-                "The Tool operation is no longer active.", code="tool_operation_not_active"
-            )
+            if host is None:
+                raise PluginRuntimeServiceError(
+                    "The Tool operation is no longer active.", code="tool_operation_not_active"
+                )
+            self._begin_host_control(plugin_id)
         try:
-            host.force_quit(operation_id)
-        except PluginShutdownError as exc:
-            logger.exception("Plugin %s operation %s could not be force-quit", plugin_id, operation_id)
-            raise PluginRuntimeServiceError(
-                "Plugin process could not be force-quit and reaped.",
-                code="plugin_force_quit_failed",
-            ) from exc
-        except PluginHostError as exc:
-            raise PluginRuntimeServiceError(
-                str(exc), code="tool_operation_not_active"
-            ) from exc
-        if host.process_may_be_alive:
-            raise PluginRuntimeServiceError(
-                "Plugin process cleanup remains uncertain.",
-                code="plugin_force_quit_failed",
-            )
-        if self._service_stop_callback is not None:
             try:
-                self._service_stop_callback(plugin_id)
+                host.force_quit(operation_id)
+            except PluginShutdownError as exc:
+                logger.exception("Plugin %s operation %s could not be force-quit", plugin_id, operation_id)
+                raise PluginRuntimeServiceError(
+                    "Plugin process could not be force-quit and reaped.",
+                    code="plugin_force_quit_failed",
+                ) from exc
+            except PluginHostError as exc:
+                raise PluginRuntimeServiceError(
+                    str(exc), code="tool_operation_not_active"
+                ) from exc
+            if host.process_may_be_alive:
+                raise PluginRuntimeServiceError(
+                    "Plugin process cleanup remains uncertain.",
+                    code="plugin_force_quit_failed",
+                )
+            try:
+                self._release_services_once(plugin_id)
             except Exception as exc:
                 raise PluginRuntimeServiceError(
                     "Plugin process stopped, but a required Service dependency could not be released.",
                     code="plugin_service_stop_failed",
                 ) from exc
-        return {"plugin_id": plugin_id, **self._snapshot_host(host)}
+            return {"plugin_id": plugin_id, **self._snapshot_host(host)}
+        finally:
+            with self._lock:
+                self._end_host_control(plugin_id)
 
     def stop(self, plugin_id: str) -> dict[str, Any]:
         self._validate_plugin_id(plugin_id)
@@ -597,6 +629,10 @@ class PluginRuntimeService:
             host = self._hosts.get(plugin_id)
             if host is None:
                 return self.status(plugin_id)
+            self._begin_host_control(plugin_id)
+        try:
+            # Do not hold the service-wide lock while waiting for the process.
+            # Operation-specific Force Quit must still be able to reach it.
             try:
                 host.stop()
             except PluginShutdownError as exc:
@@ -610,15 +646,17 @@ class PluginRuntimeService:
                     "Plugin shutdown failed.",
                     code="plugin_shutdown_failed",
                 ) from exc
-            if self._service_stop_callback is not None:
-                try:
-                    self._service_stop_callback(plugin_id)
-                except Exception as exc:
-                    raise PluginRuntimeServiceError(
-                        "Plugin stopped, but a required Service dependency could not be released.",
-                        code="plugin_service_stop_failed",
-                    ) from exc
+            try:
+                self._release_services_once(plugin_id)
+            except Exception as exc:
+                raise PluginRuntimeServiceError(
+                    "Plugin stopped, but a required Service dependency could not be released.",
+                    code="plugin_service_stop_failed",
+                ) from exc
             return {"plugin_id": plugin_id, **self._snapshot_host(host)}
+        finally:
+            with self._lock:
+                self._end_host_control(plugin_id)
 
     def credential_channel(self, plugin_id: str):
         """Return the host-validated private channel for credential delivery."""
