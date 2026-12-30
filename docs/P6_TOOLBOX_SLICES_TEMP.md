@@ -423,11 +423,22 @@ node --test tests/*.js
 The focused commands passed in the user's 2026-12-30 validation run (382 Python tests; 187 JavaScript tests). The final complete regression run passed 3,003 Python tests and 187 JavaScript tests.
 
 ### Slice C2: Dependent-component Force Shutdown
-<badge>NOT STARTED</badge>
+<badge color="warning">IN PROGRESS · IMPLEMENTATION CHECKPOINT</badge>
 
 - Implement the distinct dependent-component Force Shutdown flow, confirmation, interruption behavior and cleanup/error contract.
 - Normal shutdown must remain blocked while active-use leases exist.
 - Add lease, dependency, interruption and cleanup tests.
+
+**Implementation checkpoint · 2026-12-30**
+- Added a separate `POST /v1/plugins/{plugin_id}/force-shutdown` route. The existing normal `/stop` route and its lease protections are unchanged.
+- Force Shutdown resolves the installed component dependency graph, computes the transitive reverse-dependency closure of the target package's components, and identifies active Tool operations owned by those dependent components.
+- Active operation records now carry dispatch-ready and completion signals. Force Shutdown waits until a registered operation has actually entered dispatch or completed, escalates through the existing exact-operation Force Quit path, and waits for operation cleanup before proceeding. Integration operation completion is signalled only after its Integration-instance lease has been released.
+- Added a component dispatch barrier so new dependent Tool operations cannot race into dispatch while Force Shutdown is in progress.
+- Dependent Integration processes are stopped after affected operations have exited; their Service references are released through the existing managed-process lifecycle. The target package is then stopped through the existing normal component-stop path.
+- Native package runtimes are shared across components. If force-quitting an affected native operation would also terminate an unrelated active operation in that same package process, Force Shutdown fails closed before interrupting anything.
+- Added a confirmed **Force Shutdown** action to Toolbox → Manage for running packages. It reports the number of dependent operations interrupted and refreshes runtime state after completion.
+- Added focused API regression coverage for dependency interruption, dependent Integration cleanup, shared native-runtime protection, lease-stop failure and operation completion signalling, plus WebUI wiring assertions.
+- **Validation pending:** user-run focused Python/JavaScript tests and live-browser acceptance. C2 remains open until those pass and any discovered issues are resolved.
 
 ### Slice C3: Use Toolbox Tools from the interactive CLI
 <badge>NOT STARTED</badge>
