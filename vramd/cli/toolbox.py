@@ -360,8 +360,7 @@ def _require_package_runtime_preflight(config, plugin_id: str, operation: str) -
     currently disable, and fails closed if the live state cannot be established.
     """
     client = ToolboxRuntimeStatusClient(config)
-    installed_payload = client.get("/v1/plugins")
-    installed_rows = installed_payload.get("data") if isinstance(installed_payload, dict) else None
+    installed_rows = client.get("/v1/plugins")
     if not isinstance(installed_rows, list):
         raise ToolboxRuntimeStatusUnavailable(
             "the API did not return a valid installed-package inventory"
