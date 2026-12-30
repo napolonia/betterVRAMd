@@ -4,6 +4,7 @@ import json
 from types import SimpleNamespace
 
 from vramd.cli.main import main
+from vramd.cli.toolbox import ToolboxRuntimeStatusClient
 from vramd.plugins.registry import PluginRegistry
 
 
@@ -75,7 +76,7 @@ def test_toolbox_manage_list_and_components_are_read_only(tmp_path, monkeypatch,
     components = capsys.readouterr().out
     assert "Search (sample.search/search) [tool]" in components
     assert "Depends on: none" in components
-    assert "Live dependency readiness: not queried" in components
+    assert "Readiness: unknown (the HTTP API is disabled" in components
 
 
 def test_toolbox_manage_show_reports_package_metadata(tmp_path, monkeypatch, capsys):
@@ -138,3 +139,79 @@ def test_toolbox_integrations_requires_plugin_and_component_filters(tmp_path, mo
     ]) == 1
     error = capsys.readouterr().err
     assert "Specify both --plugin and --component" in error
+
+
+
+def test_toolbox_manage_components_uses_active_api_readiness(tmp_path, monkeypatch, capsys):
+    _install_toolbox_fixture(tmp_path, monkeypatch)
+    monkeypatch.setattr(
+        "vramd.cli.toolbox.ToolboxReadOnlyService.live_component_statuses",
+        lambda self: ({
+            ("sample.search", "search"): {
+                "plugin_id": "sample.search",
+                "component_id": "search",
+                "status": "ready",
+                "error": None,
+            }
+        }, None),
+    )
+
+    assert main(["toolbox", "manage", "components", "sample.search"]) == 0
+    output = capsys.readouterr().out
+    assert "Readiness: ready" in output
+    assert "Readiness: unknown" not in output
+
+
+def test_toolbox_manage_list_uses_active_api_runtime_snapshot(tmp_path, monkeypatch, capsys):
+    _install_toolbox_fixture(tmp_path, monkeypatch)
+    monkeypatch.setattr(
+        "vramd.cli.toolbox.ToolboxReadOnlyService.live_data",
+        lambda self, path: ({
+            "plugins": {"sample.search": {"state": "running"}}
+        }, None) if path == "/v1/plugins/runtime" else (None, "unexpected endpoint"),
+    )
+
+    assert main(["toolbox", "manage", "list"]) == 0
+    output = capsys.readouterr().out
+    assert "Live runtime state (active application API):" in output
+    assert "sample.search: running" in output
+
+
+def test_runtime_status_client_uses_configured_api_and_bearer_token(tmp_path, monkeypatch):
+    token_file = tmp_path / "api-token"
+    token_file.write_text("test-secret-token", encoding="utf-8")
+    config = SimpleNamespace(
+        api_enabled=True,
+        api_host="0.0.0.0",
+        api_port=8765,
+        api_authentication=True,
+        api_api_key_file=token_file,
+    )
+    observed = {}
+
+    class Response:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        def read(self):
+            return b'{"data":{"plugins":{"sample.search":{"state":"running"}}}}'
+
+    def fake_urlopen(request, timeout):
+        observed["url"] = request.full_url
+        observed["authorization"] = request.get_header("Authorization")
+        observed["timeout"] = timeout
+        return Response()
+
+    monkeypatch.setattr("urllib.request.urlopen", fake_urlopen)
+
+    result = ToolboxRuntimeStatusClient(config).get("/v1/plugins/runtime")
+
+    assert result == {"plugins": {"sample.search": {"state": "running"}}}
+    assert observed == {
+        "url": "http://127.0.0.1:8765/v1/plugins/runtime",
+        "authorization": "Bearer test-secret-token",
+        "timeout": 1.5,
+    }
