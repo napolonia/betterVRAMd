@@ -453,7 +453,7 @@ C3 is deliberately split into small, independently testable tasks. It covers the
 - Each task must add focused CLI tests; user-run full-suite and interactive-terminal acceptance are required before closing C3.
 
 #### C3.1: Tool discovery and chat availability
-<badge color="warning">IMPLEMENTED · AWAITING USER VALIDATION</badge>
+<badge color="success">IMPLEMENTED · USER-VALIDATED</badge>
 
 **Implementation**
 - Extracted the installed Tool inventory into BetterVRAMdAPI.list_plugin_tools(), shared by the existing HTTP endpoint and CLI adapter. It retains the existing manifest validation, global selection, per-chat override, Integration dependency review, runtime readiness, and Tool-summary preference data.
@@ -464,15 +464,24 @@ C3 is deliberately split into small, independently testable tasks. It covers the
 - Added focused tests for command parsing, inventory display, chat-only enable/disable/reset, session adapter scope isolation and cleanup, prompt-interrupt cleanup, and store cleanup isolation.
 - Improved CLI inventory diagnostics to show the installed plugin name (so similarly named Tools are distinguishable), inherited versus explicit chat availability, whether a required Plugin runtime is running, and the nested Integration/dependency status and connection-selection error details. Added focused formatter coverage for runtime and Integration blockers.
 
-**Validation pending**
-- User-run focused CLI and Tool-availability tests.
-- User-run full Python and JavaScript suites.
-- Interactive terminal acceptance for /tools, enable/disable/reset, and confirmation that global Toolbox settings and WebUI History remain unchanged.
+**Validation · 2026-12-30**
+- User-run focused CLI, Tool-availability and API tests: **336 passed in 297.07s**.
+- After the malformed-command diagnostic fix, user reran `.venv/bin/python -m pytest tests/test_cli_inference.py`: **19 passed in 0.96s**.
+- Interactive terminal validation confirmed that `/tools` and `/tools list` show the current session's inventory and detailed readiness; enabling the ready mock Integration Tool applies an explicit chat override; a fresh CLI chat inherits the global setting again, proving session cleanup; malformed `/tools enable` prints concise usage without a traceback.
+- Global Toolbox settings are not modified by the chat-scoped commands. No ConversationDatabase row is created by C3.1, so this slice does not add a CLI chat to WebUI History.
+- The complete Python and JavaScript regression suites remain a C3-level final checkpoint and will be run before closing the parent workstream.
 
-**Acceptance:** a user can see the Tools that can actually be used in the current CLI chat and select availability without changing global Toolbox settings or another chat. History remains WebUI-only.
+**Acceptance:** user can inspect the Tools available in the current CLI chat and change only that chat's availability. C3.1 is user-validated; History remains WebUI-only.
 
 #### C3.2: Live Tool activity and result presentation
-<badge>NOT STARTED</badge>
+<badge color="warning">IN PROGRESS · ARCHITECTURE AUDIT</badge>
+
+**Initial architecture audit · 2026-12-30**
+- The native Worker emits structured turn events through Manager's `on_turn_event` callback. The relevant event stream includes `tool_call`, `status`, `text_delta`, and `reasoning_delta`; progress events are handled separately by Manager.
+- The API queue consumer is the current application-owned consumer of these events. It routes `tool_call` into `BetterVRamDAPI._handle_native_worker_tool_call()`, which dispatches the Tool through the existing authorization, durable Tool-event and operation-lifecycle path, then submits the exact result to the same Worker turn. Other Worker events are relayed to the stream consumer.
+- CLI `handle_chat()` calls synchronous `app.run()`. Although `Manager.run()` accepts `on_turn_event` and `on_turn_started`, it currently drops them before `_execute_inference()`; the synchronous execution path also calls `execute_next()` without either callback. Simply displaying a raw `tool_call` event would therefore not execute the Tool or resume the turn.
+- The existing application Tool dispatcher requires a real ConversationDatabase conversation: `invoke_plugin_action()` validates the conversation and persists the durable Tool event there. Approval continuation also resolves against that same durable event. C3.1 deliberately uses a CLI-only availability scope ID and creates no conversation row.
+- **Design decision required before implementation:** retain the existing durable dispatcher by giving each CLI session a temporary conversation record that is explicitly excluded from WebUI History and deleted on session exit, or introduce a separate transient Tool-event/dispatch persistence abstraction. The former appears to preserve the existing authorization and operation lifecycle with less duplicated orchestration, but needs a robust History-exclusion and crash-cleanup design. Do not silently create ordinary visible History entries or bypass durable Tool events.
 
 - Extend the CLI chat event handling to recognize the existing request-scoped Tool lifecycle events, rather than treating Tool activity as ordinary assistant text.
 - Present Tool identity, action, meaningful lifecycle state, and final result/error in the terminal while preserving interleaved assistant thinking/content output.
