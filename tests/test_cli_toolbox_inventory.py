@@ -521,3 +521,33 @@ def test_toolbox_manage_uninstall_cancel_does_not_call_api(monkeypatch, capsys):
         "toolbox", "manage", "uninstall", "sample.search", "--keep-data"
     ]) == 1
     assert "Uninstall cancelled." in capsys.readouterr().out
+
+
+
+def test_toolbox_manage_update_and_uninstall_help(capsys):
+    assert main(["toolbox", "manage", "update", "--help"]) == 0
+    update_help = capsys.readouterr().out
+    assert "PLUGIN" in update_help
+    assert "PACKAGE_FILE" in update_help
+    assert "--yes" in update_help
+
+    assert main(["toolbox", "manage", "uninstall", "--help"]) == 0
+    uninstall_help = capsys.readouterr().out
+    assert "--keep-data" in uninstall_help
+    assert "--delete-data" in uninstall_help
+    assert "--yes" in uninstall_help
+
+
+def test_toolbox_manage_uninstall_fails_closed_without_terminal_or_yes(
+    monkeypatch, capsys
+):
+    monkeypatch.setattr(sys, "stdin", SimpleNamespace(isatty=lambda: False))
+    monkeypatch.setattr(
+        "vramd.cli.toolbox.ToolboxAPIClient.uninstall_package",
+        lambda *args, **kwargs: (_ for _ in ()).throw(AssertionError("API must not be called")),
+    )
+
+    assert main([
+        "toolbox", "manage", "uninstall", "sample.search", "--delete-data"
+    ]) == 1
+    assert "requires confirmation" in capsys.readouterr().err
