@@ -98,6 +98,14 @@ def test_policy_store_rejects_invalid_plugin_ids(tmp_path, plugin_id):
     assert error.value.code == "invalid_plugin_id"
 
 
+def test_policy_store_rejects_direct_unsupported_override_objects(tmp_path):
+    store = SandboxPolicyStore(tmp_path / "sandbox-policy.json")
+
+    with pytest.raises(SandboxPolicyStoreError) as error:
+        store.set_global_defaults(SandboxPolicyOverrides(device_access=True))
+    assert error.value.code == "unsupported_policy"
+
+
 def test_policy_store_rejects_filesystem_and_unsupported_capability_overrides(tmp_path):
     store = SandboxPolicyStore(tmp_path / "sandbox-policy.json")
     path = tmp_path / "sandbox-policy.json"
