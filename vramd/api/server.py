@@ -3391,15 +3391,17 @@ class BetterVRAMdAPI:
                     code="tool_operation_not_active",
                 )
             cancel = active["cancel"]
+        with lock:
+            self._cancel_requested_tool_events.add(tool_event_id)
         try:
             cancel()
         except Exception as exc:
+            with lock:
+                self._cancel_requested_tool_events.discard(tool_event_id)
             raise ActionAuthorizationError(
                 "The active Tool operation could not receive a cancellation request.",
                 code=getattr(exc, "code", "tool_cancel_failed"),
             ) from exc
-        with lock:
-            self._cancel_requested_tool_events.add(tool_event_id)
         return {
             "tool_event_id": tool_event_id,
             "conversation_id": conversation_id,
@@ -3463,15 +3465,17 @@ class BetterVRAMdAPI:
                     code="tool_operation_force_quit_unavailable",
                 )
             force_quit = active["force_quit"]
+        with lock:
+            self._force_quit_requested_tool_events.add(tool_event_id)
         try:
             force_quit()
         except Exception as exc:
+            with lock:
+                self._force_quit_requested_tool_events.discard(tool_event_id)
             raise ActionAuthorizationError(
                 "The Tool operation process could not be force-quit and reaped.",
                 code=getattr(exc, "code", "tool_force_quit_failed"),
             ) from exc
-        with lock:
-            self._force_quit_requested_tool_events.add(tool_event_id)
         return {
             "tool_event_id": tool_event_id,
             "conversation_id": conversation_id,
