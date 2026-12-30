@@ -89,7 +89,6 @@ from vramd.plugins import (
     default_plugin_root,
     discover_installed_plugins,
     install_and_register,
-    uninstall_plugin,
     PluginRuntimeService,
     ManagedServiceHost,
     ManagedServiceRuntime,
