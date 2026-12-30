@@ -304,9 +304,9 @@ class IntegrationConnectionManager:
                     plugin_id, component_id, instance_ref, fingerprint
                 ),
                 force_quit_process=(
-                    lambda: self._force_quit_process(
+                    (lambda: self._force_quit_process(
                         plugin_id, component_id, instance_ref, fingerprint
-                    )
+                    ))
                     if self._force_quit_process is not None
                     else None
                 ),
