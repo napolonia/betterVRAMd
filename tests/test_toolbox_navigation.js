@@ -502,3 +502,14 @@ test("Per-chat Integration overrides live in Configure and persist for new chats
   assert.match(composerPicker, /id="chat-tools-list"/);
   assert.doesNotMatch(composerPicker, /Integration|connection|chat-config-integrations-summary/);
 });
+
+
+test("Toolbox Manage exposes confirmed dependent-component Force Shutdown", () => {
+  assert.match(app, /"button danger compact-button", "Force Shutdown"/);
+  assert.match(app, /window\.betterVRAMdConfirmation\.confirm\([\s\S]*?title: "Force Shutdown"/);
+  assert.match(app, /\/v1\/plugins\/" \+ encodeURIComponent\(pluginId\) \+ "\/force-shutdown/);
+  assert.match(server, /def force_shutdown_plugin_components\(/);
+  assert.match(server, /path\.endswith\("\/force-shutdown"\)/);
+  assert.match(server, /unrelated active Tool operations/);
+  assert.match(server, /self\.integration_connections\.stop\(ref\.plugin_id, ref\.component_id\)/);
+});
