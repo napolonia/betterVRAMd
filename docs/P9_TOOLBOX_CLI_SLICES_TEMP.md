@@ -190,13 +190,19 @@ Excluded:
 P9.2 is split so the read-only package tooling can be validated independently from application-owned mutations.
 
 #### P9.2.1 — Package inspection and build command compatibility
-<badge color="warning">IN PROGRESS</badge>
+<badge color="info">IMPLEMENTED · USER VALIDATION PENDING</badge>
 
 - Preserve the exact legacy `vramd toolbox package SOURCE_DIR --output FILE [--force]` syntax.
 - Add explicit `vramd toolbox package build SOURCE_DIR --output FILE [--force]` as an equivalent spelling.
 - Add read-only `vramd toolbox package inspect PACKAGE_FILE` using `inspect_package`.
 - Inspection reports validated package identity, version, declared components/dependencies and archive file inventory. It must not extract files or execute package code.
 - Add parser, compatibility, valid-inspection and invalid-package tests.
+
+**Implementation:**
+- Added `vramd toolbox package inspect PACKAGE_FILE` using the existing `inspect_package` validator. Output includes package identity/version, declared components and dependencies, and the validated archive-member inventory.
+- Added explicit `vramd toolbox package build SOURCE_DIR --output FILE [--force]` while preserving the original `vramd toolbox package SOURCE_DIR --output FILE [--force]` form.
+- Inspection reads and validates the archive without extracting files or executing package code.
+- Extended `tests/test_cli_toolbox_package.py` for inspection output, explicit build syntax, and invalid archive rejection.
 
 **Acceptance:** both build spellings remain functional and package inspection is read-only, deterministic and uses the same validator as installation.
 
