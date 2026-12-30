@@ -1,8 +1,9 @@
-"""Standalone Toolbox CLI commands.
+"""Toolbox CLI commands.
 
-Inventory and preferences use the shared persistent stores. Package install
-runs through the local package-management service. Runtime state is not
-fabricated or fetched from the WebUI process.
+Inventory, preferences, and package installation use local shared services
+and persistent stores. Update/uninstall are still transitional API adapters
+until package mutation and runtime ownership are extracted from the WebUI API.
+Runtime state is not fabricated or fetched for offline inventory views.
 """
 from __future__ import annotations
 
@@ -317,7 +318,6 @@ class ToolboxReadOnlyService:
 
     def __init__(self) -> None:
         config = load_config()
-        self.runtime_status_client = ToolboxRuntimeStatusClient(config)
         self.registry = PluginRegistry()
         self.plugin_root = default_plugin_root()
         self.discovery = discover_installed_plugins(self.registry, self.plugin_root)
@@ -509,14 +509,14 @@ def register_commands(subparsers) -> None:
     manage_install.add_argument("package_file", type=Path, metavar="PACKAGE_FILE")
     manage_install.set_defaults(handler=handle_manage_install, requires_manager=False)
     manage_update = manage_commands.add_parser(
-        "update", help="Update an installed package."
+        "update", help="Update an installed package (standalone lifecycle support pending)."
     )
     manage_update.add_argument("plugin_id", metavar="PLUGIN")
     manage_update.add_argument("package_file", type=Path, metavar="PACKAGE_FILE")
     manage_update.add_argument("--yes", action="store_true", help="Confirm the update without an interactive prompt.")
     manage_update.set_defaults(handler=handle_manage_update, requires_manager=False)
     manage_uninstall = manage_commands.add_parser(
-        "uninstall", help="Uninstall an installed package."
+        "uninstall", help="Uninstall an installed package (standalone lifecycle support pending)."
     )
     manage_uninstall.add_argument("plugin_id", metavar="PLUGIN")
     uninstall_data = manage_uninstall.add_mutually_exclusive_group()
