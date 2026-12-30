@@ -27,6 +27,7 @@ from .linux_sandbox_launcher import (
     LinuxPluginLaunchContextResolver,
 )
 from .sandbox_policy import SandboxPolicy, default_sandbox_policy
+from .sandbox_policy_store import SandboxPolicyStore
 from .config_schema import ConfigSchemaError, validate_integration_config
 
 logger = logging.getLogger(__name__)
@@ -69,6 +70,7 @@ class PluginRuntimeService:
         launcher: Any | None = None,
         unavailable_reason: str | None = None,
         policy_factory: Callable[[Any], SandboxPolicy] | None = None,
+        policy_store: SandboxPolicyStore | None = None,
         service_start_callback: Callable[[str], Any] | None = None,
         service_stop_callback: Callable[[str], Any] | None = None,
     ) -> None:
@@ -80,16 +82,29 @@ class PluginRuntimeService:
             raise TypeError("service_start_callback must be callable.")
         if service_stop_callback is not None and not callable(service_stop_callback):
             raise TypeError("service_stop_callback must be callable.")
+        if policy_store is not None and not isinstance(policy_store, SandboxPolicyStore):
+            raise TypeError("policy_store must be a SandboxPolicyStore.")
         if policy_factory is None:
-            policy_factory = lambda context: default_sandbox_policy(
-                plugin_package=context.plugin_package,
-                plugin_data=context.plugin_data,
-                plugin_workspace=context.plugin_workspace,
-            )
+            def policy_factory(context: Any) -> SandboxPolicy:
+                baseline = default_sandbox_policy(
+                    plugin_package=context.plugin_package,
+                    plugin_data=context.plugin_data,
+                    plugin_workspace=context.plugin_workspace,
+                )
+                if policy_store is None:
+                    return baseline
+                manifest = getattr(context, "manifest", None)
+                plugin_id = (
+                    manifest.get("plugin", {}).get("id")
+                    if isinstance(manifest, dict)
+                    else None
+                )
+                return policy_store.resolve(baseline, plugin_id)
         self._enabled = enabled
         self._resolver = resolver
         self._launcher = launcher
         self._policy_factory = policy_factory
+        self._policy_store = policy_store
         self._service_start_callback = service_start_callback
         self._service_stop_callback = service_stop_callback
         self._unavailable_reason = unavailable_reason
@@ -117,6 +132,7 @@ class PluginRuntimeService:
         data_root: str | os.PathLike[str],
         workspace_root: str | os.PathLike[str],
         cgroup_root: str | os.PathLike[str] | None = None,
+        policy_store: SandboxPolicyStore | None = None,
         service_start_callback: Callable[[str], Any] | None = None,
         service_stop_callback: Callable[[str], Any] | None = None,
     ) -> "PluginRuntimeService":
@@ -126,12 +142,14 @@ class PluginRuntimeService:
         if not enabled:
             return cls(
                 enabled=False,
+                policy_store=policy_store,
                 service_start_callback=service_start_callback,
                 service_stop_callback=service_stop_callback,
             )
         if not sys.platform.startswith("linux"):
             return cls(
                 enabled=True,
+                policy_store=policy_store,
                 unavailable_reason="The application plugin sandbox is unavailable on this platform.",
                 service_start_callback=service_start_callback,
                 service_stop_callback=service_stop_callback,
@@ -154,6 +172,7 @@ class PluginRuntimeService:
             logger.exception("Linux plugin sandbox initialization failed")
             return cls(
                 enabled=True,
+                policy_store=policy_store,
                 unavailable_reason="Linux sandbox prerequisites or application paths are unavailable.",
                 service_start_callback=service_start_callback,
                 service_stop_callback=service_stop_callback,
@@ -162,6 +181,7 @@ class PluginRuntimeService:
             enabled=True,
             resolver=resolver,
             launcher=launcher,
+            policy_store=policy_store,
             service_start_callback=service_start_callback,
             service_stop_callback=service_stop_callback,
         )
