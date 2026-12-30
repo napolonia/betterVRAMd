@@ -2616,7 +2616,7 @@
         sandboxPolicySetting("Network access", networkSelect),
         sandboxPolicySetting("Child process execution", processSelect),
         sandboxPolicySetting("Environment variable policy", environmentMode),
-        sandboxPolicySetting("Custom environment names", environmentInput, "Comma-separated. An empty custom list allows none."),
+        sandboxPolicySetting("Custom application-provided environment names", environmentInput, "Comma-separated. An empty custom list allows none; the host environment is not inherited."),
         sandboxPolicySetting("Resource limit policy", limitMode, "Custom values replace inherited open-file and CPU-time limits."),
         sandboxPolicySetting("Custom maximum open files", pluginOpenFiles),
         sandboxPolicySetting("Custom CPU time limit (seconds)", pluginCpuSeconds, "This is cumulative CPU time, not a CPU quota.")
