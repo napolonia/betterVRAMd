@@ -242,12 +242,12 @@ def test_toolbox_api_client_streams_package_install_progress_and_result(tmp_path
     config.api_api_key_file.write_text("install-token", encoding="utf-8")
     observed = {}
     frames = [
-        b"event: progress\\n",
-        b'data: {"message":"Preparing transaction"}\\n',
-        b"\\n",
-        b"event: complete\\n",
-        b'data: {"data":{"id":"sample.search","version":"1.0.0","status":"installed"}}\\n',
-        b"\\n",
+        b"event: progress\n",
+        b'data: {"message":"Preparing transaction"}\n',
+        b"\n",
+        b"event: complete\n",
+        b'data: {"data":{"id":"sample.search","version":"1.0.0","status":"installed"}}\n',
+        b"\n",
     ]
 
     class Response:
@@ -313,9 +313,9 @@ def test_toolbox_api_client_does_not_report_incomplete_install_as_success(tmp_pa
 
         def __init__(self):
             self.lines = iter([
-                b"event: progress\\n",
-                b'data: {"message":"Started"}\\n',
-                b"\\n",
+                b"event: progress\n",
+                b'data: {"message":"Started"}\n',
+                b"\n",
             ])
 
         def readline(self):
