@@ -67,7 +67,19 @@ def test_toolbox_package_cli_supports_explicit_build_spelling(tmp_path, capsys):
     manifest = {
         "manifest_version": 1,
         "plugin": {"id": "sample.explicit", "name": "Explicit Build", "version": "1.0.0"},
-        "components": [],
+        "components": [{
+            "id": "sample-tool",
+            "type": "tool",
+            "name": "Sample Tool",
+            "description": "A sample Tool component",
+            "dependencies": [],
+            "actions": [{
+                "id": "run",
+                "name": "Run",
+                "description": "Run the sample Tool",
+                "permissions": [],
+            }],
+        }],
     }
     (source / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
     output = tmp_path / "sample-explicit.bvrplugin"
