@@ -54,23 +54,27 @@ class CLIToolSession:
         )
 
 
+class ToolCommandUsageError(ValueError):
+    """Raised when an interactive /tools command is malformed."""
+
+
 def _parse_tools_command(message):
     try:
         parts = shlex.split(message)
     except ValueError as exc:
-        raise ValueError(f"Invalid /tools command: {exc}") from exc
+        raise ToolCommandUsageError(f"Invalid /tools command: {exc}") from exc
     if not parts or parts[0].lower() != "/tools":
         return None
     if len(parts) == 1 or (len(parts) == 2 and parts[1].lower() == "list"):
         return "list", None
     if len(parts) != 3 or parts[1].lower() not in {"enable", "disable", "reset"}:
-        raise ValueError(
+        raise ToolCommandUsageError(
             "Usage: /tools [list] | /tools enable PLUGIN/COMPONENT | "
             "/tools disable PLUGIN/COMPONENT | /tools reset PLUGIN/COMPONENT"
         )
     reference = parts[2]
     if reference.count("/") != 1:
-        raise ValueError("Tool reference must be PLUGIN/COMPONENT.")
+        raise ToolCommandUsageError("Tool reference must be PLUGIN/COMPONENT.")
     plugin_id, component_id = reference.split("/", 1)
     if not plugin_id or not component_id:
         raise ValueError("Tool reference must be PLUGIN/COMPONENT.")
@@ -386,6 +390,8 @@ def handle_chat(args: argparse.Namespace, manager=None) -> int:
                 if command == "/tools" or command.startswith("/tools "):
                     try:
                         _handle_tools_command(message, tool_session)
+                    except ToolCommandUsageError as exc:
+                        print(f"Error: {exc}", file=sys.stderr)
                     except Exception as exc:
                         report_error(exc, getattr(args, "debug", app.config.debug))
                     continue
