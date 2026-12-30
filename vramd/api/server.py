@@ -3646,20 +3646,20 @@ class BetterVRAMdAPI:
                 request_id=request_id,
                 tool_call_id=tool_call_id,
             )
-            self._publish_tool_operation_started(
-                request_id=request_id,
-                tool_call_id=tool_call_id,
-                tool_name=tool_name,
-                plugin_id=plugin_id,
-                component_id=component_id,
-                action_id=action_id,
-                arguments=arguments,
-                tool_event_id=operation_id,
-            )
             try:
                 return self.plugin_runtime_service.invoke_action(
                     plugin_id, component_id, action_id, arguments,
                     operation_id=operation_id,
+                    on_started=lambda: self._publish_tool_operation_started(
+                        request_id=request_id,
+                        tool_call_id=tool_call_id,
+                        tool_name=tool_name,
+                        plugin_id=plugin_id,
+                        component_id=component_id,
+                        action_id=action_id,
+                        arguments=arguments,
+                        tool_event_id=operation_id,
+                    ),
                 )
             finally:
                 self._unregister_tool_operation(operation_id)
@@ -3735,16 +3735,6 @@ class BetterVRAMdAPI:
                         request_id=request_id,
                         tool_call_id=tool_call_id,
                     )
-                    self._publish_tool_operation_started(
-                        request_id=request_id,
-                        tool_call_id=tool_call_id,
-                        tool_name=tool_name,
-                        plugin_id=plugin_id,
-                        component_id=component_id,
-                        action_id=action_id,
-                        arguments=arguments,
-                        tool_event_id=operation_id,
-                    )
                 try:
                     result = adapter_registry.invoke(
                         adapter_type,
@@ -3756,6 +3746,16 @@ class BetterVRAMdAPI:
                         config=effective_config,
                         config_fingerprint=config_fingerprint,
                         operation_id=operation_id,
+                        on_operation_started=lambda: self._publish_tool_operation_started(
+                            request_id=request_id,
+                            tool_call_id=tool_call_id,
+                            tool_name=tool_name,
+                            plugin_id=plugin_id,
+                            component_id=component_id,
+                            action_id=action_id,
+                            arguments=arguments,
+                            tool_event_id=operation_id,
+                        ),
                     )
                 finally:
                     if operation_id is not None:
