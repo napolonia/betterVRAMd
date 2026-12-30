@@ -1,11 +1,30 @@
 # P9 — Full Toolbox CLI parity slices
 
 **Branch:** `vmm-sleep-wake`  
-**Status:** AUDITED · READY FOR IMPLEMENTATION  
+**Status:** ARCHITECTURE CORRECTION REQUIRED · STANDALONE CLI IMPLEMENTATION IN PROGRESS  
 **Purpose:** Make `vramd toolbox` the terminal administration interface for the existing WebUI Toolbox. P9 must be completed before resuming P6 Slice C3 Tool activation/invocation work.
 
-This is a CLI presentation layer over the existing Toolbox domain services, stores, and lifecycle owners. It must not create parallel configuration, persistence, dependency resolution, or runtime ownership.
+This is a standalone CLI application surface over shared Toolbox domain services and persistent stores. The CLI and WebUI are independent applications: neither may require the other process, its HTTP API, or its UI to be running. They must reuse the same domain rules and persistence without routing CLI operations through the WebUI API or duplicating business logic. Runtime ownership and cross-process coordination must be explicit and safe.
 
+## 0. Standalone application architecture (blocking prerequisite)
+
+The current P9.1/P9.2 implementation violated the required separation: CLI inventory/runtime status queried the configured WebUI API, while install/update/uninstall sent mutations to that API. This made the CLI unusable for live Toolbox operations when the WebUI application/API was stopped. The CLI command dispatcher already supports standalone Toolbox commands; the service adapter was the wrong part.
+
+**Required architecture:**
+- `vramd toolbox` must execute locally in the CLI process. It must not send requests to `api_host`, require `api_enabled`, use the WebUI API key, or require the WebUI/API process.
+- Extract Toolbox domain operations from `BetterVRAMdAPI` into reusable application services. The API becomes an HTTP adapter over those services; the CLI calls the same services directly. Neither interface calls the other.
+- Both interfaces continue to use the same registries, package roots, Installation Manager journal, Integration configuration, Tool settings, and sandbox-policy stores. No parallel CLI-only configuration or transaction format.
+- Package install/update/uninstall planning, provider resolution, journaled transactions, rollback, recovery, cleanup, runtime mutation guards, Integration leases/barriers, and credential/configuration retention must remain in shared domain services. Do not copy route logic into CLI handlers.
+- Runtime ownership must not be inferred from a missing HTTP response or fabricated from persisted settings. Define an explicit local runtime owner and cross-process coordination so concurrent CLI/WebUI use cannot start duplicate package hosts or mutate a package while another owner is using it. Preserve package-level dependency lifecycle and Force Shutdown guarantees.
+- One-shot CLI commands must have truthful lifecycle semantics. In particular, a successful `manage start` cannot be immediately undone merely because the command process exits. Runtime owner lifetime/reattachment and shutdown behavior must be designed and tested before exposing persistent Start/Stop as complete.
+- The CLI may still offer offline package build/inspection and read-only persisted inventory when no runtime owner is active. Runtime state that cannot be observed locally must be labelled unknown, never fetched from the WebUI API.
+
+**Implementation sequence:**
+1. P9.0.1: extract shared Toolbox package-management domain service and remove CLI HTTP dependency for install.
+2. P9.0.2: extract update/uninstall transactions and their runtime/Integration safety guards into that service.
+3. P9.0.3: establish standalone runtime ownership and cross-process coordination for Plugin, Integration, and Managed Service processes.
+4. P9.0.4: route API and CLI adapters through the shared services; remove Toolbox CLI API clients and API preflights.
+5. Revalidate P9.1 inventory/readiness and all P9.2 lifecycle commands without starting the WebUI.
 ## 1. WebUI and backend audit
 
 The WebUI Toolbox has three administration areas:
@@ -161,10 +180,10 @@ Excluded:
 ## 4. Implementation slices
 
 ### P9.1 — Toolbox CLI foundation and read-only inventory
-<badge color="success">COMPLETE · USER VALIDATED</badge>
+<badge color="warning">REOPENED · STANDALONE ARCHITECTURE PENDING</badge>
 
 - Expand `vramd toolbox` into a nested command namespace while preserving the existing `package` build command.
-- Establish a CLI service adapter over the application's existing Toolbox domain/API services. Do not start a second HTTP server, duplicate a Manager, or take ownership of Plugin/Integration/Service runtimes.
+- Establish a local CLI service adapter over shared Toolbox domain services. Do not call the WebUI API. Runtime ownership must follow P9.0.
 - Implement read-only `manage list/show/components`, `integrations list/show`, and `settings show` foundations.
 - Provide consistent human-readable names, IDs where needed, status/readiness, and actionable blocker output. Keep ordinary list views concise; use `show` for detailed dependency trees.
 - Add command parsing, output, error mapping, and service-adapter tests. No mutations in this slice.
@@ -182,7 +201,7 @@ Excluded:
 - User interactively validated the commands from `.venv/bin/python -m vramd shell`: `manage list`, `manage show web.search`, `manage components`, and `integrations list`. The active API correctly reported the Web Search package as running, other listed packages as stopped, and all six component readiness entries as ready.
 - Integration list continues to show each saved instance's enabled/disabled configuration separately from its Integration component readiness. Component readiness does not imply that every saved instance is enabled or selected.
 
-**Acceptance:** complete. The CLI inspects installed packages, declared component dependencies, configured Integration instances, and persisted Toolbox settings without changing preferences or starting runtimes. Live runtime/readiness is obtained from the active application runtime through its existing API; when unavailable, it is explicitly shown as unknown. No second runtime owner is created.
+**Previous validation remains valid for offline inventory/settings and package build/inspection only.** The active-API runtime/readiness adapter does not meet the standalone requirement and must be replaced. P9.1 is reopened until inventory, readiness, and runtime reporting use the local Toolbox service model without depending on the WebUI process.
 
 ### P9.2 — Package build, inspection, and Manage lifecycle
 <badge color="info">IN PROGRESS · SLICED</badge>
@@ -215,9 +234,10 @@ P9.2 is split so the read-only package tooling can be validated independently fr
 <badge color="info">IMPLEMENTED · CLI TESTS USER-VALIDATED</badge>
 
 - Add `vramd toolbox manage install PACKAGE_FILE`.
-- Send the package to the already-running application API's existing `POST /v1/plugins/install/stream` endpoint. Do not duplicate installation planning, provider resolution, transactions, registry mutation or runtime ownership in the CLI.
-- Consume progress/error/complete SSE events and report success only after the explicit complete event. A disconnected/incomplete stream must not be reported as success.
-- Keep package size limits and API authentication behavior consistent with the server.
+- Invoke the shared local Toolbox package-management service directly. Do not require an active HTTP API or WebUI process.
+- Preserve package validation, dependency planning/provider resolution, journaled transactions, rollback, recovery and cleanup in the shared service.
+- Report local progress and only report success after the transaction and registry publication are confirmed.
+- Keep the 16 MiB package limit and existing transaction semantics; API authentication/SSE are transport concerns and do not belong in the CLI.
 
 **Implementation in progress:**
 - Added `manage install PACKAGE_FILE` and an API client that POSTs to the active application's installation SSE endpoint.
@@ -227,13 +247,12 @@ P9.2 is split so the read-only package tooling can be validated independently fr
 - User validation: `.venv/bin/python -m pytest tests/test_cli_toolbox_inventory.py tests/test_cli_toolbox_package.py` → **16 passed**. User also verified `vramd toolbox manage install --help` exposes the expected package argument and standard CLI flags.
 - End-to-end installation against a live API remains unverified because the user has no new Tool package to install. Do not ask the user to install an unwanted/new Tool just to complete this check; revisit with a suitable package when one is available.
 
-**Acceptance:** CLI installation has the same plan, dependency, provider, transaction, rollback and cleanup behavior as WebUI installation, with truthful progress and terminal status.
+**Acceptance:** CLI installation runs with the WebUI/API stopped and uses the same package-management domain service and transaction guarantees as WebUI installation.
 
 #### P9.2.3 — Manage update and uninstall
 <badge color="success">CLI TESTS USER-VALIDATED · LIVE UPDATE/REINSTALL PENDING</badge>
 
-- Add `manage update PLUGIN PACKAGE_FILE` through the existing API `PUT /v1/plugins/{plugin_id}/package` operation.
-- Add `manage uninstall PLUGIN [--keep-data | --delete-data]` through the existing API `DELETE /v1/plugins/{plugin_id}` operation.
+- Add `manage update PLUGIN PACKAGE_FILE` and `manage uninstall PLUGIN [--keep-data | --delete-data]` through the shared local package-management service, not HTTP endpoints.
 - Preserve API-side runtime mutation guards, Integration mutation barriers, dependency/provider ownership planning, leases, rollback, credentials/configuration retention/deletion and cleanup-pending outcomes.
 - Require explicit interactive confirmation for uninstall. `--delete-data` is destructive and must never silently default; non-interactive execution must fail closed unless a deliberate confirmation flag is supplied.
 - Show cleanup-pending distinctly; do not claim all cleanup completed when the API reports pending work.
@@ -263,17 +282,17 @@ P9.2 is split so the read-only package tooling can be validated independently fr
 - This run validates the new update/uninstall runtime-preflight coverage together with package inventory and package build/inspection tests.
 - Live update remains untested; successful reinstall remains outstanding.
 
-**Acceptance:** the update/uninstall CLI paths are covered by focused tests and uninstall has been exercised against the live API. Successful live update and a successful reinstall remain outstanding; package mutation and cleanup continue to be owned by the existing application API.
+**Previous CLI tests validate request construction and confirmation behavior only.** They do not establish standalone operation. P9.2.3 remains open until update/uninstall use shared local services, preserve runtime/Integration guards across process boundaries, and pass tests with the WebUI/API stopped. Successful live update and reinstall remain outstanding.
 
 #### P9.2.4 — Manage runtime lifecycle
 <badge color="warning">NOT STARTED</badge>
 
-- Add `manage start PLUGIN`, `manage stop PLUGIN`, and `manage force-shutdown PLUGIN` through the active API's existing POST endpoints.
+- Add `manage start PLUGIN`, `manage stop PLUGIN`, and `manage force-shutdown PLUGIN` through the standalone runtime owner defined in P9.0.3.
 - Start/Stop remain package-level and preserve full Tool → Integration → Service dependency handling and global Integration selection semantics.
 - Force Shutdown requires explicit danger confirmation and preserves the existing dependent-operation interruption, process-sharing safety and dependent Integration cleanup guarantees.
 - Report API errors and returned operation details; never treat an accepted request as success before a successful response.
 
-**Acceptance:** lifecycle operations remain owned by the active API and match WebUI semantics, including safe failure and blocker reporting.
+**Acceptance:** lifecycle operations work with the WebUI/API stopped, have persistent and truthful CLI semantics, and preserve cross-process exclusion, dependency handling, safe failure and blocker reporting.
 
 #### P9.2.5 — Integrated package lifecycle acceptance
 <badge color="warning">NOT STARTED</badge>
