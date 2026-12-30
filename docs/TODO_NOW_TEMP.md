@@ -212,3 +212,9 @@ Temporary next-session checklist. Implement remaining items in small slices, val
 - The user retains ultimate responsibility for enabling this permission and for the consequences of allowing the Tool to be used broadly. Do not impose an additional app-level or assistant-level approval prompt on each chat after the user has explicitly enabled this setting.
 - Implementation adds the Toolbox Settings switch, persisted state, API update route, and application-owned authorization policy. Focused regression tests cover defaults, persistence, reinstallation, chat-wide behavior, agent-scope isolation, availability independence, and API/UI wiring.
 - Focused validation passed: 48 Python tests across Tool availability, action authorization, and approval resolution; 1 targeted API test (255 deselected); and all 20 tests in `tests/test_toolbox_navigation.js`.
+
+
+## 19. Extra issues to update
+
+- **CLI model-load KV-cache placement:** `.venv/bin/python -m vramd model load` must expose the KV-cache placement choice and pass the corresponding llama.cpp flag: `--kv-offload` for GPU KV cache and `--no-kv-offload` for System RAM KV cache. Keep this independent of model-weight placement; do not infer one from the other. The WebUI/runtime implementation is already closed in item 17; this is specifically CLI parity.
+- **CLI chat/run generation settings:** both `vramd chat` and `vramd run` need the same generation controls available in the WebUI: Maximum response tokens, Thinking / reasoning budget (tokens), Temperature, Top-p, and Top-k. These settings should be session/invocation-only, not persisted as global defaults or written into the user's saved model configuration. Define consistent options and defaults for both commands, validate them against the selected model/context capabilities, and pass them through the existing inference request path.
