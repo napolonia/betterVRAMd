@@ -3609,6 +3609,7 @@ class BetterVRAMdAPI:
         operation_id: str | None = None,
         request_id: str | int | None = None,
         tool_call_id: str | None = None,
+        tool_name: str | None = None,
     ) -> dict[str, Any]:
         """Dispatch a declared Tool action to its native host or MCP Integration."""
         manifest = self._resolve_installed_plugin_manifest(plugin_id)
@@ -3644,6 +3645,16 @@ class BetterVRAMdAPI:
                 lambda: self.plugin_runtime_service.force_quit(plugin_id, operation_id),
                 request_id=request_id,
                 tool_call_id=tool_call_id,
+            )
+            self._publish_tool_operation_started(
+                request_id=request_id,
+                tool_call_id=tool_call_id,
+                tool_name=tool_name,
+                plugin_id=plugin_id,
+                component_id=component_id,
+                action_id=action_id,
+                arguments=arguments,
+                tool_event_id=operation_id,
             )
             try:
                 return self.plugin_runtime_service.invoke_action(
@@ -3723,6 +3734,17 @@ class BetterVRAMdAPI:
                         lambda: self.integration_connections.force_quit_tool(operation_id),
                         request_id=request_id,
                         tool_call_id=tool_call_id,
+                        tool_name=tool_name,
+                    )
+                    self._publish_tool_operation_started(
+                        request_id=request_id,
+                        tool_call_id=tool_call_id,
+                        tool_name=tool_name,
+                        plugin_id=plugin_id,
+                        component_id=component_id,
+                        action_id=action_id,
+                        arguments=arguments,
+                        tool_event_id=operation_id,
                     )
                 try:
                     result = adapter_registry.invoke(
@@ -3876,16 +3898,6 @@ class BetterVRAMdAPI:
                     context.scope_id, event_id, "running"
                 )
                 dispatch_started = True
-                self._publish_tool_operation_started(
-                    request_id=request_id,
-                    tool_call_id=tool_call_id,
-                    tool_name=tool_name,
-                    plugin_id=plugin_id,
-                    component_id=component_id,
-                    action_id=action_id,
-                    arguments=arguments,
-                    tool_event_id=event_id,
-                )
                 try:
                     # The authorization layer carries a legacy timeout option; the runtime contract
                     # deliberately has no action timeout and waits for the Tool result.
