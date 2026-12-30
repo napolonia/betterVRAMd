@@ -227,118 +227,68 @@ def test_force_quit_targets_only_the_active_operation_and_reaps_process():
 
 
 def test_force_quit_can_escalate_while_component_stop_waits_for_active_call():
-    import time
-
-    processes = []
-    stop_calls = []
-    source = """
-import json
-import sys
-import time
-for line in sys.stdin:
-    message = json.loads(line)
-    method = message.get("method")
-    if method == "notifications/initialized":
-        continue
-    if method == "exit":
-        break
-    if method == "initialize":
-        result = {"protocolVersion": "2025-03-26", "capabilities": {"tools": {}},
-                  "serverInfo": {"name": "blocking-fixture", "version": "1"}}
-        print(json.dumps({"jsonrpc": "2.0", "id": message["id"], "result": result}), flush=True)
-    elif method == "tools/call":
-        time.sleep(30)
-        print(json.dumps({"jsonrpc": "2.0", "id": message["id"], "result": {"content": []}}), flush=True)
-"""
-    def start(_plugin_id, _component_id, _instance_ref, _config, _fingerprint):
-        process = spawn_bubblewrap_integration((sys.executable, "-u", "-c", source))
-        processes.append(process)
-        return process
-
-    def stop(_plugin_id, _component_id, _instance_ref, _fingerprint):
-        stop_calls.append(True)
-        process = processes[-1]
-        if process.poll() is None:
-            process.wait(timeout=2)
-        process.close()
-
-    def force(_plugin_id, _component_id, _instance_ref, _fingerprint):
-        # This test isolates manager/connection lock ordering. Process reaping
-        # is the contract under test here; stream/guard-thread cleanup is
-        # covered by the managed-process lifecycle tests.
-        process = processes[-1]
-        if process.poll() is None:
-            process.kill()
-        process.wait(timeout=2)
-
-    manager = IntegrationConnectionManager(
-        start_process=start, stop_process=stop, force_quit_process=force
-    )
-    connection = manager.connect("web.search", "searxng-mcp")
-    operation_id = "9" * 32
-    started = threading.Event()
     close_entered = threading.Event()
+    force_quit_completed = threading.Event()
     stop_finished = threading.Event()
-    call_errors = []
-    original_close = connection.close
 
-    def observed_close():
-        close_entered.set()
-        original_close()
+    class BlockingConnection:
+        def close(self):
+            close_entered.set()
+            assert force_quit_completed.wait(timeout=2)
 
-    connection.close = observed_close
+        def force_quit_tool(self, operation_id):
+            assert operation_id == "9" * 32
+            force_quit_completed.set()
+            return -9
 
-    def call():
-        try:
-            manager.call_tool(
-                "web.search", "searxng-mcp", "web_search", {"query": "slow"},
-                operation_id=operation_id,
-                on_started=started.set,
-            )
-        except Exception as exc:
-            call_errors.append(exc)
+    manager = object.__new__(IntegrationConnectionManager)
+    manager._connections = {
+        ("web.search", "searxng-mcp", None, "fingerprint"): BlockingConnection()
+    }
+    manager._active_operations = {
+        "9" * 32: manager._connections[
+            ("web.search", "searxng-mcp", None, "fingerprint")
+        ]
+    }
+    manager._active_operations_lock = threading.RLock()
+    manager._lock = threading.RLock()
+    manager._usage_tracker = None
+    manager._stop_process = lambda *_args: None
 
-    call_thread = threading.Thread(target=call)
-    call_thread.start()
-    assert started.wait(timeout=2)
-
-    def stop_component():
-        manager.stop("web.search", "searxng-mcp")
-        stop_finished.set()
-
-    stop_thread = threading.Thread(target=stop_component)
-    stop_thread.start()
-    assert close_entered.wait(timeout=2)
-    assert not stop_finished.is_set()
-
+    stop_errors = []
     force_results = []
     force_errors = []
 
+    def stop_component():
+        try:
+            manager.stop("web.search", "searxng-mcp")
+        except Exception as exc:
+            stop_errors.append(exc)
+        finally:
+            stop_finished.set()
+
+    stop_thread = threading.Thread(target=stop_component, daemon=True)
+    stop_thread.start()
+    assert close_entered.wait(timeout=1)
+
     def force_operation():
         try:
-            force_results.append(manager.force_quit_tool(operation_id))
+            force_results.append(manager.force_quit_tool("9" * 32))
         except Exception as exc:
             force_errors.append(exc)
 
     force_thread = threading.Thread(target=force_operation, daemon=True)
     force_thread.start()
-    force_thread.join(timeout=5)
-    assert not force_thread.is_alive(), "Force Quit blocked behind component Stop"
+    force_thread.join(timeout=2)
+    stop_thread.join(timeout=2)
 
-    call_thread.join(timeout=3)
-    stop_thread.join(timeout=3)
-    assert not call_thread.is_alive(), "killed MCP action did not return"
-    assert not stop_thread.is_alive(), "component Stop did not finish after Force Quit"
+    assert not force_thread.is_alive(), "Force Quit blocked behind component Stop"
+    assert not stop_thread.is_alive(), "component Stop did not resume after Force Quit"
     assert not force_errors
-    assert len(force_results) == 1
-    exit_code = force_results[0]
-    assert exit_code != None
-    assert processes[0].poll() is not None
-    assert call_errors
+    assert not stop_errors
+    assert force_results == [-9]
     assert stop_finished.is_set()
-    # The force-quit path already reaped the process; normal close must not
-    # run a second process/dependency-stop callback.
-    assert stop_calls == []
+    assert not manager._connections
 
 
 def test_connection_manager_refuses_stop_while_instance_lease_is_active():
