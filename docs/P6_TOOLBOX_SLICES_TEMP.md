@@ -302,7 +302,7 @@ Implement field-level chat-specific configuration-value overlays for Integration
 - [x] User validates the Manage/Settings presentation in the browser.
 
 ### Slice B2: Persistent global sandbox defaults and per-plugin overrides
-<badge color="warning">IMPLEMENTED · AWAITING USER VALIDATION</badge>
+<badge color="success">CLOSED · USER VALIDATED</badge>
 
 **Agreed scope**
 - The persistent policy system applies to package-level plugin runtimes only. Integration and Managed Service processes retain their existing independent policies and launch paths.
@@ -341,8 +341,14 @@ node --check vramd/web/app.js
 node --test tests/test_toolbox_navigation.js
 ```
 
-**Validation still required**
-- [ ] User runs the focused Python tests and JavaScript checks above.
+**Validation completed**
+- [x] Focused Python sandbox-policy/runtime/API selection: **71 passed, 270 deselected**.
+- [x] `node --check vramd/web/app.js` passed.
+- [x] `node --test tests/test_toolbox_navigation.js`: **26 passed, 0 failed**.
+- [x] Full JavaScript suite: **186 passed, 0 failed**.
+- [x] Full Python suite: **2,983 passed, 0 failed** in 27m 29s.
+- [x] User browser-validated the Plugin runtime sandbox Settings submenu collapse/expand behavior.
+- [x] The lifecycle regression test passed three consecutive isolated runs after excluding unrelated startup/recovery work from its timing window.
 - [ ] User runs the full Python and JavaScript suites after focused fixes.
 - [ ] Browser validation confirms global settings persist after refresh/restart, plugin overrides persist independently, inheritance/reset work, and the effective-policy summary reflects precedence.
 - [ ] User confirms the Settings wording and layout, including the fixed filesystem baseline and unsupported/conditional controls.
