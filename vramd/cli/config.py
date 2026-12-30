@@ -29,7 +29,7 @@ def register_commands(subparsers) -> None:
         help="Display the active configuration.",
     )
     add_output_options(show, json_output=True)
-    show.set_defaults(handler=handle_show)
+    show.set_defaults(handler=handle_show, requires_manager=False)
 
     validate = commands.add_parser(
         "validate",
@@ -53,7 +53,7 @@ def register_commands(subparsers) -> None:
         help="List settings, current values, and editability.",
     )
     add_output_options(listing, json_output=True)
-    listing.set_defaults(handler=handle_list)
+    listing.set_defaults(handler=handle_list, requires_manager=False)
 
     update = commands.add_parser(
         "set",
@@ -94,12 +94,14 @@ def register_commands(subparsers) -> None:
     add_output_options(reset, json_output=True)
     reset.set_defaults(handler=handle_reset, requires_manager=False)
 
-def handle_show(args: argparse.Namespace, manager=None) -> int:
-    def operation(app):
-        emit(app.get_config(), title="betterVRAMd configuration", json_output=getattr(args, "json", False))
-        return 0
-
-    return run_with_manager(operation, manager, debug=getattr(args, "debug", None))
+def handle_show(args: argparse.Namespace) -> int:
+    config = load_config()
+    emit(
+        config.model_dump(mode="json"),
+        title="betterVRAMd configuration",
+        json_output=getattr(args, "json", False),
+    )
+    return 0
 
 
 def handle_validate(args: argparse.Namespace) -> int:
@@ -214,19 +216,16 @@ def _config_value_text(value) -> str:
     return str(value)
 
 
-def handle_list(args: argparse.Namespace, manager=None) -> int:
-    def operation(app):
-        current = app.get_config()
-        inventory = get_config_field_inventory()
-        for item in inventory:
-            item["current"] = current.get(item["name"])
-        if getattr(args, "json", False):
-            emit(inventory, title="Configuration settings", json_output=True)
-        else:
-            print(_render_config_inventory(inventory))
-        return 0
-
-    return run_with_manager(operation, manager, debug=getattr(args, "debug", None))
+def handle_list(args: argparse.Namespace) -> int:
+    current = load_config().model_dump(mode="json")
+    inventory = get_config_field_inventory()
+    for item in inventory:
+        item["current"] = current.get(item["name"])
+    if getattr(args, "json", False):
+        emit(inventory, title="Configuration settings", json_output=True)
+    else:
+        print(_render_config_inventory(inventory))
+    return 0
 
 
 def _parse_value(raw: str):
