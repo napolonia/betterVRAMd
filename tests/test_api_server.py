@@ -4789,6 +4789,7 @@ def test_plugin_sandbox_policy_api_persists_global_defaults_and_plugin_overrides
     assert initial["data"]["plugin_overrides"] == {}
     assert initial["data"]["filesystem_baseline"] == [
         {"scope": "installed package", "access": "read-only"},
+        {"scope": "trusted application and Python runtime", "access": "read-only"},
         {"scope": "private plugin data", "access": "read-write"},
         {"scope": "private plugin workspace", "access": "read-write"},
     ]
