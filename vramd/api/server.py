@@ -1492,37 +1492,30 @@ class BetterVRAMdAPI:
         return ownership
 
     def _prepare_plugin_removal(self, plugin_id: str, *, data_policy: str = "retain"):
-        """Create a durable remove operation only after a safe preview succeeds."""
-        state = self.installation_manager_state_store.read_state()
+        """Delegate package-removal planning to the shared Toolbox service."""
         active_references = (
             self.managed_service_runtime.active_references()
             if self.managed_service_runtime is not None else []
         )
-        graph_snapshot = {
-            key: state[key]
-            for key in ("providers", "consumers", "resources", "user_intents")
-        }
-        plan = build_uninstall_preview_plan(
-            package_id=plugin_id,
-            state_snapshot=graph_snapshot,
-            active_references=active_references,
-            provider_ownership=self._provider_ownership_snapshot(
-                state, target_plugin_id=plugin_id
-            ),
-            data_policy=data_policy,
+        service = PackageManagementService(
+            registry=self.plugin_registry,
+            plugin_root=self.plugin_root,
+            state_store=self.installation_manager_state_store,
+            python_executable=sys.executable,
+            artifact_cache=PythonArtifactCache(),
         )
-        if not plan["executable"]:
-            codes = ", ".join(item["code"] for item in plan["blocking_issues"])
-            raise PluginUninstallError(
-                "dependency_removal_blocked",
-                f"Package removal is blocked by dependency ownership or active use: {codes}",
-                plugin_id=plugin_id,
+        try:
+            return service.prepare_package_removal(
+                plugin_id,
+                data_policy=data_policy,
+                active_references=active_references,
             )
-        operation = self.installation_manager_state_store.create_operation_from_plan(plan)
-        self.installation_manager_state_store.transition_operation(
-            operation["operation_id"], "applying"
-        )
-        return state, plan, operation["operation_id"], manager_graph_snapshot_digest(state)
+        except PackageManagementServiceError as exc:
+            if exc.code == "dependency_removal_blocked":
+                raise PluginUninstallError(
+                    exc.code, str(exc), plugin_id=plugin_id
+                ) from exc
+            raise
 
     def _commit_plugin_removal_graph(
         self,
@@ -1532,82 +1525,20 @@ class BetterVRAMdAPI:
         expected_graph_digest: str,
         quarantine_path: Path | None,
     ) -> None:
-        """Publish the removal graph and journal marker before registry deletion."""
-        provider_ids = [
-            item["provider_installation_id"]
-            for item in plan["provider_decisions"]
-            if item["action"] == "cleanup_eligible"
-        ]
-        resource_ids = [
-            item["resource_id"]
-            for item in plan["resource_decisions"]
-            if item["action"] == "cleanup_eligible"
-        ]
-        removed_provider_ids = set(provider_ids)
-        detach_resource_ids = [
-            item["resource_id"]
-            for item in plan["resource_decisions"]
-            if item["provider_installation_id"] in removed_provider_ids
-            and item["action"] != "cleanup_eligible"
-        ]
-        intent_ids = [
-            item["resource_id"]
-            for item in plan["resource_decisions"]
-            if item["action"] == "cleanup_eligible"
-            and any(
-                intent["resource_id"] == item["resource_id"]
-                for intent in self.installation_manager_state_store.read_state()["user_intents"]
-            )
-        ]
-        edge_ids = [
-            item["edge_id"] for item in plan["released_consumer_edges"]
-        ]
-        try:
-            quarantine_info = quarantine_path.lstat() if quarantine_path is not None else None
-            quarantine_identity = (
-                [
-                    quarantine_info.st_dev,
-                    quarantine_info.st_ino,
-                    stat.S_IFMT(quarantine_info.st_mode),
-                ]
-                if quarantine_info is not None else None
-            )
-        except FileNotFoundError:
-            quarantine_identity = None
-        commit_step = {
-            "step_id": "manager_graph_remove_commit",
-            "action": "commit_manager_dependency_graph_removal",
-            # The immutable operation plan contains the complete ID inventory;
-            # keep this single journal step's bounded resource list empty.
-            "resource_ids": [],
-            "status": "completed",
-            "result": {
-                "package_id": plan["target"]["plugin_id"],
-                "quarantine_path": str(quarantine_path) if quarantine_path is not None else None,
-                "quarantine_identity": quarantine_identity,
-                "data_policy": plan.get("data_policy", "retain"),
-            },
-            "compensation": None,
-        }
-        try:
-            self.installation_manager_state_store.commit_remove_operation(
-                operation_id,
-                remove_consumer_edge_ids=edge_ids,
-                remove_provider_installation_ids=provider_ids,
-                remove_resource_ids=resource_ids,
-                detach_resource_ids=detach_resource_ids,
-                remove_user_intent_resource_ids=intent_ids,
-                expected_graph_digest=expected_graph_digest,
-                commit_step=commit_step,
-            )
-        except Exception:
-            try:
-                self.installation_manager_state_store.transition_operation(
-                    operation_id, "failed", outcome="dependency_graph_commit_failed"
-                )
-            except Exception:
-                logger.exception("Could not mark failed package removal operation")
-            raise
+        """Delegate dependency graph commit to the shared Toolbox service."""
+        service = PackageManagementService(
+            registry=self.plugin_registry,
+            plugin_root=self.plugin_root,
+            state_store=self.installation_manager_state_store,
+            python_executable=sys.executable,
+            artifact_cache=PythonArtifactCache(),
+        )
+        service.commit_package_removal_graph(
+            plan=plan,
+            operation_id=operation_id,
+            expected_graph_digest=expected_graph_digest,
+            quarantine_path=quarantine_path,
+        )
 
     @staticmethod
     def _integration_service_consumer_id(
