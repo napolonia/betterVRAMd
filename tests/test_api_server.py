@@ -7989,7 +7989,34 @@ def test_tool_operation_registry_completion_signal_is_set_on_unregister():
     assert active["ready"].is_set() is False
     assert active["completed"].is_set() is False
 
+    owner._publish_tool_operation_started(
+        request_id=None,
+        tool_call_id=None,
+        tool_name="Tool action",
+        plugin_id="example.package",
+        component_id="tool",
+        action_id="run",
+        arguments={},
+        tool_event_id="d" * 32,
+    )
+    assert active["ready"].is_set() is True
+
     owner._unregister_tool_operation("d" * 32)
 
     assert active["ready"].is_set() is True
     assert active["completed"].is_set() is True
+
+
+def test_tool_operation_registration_is_blocked_during_dependent_force_shutdown():
+    owner = object.__new__(BetterVRAMdAPI)
+    owner._tool_operations_lock = threading.RLock()
+    owner._active_tool_operations = {}
+    owner._force_shutdown_components = {ComponentRef("example.package", "tool")}
+
+    with pytest.raises(ActionAuthorizationError, match="being force-shut down"):
+        owner._register_tool_operation(
+            "e" * 32, "conversation-1", "example.package", "tool", "run",
+            lambda: None, lambda: None,
+        )
+
+    assert owner._active_tool_operations == {}
