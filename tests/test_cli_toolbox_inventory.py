@@ -450,7 +450,7 @@ def test_toolbox_api_client_uninstalls_with_explicit_data_policy(monkeypatch):
 def test_toolbox_manage_update_requires_confirmation_and_reports_result(monkeypatch, tmp_path, capsys):
     package = tmp_path / "replacement.bvrplugin"
     package.write_bytes(b"replacement")
-    monkeypatch.setattr("sys.stdin.isatty", lambda: True)
+    monkeypatch.setattr("sys", "stdin", SimpleNamespace(isatty=lambda: True))
     monkeypatch.setattr("builtins.input", lambda _prompt: "yes")
     monkeypatch.setattr(
         "vramd.cli.toolbox.load_config",
