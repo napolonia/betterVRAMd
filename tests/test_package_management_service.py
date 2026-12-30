@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+import stat
 import sys
 from types import SimpleNamespace
 
@@ -277,3 +278,136 @@ def test_package_management_service_blocks_unexecutable_replacement_plan(
 
     assert observed["executed"] is False
     assert state_store.created_plan is None
+
+
+def test_package_management_service_prepares_removal_after_executable_preview(
+    tmp_path, monkeypatch
+):
+    service, _package, state_store, _observed = _service(tmp_path, monkeypatch)
+    state = {
+        "providers": [],
+        "consumers": [],
+        "resources": [],
+        "user_intents": [],
+        "operations": [],
+    }
+    state_store.read_state = lambda: state
+    state_store.create_operation_from_plan = lambda plan: {
+        "operation_id": "remove-operation"
+    }
+    transitions = []
+    state_store.transition_operation = lambda *args, **kwargs: transitions.append(
+        (args, kwargs)
+    )
+    ownership = [{"provider_installation_id": "provider-1"}]
+    service._provider_ownership_snapshot = lambda *_args, **_kwargs: ownership
+    observed = {}
+    monkeypatch.setattr(
+        "vramd.plugins.package_management.build_uninstall_preview_plan",
+        lambda **kwargs: (
+            observed.update(kwargs)
+            or {
+                "executable": True,
+                "target": {"plugin_id": "sample.search"},
+                "provider_decisions": [],
+                "resource_decisions": [],
+                "released_consumer_edges": [],
+            }
+        ),
+    )
+    monkeypatch.setattr(
+        "vramd.plugins.package_management.manager_graph_snapshot_digest",
+        lambda value: "graph-digest",
+    )
+
+    result = service.prepare_package_removal(
+        "sample.search",
+        data_policy="delete",
+        active_references=[{"reference_id": "active-service"}],
+    )
+
+    assert result[0] is state
+    assert result[1]["executable"] is True
+    assert result[2:] == ("remove-operation", "graph-digest")
+    assert observed["package_id"] == "sample.search"
+    assert observed["provider_ownership"] == ownership
+    assert observed["data_policy"] == "delete"
+    assert observed["active_references"] == [{"reference_id": "active-service"}]
+    assert transitions == [(("remove-operation", "applying"), {})]
+
+
+def test_package_management_service_blocks_removal_before_journaling(
+    tmp_path, monkeypatch
+):
+    service, _package, state_store, _observed = _service(tmp_path, monkeypatch)
+    state_store.read_state = lambda: {
+        "providers": [],
+        "consumers": [],
+        "resources": [],
+        "user_intents": [],
+        "operations": [],
+    }
+    service._provider_ownership_snapshot = lambda *_args, **_kwargs: []
+    monkeypatch.setattr(
+        "vramd.plugins.package_management.build_uninstall_preview_plan",
+        lambda **_kwargs: {
+            "executable": False,
+            "blocking_issues": [{"code": "active_consumer"}],
+        },
+    )
+
+    with pytest.raises(PackageManagementServiceError, match="active_consumer"):
+        service.prepare_package_removal("sample.search")
+
+    assert state_store.created_plan is None
+
+
+def test_package_management_service_commits_removal_graph_and_quarantine_identity(
+    tmp_path, monkeypatch
+):
+    service, _package, state_store, _observed = _service(tmp_path, monkeypatch)
+    state_store.read_state = lambda: {"user_intents": [{"resource_id": "intent-1"}]}
+    observed = {}
+    state_store.commit_remove_operation = lambda *args, **kwargs: observed.update(kwargs)
+    quarantine = tmp_path / ".bvrplugin-uninstall-sample.search-test"
+    quarantine.mkdir()
+    plan = {
+        "target": {"plugin_id": "sample.search"},
+        "provider_decisions": [
+            {"provider_installation_id": "provider-1", "action": "cleanup_eligible"}
+        ],
+        "resource_decisions": [
+            {
+                "resource_id": "resource-1",
+                "provider_installation_id": "provider-1",
+                "action": "cleanup_eligible",
+            },
+            {
+                "resource_id": "resource-2",
+                "provider_installation_id": "provider-1",
+                "action": "retain",
+            },
+        ],
+        "released_consumer_edges": [{"edge_id": "edge-1"}],
+        "data_policy": "delete",
+    }
+
+    service.commit_package_removal_graph(
+        plan=plan,
+        operation_id="remove-operation",
+        expected_graph_digest="expected-digest",
+        quarantine_path=quarantine,
+    )
+
+    assert observed["remove_consumer_edge_ids"] == ["edge-1"]
+    assert observed["remove_provider_installation_ids"] == ["provider-1"]
+    assert observed["remove_resource_ids"] == ["resource-1"]
+    assert observed["detach_resource_ids"] == ["resource-2"]
+    assert observed["remove_user_intent_resource_ids"] == ["resource-1"]
+    assert observed["expected_graph_digest"] == "expected-digest"
+    assert observed["commit_step"]["result"]["quarantine_path"] == str(quarantine)
+    assert observed["commit_step"]["result"]["quarantine_identity"] == [
+        quarantine.stat().st_dev,
+        quarantine.stat().st_ino,
+        stat.S_IFMT(quarantine.stat().st_mode),
+    ]
