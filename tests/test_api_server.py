@@ -7872,6 +7872,11 @@ def _force_shutdown_api_fixture(monkeypatch, *, active_operations=None):
     owner = object.__new__(BetterVRAMdAPI)
     owner.plugin_registry = object()
     owner.plugin_root = Path("/unused")
+    owner.manager = SimpleNamespace(
+        conversation_database=SimpleNamespace(
+            get_tool_event=lambda _operation_id: {"status": "interrupted"}
+        )
+    )
     owner._build_integration_component_catalog = lambda: catalog
     owner._tool_operations_lock = threading.RLock()
     owner._active_tool_operations = dict(active_operations or {})
