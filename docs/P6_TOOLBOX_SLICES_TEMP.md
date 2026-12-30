@@ -302,12 +302,47 @@ Implement field-level chat-specific configuration-value overlays for Integration
 - [x] User validates the Manage/Settings presentation in the browser.
 
 ### Slice B2: Persistent global sandbox defaults and per-plugin overrides
-<badge>NOT STARTED</badge>
+<badge color="warning">IMPLEMENTED · AWAITING USER VALIDATION</badge>
 
-- Define application-owned persistent global sandbox defaults and per-plugin overrides.
-- Provide user-facing controls and an understandable effective-policy view.
-- Preserve fail-closed behavior; unsupported platforms or missing required controls must not fall back to unrestricted execution.
-- Add persistence, precedence, enforcement-boundary and UI tests.
+**Agreed scope**
+- The persistent policy system applies to package-level plugin runtimes only. Integration and Managed Service processes retain their existing independent policies and launch paths.
+- Resolution order is fixed application baseline → global defaults → explicit per-plugin override. Omitted per-plugin fields inherit the global default.
+- Filesystem roots remain application-resolved and fixed: installed package read-only, private plugin data read/write, and private plugin workspace read/write. This slice does not permit custom filesystem roots.
+- User-configurable controls cover network, child-process execution, environment-variable allowlists, open-file limits and cumulative CPU-time limits. CPU seconds are not a CPU quota.
+- System information, device access, clipboard and desktop automation remain denied/unsupported. Memory and process-count caps still require a configured delegated cgroup v2 root and are not exposed in the Settings UI.
+- Changes apply on the next package-runtime start; they do not alter an already-running process. Runtime remains disabled by default and launch continues to fail closed.
+
+**Implementation**
+- Added SandboxPolicyStore, separate from plugin-authored configuration, with strict schema validation, private directory/file permissions, atomic replacement, duplicate-key rejection, symlink/special-file refusal, and fail-closed handling of corrupt state.
+- Wired global and per-plugin policy resolution into PluginRuntimeService using the requested plugin identity.
+- Added GET/PUT /v1/plugins/sandbox-policy, PUT /v1/plugins/{plugin_id}/sandbox-policy, and DELETE /v1/plugins/{plugin_id}/sandbox-policy.
+- Added Toolbox → Settings controls for global defaults, per-plugin inheritance/overrides, reset-to-global, and an effective-policy summary.
+- Updated permanent Toolbox Architecture documentation with the policy scope and current enforcement boundaries.
+
+**Implementation commits**
+- f004c8d3 persistent sandbox policy store.
+- 22124744, 90cbb128 runtime policy wiring and plugin-identity binding.
+- cd417f86 policy settings API.
+- 29215b9c, 8d074bd2, f1cc5259, d9785fa7 Settings UI and styling.
+- feddc390, c707a512, 7c884600, 0905b652, f63f01cb, 6182e2d3, c53f9d6f, be539ee8 persistence, runtime, API and UI regression coverage.
+- c1faf26e permanent architecture documentation.
+
+**Focused validation commands**
+```bash
+.venv/bin/python -m pytest \
+    tests/test_plugin_sandbox_policy.py \
+    tests/test_plugin_sandbox_policy_store.py \
+    tests/test_plugin_runtime_service.py \
+    tests/test_api_server.py -k 'sandbox_policy or plugin_runtime'
+node --check vramd/web/app.js
+node --test tests/test_toolbox_navigation.js
+```
+
+**Validation still required**
+- [ ] User runs the focused Python tests and JavaScript checks above.
+- [ ] User runs the full Python and JavaScript suites after focused fixes.
+- [ ] Browser validation confirms global settings persist after refresh/restart, plugin overrides persist independently, inheritance/reset work, and the effective-policy summary reflects precedence.
+- [ ] User confirms the Settings wording and layout, including the fixed filesystem baseline and unsupported/conditional controls.
 
 ## Workstream C: Operations and CLI parity
 
