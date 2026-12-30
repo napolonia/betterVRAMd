@@ -1500,7 +1500,7 @@ test("live Tool operations expose exact-event Cancel and confirmed Force Quit co
   assert.match(renderer, /event\.status === "running"/);
   assert.match(renderer, /onCancel\(\)/);
   assert.match(renderer, /onForceQuit\(\)/);
-  assert.match(renderer, /window\.confirm\(/);
+  assert.match(renderer, /betterVRAMdConfirmation\.confirm\(/);
   assert.match(renderer, /Cancellation requested/);
   assert.match(renderer, /Process stopped/);
 
