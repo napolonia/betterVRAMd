@@ -1,3 +1,38 @@
+def test_active_request_id_is_visible_only_while_request_is_outstanding():
+    from queue import Queue
+    import threading
+
+    connection = object.__new__(LinuxPluginRPCConnection)
+    connection._request_lock = threading.Lock()
+    connection._write_lock = threading.Lock()
+    connection._state_lock = threading.Lock()
+    connection._active_request_id = None
+    connection._next_id = 1
+    connection._messages = Queue()
+    connection._reader_error = None
+    connection._process = type("RunningProcess", (), {"poll": lambda self: None})()
+    written = threading.Event()
+
+    def write(message):
+        written.set()
+
+    connection._write = write
+    result = []
+
+    thread = threading.Thread(
+        target=lambda: result.append(connection.request("tools/call", {}, timeout=2))
+    )
+    thread.start()
+    assert written.wait(timeout=1)
+    assert connection.active_request_id == 1
+    connection._messages.put({"id": 1, "result": {"ok": True}})
+    thread.join(timeout=1)
+
+    assert not thread.is_alive()
+    assert result == [{"ok": True}]
+    assert connection.active_request_id is None
+
+
 from __future__ import annotations
 
 import sys
