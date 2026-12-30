@@ -28,7 +28,10 @@ class _StateStore:
 def _service(tmp_path, monkeypatch, *, executable=True):
     package = tmp_path / "sample.bvrplugin"
     package.write_bytes(b"valid-package")
-    registry = SimpleNamespace(path=tmp_path / "plugin-registry.json")
+    registry = SimpleNamespace(
+        path=tmp_path / "plugin-registry.json",
+        get_entry=lambda _plugin_id: None,
+    )
     state_store = _StateStore(tmp_path / "installation_manager.json")
     observed = {"recovered": False, "bootstrapped": False, "executed": False}
 
@@ -126,7 +129,7 @@ def _pending_remove(plugin_id: str) -> dict:
     }
 
 
-def test_install_retries_and_blocks_on_same_plugin_pending_cleanup(
+def test_install_allows_replacement_after_committed_removal_cleanup_stays_pending(
     tmp_path, monkeypatch
 ):
     service, package, state_store, observed = _service(tmp_path, monkeypatch)
@@ -137,12 +140,12 @@ def test_install_retries_and_blocks_on_same_plugin_pending_cleanup(
     recovery_calls = []
     service.recover_committed_plugin_removals = lambda: recovery_calls.append(True) or ["sample.search"]
 
-    with pytest.raises(PackageManagementServiceError, match="cleanup"):
-        service.install_package(package)
+    result = service.install_package(package)
 
+    assert result["id"] == "sample.search"
     assert recovery_calls == [True]
-    assert observed["executed"] is False
-    assert state_store.created_plan is None
+    assert observed["executed"] is True
+    assert state_store.created_plan == {"executable": True, "plan_digest": "test"}
 
 
 def test_update_retries_and_blocks_on_same_plugin_pending_cleanup(
