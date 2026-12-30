@@ -326,6 +326,8 @@ P9.2 is split so the read-only package tooling can be validated independently fr
 - Commit `e9289ee`: added the complete `PackageManagementService.uninstall_package()` orchestration.
 - Commit `6b66a4d`: added focused service tests for successful uninstall orchestration and committed-failure journal reconciliation.
 - Commit `1bed8f5`: changed the API DELETE adapter to call the shared service while retaining its Plugin runtime mutation guard and Integration mutation barrier.
+- Commit `1c3b350`: removed the now-obsolete API-owned uninstall planning/graph-commit wrappers; `a715967` removed their unused low-level uninstaller import.
+- Commit `a6f1187`: made the shared service reject non-string data-policy values cleanly.
 - No local tests have been run by the assistant. The user should run the focused service/API/CLI test set before any further extraction or CLI dispatch changes.
 - The CLI still uses the API for update/uninstall. This extraction alone does not satisfy standalone CLI acceptance.
 
