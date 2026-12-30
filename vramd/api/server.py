@@ -3399,6 +3399,7 @@ class BetterVRAMdAPI:
                     instance_ref=instance_ref,
                     config=effective_config,
                     config_fingerprint=config_fingerprint,
+                    operation_id=operation_id,
                 )
         except IntegrationConfigError as exc:
             raise ActionAuthorizationError(
