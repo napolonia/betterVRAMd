@@ -2465,6 +2465,7 @@
   let toolboxSettingsSchemas = {};
   let toolboxSettingsConfigs = {};
   let toolboxSandboxPolicy = {global_defaults: {}, plugin_overrides: {}};
+  let toolboxSandboxPolicyError = null;
   let toolboxSandboxPlugins = [];
 
   function sandboxPolicyEffective(globalDefaults, pluginOverrides) {
@@ -2514,7 +2515,11 @@
       ? global.environment_variables.join(", ") : "";
     if (openFiles) openFiles.value = global.resource_limits?.open_files ?? "";
     if (cpuSeconds) cpuSeconds.value = global.resource_limits?.cpu_seconds ?? "";
-    if (status) status.textContent = "Global defaults are saved. Per-plugin overrides take precedence and apply on the next package-runtime start.";
+    if (status) status.textContent = toolboxSandboxPolicyError
+      ? "Sandbox policy unavailable: " + toolboxSandboxPolicyError + ". Settings are disabled until the policy file is repaired."
+      : "Global defaults are saved. Per-plugin overrides take precedence and apply on the next package-runtime start.";
+    const globalSave = byId("toolbox-sandbox-global-save");
+    if (globalSave) globalSave.disabled = Boolean(toolboxSandboxPolicyError);
     const list = byId("toolbox-sandbox-plugin-list");
     if (!list) return;
     const openIds = new Set(Array.from(
@@ -2615,7 +2620,8 @@
       reset.type = "button";
       reset.dataset.sandboxPluginAction = "reset";
       reset.dataset.pluginId = pluginId;
-      reset.disabled = !Object.keys(overrides).length;
+      save.disabled = Boolean(toolboxSandboxPolicyError);
+      reset.disabled = Boolean(toolboxSandboxPolicyError) || !Object.keys(overrides).length;
       actions.append(save, reset);
       details.append(controls, actions);
       const limits = effective.resource_limits || {};
@@ -3044,13 +3050,16 @@
         api("/v1/plugins/settings"),
         api("/v1/plugins/tools"),
         api("/v1/plugins"),
-        api("/v1/plugins/sandbox-policy"),
+        api("/v1/plugins/sandbox-policy").catch((error) => ({error})),
       ]);
       if (sequence !== toolboxSettingsSequence) return;
       toolboxAutoStartEnabled = settings.data?.auto_start_enabled === true;
       toolboxSettingsRows = Array.isArray(tools.data) ? tools.data : [];
       const pluginRows = Array.isArray(plugins.data) ? plugins.data : [];
-      toolboxSandboxPolicy = sandboxPolicy.data || {global_defaults: {}, plugin_overrides: {}};
+      toolboxSandboxPolicyError = sandboxPolicy.error ? formatError(sandboxPolicy.error) : null;
+      toolboxSandboxPolicy = sandboxPolicy.error
+        ? {global_defaults: {}, plugin_overrides: {}}
+        : (sandboxPolicy.data || {global_defaults: {}, plugin_overrides: {}});
       toolboxSandboxPlugins = pluginRows.filter((plugin) =>
         plugin.status === "installed" && plugin.manifest?.runtime && typeof plugin.manifest.runtime === "object"
       );
