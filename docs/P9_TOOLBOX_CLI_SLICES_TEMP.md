@@ -25,6 +25,17 @@ The current P9.1/P9.2 implementation violated the required separation: CLI inven
 3. P9.0.3: establish standalone runtime ownership and cross-process coordination for Plugin, Integration, and Managed Service processes.
 4. P9.0.4: route API and CLI adapters through the shared services; remove Toolbox CLI API clients and API preflights.
 5. Revalidate P9.1 inventory/readiness and all P9.2 lifecycle commands without starting the WebUI.
+
+### P9.0.1 — Shared local package installation service
+<badge color="info">IMPLEMENTED · USER TESTS PENDING</badge>
+
+- Added `vramd/plugins/package_management.py` as the shared package-install domain service. It owns package inspection, dependency/provider planning, journal creation, transaction execution, recovery and provider-graph bootstrap.
+- Added `installation_manager_lock.py`, using an OS-level advisory lock beside the canonical Installation Manager state file. API startup recovery/bootstrap and package installation use the same lock, preventing two independent processes from concurrently running the install transaction or its startup recovery.
+- The API install endpoint is now an HTTP adapter over this service. The CLI calls the service directly and does not read API host/auth settings, send HTTP requests, or require the WebUI/API process for installation.
+- The CLI's read-only inventory, `manage list/show/components`, and Integration list/show no longer query the WebUI API. Runtime state and live component readiness are explicitly unknown in this offline inventory view; persisted Integration enabled state remains distinct from process readiness.
+- Removed the CLI's obsolete SSE install client. API SSE remains only the WebUI transport; the shared service reports progress through a callback.
+- Added `tests/test_package_management_service.py` for local transaction orchestration, blocked dependency plans, recovery/bootstrap, and symlink rejection. Updated CLI tests to assert no WebUI API request is made by inventory or install.
+- **Not yet user-validated.** Update and uninstall still use the old API client/preflight and are the next extraction slice (P9.0.2). Runtime lifecycle and cross-process ownership remain P9.0.3.
 ## 1. WebUI and backend audit
 
 The WebUI Toolbox has three administration areas:
@@ -192,16 +203,15 @@ Excluded:
 - Added read-only `manage list/show/components`, `integrations list/show`, and `settings show` commands while preserving the existing `toolbox package` build syntax.
 - Added a standalone read-only service adapter using the existing PluginRegistry/discovery, component catalog, IntegrationConfigStore, ToolAvailabilityStore, ToolSummaryPreferenceStore, and SandboxPolicyStore.
 - The adapter does not create an API server, Manager, Plugin runtime, Integration connection, or Managed Service runtime. It reads shared persistent state and displays non-secret Integration configuration only.
-- Live Plugin/Service/Integration runtime state is read through a read-only HTTP client to the **already-running application API**. The API process remains the sole owner of PluginRuntimeService, Integration connections, and Managed Service runtime; the CLI never constructs a second API or runtime owner.
-- The client uses the configured API host/port and, when enabled, the existing Bearer token file. Wildcard bind addresses are translated to loopback for the local client connection. Requests have a short timeout and are strictly GET-only.
-- Live data sources: `GET /v1/plugins/runtime` for the combined package/component runtime snapshot; `GET /v1/plugins/components` for component and dependency readiness. Manage and Integration views combine this live snapshot with the existing persistent inventory/configuration stores.
-- If the API is disabled, unreachable, shutting down, or authentication fails, the CLI reports readiness/runtime as unknown with a reason. It never falls back to constructing another runtime service or inferring live state from persisted configuration.
+- Inventory, package metadata, component declarations, Integration instances, and persisted settings are read locally from the shared stores. These read-only commands do not call the WebUI API.
+- Live Plugin/Integration/Managed Service runtime state and runtime-derived readiness are not currently queried by the standalone inventory adapter. They are reported as unknown rather than being inferred from persisted settings or obtained by contacting another application process.
+- Integration instance enabled/disabled configuration is displayed separately from component runtime readiness.
 - Added focused CLI inventory and active-API adapter tests in `tests/test_cli_toolbox_inventory.py`.
 - User validation: `.venv/bin/python -m pytest tests/test_cli_toolbox_package.py tests/test_cli_toolbox_inventory.py` reported **11 passed**.
 - User interactively validated the commands from `.venv/bin/python -m vramd shell`: `manage list`, `manage show web.search`, `manage components`, and `integrations list`. The active API correctly reported the Web Search package as running, other listed packages as stopped, and all six component readiness entries as ready.
 - Integration list continues to show each saved instance's enabled/disabled configuration separately from its Integration component readiness. Component readiness does not imply that every saved instance is enabled or selected.
 
-**Previous validation remains valid for offline inventory/settings and package build/inspection only.** The active-API runtime/readiness adapter does not meet the standalone requirement and must be replaced. P9.1 is reopened until inventory, readiness, and runtime reporting use the local Toolbox service model without depending on the WebUI process.
+**P9.1 remains partially complete.** Offline inventory/settings and package build/inspection are locally available and do not require the WebUI. Live runtime/readiness is intentionally unknown until P9.0.3 establishes a shared runtime-owner/status contract.
 
 ### P9.2 — Package build, inspection, and Manage lifecycle
 <badge color="info">IN PROGRESS · SLICED</badge>
@@ -240,17 +250,17 @@ P9.2 is split so the read-only package tooling can be validated independently fr
 - Keep the 16 MiB package limit and existing transaction semantics; API authentication/SSE are transport concerns and do not belong in the CLI.
 
 **Implementation in progress:**
-- Added `manage install PACKAGE_FILE` and an API client that POSTs to the active application's installation SSE endpoint.
-- Client enforces the API's 16 MiB package limit, uses configured API authentication, bypasses environment proxies, and consumes progress/error/complete events.
-- Success is returned only after a valid `complete` event; stream termination without completion is an error.
-- Added focused tests for authenticated request construction, progress/result handling, incomplete streams, and CLI success output.
-- User validation: `.venv/bin/python -m pytest tests/test_cli_toolbox_inventory.py tests/test_cli_toolbox_package.py` → **16 passed**. User also verified `vramd toolbox manage install --help` exposes the expected package argument and standard CLI flags.
-- End-to-end installation against a live API remains unverified because the user has no new Tool package to install. Do not ask the user to install an unwanted/new Tool just to complete this check; revisit with a suitable package when one is available.
+- Added shared local `PackageManagementService.install_package()`. Both API and CLI adapters call this same domain service; the CLI does not use HTTP/SSE or API authentication.
+- The service validates a regular non-linked package source, enforces the 16 MiB limit, hashes and pins the source, runs Installation Manager recovery and provider-graph bootstrap, builds the dependency/provider plan, persists the immutable plan, and executes the existing journaled transaction.
+- Added a cross-process Installation Manager advisory lock. API startup recovery/bootstrap and API/CLI install operations use the same lock and canonical state path.
+- WebUI installation retains its SSE progress transport, but SSE is now only the API presentation layer. The underlying transaction and progress callback are shared.
+- CLI offline inventory no longer calls the API for runtime or readiness. Those fields are explicitly unknown until the standalone runtime-owner slice is implemented.
+- Added focused service tests and updated CLI tests to prove local install dispatch and no WebUI API call. User validation is pending.
 
 **Acceptance:** CLI installation runs with the WebUI/API stopped and uses the same package-management domain service and transaction guarantees as WebUI installation.
 
 #### P9.2.3 — Manage update and uninstall
-<badge color="success">CLI TESTS USER-VALIDATED · LIVE UPDATE/REINSTALL PENDING</badge>
+<badge color="warning">API-DEPENDENT · STANDALONE EXTRACTION PENDING</badge>
 
 - Add `manage update PLUGIN PACKAGE_FILE` and `manage uninstall PLUGIN [--keep-data | --delete-data]` through the shared local package-management service, not HTTP endpoints.
 - Preserve API-side runtime mutation guards, Integration mutation barriers, dependency/provider ownership planning, leases, rollback, credentials/configuration retention/deletion and cleanup-pending outcomes.
@@ -258,10 +268,8 @@ P9.2 is split so the read-only package tooling can be validated independently fr
 - Show cleanup-pending distinctly; do not claim all cleanup completed when the API reports pending work.
 
 **Implementation:**
-- Added `manage update PLUGIN PACKAGE_FILE` using authenticated `PUT /v1/plugins/{plugin_id}/package` against the active application API.
-- Added `manage uninstall PLUGIN [--keep-data | --delete-data]` using authenticated `DELETE /v1/plugins/{plugin_id}` and the API's explicit `data_policy` contract.
-- Shared package upload validation/base64 encoding with install, retaining the 16 MiB package limit and 24 MiB encoded request-body guard.
-- JSON mutation requests bypass environment proxies, use configured API host/port and Bearer authentication, require a valid `{data: ...}` response, and surface API error messages.
+- The current implementation still uses authenticated `PUT /v1/plugins/{plugin_id}/package` and `DELETE /v1/plugins/{plugin_id}` requests against the active application API.
+- This is explicitly temporary and does not satisfy standalone CLI operation. The API handlers still own update/uninstall planning, runtime mutation guards, Integration mutation barriers, leases, rollback, and cleanup.
 - Update asks for confirmation because the API may stop the package runtime during replacement. `--yes` is available for deliberate non-interactive use.
 - Uninstall defaults to retaining configuration and credentials. Interactive retain-data uninstall requires confirmation; `--delete-data` requires typing the exact Plugin ID. Non-interactive uninstall fails closed unless `--yes` is explicitly supplied. `--delete-data --yes` is therefore an explicit destructive choice.
 - Cleanup-pending output distinguishes a committed package removal from unfinished cleanup and includes the cleanup name when provided. The CLI does not implement its own dependency, lease, runtime, configuration or credential cleanup logic.
@@ -301,7 +309,7 @@ P9.2 is split so the read-only package tooling can be validated independently fr
 - Extend API integration tests only where CLI adapter behavior exposes a missing contract; do not fork API lifecycle behavior.
 - User validates package build/inspect and the Manage install/update/uninstall/start/stop/Force Shutdown flows with suitable test packages.
 
-**Acceptance:** all P9.2 commands are covered and user-validated without bypassing existing API/domain safeguards.
+**Acceptance:** all P9.2 commands are covered and user-validated without requiring the WebUI/API process or bypassing shared domain safeguards.
 
 ### P9.3 — Integration connection/instance management
 <badge color="warning">NOT STARTED</badge>
