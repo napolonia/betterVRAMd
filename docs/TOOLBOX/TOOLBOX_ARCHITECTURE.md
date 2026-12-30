@@ -945,7 +945,7 @@ Persistence is divided by the kind and lifetime of data. No single plugin config
 | Remembered action approvals | Action authorization service | Dedicated SQLite approval store, separate from conversation history |
 | Pending approvals and allow-once decisions | Action authorization service | Bounded in-memory state; not restored after restart |
 | Tool activity and outcomes | Conversation database | Conversation-owned durable Tool events |
-| Sandbox policy defaults and user overrides | Application-owned policy layer | Persistent policy settings are not yet implemented |
+| Sandbox policy defaults and user overrides | Application-owned policy layer | Private persistent policy store; global defaults and sparse per-plugin overrides |
 
 The application owns all stores and their validation. Plugin manifests declare metadata and schemas; they are not storage locations and do not grant runtime authority. Plugin code cannot choose persistence paths or access these stores directly.
 
@@ -1150,7 +1150,7 @@ The current enforced plugin runtime is Linux-only and depends on the Bubblewrap-
 
 Package signing, publisher identity verification, provenance, online distribution/catalogue trust, and automatic update trust are deferred. The initial local package workflow validates package structure and contents but does not establish who authored a package or whether its publisher is trusted. A future distribution system must define those trust decisions explicitly rather than treating successful ZIP/manifest validation as provenance.
 
-Persistent user-configurable sandbox policy overrides are also unfinished. Until those controls and their enforcement are implemented and accepted, the application must not imply that users can configure arbitrary per-plugin security policies. Full operation cancellation/Force Quit, Windows sandbox enforcement, and real delegated-cgroup acceptance remain open as described elsewhere.
+Persistent user-configurable sandbox policy controls for package-level plugin runtimes are implemented and user-validated. Global defaults and sparse per-plugin overrides are stored separately from plugin-authored configuration and are enforced on the next package-runtime start. Integration and Managed Service processes retain their independent policies and are outside this settings system. Full operation cancellation/Force Quit, Windows sandbox enforcement, and real delegated-cgroup acceptance remain open as described elsewhere.
 
 ### 15.5 Explicit non-goals
 
