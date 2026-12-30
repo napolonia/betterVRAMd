@@ -7,9 +7,11 @@ Plugin, Integration, or Managed Service runtimes.
 from __future__ import annotations
 
 import argparse
+import base64
 import http.client
 from dataclasses import asdict, is_dataclass
 import json
+import sys
 from pathlib import Path
 import urllib.error
 import urllib.request
@@ -30,6 +32,183 @@ from vramd.plugins.package_builder import build_package
 
 class ToolboxRuntimeStatusUnavailable(RuntimeError):
     """The active application API cannot provide authoritative runtime state."""
+
+
+class ToolboxAPIClient(ToolboxRuntimeStatusClient):
+    """Invoke application-owned Toolbox operations through the active API."""
+
+    MAX_PACKAGE_BYTES = 16 * 1024 * 1024
+
+    def _request_headers(self, accept: str) -> dict[str, str]:
+        headers = {
+            "Accept": accept,
+            "Content-Type": "application/json",
+        }
+        if bool(getattr(self.config, "api_authentication", False)):
+            token_path = getattr(self.config, "api_api_key_file", None)
+            if token_path is None:
+                raise ToolboxRuntimeStatusUnavailable(
+                    "API authentication is enabled but no API key file is configured"
+                )
+            try:
+                token = Path(token_path).expanduser().read_text(encoding="utf-8").strip()
+            except OSError as exc:
+                raise ToolboxRuntimeStatusUnavailable(
+                    "the configured API key file could not be read"
+                ) from exc
+            if not token:
+                raise ToolboxRuntimeStatusUnavailable(
+                    "the configured API key file is empty"
+                )
+            headers["Authorization"] = f"Bearer {token}"
+        return headers
+
+    def install_package(
+        self,
+        package_path: Path,
+        *,
+        progress_callback=None,
+    ) -> dict:
+        if not bool(getattr(self.config, "api_enabled", False)):
+            raise ToolboxRuntimeStatusUnavailable(
+                "the HTTP API is disabled in application configuration"
+            )
+        try:
+            package_size = package_path.stat().st_size
+        except OSError as exc:
+            raise ValueError(f"Unable to read package file '{package_path}': {exc}") from exc
+        if package_size < 1:
+            raise ValueError("Plugin package file is empty.")
+        if package_size > self.MAX_PACKAGE_BYTES:
+            raise ValueError("Plugin package exceeds the API's 16 MiB upload limit.")
+        try:
+            package_bytes = package_path.read_bytes()
+        except OSError as exc:
+            raise ValueError(f"Unable to read package file '{package_path}': {exc}") from exc
+        if len(package_bytes) != package_size:
+            raise ValueError("Plugin package changed while it was being read.")
+        payload = json.dumps({
+            "package_base64": base64.b64encode(package_bytes).decode("ascii")
+        }, separators=(",", ":")).encode("utf-8")
+        if len(payload) > 24 * 1024 * 1024:
+            raise ValueError("Encoded plugin package exceeds the API request-body limit.")
+
+        url = self._api_url("/v1/plugins/install/stream")
+        request = urllib.request.Request(
+            url,
+            data=payload,
+            headers=self._request_headers("text/event-stream"),
+            method="POST",
+        )
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        try:
+            response = opener.open(request, timeout=120.0)
+        except urllib.error.HTTPError as exc:
+            detail = self._read_api_error(exc)
+            raise ToolboxRuntimeStatusUnavailable(detail) from exc
+        except (urllib.error.URLError, http.client.HTTPException, TimeoutError, OSError) as exc:
+            raise ToolboxRuntimeStatusUnavailable(
+                "the configured API endpoint could not complete the installation request"
+            ) from exc
+
+        try:
+            content_type = response.headers.get("Content-Type", "")
+            if not content_type.lower().startswith("text/event-stream"):
+                raise ToolboxRuntimeStatusUnavailable(
+                    "the API did not return an installation progress stream"
+                )
+            event_name = None
+            data_lines: list[str] = []
+            while True:
+                raw_line = response.readline()
+                if not raw_line:
+                    break
+                try:
+                    line = raw_line.decode("utf-8").rstrip("\r\n")
+                except UnicodeDecodeError as exc:
+                    raise ToolboxRuntimeStatusUnavailable(
+                        "the installation stream contained invalid UTF-8"
+                    ) from exc
+                if not line:
+                    if event_name is not None:
+                        event_data = self._decode_install_event(event_name, data_lines)
+                        if event_name == "progress":
+                            message = event_data.get("message")
+                            if isinstance(message, str) and progress_callback is not None:
+                                progress_callback(message)
+                        elif event_name == "error":
+                            message = event_data.get("message")
+                            raise ToolboxRuntimeStatusUnavailable(
+                                message if isinstance(message, str) and message
+                                else "Plugin installation failed."
+                            )
+                        elif event_name == "complete":
+                            result = event_data.get("data")
+                            if not isinstance(result, dict):
+                                raise ToolboxRuntimeStatusUnavailable(
+                                    "The installation stream completed without a valid result."
+                                )
+                            return result
+                    event_name = None
+                    data_lines = []
+                    continue
+                if line.startswith(":"):
+                    continue
+                field, separator, value = line.partition(":")
+                if not separator:
+                    value = ""
+                elif value.startswith(" "):
+                    value = value[1:]
+                if field == "event":
+                    event_name = value
+                elif field == "data":
+                    data_lines.append(value)
+
+            raise ToolboxRuntimeStatusUnavailable(
+                "The installation stream ended before completion was confirmed."
+            )
+        finally:
+            response.close()
+
+    def _api_url(self, path: str) -> str:
+        host = str(getattr(self.config, "api_host", "127.0.0.1") or "127.0.0.1")
+        if host in {"0.0.0.0", ""}:
+            host = "127.0.0.1"
+        elif host == "::":
+            host = "::1"
+        authority = f"[{host}]" if ":" in host and not host.startswith("[") else host
+        port = int(getattr(self.config, "api_port", 8765))
+        return f"http://{authority}:{port}{path}"
+
+    @staticmethod
+    def _decode_install_event(event_name: str, data_lines: list[str]) -> dict:
+        if not data_lines:
+            raise ToolboxRuntimeStatusUnavailable(
+                f"The installation stream's {event_name} event had no data."
+            )
+        try:
+            data = json.loads("\n".join(data_lines))
+        except json.JSONDecodeError as exc:
+            raise ToolboxRuntimeStatusUnavailable(
+                "The installation stream contained invalid event data."
+            ) from exc
+        if not isinstance(data, dict):
+            raise ToolboxRuntimeStatusUnavailable(
+                "The installation stream contained an invalid event."
+            )
+        return data
+
+    @staticmethod
+    def _read_api_error(response) -> str:
+        try:
+            payload = json.loads(response.read().decode("utf-8"))
+            error = payload.get("error", {}) if isinstance(payload, dict) else {}
+            message = error.get("message") if isinstance(error, dict) else None
+            if isinstance(message, str) and message:
+                return message
+        except (UnicodeDecodeError, json.JSONDecodeError, OSError):
+            pass
+        return f"The API rejected the installation request (HTTP {response.code})."
 
 
 class ToolboxRuntimeStatusClient:
