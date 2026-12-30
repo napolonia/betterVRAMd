@@ -5118,6 +5118,42 @@ def test_plugin_operation_cancel_api_requires_exact_active_conversation_event(ap
     assert error["error"]["code"] == "tool_operation_not_active"
 
 
+def test_force_quit_terminal_event_is_interrupted_after_execution_stops(api_server, tmp_path, monkeypatch):
+    from vramd.db import ConversationDatabase
+    from vramd.plugins.action_authorization import ActionExecutionContext
+
+    manager, api, _base = api_server
+    database = ConversationDatabase(tmp_path / "force-quit-terminal.sqlite3")
+    manager.conversation_database = database
+    conversation = database.create_conversation("Force quit terminal outcome")
+    api.plugin_tool_availability.require_available = lambda *_args: None
+
+    class Authorization:
+        def invoke(self, runtime, *_args, **_kwargs):
+            return runtime.invoke_action()
+
+    api.plugin_action_authorization = Authorization()
+
+    def force_quit_dispatch(*_args, operation_id=None, **_kwargs):
+        api._force_quit_requested_tool_events.add(operation_id)
+        raise RuntimeError("The execution process was force-quit.")
+
+    monkeypatch.setattr(api, "_invoke_declared_tool_action", force_quit_dispatch)
+
+    with pytest.raises(RuntimeError, match="force-quit"):
+        api.invoke_plugin_action(
+            "sample.plugin",
+            "sample_tool",
+            "read",
+            {"path": "README.md"},
+            ActionExecutionContext("chat", conversation["id"], True, True),
+        )
+
+    event = database.list_tool_events(conversation["id"])[0]
+    assert event["status"] == "interrupted"
+    assert event["error"]["code"] == "user_force_quit"
+
+
 def test_plugin_operation_force_quit_api_requires_exact_active_conversation_event(api_server, tmp_path):
     from vramd.db import ConversationDatabase
 
