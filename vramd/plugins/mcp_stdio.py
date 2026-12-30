@@ -105,7 +105,8 @@ class MCPStdioClient:
                 cursor = next_cursor
 
     def call_tool(
-        self, name: str, arguments: dict[str, Any], *, operation_id: str | None = None
+        self, name: str, arguments: dict[str, Any], *, operation_id: str | None = None,
+        on_started: Any = None,
     ) -> dict[str, Any]:
         """Invoke one named MCP tool and correlate it with its Tool event."""
         with self._state_lock:
@@ -127,6 +128,7 @@ class MCPStdioClient:
             result = self._request(
                 "tools/call",
                 {"name": name, "arguments": arguments},
+                on_started=on_started,
             )
             if not isinstance(result, dict):
                 raise MCPStdioError("MCP tools/call result must be an object.")
@@ -178,7 +180,7 @@ class MCPStdioClient:
         if not self._initialized:
             raise MCPStdioError("MCP client must initialize before sending requests.")
 
-    def _request(self, method: str, params: dict[str, Any]) -> Any:
+    def _request(self, method: str, params: dict[str, Any], *, on_started: Any = None) -> Any:
         with self._request_lock:
             with self._state_lock:
                 request_id = self._next_request_id
@@ -191,6 +193,10 @@ class MCPStdioClient:
                     "method": method,
                     "params": params,
                 })
+                if on_started is not None:
+                    if not callable(on_started):
+                        raise TypeError("on_started must be callable.")
+                    on_started()
                 while True:
                     message = self._read()
                     if "method" in message:
