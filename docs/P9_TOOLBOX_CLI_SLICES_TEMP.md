@@ -185,14 +185,60 @@ Excluded:
 **Acceptance:** complete. The CLI inspects installed packages, declared component dependencies, configured Integration instances, and persisted Toolbox settings without changing preferences or starting runtimes. Live runtime/readiness is obtained from the active application runtime through its existing API; when unavailable, it is explicitly shown as unknown. No second runtime owner is created.
 
 ### P9.2 — Package build, inspection, and Manage lifecycle
+<badge color="info">IN PROGRESS · SLICED</badge>
+
+P9.2 is split so the read-only package tooling can be validated independently from application-owned mutations.
+
+#### P9.2.1 — Package inspection and build command compatibility
+<badge color="warning">IN PROGRESS</badge>
+
+- Preserve the exact legacy `vramd toolbox package SOURCE_DIR --output FILE [--force]` syntax.
+- Add explicit `vramd toolbox package build SOURCE_DIR --output FILE [--force]` as an equivalent spelling.
+- Add read-only `vramd toolbox package inspect PACKAGE_FILE` using `inspect_package`.
+- Inspection reports validated package identity, version, declared components/dependencies and archive file inventory. It must not extract files or execute package code.
+- Add parser, compatibility, valid-inspection and invalid-package tests.
+
+**Acceptance:** both build spellings remain functional and package inspection is read-only, deterministic and uses the same validator as installation.
+
+#### P9.2.2 — Manage install
 <badge color="warning">NOT STARTED</badge>
 
-- Preserve `vramd toolbox package SOURCE_DIR --output FILE [--force]`; add read-only `package inspect PACKAGE_FILE`.
-- Implement Manage install, update, uninstall, package Start/Stop, and dependent-component Force Shutdown through the existing transaction/runtime services.
-- Preserve uninstall Keep data/Delete data choice and require explicit confirmation for destructive uninstall and Force Shutdown. Provide a deliberate non-interactive confirmation flag only where safe.
-- Surface operation progress, completion, cleanup-pending states, and errors without claiming success before the service confirms it.
+- Add `vramd toolbox manage install PACKAGE_FILE`.
+- Send the package to the already-running application API's existing `POST /v1/plugins/install/stream` endpoint. Do not duplicate installation planning, provider resolution, transactions, registry mutation or runtime ownership in the CLI.
+- Consume progress/error/complete SSE events and report success only after the explicit complete event. A disconnected/incomplete stream must not be reported as success.
+- Keep package size limits and API authentication behavior consistent with the server.
 
-**Acceptance:** package operations have the same validation, transaction, runtime, lease, rollback, and cleanup behavior as WebUI operations.
+**Acceptance:** CLI installation has the same plan, dependency, provider, transaction, rollback and cleanup behavior as WebUI installation, with truthful progress and terminal status.
+
+#### P9.2.3 — Manage update and uninstall
+<badge color="warning">NOT STARTED</badge>
+
+- Add `manage update PLUGIN PACKAGE_FILE` through the existing API `PUT /v1/plugins/{plugin_id}/package` operation.
+- Add `manage uninstall PLUGIN [--keep-data | --delete-data]` through the existing API `DELETE /v1/plugins/{plugin_id}` operation.
+- Preserve API-side runtime mutation guards, Integration mutation barriers, dependency/provider ownership planning, leases, rollback, credentials/configuration retention/deletion and cleanup-pending outcomes.
+- Require explicit interactive confirmation for uninstall. `--delete-data` is destructive and must never silently default; non-interactive execution must fail closed unless a deliberate confirmation flag is supplied.
+- Show cleanup-pending distinctly; do not claim all cleanup completed when the API reports pending work.
+
+**Acceptance:** package replacement/removal uses the exact existing application-owned transaction and cleanup paths.
+
+#### P9.2.4 — Manage runtime lifecycle
+<badge color="warning">NOT STARTED</badge>
+
+- Add `manage start PLUGIN`, `manage stop PLUGIN`, and `manage force-shutdown PLUGIN` through the active API's existing POST endpoints.
+- Start/Stop remain package-level and preserve full Tool → Integration → Service dependency handling and global Integration selection semantics.
+- Force Shutdown requires explicit danger confirmation and preserves the existing dependent-operation interruption, process-sharing safety and dependent Integration cleanup guarantees.
+- Report API errors and returned operation details; never treat an accepted request as success before a successful response.
+
+**Acceptance:** lifecycle operations remain owned by the active API and match WebUI semantics, including safe failure and blocker reporting.
+
+#### P9.2.5 — Integrated package lifecycle acceptance
+<badge color="warning">NOT STARTED</badge>
+
+- Add focused CLI tests for command parsing, API request method/path/payload, confirmations, SSE completion/error handling, and cleanup-pending output.
+- Extend API integration tests only where CLI adapter behavior exposes a missing contract; do not fork API lifecycle behavior.
+- User validates package build/inspect and the Manage install/update/uninstall/start/stop/Force Shutdown flows with suitable test packages.
+
+**Acceptance:** all P9.2 commands are covered and user-validated without bypassing existing API/domain safeguards.
 
 ### P9.3 — Integration connection/instance management
 <badge color="warning">NOT STARTED</badge>
