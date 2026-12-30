@@ -24,6 +24,7 @@ from vramd.plugins.registry import PluginRegistry
 from vramd.plugins.sandbox_policy_store import SandboxPolicyStore
 from vramd.plugins.tool_availability import ToolAvailabilityStore
 from vramd.plugins.tool_summary_preferences import ToolSummaryPreferenceStore
+from vramd.plugins.package import inspect_package
 from vramd.plugins.package_builder import build_package
 
 
@@ -273,16 +274,16 @@ def register_commands(subparsers) -> None:
 
     package = commands.add_parser(
         "package",
-        help="Build a validated .bvrplugin from a package source directory.",
+        help="Build or inspect a .bvrplugin package.",
         description=(
-            "Package a directory containing manifest.json and its declared payload files. "
-            "The command validates the finished archive using the same inspection contract "
-            "used by Toolbox installation; it never executes package code or setup hooks."
+            "Build a package from a source directory or inspect an existing archive. "
+            "Inspection validates the archive without extracting files or executing package code."
         ),
         epilog=(
-            "Example:\n"
-            "  vramd toolbox package ./packages/web-search --output ./dist/web-search.bvrplugin\n"
-            "  vramd toolbox package ./packages/web-search --output ./dist/web-search.bvrplugin --force\n"
+            "Examples:\\n"
+            "  vramd toolbox package ./packages/web-search --output ./dist/web-search.bvrplugin\\n"
+            "  vramd toolbox package build ./packages/web-search --output ./dist/web-search.bvrplugin\\n"
+            "  vramd toolbox package inspect ./dist/web-search.bvrplugin\\n"
             "Integration wheel SHA-256 digests may be omitted from source manifest wheel records; "
             "the builder calculates them from the included wheel files."
         ),
@@ -290,13 +291,16 @@ def register_commands(subparsers) -> None:
     )
     package.add_argument(
         "source",
-        type=Path,
-        metavar="SOURCE_DIR",
-        help="Package source directory containing a root manifest.json.",
+        metavar="SOURCE_DIR|build|inspect",
+        help="Legacy build source directory, or the explicit 'build'/'inspect' action.",
     )
     package.add_argument(
-        "--output", "-o", type=Path, required=True, metavar="FILE",
-        help="Destination .bvrplugin file; its parent directory must already exist.",
+        "package_path", nargs="?", type=Path, metavar="SOURCE_DIR_OR_PACKAGE_FILE",
+        help="Source directory for 'build', or archive path for 'inspect'.",
+    )
+    package.add_argument(
+        "--output", "-o", type=Path, metavar="FILE",
+        help="Destination .bvrplugin file for package building; its parent directory must exist.",
     )
     package.add_argument("--force", action="store_true", help="Replace an existing output package.")
     package.set_defaults(handler=handle_package, requires_manager=False)
@@ -341,18 +345,82 @@ def _plugin_name(plugin) -> str:
 
 
 def handle_package(args: argparse.Namespace) -> int:
+    action = args.source
+    if action == "inspect":
+        if args.package_path is None:
+            raise ValueError("Package inspection requires PACKAGE_FILE.")
+        if args.output is not None or getattr(args, "force", False):
+            raise ValueError("'--output' and '--force' are valid only when building a package.")
+        return handle_package_inspect(args.package_path)
+
+    if action == "build":
+        if args.package_path is None:
+            raise ValueError("Package building requires SOURCE_DIR after 'build'.")
+        source = args.package_path
+    else:
+        if args.package_path is not None:
+            raise ValueError(
+                "Unexpected second path. Use 'package inspect PACKAGE_FILE' or "
+                "'package build SOURCE_DIR'."
+            )
+        source = Path(action)
+
+    if args.output is None:
+        raise ValueError("Package building requires --output FILE.")
     result = build_package(
-        args.source,
+        source,
         args.output,
         overwrite=getattr(args, "force", False),
     )
     print(
-        f"Built {result.path}\n"
-        f"  Plugin: {result.plugin_id}\n"
-        f"  Version: {result.version}\n"
-        f"  Files: {result.file_count}\n"
+        f"Built {result.path}\\n"
+        f"  Plugin: {result.plugin_id}\\n"
+        f"  Version: {result.version}\\n"
+        f"  Files: {result.file_count}\\n"
         f"  Archive: {result.archive_size} bytes"
     )
+    return 0
+
+
+def handle_package_inspect(package_path: Path) -> int:
+    inspection = inspect_package(package_path)
+    manifest = inspection.manifest
+    plugin = manifest.get("plugin", {})
+    plugin_id = plugin.get("id", "unknown") if isinstance(plugin, dict) else "unknown"
+    plugin_name = plugin.get("name", plugin_id) if isinstance(plugin, dict) else plugin_id
+    version = plugin.get("version", "unknown") if isinstance(plugin, dict) else "unknown"
+
+    print(f"Package: {package_path}")
+    print(f"Plugin: {plugin_name} ({plugin_id})")
+    print(f"Version: {version}")
+    print(f"Manifest version: {manifest.get('manifest_version', 'unknown')}")
+    components = manifest.get("components", [])
+    print("Components:")
+    if not isinstance(components, list) or not components:
+        print("  None")
+    else:
+        for component in components:
+            if not isinstance(component, dict):
+                continue
+            component_id = component.get("id", "unknown")
+            print(
+                f"  {component.get('name', component_id)} "
+                f"({component_id}) [{component.get('type', 'unknown')}]"
+            )
+            dependencies = component.get("dependencies", [])
+            if isinstance(dependencies, list) and dependencies:
+                for dependency in dependencies:
+                    if isinstance(dependency, dict):
+                        print(
+                            "    depends on "
+                            f"{dependency.get('plugin_id', '?')}/{dependency.get('component_id', '?')}"
+                        )
+            else:
+                print("    Depends on: none")
+    print(f"Files ({len(inspection.files)}):")
+    for item in inspection.files:
+        print(f"  {item.path} ({item.size} bytes)")
+    print("Inspection: valid; no files extracted and no package code executed.")
     return 0
 
 
