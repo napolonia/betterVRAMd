@@ -2157,6 +2157,44 @@ class BetterVRAMdAPI:
             policy=policy,
         )
 
+    def list_plugin_tools(self, conversation_id: str | None = None) -> list[dict[str, Any]]:
+        """Return the installed Tool inventory with live selection and readiness state.
+
+        This application-owned inventory is shared by the HTTP API and CLI. A
+        CLI session may supply an ephemeral scope ID; unlike the HTTP route,
+        this method does not require that scope to be a persisted conversation.
+        """
+        discovery = discover_installed_plugins(self.plugin_registry, self.plugin_root)
+        tools: list[dict[str, Any]] = []
+        for installed in discovery.plugins:
+            if installed.status != "installed" or not isinstance(installed.manifest, dict):
+                continue
+            for component in installed.manifest.get("components", []):
+                if not isinstance(component, dict) or component.get("type") != "tool":
+                    continue
+                try:
+                    state = self.plugin_tool_availability.review(
+                        installed.entry.plugin_id, component.get("id"), conversation_id
+                    )
+                except ActionAuthorizationError:
+                    continue
+                summary_default = component.get("summary_enabled", False) is True
+                summary_override = self.plugin_tool_summary_preferences.get_override(
+                    installed.entry.plugin_id, component.get("id")
+                )
+                state.update({
+                    "name": component.get("name", component.get("id")),
+                    "plugin_name": installed.manifest.get("plugin", {}).get("name", installed.entry.plugin_id),
+                    "runtime_required": isinstance(installed.manifest.get("runtime"), Mapping),
+                    "summary_enabled_default": summary_default,
+                    "summary_enabled_override": summary_override,
+                    "summary_enabled": (
+                        summary_default if summary_override is None else summary_override
+                    ),
+                })
+                tools.append(state)
+        return tools
+
     def _resolve_installed_plugin_manifest(self, plugin_id: str) -> dict[str, Any]:
         """Resolve authorization declarations only from the installed registry."""
         try:
@@ -9537,37 +9575,9 @@ class BetterVRAMdAPI:
                         except ConversationNotFoundError as exc:
                             raise ApiRequestError(404, "Conversation not found.") from exc
                     try:
-                        discovery = discover_installed_plugins(owner.plugin_registry, owner.plugin_root)
+                        tools = owner.list_plugin_tools(conversation_id)
                     except (PluginRegistryError, PluginDiscoveryError) as exc:
                         raise ApiRequestError(500, "Installed plugin inventory is unavailable.", "plugin_discovery_failed") from exc
-                    tools = []
-                    for installed in discovery.plugins:
-                        if installed.status != "installed" or not isinstance(installed.manifest, dict):
-                            continue
-                        for component in installed.manifest.get("components", []):
-                            if not isinstance(component, dict) or component.get("type") != "tool":
-                                continue
-                            try:
-                                state = owner.plugin_tool_availability.review(
-                                    installed.entry.plugin_id, component.get("id"), conversation_id
-                                )
-                            except ActionAuthorizationError:
-                                continue
-                            summary_default = component.get("summary_enabled", False) is True
-                            summary_override = owner.plugin_tool_summary_preferences.get_override(
-                                installed.entry.plugin_id, component.get("id")
-                            )
-                            state.update({
-                                "name": component.get("name", component.get("id")),
-                                "plugin_name": installed.manifest.get("plugin", {}).get("name", installed.entry.plugin_id),
-                                "runtime_required": isinstance(installed.manifest.get("runtime"), Mapping),
-                                "summary_enabled_default": summary_default,
-                                "summary_enabled_override": summary_override,
-                                "summary_enabled": (
-                                    summary_default if summary_override is None else summary_override
-                                ),
-                            })
-                            tools.append(state)
                     return {"data": tools}
                 if path == "/v1/plugins/sandbox-policy":
                     try:
