@@ -3314,6 +3314,7 @@ class BetterVRAMdAPI:
     def _register_tool_operation(
         self, operation_id: str, conversation_id: str, plugin_id: str,
         component_id: str, action_id: str, cancel: Any, force_quit: Any = None,
+        request_id: str | int | None = None, tool_call_id: str | None = None,
     ) -> None:
         """Register trusted control callbacks for one executing durable Tool event."""
         lock = getattr(self, "_tool_operations_lock", None)
@@ -3329,8 +3330,15 @@ class BetterVRAMdAPI:
                     "Tool operation identity is already active.",
                     code="tool_operation_conflict",
                 )
+            if len(self._active_tool_operations) >= 128:
+                raise ActionAuthorizationError(
+                    "Too many Tool operations are active for operation controls.",
+                    code="tool_operation_capacity_reached",
+                )
             self._active_tool_operations[operation_id] = {
                 "conversation_id": conversation_id,
+                "request_id": str(request_id) if request_id is not None else None,
+                "tool_call_id": tool_call_id,
                 "plugin_id": plugin_id,
                 "component_id": component_id,
                 "action_id": action_id,
@@ -3385,6 +3393,10 @@ class BetterVRAMdAPI:
                 or active.get("plugin_id") != event.get("plugin_id")
                 or active.get("component_id") != event.get("component_id")
                 or active.get("action_id") != event.get("action_id")
+                or active.get("request_id") != (
+                    str(event.get("request_id")) if event.get("request_id") is not None else None
+                )
+                or active.get("tool_call_id") != event.get("tool_call_id")
             ):
                 raise ActionAuthorizationError(
                     "Tool operation is no longer active.",
@@ -3516,6 +3528,8 @@ class BetterVRAMdAPI:
         *,
         conversation_id: str | None = None,
         operation_id: str | None = None,
+        request_id: str | int | None = None,
+        tool_call_id: str | None = None,
     ) -> dict[str, Any]:
         """Dispatch a declared Tool action to its native host or MCP Integration."""
         manifest = self._resolve_installed_plugin_manifest(plugin_id)
@@ -3549,6 +3563,8 @@ class BetterVRAMdAPI:
                 operation_id, conversation_id or "", plugin_id, component_id, action_id,
                 lambda: self.plugin_runtime_service.cancel_action(plugin_id, operation_id),
                 lambda: self.plugin_runtime_service.force_quit(plugin_id, operation_id),
+                request_id=request_id,
+                tool_call_id=tool_call_id,
             )
             try:
                 return self.plugin_runtime_service.invoke_action(
@@ -3626,6 +3642,8 @@ class BetterVRAMdAPI:
                         operation_id, conversation_id or "", plugin_id, component_id, action_id,
                         lambda: self.integration_connections.cancel_tool(operation_id),
                         lambda: self.integration_connections.force_quit_tool(operation_id),
+                        request_id=request_id,
+                        tool_call_id=tool_call_id,
                     )
                 try:
                     result = adapter_registry.invoke(
@@ -3786,6 +3804,8 @@ class BetterVRAMdAPI:
                         plugin_id, component_id, action_id, arguments,
                         conversation_id=context.scope_id,
                         operation_id=event_id,
+                        request_id=request_id,
+                        tool_call_id=tool_call_id,
                     )
                 except Exception as exc:
                     code = getattr(exc, "code", None)
