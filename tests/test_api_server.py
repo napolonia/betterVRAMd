@@ -5081,6 +5081,42 @@ def test_plugin_operation_cancel_api_requires_exact_active_conversation_event(ap
     assert error["error"]["code"] == "tool_operation_not_active"
 
 
+def test_plugin_operation_force_quit_api_requires_exact_active_conversation_event(api_server, tmp_path):
+    from vramd.db import ConversationDatabase
+
+    manager, api, base = api_server
+    manager.conversation_database = ConversationDatabase(tmp_path / "force-quit-events.sqlite3")
+    conversation = manager.conversation_database.create_conversation("Force quit Tool")
+    event = manager.conversation_database.create_tool_event(
+        conversation["id"],
+        "sample.plugin",
+        "sample_tool",
+        "read",
+        arguments={"path": "README.md"},
+        status="running",
+    )
+    requested = []
+    api._register_tool_operation(
+        event["id"], conversation["id"], "sample.plugin", "sample_tool", "read",
+        lambda: None,
+        lambda: requested.append(event["id"]),
+    )
+
+    status, result = request_json(
+        base + "/v1/plugins/operations/force-quit",
+        method="POST",
+        payload={
+            "conversation_id": conversation["id"],
+            "tool_event_id": event["id"],
+        },
+    )
+
+    assert status == 200
+    assert result["data"]["force_quit"] is True
+    assert requested == [event["id"]]
+    assert manager.conversation_database.get_tool_event(event["id"])["status"] == "running"
+
+
 def test_plugin_approval_resolution_rejects_client_action_overrides(api_server):
     _, _, base = api_server
     status, error = request_json(
