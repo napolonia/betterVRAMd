@@ -11,7 +11,7 @@ import threading
 from typing import Any, Callable
 
 from .integration_process import IntegrationProcess
-from .mcp_stdio import MCPStdioClient, MCPStdioError
+from .mcp_stdio import MCPStdioClient, MCPStdioError, MCPRequestCancelledError
 from .config_schema import ConfigSchemaError, validate_integration_config
 from .components import ComponentRef
 from .integrations import IntegrationInstanceRef, IntegrationInUseError, IntegrationUsageTracker
@@ -19,6 +19,10 @@ from .integrations import IntegrationInstanceRef, IntegrationInUseError, Integra
 
 class IntegrationConnectionError(RuntimeError):
     """An Integration could not be connected or invoked."""
+
+    def __init__(self, message: str, *, code: str = "integration_invocation_failed") -> None:
+        super().__init__(message)
+        self.code = code
 
 
 class IntegrationConnection:
@@ -106,6 +110,11 @@ class IntegrationConnection:
                 if operation_id is None:
                     return self.client.call_tool(name, arguments)
                 return self.client.call_tool(name, arguments, operation_id=operation_id)
+            except MCPRequestCancelledError as exc:
+                raise IntegrationConnectionError(
+                    "The Integration Tool operation was cancelled by the MCP server.",
+                    code="tool_operation_cancelled",
+                ) from exc
             except MCPStdioError as exc:
                 detail = str(exc).strip() or "The MCP server returned no error detail."
                 raise IntegrationConnectionError(
