@@ -110,6 +110,9 @@ def _read_exact(stream: BinaryIO, size: int) -> bytes:
 
 def validate_request(message: dict[str, Any]) -> dict[str, Any]:
     """Validate the stable request envelope before dispatch."""
+    if not isinstance(message, dict):
+        raise RuntimeOwnerProtocolError("Runtime-owner request must be a JSON object.")
+    _validate_json_value(message)
     if set(message) != {"version", "request_id", "operation", "payload"}:
         raise RuntimeOwnerProtocolError("Runtime-owner request envelope has unexpected or missing fields.")
     if type(message.get("version")) is not int or message.get("version") != RUNTIME_OWNER_PROTOCOL_VERSION:
@@ -128,6 +131,9 @@ def validate_request(message: dict[str, Any]) -> dict[str, Any]:
 
 def validate_response(message: dict[str, Any]) -> dict[str, Any]:
     """Validate the stable response envelope returned by the owner."""
+    if not isinstance(message, dict):
+        raise RuntimeOwnerProtocolError("Runtime-owner response must be a JSON object.")
+    _validate_json_value(message)
     if set(message) != {"version", "request_id", "ok", "result", "error"}:
         raise RuntimeOwnerProtocolError("Runtime-owner response envelope has unexpected or missing fields.")
     if message.get("version") != RUNTIME_OWNER_PROTOCOL_VERSION:
