@@ -3286,21 +3286,29 @@ class BetterVRAMdAPI:
         arguments: dict[str, Any],
         tool_component: dict[str, Any],
         settings: dict[str, Any],
+        action: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
-        """Apply configured defaults only where the model omitted an argument."""
-        schema = tool_component.get("config_schema")
-        properties = schema.get("properties", {}) if isinstance(schema, dict) else {}
+        """Apply configured defaults for omitted or invalid model arguments."""
+        config_schema = tool_component.get("config_schema")
+        config_properties = (
+            config_schema.get("properties", {})
+            if isinstance(config_schema, dict) else {}
+        )
+        action_schema = action.get("input_schema") if isinstance(action, dict) else None
+        action_properties = (
+            action_schema.get("properties", {})
+            if isinstance(action_schema, dict) else {}
+        )
         resolved = dict(arguments)
-        if not isinstance(properties, dict):
+        if not isinstance(config_properties, dict):
             return resolved
-        for setting_key, property_schema in properties.items():
+        for setting_key, property_schema in config_properties.items():
             if not isinstance(property_schema, dict):
                 continue
             argument_name = property_schema.get("x-bettervramd-action-argument")
             if (
                 not isinstance(argument_name, str)
                 or not argument_name
-                or argument_name in resolved
                 or setting_key not in settings
             ):
                 continue
@@ -3309,8 +3317,33 @@ class BetterVRAMdAPI:
             if transform == "string-array":
                 value = [value]
             elif transform == "omit-any-time" and value == "Any time":
-                continue
-            resolved[argument_name] = value
+                value = None
+
+            # Model-generated values take precedence only when they satisfy the
+            # declared action schema. Invalid values fall back to the user's
+            # configured Tool setting rather than reaching the MCP server.
+            if argument_name in resolved:
+                argument_schema = action_properties.get(argument_name)
+                if not isinstance(argument_schema, dict):
+                    continue
+                try:
+                    validate_integration_config(
+                        {
+                            "type": "object",
+                            "properties": {argument_name: argument_schema},
+                            "required": [argument_name],
+                            "additionalProperties": False,
+                        },
+                        {argument_name: resolved[argument_name]},
+                    )
+                    continue
+                except ConfigSchemaError:
+                    pass
+
+            if value is None:
+                resolved.pop(argument_name, None)
+            else:
+                resolved[argument_name] = value
         return resolved
 
     def _register_tool_activity_callback(
@@ -3629,7 +3662,7 @@ class BetterVRAMdAPI:
             )
 
         settings = self._resolve_tool_component_settings(plugin_id, tool_component)
-        arguments = self._apply_tool_component_settings(arguments, tool_component, settings)
+        arguments = self._apply_tool_component_settings(arguments, tool_component, settings, action)
 
         integration = action.get("integration")
         if integration is None:
