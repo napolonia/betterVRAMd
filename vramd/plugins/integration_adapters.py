@@ -146,6 +146,7 @@ class MCPStdioIntegrationAdapter:
         instance_ref: IntegrationInstanceRef | None,
         config: dict[str, Any],
         config_fingerprint: str,
+        operation_id: str | None = None,
     ) -> dict[str, Any]:
         return self._connections.call_tool(
             plugin_id,
