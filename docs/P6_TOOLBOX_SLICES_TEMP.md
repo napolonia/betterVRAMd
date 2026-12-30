@@ -358,7 +358,7 @@ node --test tests/test_toolbox_navigation.js
 ## Workstream C: Operations and CLI parity
 
 ### Slice C1: Operation cancellation and Force Quit
-<badge>IN PROGRESS</badge>
+<badge color="success">IMPLEMENTED · CLOSED · USER-ACCEPTED</badge>
 
 **Scope and ownership**
 - Controls target one durable Tool operation, identified by its application-generated `tool_event_id`. They do not cancel the entire inference request or logical Worker turn.
@@ -401,7 +401,8 @@ node --test tests/test_toolbox_navigation.js
 - Added focused tests for native/MCP request-start callbacks, MCP notification delivery/cancellation errors, Integration routing and Force Quit during Stop, native Force Quit during Stop, API conversation/event identity, durable cancelled/interrupted event outcomes, and WebUI control wiring. The first user-run batch exposed an incomplete `object.__new__` RPC test fixture and a slow Integration Stop-escalation test that unnecessarily used a real Bubblewrap process. Both were corrected with explicit lock initialization and deterministic synchronization fakes with bounded joins.
 - **User validation · 2026-12-30:** all nine focused Python modules passed: `382 passed in 263.32s`. This includes host, process connection, runtime service, MCP STDIO, Integration connections, managed Integration process, Integration adapters, Integration dispatch and API server. The complete JavaScript suite also passed: `187 passed`. Earlier isolated compatibility failures were resolved and included in the clean 382-test run.
 - **User validation · 2026-12-30:** complete Python regression suite passed: `3001 passed in 1230.35s` (20m 30s). The earlier focused 382-test run and complete 187-test JavaScript suite also remain green.
-- Still open in C1: live-browser review of Cancel/Force Quit (including escalation while component Stop waits), any race/cleanup fixes those checks expose, and permanent Toolbox documentation updates after acceptance.
+- **User acceptance · 2026-12-30:** live-browser review of the running-operation Cancel and confirmed Force Quit controls completed, including the escalation path while component Stop waits. The user accepted the behavior; no further C1 race/cleanup work remains open.
+- **Final regression validation · 2026-12-30:** complete Python suite passed: `3003 passed in 1020.15s` (17m). Complete JavaScript suite passed: `187 passed` (`node --test tests/*.js`). C1 is closed.
 
 **Recorded focused validation commands**
 ```bash
@@ -419,7 +420,7 @@ node --test tests/test_toolbox_navigation.js
 node --check vramd/web/app.js
 node --test tests/*.js
 ```
-Both commands passed in the user's 2026-12-30 validation run (382 Python tests; 187 JavaScript tests).
+The focused commands passed in the user's 2026-12-30 validation run (382 Python tests; 187 JavaScript tests). The final complete regression run passed 3,003 Python tests and 187 JavaScript tests.
 
 ### Slice C2: Dependent-component Force Shutdown
 <badge>NOT STARTED</badge>
@@ -505,6 +506,8 @@ Both commands passed in the user's 2026-12-30 validation run (382 Python tests; 
 - VRAM-intensive Tool execution before Slice D1 is implemented and accepted.
 
 ## Session log
+
+- 2026-12-30: Closed P6 Slice C1 (operation cancellation and Force Quit) after user live-browser acceptance of operation Cancel/Force Quit, including escalation while component Stop waits. Final full regression validation: **3,003 Python tests passed in 1020.15s** and **187 JavaScript tests passed**. Permanent Toolbox architecture/implementation and development-status documentation reconciled. C2 component Force Shutdown and C3 interactive CLI Tool parity remain separate, not started.
 
 - 2026-12-29: Added generic confirmed deletion to Toolbox → Integrations for configured Integration connections. The UI calls the existing DELETE instance API, warns that saved configuration, global defaults, chat selections and chat-specific configuration overlays are removed, and reports backend refusal if the instance is in use. User live-validated deletion; focused API/configuration/availability tests passed **345/345**, Toolbox navigation tests passed **26/26**, and JavaScript syntax check passed. Commits: `e5121ea3` (UI), `0b940e08` (style), `7ed7b619` and `c67ff701` (UI regression tests), `6d363438` (pytest collection fix).
 
