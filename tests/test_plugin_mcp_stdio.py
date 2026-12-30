@@ -182,16 +182,21 @@ for line in sys.stdin:
         client = MCPStdioClient(process)
         client.initialize()
         result = []
+        started = []
         operation_id = "a" * 32
         thread = threading.Thread(
             target=lambda: result.append(
-                client.call_tool("web_search", {"query": "slow"}, operation_id=operation_id)
+                client.call_tool(
+                    "web_search", {"query": "slow"}, operation_id=operation_id,
+                    on_started=lambda: started.append(client.active_request_id),
+                )
             )
         )
         thread.start()
         deadline = time.monotonic() + 2
-        while client.active_request_id is None and time.monotonic() < deadline:
+        while not started and time.monotonic() < deadline:
             time.sleep(0.005)
+        assert started == [2]
         request_id = client.cancel_request(operation_id)
         thread.join(timeout=2)
         assert not thread.is_alive()
