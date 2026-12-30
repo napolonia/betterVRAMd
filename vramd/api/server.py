@@ -3362,13 +3362,25 @@ class BetterVRAMdAPI:
             "tool_event_id": tool_event_id,
         }
         if callable(callback):
-            callback(tool_event_id)
+            try:
+                callback(tool_event_id)
+            except Exception:
+                logger.exception(
+                    "Could not publish running Tool activity for event %s",
+                    tool_event_id,
+                )
             return
         if request_key.isdigit():
-            self._publish_stream_event(
-                int(request_key),
-                {"type": "delta", "channel": "tool_activity", "token": activity},
-            )
+            try:
+                self._publish_stream_event(
+                    int(request_key),
+                    {"type": "delta", "channel": "tool_activity", "token": activity},
+                )
+            except Exception:
+                logger.exception(
+                    "Could not publish resumed Tool activity for event %s",
+                    tool_event_id,
+                )
 
     def _register_tool_operation(
         self, operation_id: str, conversation_id: str, plugin_id: str,
