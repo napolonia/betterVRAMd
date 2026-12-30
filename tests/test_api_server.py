@@ -6521,6 +6521,9 @@ def test_api_startup_defers_credential_cleanup_when_secret_service_is_unavailabl
     assert installed["version"] == "2.0.0"
     replacement = api.plugin_root / "sample.plugin"
     assert (replacement / "payload" / "readme.txt").read_bytes() == b"Package payload"
+    # Simulate the old recovery bug, which removed this newly installed
+    # package's registry entry while leaving its package directory in place.
+    assert api.plugin_registry.unregister_installation("sample.plugin")
     with caplog.at_level("WARNING", logger="vramd.api.server"):
         api._recover_committed_plugin_removals()
     assert api.plugin_registry.get_entry("sample.plugin").plugin_version == "2.0.0"
