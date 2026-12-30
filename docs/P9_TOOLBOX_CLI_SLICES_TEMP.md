@@ -212,7 +212,7 @@ P9.2 is split so the read-only package tooling can be validated independently fr
 **Acceptance:** both build spellings remain functional and package inspection is read-only, deterministic and uses the same validator as installation.
 
 #### P9.2.2 — Manage install
-<badge color="info">IMPLEMENTATION IN PROGRESS</badge>
+<badge color="info">IMPLEMENTED · CLI TESTS USER-VALIDATED</badge>
 
 - Add `vramd toolbox manage install PACKAGE_FILE`.
 - Send the package to the already-running application API's existing `POST /v1/plugins/install/stream` endpoint. Do not duplicate installation planning, provider resolution, transactions, registry mutation or runtime ownership in the CLI.
@@ -223,7 +223,9 @@ P9.2 is split so the read-only package tooling can be validated independently fr
 - Added `manage install PACKAGE_FILE` and an API client that POSTs to the active application's installation SSE endpoint.
 - Client enforces the API's 16 MiB package limit, uses configured API authentication, bypasses environment proxies, and consumes progress/error/complete events.
 - Success is returned only after a valid `complete` event; stream termination without completion is an error.
-- Added focused tests for authenticated request construction, progress/result handling, incomplete streams, and CLI success output. User test validation is pending.
+- Added focused tests for authenticated request construction, progress/result handling, incomplete streams, and CLI success output.
+- User validation: `.venv/bin/python -m pytest tests/test_cli_toolbox_inventory.py tests/test_cli_toolbox_package.py` → **16 passed**. User also verified `vramd toolbox manage install --help` exposes the expected package argument and standard CLI flags.
+- End-to-end installation against a live API remains unverified because the user has no new Tool package to install. Do not ask the user to install an unwanted/new Tool just to complete this check; revisit with a suitable package when one is available.
 
 **Acceptance:** CLI installation has the same plan, dependency, provider, transaction, rollback and cleanup behavior as WebUI installation, with truthful progress and terminal status.
 
