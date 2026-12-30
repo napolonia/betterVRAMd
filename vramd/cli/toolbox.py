@@ -39,6 +39,9 @@ class ToolboxAPIClient:
 
     MAX_PACKAGE_BYTES = 16 * 1024 * 1024
 
+    def __init__(self, config) -> None:
+        self.config = config
+
     def _request_headers(self, accept: str) -> dict[str, str]:
         headers = {
             "Accept": accept,
