@@ -407,11 +407,16 @@ def handle_manage_show(args: argparse.Namespace) -> int:
                         "    depends on "
                         f"{dependency.get('plugin_id', '?')}/{dependency.get('component_id', '?')}"
                     )
-    runtime, error = service.live_data(
-        f"/v1/plugins/{args.plugin_id}/runtime"
+    runtime, error = service.live_data("/v1/plugins/runtime")
+    plugin_runtime = (
+        runtime.get("plugins", {}).get(args.plugin_id)
+        if isinstance(runtime, dict) and isinstance(runtime.get("plugins"), dict)
+        else None
     )
-    if isinstance(runtime, dict):
-        print(f"Live runtime: {runtime.get('state', 'unknown')}")
+    if isinstance(plugin_runtime, dict):
+        print(f"Live runtime: {plugin_runtime.get('state', 'unknown')}")
+    elif isinstance(runtime, dict):
+        print("Live runtime: no active runtime reported")
     else:
         print(f"Live runtime: not queried ({error}).")
     return 0
@@ -489,9 +494,9 @@ def handle_integrations_show(args: argparse.Namespace) -> int:
     if state is not None:
         readiness = state.get("status", "unknown")
         detail = state.get("error")
-        print(f"Readiness: {readiness}" + (f" ({detail})" if detail else ""))
+        print(f"Component readiness: {readiness}" + (f" ({detail})" if detail else ""))
     else:
-        print(f"Readiness: unknown ({error or 'not reported by the active API'})")
+        print(f"Component readiness: unknown ({error or 'not reported by the active API'})")
     if record.config_issues:
         for issue in record.config_issues:
             print(f"  Configuration issue: {getattr(issue, 'message', issue)}")
