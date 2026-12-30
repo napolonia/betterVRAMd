@@ -3296,6 +3296,7 @@ class BetterVRAMdAPI:
         arguments: dict[str, Any],
         *,
         conversation_id: str | None = None,
+        operation_id: str | None = None,
     ) -> dict[str, Any]:
         """Dispatch a declared Tool action to its native host or MCP Integration."""
         manifest = self._resolve_installed_plugin_manifest(plugin_id)
@@ -3322,7 +3323,8 @@ class BetterVRAMdAPI:
         integration = action.get("integration")
         if integration is None:
             return self.plugin_runtime_service.invoke_action(
-                plugin_id, component_id, action_id, arguments
+                plugin_id, component_id, action_id, arguments,
+                operation_id=operation_id,
             )
         if not isinstance(integration, dict):
             raise ActionAuthorizationError(
@@ -3541,6 +3543,7 @@ class BetterVRAMdAPI:
                     response = self._invoke_declared_tool_action(
                         plugin_id, component_id, action_id, arguments,
                         conversation_id=context.scope_id,
+                        operation_id=event_id,
                     )
                 except Exception as exc:
                     code = getattr(exc, "code", None)
