@@ -62,7 +62,7 @@ def _mock_package_runtime_status(
     def get(_self, path):
         if path == "/v1/plugins":
             manifest = {"runtime": {}} if package_runtime else {"components": []}
-            return {"data": [{"id": plugin_id, "status": "installed", "manifest": manifest}]}
+            return [{"id": plugin_id, "status": "installed", "manifest": manifest}]
         if path == "/v1/plugins/runtime":
             plugins = {}
             if include_runtime:
