@@ -5066,6 +5066,36 @@ def test_confirmed_tool_cancellation_persists_cancelled_terminal_event(api_serve
     assert event["error"]["code"] == "user_cancelled"
 
 
+def test_running_tool_activity_publishes_durable_event_id_before_dispatch_returns(api_server):
+    _manager, api, _base = api_server
+    published = []
+    api._register_tool_activity_callback(91, "call-live-91", published.append)
+
+    api._publish_tool_operation_started(
+        request_id=91,
+        tool_call_id="call-live-91",
+        tool_name="lookup_records",
+        plugin_id="sample.plugin",
+        component_id="sample_tool",
+        action_id="read",
+        arguments={"path": "README.md"},
+        tool_event_id="f" * 32,
+    )
+
+    assert published == [{
+        "activity_id": "91:call-live-91",
+        "tool_call_id": "call-live-91",
+        "request_id": "91",
+        "name": "lookup_records",
+        "plugin_id": "sample.plugin",
+        "action_id": "read",
+        "arguments": {"path": "README.md"},
+        "status": "running",
+        "tool_event_id": "f" * 32,
+    }]
+    api._unregister_tool_activity_callback(91, "call-live-91")
+
+
 def test_plugin_operation_cancel_api_requires_exact_active_conversation_event(api_server, tmp_path):
     from vramd.db import ConversationDatabase
 
