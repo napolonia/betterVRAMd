@@ -116,7 +116,7 @@ from vramd.plugins import (
     ActionExecutionContext,
 )
 from vramd.api.image_context import filter_message_image_context, resolve_image_context
-from vramd.plugins.credentials import PluginCredentialStore
+from vramd.plugins.credentials import PluginCredentialError, PluginCredentialStore
 from vramd.plugins.uninstallation import recover_committed_uninstall
 from vramd.plugins.installation_manager_resolver import ProviderResolutionError, compare_versions
 from vramd.plugins.runtime_service import PluginRuntimeServiceError
@@ -6676,6 +6676,24 @@ class BetterVRAMdAPI:
                         self.plugin_credential_store._delete_plugin_credentials_after_uninstall(
                             plugin_id
                         )
+                    except PluginCredentialError as exc:
+                        cleanup_failed = True
+                        if exc.code in {"secure_store_unavailable", "secure_store_locked"}:
+                            # A headless or locked desktop session may not expose
+                            # Secret Service during application startup. Preserve
+                            # the durable cleanup intent, but do not report this
+                            # expected environment limitation as an application
+                            # exception or prevent the API/WebUI from starting.
+                            logger.warning(
+                                "Credential cleanup for %s remains pending: %s",
+                                plugin_id,
+                                str(exc),
+                            )
+                        else:
+                            logger.exception(
+                                "Credential cleanup recovery failed for %s",
+                                plugin_id,
+                            )
                     except Exception:
                         cleanup_failed = True
                         logger.exception("Credential cleanup recovery failed for %s", plugin_id)
