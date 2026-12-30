@@ -3862,6 +3862,12 @@ class BetterVRAMdAPI:
                 timeout=timeout,
             )
         except ActionAuthorizationError as exc:
+            # Preserve the durable event identity when execution fails after
+            # dispatch so the originating Worker activity remains correlated.
+            try:
+                exc.tool_event_id = event_id
+            except Exception:
+                pass
             if exc.approval_request is not None:
                 if event_status == "pending":
                     database.update_tool_event(
@@ -3884,7 +3890,11 @@ class BetterVRAMdAPI:
                     },
                 )
             raise
-        except Exception:
+        except Exception as exc:
+            try:
+                exc.tool_event_id = event_id
+            except Exception:
+                pass
             if event_status in {"pending", "awaiting_approval"} and not dispatch_started:
                 try:
                     database.update_tool_event(
@@ -4677,7 +4687,9 @@ class BetterVRAMdAPI:
                     "status": "failed",
                     "error": {"code": exc.code, "message": str(exc)},
                 }
-            except Exception:
+                if isinstance(getattr(exc, "tool_event_id", None), str):
+                    outcome["tool_event_id"] = exc.tool_event_id
+            except Exception as exc:
                 logger.exception(
                     "Trusted model Tool dispatch failed for request %s, call %s",
                     request_id,
@@ -4687,10 +4699,12 @@ class BetterVRAMdAPI:
                     "tool_call_id": call_id,
                     "status": "failed",
                     "error": {
-                        "code": "tool_invocation_failed",
+                        "code": str(getattr(exc, "code", "tool_invocation_failed"))[:128],
                         "message": "Tool action could not be invoked.",
                     },
                 }
+                if isinstance(getattr(exc, "tool_event_id", None), str):
+                    outcome["tool_event_id"] = exc.tool_event_id
             else:
                 approval_request = response.get("approval_request")
                 if approval_request is not None:
