@@ -152,6 +152,8 @@ class PluginProcessHost:
         self._failure: str | None = None
         self._process_may_be_alive = False
         self._action_lock = threading.Lock()
+        self._operation_lock = threading.Lock()
+        self._active_operation_id: str | None = None
 
     @property
     def state(self) -> PluginProcessState:
@@ -276,14 +278,22 @@ class PluginProcessHost:
         component_id: str,
         action_id: str,
         arguments: dict[str, Any],
+        *,
+        operation_id: str | None = None,
     ) -> Any:
-        """Invoke a declared Tool action and wait until its result or process exit."""
+        """Invoke one declared Tool action, correlated to its durable operation."""
         if not isinstance(component_id, str) or not _PLUGIN_ID.fullmatch(component_id):
             raise ValueError("component_id must be a valid identifier.")
         if not isinstance(action_id, str) or not _PLUGIN_ID.fullmatch(action_id):
             raise ValueError("action_id must be a valid identifier.")
         if not isinstance(arguments, dict):
             raise TypeError("action arguments must be an object.")
+        if operation_id is not None and (
+            not isinstance(operation_id, str)
+            or len(operation_id) != 32
+            or any(char not in "0123456789abcdef" for char in operation_id)
+        ):
+            raise ValueError("operation_id must be a durable Tool event ID.")
         with self._action_lock:
             self.refresh()
             if self._state != PluginProcessState.RUNNING or self._connection is None:
@@ -292,6 +302,11 @@ class PluginProcessHost:
             if connection.poll() is not None:
                 self.refresh()
                 raise PluginHostError("Plugin process exited before action dispatch.")
+            if operation_id is not None:
+                with self._operation_lock:
+                    if self._active_operation_id is not None:
+                        raise PluginHostError("Another Tool operation is already active.")
+                    self._active_operation_id = operation_id
             try:
                 response = connection.request(
                     "tools/call",
@@ -302,6 +317,10 @@ class PluginProcessHost:
                     },
                     timeout=None,
                 )
+                if connection.poll() is not None:
+                    self.refresh()
+                    raise PluginHostError("Plugin process exited during action invocation.")
+                return response
             except Exception as exc:
                 if connection.poll() is not None:
                     self.refresh()
@@ -309,55 +328,55 @@ class PluginProcessHost:
                         "Plugin process exited during action invocation."
                     ) from exc
                 raise
-            if connection.poll() is not None:
-                self.refresh()
-                raise PluginHostError("Plugin process exited during action invocation.")
-            return response
+            finally:
+                if operation_id is not None:
+                    with self._operation_lock:
+                        if self._active_operation_id == operation_id:
+                            self._active_operation_id = None
 
-    def force_quit(self) -> None:
-        """Immediately kill and reap this plugin process without protocol shutdown.
-
-        This is an operation-control escalation, not the normal component Stop
-        path. The sandbox process-tree cleanup must succeed before the host is
-        reported stopped; uncertain cleanup remains active and blocks reuse.
-        """
-        connection = self._connection
-        if connection is None:
-            if self._process_may_be_alive:
-                raise PluginShutdownError(
-                    "Plugin process cleanup is still uncertain; it cannot be force-quit safely."
+    def force_quit(self, operation_id: str) -> None:
+        """Immediately kill and reap the exact active operation's plugin process."""
+        if (
+            not isinstance(operation_id, str)
+            or len(operation_id) != 32
+            or any(char not in "0123456789abcdef" for char in operation_id)
+        ):
+            raise ValueError("operation_id must be a durable Tool event ID.")
+        # Keep the operation lock through termination. The action thread cannot
+        # clear its active identity until this exact process has been reaped.
+        with self._operation_lock:
+            if self._active_operation_id != operation_id:
+                raise PluginHostError("The requested Tool operation is no longer active.")
+            connection = self._connection
+            if connection is None:
+                raise PluginHostError("The requested Tool operation has no active process.")
+            exit_code = connection.poll()
+            if exit_code is not None:
+                self._exit_code = exit_code
+                self._process_may_be_alive = False
+                self._state = (
+                    PluginProcessState.EXITED if exit_code == 0 else PluginProcessState.FAILED
                 )
-            return
-        exit_code = connection.poll()
-        if exit_code is not None:
-            self._exit_code = exit_code
-            self._process_may_be_alive = False
-            self._state = (
-                PluginProcessState.STOPPED
-                if self._state == PluginProcessState.STOPPING
-                else PluginProcessState.EXITED if exit_code == 0 else PluginProcessState.FAILED
-            )
-            self._close_connection()
-            return
-
-        self._state = PluginProcessState.STOPPING
-        try:
-            # kill() also tears down the sandbox resource scope/process tree.
-            # Do not send the normal protocol shutdown or wait for cooperation.
-            connection.kill()
-            self._exit_code = connection.wait(timeout=self.force_timeout)
-            self._process_may_be_alive = False
-            self._state = PluginProcessState.STOPPED
-            self._failure = None
-            self._close_connection()
-        except Exception as exc:
-            # A failed tree kill/reap is deliberately fail-closed, even if the
-            # direct child happens to have exited: descendants may be uncertain.
-            self._process_may_be_alive = True
-            self._state = PluginProcessState.FAILED
-            self._failure = f"Plugin process tree could not be force-quit and reaped: {exc}"
-            self._close_connection()
-            raise PluginShutdownError(self._failure) from exc
+                self._close_connection()
+                return
+            self._state = PluginProcessState.STOPPING
+            try:
+                # kill() also tears down the sandbox resource scope/process tree.
+                # Do not send normal protocol shutdown or wait for cooperation.
+                connection.kill()
+                self._exit_code = connection.wait(timeout=self.force_timeout)
+                self._process_may_be_alive = False
+                self._state = PluginProcessState.STOPPED
+                self._failure = None
+                self._close_connection()
+            except Exception as exc:
+                # A failed tree kill/reap remains uncertain even if the direct
+                # child exited: descendants may still exist in the sandbox.
+                self._process_may_be_alive = True
+                self._state = PluginProcessState.FAILED
+                self._failure = f"Plugin process tree could not be force-quit and reaped: {exc}"
+                self._close_connection()
+                raise PluginShutdownError(self._failure) from exc
 
     def stop(self) -> None:
         """Request protocol shutdown, then escalate terminate -> kill if needed."""
