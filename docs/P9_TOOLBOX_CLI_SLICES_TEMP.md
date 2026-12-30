@@ -173,8 +173,11 @@ Excluded:
 - Added read-only `manage list/show/components`, `integrations list/show`, and `settings show` commands while preserving the existing `toolbox package` build syntax.
 - Added a standalone read-only service adapter using the existing PluginRegistry/discovery, component catalog, IntegrationConfigStore, ToolAvailabilityStore, ToolSummaryPreferenceStore, and SandboxPolicyStore.
 - The adapter does not create an API server, Manager, Plugin runtime, Integration connection, or Managed Service runtime. It reads shared persistent state and displays non-secret Integration configuration only.
-- Live Plugin/Service/Integration runtime state and runtime-derived readiness are explicitly reported as **not queried**. The WebUI API owns those live in-memory runtime hosts in its process; a standalone CLI process must not construct a second runtime owner and report its empty snapshot as the real state. A shared live-status transport/adapter remains an architectural follow-up before P9.1 can be closed.
-- Added focused CLI inventory tests in `tests/test_cli_toolbox_inventory.py`.
+- Live Plugin/Service/Integration runtime state is read through a read-only HTTP client to the **already-running application API**. The API process remains the sole owner of PluginRuntimeService, Integration connections, and Managed Service runtime; the CLI never constructs a second API or runtime owner.
+- The client uses the configured API host/port and, when enabled, the existing Bearer token file. Wildcard bind addresses are translated to loopback for the local client connection. Requests have a short timeout and are strictly GET-only.
+- Live data sources: `GET /v1/plugins/runtime` and `GET /v1/plugins/{plugin_id}/runtime` for package runtime state; `GET /v1/plugins/components` for component and dependency readiness. Manage and Integration views combine this live snapshot with the existing persistent inventory/configuration stores.
+- If the API is disabled, unreachable, shutting down, or authentication fails, the CLI reports readiness/runtime as unknown with a reason. It never falls back to constructing another runtime service or inferring live state from persisted configuration.
+- Added focused CLI inventory and active-API adapter tests in `tests/test_cli_toolbox_inventory.py`.
 
 **Acceptance:** the CLI can inspect installed packages, declared component dependencies, configured Integration instances, and persisted Toolbox settings without changing preferences or starting runtimes. Live runtime/readiness must be either obtained from the active application runtime through an established shared interface or explicitly shown as unknown; it must never be guessed from a second runtime service.
 
