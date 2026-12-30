@@ -45,7 +45,7 @@ The existing API/domain surface is sufficient for these capabilities. Principal 
 | Start / stop package runtime | `POST /v1/plugins/{plugin_id}/start`, `POST /v1/plugins/{plugin_id}/stop` |
 | Dependent-component Force Shutdown | `POST /v1/plugins/{plugin_id}/force-shutdown` |
 
-The current CLI already supports `vramd toolbox package SOURCE_DIR --output FILE [--force]`. Preserve that syntax as the package-build operation. Add local archive inspection using the existing read-only package inspector; inspection must not extract or execute package code.
+The current CLI already supports `vramd toolbox package SOURCE_DIR --output FILE [--force]`. Preserve that syntax as the package-build operation. Add local archive inspection using the existing read-only package inspector; inspection must not extract or execute package code. Manage Start/Stop remains package-level: the WebUI does not expose independent component Start/Stop controls. Integration instance enablement is a configuration state, while Integration and Service process startup is owned by the existing dependency/lifecycle services.
 
 **Settings**
 
@@ -132,12 +132,12 @@ vramd toolbox
     tools any-chat-authorization enable TOOL
     tools any-chat-authorization disable TOOL
     sandbox show
-    sandbox global set ...
-    sandbox plugin set PLUGIN ...
+    sandbox global set [--network allow|deny] [--process allow|deny] [--environment NAME,...] [--open-files N] [--cpu-seconds N]
+    sandbox plugin set PLUGIN [--network inherit|allow|deny] [--process inherit|allow|deny] [--environment inherit|NAME,...] [--open-files inherit|N] [--cpu-seconds inherit|N]
     sandbox plugin reset PLUGIN
 ```
 
-This command map mirrors the WebUI groups rather than reproducing its visual layout. Before implementing mutating subcommands, define exact argument validation, confirmation behavior, JSON/config-file encoding, and human-readable output in each slice. Complex schema-driven configuration should support a JSON file or a safe interactive prompt; do not force users to encode nested configuration in shell syntax. Secret values must never be accepted as ordinary config fields or exposed in shell history.
+This command map mirrors the WebUI groups rather than reproducing its visual layout. The sandbox flags above map to the currently exposed policy fields; omitted fields retain their existing value, and plugin-level `inherit` removes that override. Tool and Integration selectors should accept a human-readable name where unique and a `PLUGIN/COMPONENT` selector for unambiguous administration. Before implementing mutating subcommands, define exact argument validation, confirmation behavior, JSON/config-file encoding, and human-readable output in each slice. Complex schema-driven configuration should support a JSON file or a safe interactive prompt; do not force users to encode nested configuration in shell syntax. Secret values must never be accepted as ordinary config fields or exposed in shell history.
 
 The existing CLI package-build command remains compatible. Root help should describe `toolbox` as managing and configuring installed Toolbox packages, Tools, and Integrations, not merely building packages.
 
