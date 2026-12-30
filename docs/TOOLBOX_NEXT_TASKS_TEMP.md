@@ -26,9 +26,11 @@
 - Complete user-facing operation cancellation and Force Quit, including operation-level cancellation, cleanup, and durable event outcomes.
 - Complete the distinct dependent-component Force Shutdown flow, confirmation, interruption behavior, and cleanup/error contract. Normal shutdown must continue to be blocked while active-use leases exist.
 
-### 1.6 CLI Tool interaction parity
-- Complete interactive CLI Tool selection, approval/denial, activity/result presentation, cancellation, and Force Quit.
-- CLI message submission and streaming through Manager are already verified; this task is the missing interactive Tool experience, not a rewrite of the shared Worker-turn lifecycle.
+### 1.6 CLI Tool interaction parity (P6 Slice C3; P9)
+- Complete the interactive CLI experience for using Toolbox Tools: Tool selection, approval or denial, activity and result presentation, cancellation, and Force Quit.
+- CLI message submission and streaming through Manager are already verified. This is the missing Toolbox interaction experience, not a rewrite of the shared Worker-turn lifecycle.
+- Keep the P3 CLI baseline closed. This item covers using Toolbox from the CLI; it does not expand into general parity with every WebUI feature.
+- Chat-history browsing and management are WebUI-only and are explicitly excluded from CLI scope. The broader audit of CLI parity for capabilities added after P3 is tracked as P9 in `ROADMAP.md`.
 
 ### 1.7 VRAM-intensive Tool coordination
 - Implement and accept the application-owned Sleep → resource grant → Tool execution → resource release → Wake coordinator.
