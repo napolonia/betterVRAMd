@@ -23,6 +23,10 @@ class MCPStdioError(RuntimeError):
     """An MCP STDIO exchange failed or violated the expected protocol."""
 
 
+class MCPRequestCancelledError(MCPStdioError):
+    """The MCP server confirmed cancellation of an outstanding request."""
+
+
 class MCPStdioClient:
     """Synchronous MCP client for one application-owned IntegrationProcess."""
 
@@ -197,6 +201,10 @@ class MCPStdioClient:
                             raise MCPStdioError("MCP server returned a malformed JSON-RPC error.")
                         code = error.get("code")
                         detail = error.get("message")
+                        if code == -32800:
+                            raise MCPRequestCancelledError(
+                                f"MCP request {method!r} was cancelled by the server."
+                            )
                         raise MCPStdioError(
                             f"MCP request {method!r} failed"
                             + (f" ({code})" if isinstance(code, int) else "")
@@ -259,4 +267,5 @@ __all__ = [
     "MAX_MCP_MESSAGE_BYTES",
     "MCPStdioClient",
     "MCPStdioError",
+    "MCPRequestCancelledError",
 ]
