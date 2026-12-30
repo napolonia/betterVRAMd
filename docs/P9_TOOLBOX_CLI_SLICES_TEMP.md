@@ -422,6 +422,21 @@ P9.2 is split so the read-only package tooling can be validated independently fr
 - P9 implementation must not perform model loads, inference, or GPU operations.
 
 
+
+
+### User requirement — standalone CLI cleanup recovery (must preserve)
+<badge color="warning">REQUIRED · NOT YET VALIDATED IN STANDALONE CLI</badge>
+
+The CLI must not rely on API/WebUI startup to complete Installation Manager recovery or committed package-removal cleanup. The CLI can run while the full application is stopped, and a subsequent package install may need to finish cleanup left by an earlier uninstall/update.
+
+- Every standalone `vramd toolbox manage` invocation that can inspect or mutate package-management state must run the shared recovery/bootstrap path before acting. At minimum this is mandatory before `manage install`, `manage update`, and `manage uninstall`; the intended CLI entrypoint should make recovery a consistent preflight for the Manage command group rather than relying on API startup side effects.
+- Reuse `PackageManagementService._recover_and_bootstrap()` (or extract its behavior into a public recovery method) under the Installation Manager operation lock. It must recover journaled operations, bootstrap the registered provider graph, and call `recover_committed_plugin_removals()` so committed/cleanup-pending uninstall cleanup is retried.
+- Cleanup must be idempotent and journal-driven. Preserve quarantine identity checks, configuration/credential cleanup policy, provider/resource ownership, and truthful `cleanup_pending` reporting. Do not delete retained user data or infer completion from a missing API process.
+- If recovery cannot safely complete, the CLI must report the affected operation/plugin and block conflicting install/update/uninstall work. Do not proceed to publish a replacement package while a conflicting cleanup remains unresolved.
+- This is distinct from live-runtime cleanup: runtime-owner process/lease recovery remains governed by P9.0.3. The CLI's package journal and committed-removal cleanup must still work without the owner or WebUI when no live runtime action is required.
+
+**Acceptance tests:** run CLI Manage install with the API/WebUI stopped while a committed removal is in `cleanup_pending`; verify the cleanup is retried and journal state is reconciled before install proceeds. Also test cleanup failure blocks conflicting installation, repeat invocation is idempotent, and retained data remains untouched. Include a CLI-level test proving the recovery path is invoked before package install even when no API endpoint is reachable.
+
 ### P9.0.3 — Runtime-owner contract and implementation sequence
 <badge color="info">PROTOCOL PRIMITIVE IMPLEMENTED · OWNER NOT YET WIRED</badge>
 
