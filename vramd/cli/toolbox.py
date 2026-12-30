@@ -13,6 +13,7 @@ from pathlib import Path
 
 from vramd.core.config import load_config
 from vramd.plugins.components import ComponentRef, resolve_components
+from vramd.plugins.configuration import PluginConfigStore
 from vramd.plugins.discovery import discover_installed_plugins
 from vramd.plugins.installation import default_plugin_root
 from vramd.plugins.integration_config import IntegrationConfigStore
@@ -32,6 +33,7 @@ class ToolboxReadOnlyService:
         self.plugin_root = default_plugin_root()
         self.discovery = discover_installed_plugins(self.registry, self.plugin_root)
         self.integration_store = IntegrationConfigStore()
+        self.plugin_config_store = PluginConfigStore(registry=self.registry)
         plugin_data_root = Path(config.plugin_data_directory).expanduser()
         self.availability_store = ToolAvailabilityStore(
             plugin_data_root / "tool-availability.sqlite3"
@@ -116,6 +118,12 @@ class ToolboxReadOnlyService:
                     continue
                 installation_id = plugin.entry.installed_at
                 override = self.summary_store.get_override(plugin.entry.plugin_id, component_id)
+                plugin_config = self.plugin_config_store.get_config(plugin.entry.plugin_id)
+                auto_start_tools = plugin_config.get("bettervramd_auto_start_tools", {})
+                auto_start = (
+                    isinstance(auto_start_tools, dict)
+                    and auto_start_tools.get(component_id) is True
+                )
                 result.append({
                     "plugin_id": plugin.entry.plugin_id,
                     "plugin_name": plugin.manifest.get("plugin", {}).get("name", plugin.entry.plugin_id),
@@ -124,6 +132,7 @@ class ToolboxReadOnlyService:
                     "global_enabled": self.availability_store.get_global(
                         plugin.entry.plugin_id, component_id, installation_id
                     ),
+                    "auto_start": auto_start,
                     "any_chat_authorized": self.availability_store.get_any_chat_authorized(
                         plugin.entry.plugin_id, component_id, installation_id
                     ),
