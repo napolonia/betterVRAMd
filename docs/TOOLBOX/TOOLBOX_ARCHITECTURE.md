@@ -1099,7 +1099,7 @@ On the next startup, no in-flight Tool operation or pending approval is resumed.
 
 Implemented and validated foundations include per-component dependency/readiness resolution; fail-closed sandbox capability and launch checks; transactional plugin startup; observed process exit and no automatic restart; graceful-to-forceful process shutdown; API shutdown cleanup; active-use leases; Worker-owned cancellation wake-up of pending Tool-result waits; correlated durable Tool events and restart interruption; Scheduler-coordinated failure cleanup after sibling drain; healthy-Worker Sleep versus unhealthy-Worker teardown; and Sleep-on-exit through the existing setting.
 
-Remaining work must remain explicit: complete user-facing operation Cancel and Force Quit behavior, component/package Force Shutdown UX and its dependent-operation cleanup contract, full CLI Tool approval/activity/cancellation parity, VRAM-intensive Tool resource coordination and its cancellation/recovery semantics, real delegated-cgroup v2 enforcement acceptance on WSL, Windows sandbox/process containment, and broader platform-native acceptance. These are not implied complete by the existing process Stop or Worker cancellation primitives.
+Remaining work must remain explicit: component/package Force Shutdown UX and its dependent-operation cleanup contract, full CLI Tool approval/activity/cancellation parity, VRAM-intensive Tool resource coordination and its cancellation/recovery semantics, real delegated-cgroup v2 enforcement acceptance on WSL, Windows sandbox/process containment, and broader platform-native acceptance. Operation-level Cancel and Force Quit are implemented and user-accepted as specified in §14.4; they are not implied by the separate Worker-turn cancellation or process Stop primitives.
 
 ## 15. Security and non-goals
 
@@ -1152,7 +1152,7 @@ The current enforced plugin runtime is Linux-only and depends on the Bubblewrap-
 
 Package signing, publisher identity verification, provenance, online distribution/catalogue trust, and automatic update trust are deferred. The initial local package workflow validates package structure and contents but does not establish who authored a package or whether its publisher is trusted. A future distribution system must define those trust decisions explicitly rather than treating successful ZIP/manifest validation as provenance.
 
-Persistent user-configurable sandbox policy controls for package-level plugin runtimes are implemented and user-validated. Global defaults and sparse per-plugin overrides are stored separately from plugin-authored configuration and are enforced on the next package-runtime start. Integration and Managed Service processes retain their independent policies and are outside this settings system. Full operation cancellation/Force Quit, Windows sandbox enforcement, and real delegated-cgroup acceptance remain open as described elsewhere.
+Persistent user-configurable sandbox policy controls for package-level plugin runtimes are implemented and user-validated. Global defaults and sparse per-plugin overrides are stored separately from plugin-authored configuration and are enforced on the next package-runtime start. Integration and Managed Service processes retain their independent policies and are outside this settings system. Operation-level Cancel and Force Quit are implemented and user-accepted; Windows sandbox enforcement and real delegated-cgroup acceptance remain open as described elsewhere.
 
 ### 15.5 Explicit non-goals
 
