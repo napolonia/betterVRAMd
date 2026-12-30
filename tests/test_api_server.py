@@ -4772,6 +4772,107 @@ def test_plugin_api_rejects_unknown_uninstall_data_policy(api_server, tmp_path):
 
 
 
+def test_plugin_sandbox_policy_api_persists_global_defaults_and_plugin_overrides(api_server, tmp_path):
+    _, api, base = api_server
+    from vramd.plugins.sandbox_policy_store import SandboxPolicyStore
+
+    api.plugin_root = tmp_path / "plugins"
+    api.plugin_registry = PluginRegistry(tmp_path / "config" / "installed_plugins.json")
+    api.plugin_sandbox_policy_store = SandboxPolicyStore(
+        tmp_path / "config" / "sandbox-policy.json"
+    )
+    assert _install_plugin_package(base, _plugin_package_bytes())[0] == 200
+
+    status, initial = request_json(base + "/v1/plugins/sandbox-policy")
+    assert status == 200
+    assert initial["data"]["global_defaults"] == {}
+    assert initial["data"]["plugin_overrides"] == {}
+    assert initial["data"]["filesystem_baseline"] == [
+        {"scope": "installed package", "access": "read-only"},
+        {"scope": "private plugin data", "access": "read-write"},
+        {"scope": "private plugin workspace", "access": "read-write"},
+    ]
+
+    status, global_saved = request_json(
+        base + "/v1/plugins/sandbox-policy",
+        method="PUT",
+        payload={"global_defaults": {
+            "network_access": True,
+            "process_execution": True,
+            "environment_variables": ["LANG"],
+            "resource_limits": {"open_files": 256, "cpu_seconds": 60},
+        }},
+    )
+    assert status == 200
+    assert global_saved["data"]["global_defaults"] == {
+        "network_access": True,
+        "process_execution": True,
+        "environment_variables": ["LANG"],
+        "resource_limits": {"open_files": 256, "cpu_seconds": 60},
+    }
+
+    status, plugin_saved = request_json(
+        base + "/v1/plugins/sample.plugin/sandbox-policy",
+        method="PUT",
+        payload={"overrides": {"network_access": False}},
+    )
+    assert status == 200
+    assert plugin_saved["data"] == {
+        "plugin_id": "sample.plugin",
+        "overrides": {"network_access": False},
+    }
+
+    status, snapshot = request_json(base + "/v1/plugins/sandbox-policy")
+    assert status == 200
+    assert snapshot["data"]["global_defaults"]["network_access"] is True
+    assert snapshot["data"]["plugin_overrides"]["sample.plugin"] == {
+        "network_access": False
+    }
+
+    status, cleared = request_json(
+        base + "/v1/plugins/sample.plugin/sandbox-policy",
+        method="DELETE",
+        payload={},
+    )
+    assert status == 200
+    assert cleared["data"] == {"plugin_id": "sample.plugin", "cleared": True}
+    assert api.plugin_sandbox_policy_store.get_plugin_overrides("sample.plugin").network_access is None
+
+
+def test_plugin_sandbox_policy_api_rejects_unregistered_and_unsupported_settings(api_server, tmp_path):
+    _, api, base = api_server
+    from vramd.plugins.sandbox_policy_store import SandboxPolicyStore
+
+    api.plugin_registry = PluginRegistry(tmp_path / "config" / "installed_plugins.json")
+    api.plugin_sandbox_policy_store = SandboxPolicyStore(
+        tmp_path / "config" / "sandbox-policy.json"
+    )
+
+    status, missing = request_json(
+        base + "/v1/plugins/missing/sandbox-policy",
+        method="PUT",
+        payload={"overrides": {"network_access": True}},
+    )
+    assert status == 404
+    assert missing["error"]["code"] == "not_registered"
+
+    status, unsupported = request_json(
+        base + "/v1/plugins/sandbox-policy",
+        method="PUT",
+        payload={"global_defaults": {"device_access": True}},
+    )
+    assert status == 400
+    assert unsupported["error"]["code"] == "invalid_sandbox_policy"
+
+    status, malformed = request_json(
+        base + "/v1/plugins/sandbox-policy",
+        method="PUT",
+        payload={"global_defaults": {"network_access": "yes"}},
+    )
+    assert status == 400
+    assert malformed["error"]["code"] == "invalid_sandbox_policy"
+
+
 def test_plugin_runtime_api_is_disabled_by_default(api_server, tmp_path):
     _, api, base = api_server
     api.plugin_root = tmp_path / "plugins"
