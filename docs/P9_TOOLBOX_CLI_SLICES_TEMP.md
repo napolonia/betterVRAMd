@@ -21,8 +21,8 @@ The current P9.1/P9.2 implementation violated the required separation: CLI inven
 
 **Implementation sequence:**
 1. P9.0.1: extract shared Toolbox package-management domain service and remove CLI HTTP dependency for install.
-2. P9.0.2: extract update/uninstall transactions and their runtime/Integration safety guards into that service.
-3. P9.0.3: establish standalone runtime ownership and cross-process coordination for Plugin, Integration, and Managed Service processes.
+2. P9.0.2: extract update/uninstall transaction planning, dependency graph changes, journaling, and data cleanup into the shared local service. API and CLI adapters must supply lifecycle safety guards; do not bypass them during extraction.
+3. P9.0.3: establish standalone runtime ownership and cross-process coordination for Plugin, Integration, and Managed Service processes, then connect CLI update/uninstall to the local service without the WebUI API.
 4. P9.0.4: route API and CLI adapters through the shared services; remove Toolbox CLI API clients and API preflights.
 5. Revalidate P9.1 inventory/readiness and all P9.2 lifecycle commands without starting the WebUI.
 
@@ -36,7 +36,17 @@ The current P9.1/P9.2 implementation violated the required separation: CLI inven
 - Removed the CLI's obsolete SSE install client. API SSE remains only the WebUI transport; the shared service reports progress through a callback.
 - Added `tests/test_package_management_service.py` for local transaction orchestration, blocked dependency plans, recovery/bootstrap, and symlink rejection. Updated CLI tests to assert no WebUI API request is made by inventory or install.
 - User validation: `.venv/bin/python -m pytest tests/test_package_management_service.py tests/test_cli_toolbox_inventory.py tests/test_cli_toolbox_package.py tests/test_api_server.py` → **316 passed in 292.49s** (Python 3.14.4, pytest 9.2.0).
-- P9.0.1 acceptance is complete. Update and uninstall still use the old API client/preflight and are the next extraction slice (P9.0.2). Runtime lifecycle and cross-process ownership remain P9.0.3.
+- P9.0.1 acceptance is complete. P9.0.2.1 has moved package update planning and execution into the shared service; CLI update remains API-backed until P9.0.3 provides standalone lifecycle guards. Uninstall extraction is next in P9.0.2.2.
+### P9.0.2.1 — Shared package update transaction service
+<badge color="info">IMPLEMENTED · USER TESTS PENDING</badge>
+
+- Added `PackageManagementService.update_package()`. It validates the replacement package source, recovers/bootstrap the canonical Installation Manager state, validates the installed package and strictly newer matching replacement, resolves provider ownership, previews removal against active Managed Service references, builds the immutable replacement plan, journals it, and executes the existing journaled update transaction.
+- Moved the provider-ownership snapshot logic from the API facade into the shared package-management service so update planning is not dependent on `BetterVRAMdAPI`.
+- The WebUI API update handler now delegates planning and transaction execution to the shared service. It still owns the active Plugin runtime mutation guard and Integration mutation barrier around the operation; these guards are not bypassed.
+- Added service tests for successful update orchestration, dependency/active-use blocking, and replacement-plan blocking.
+- CLI update remains API-backed for now. It must not be switched to the local service until P9.0.3 provides a standalone runtime/lifecycle guard with cross-process coordination. This avoids silently updating package files while a separate WebUI-owned Plugin/Integration/Service process may still be using them.
+- **User validation pending.** Next: P9.0.2.2 shared uninstall transaction and graph-removal service.
+
 ## 1. WebUI and backend audit
 
 The WebUI Toolbox has three administration areas:
