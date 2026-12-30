@@ -366,7 +366,7 @@ def test_package_management_service_commits_removal_graph_and_quarantine_identit
     tmp_path, monkeypatch
 ):
     service, _package, state_store, _observed = _service(tmp_path, monkeypatch)
-    state_store.read_state = lambda: {"user_intents": [{"resource_id": "intent-1"}]}
+    state_store.read_state = lambda: {"user_intents": [{"resource_id": "resource-1"}]}
     observed = {}
     state_store.commit_remove_operation = lambda *args, **kwargs: observed.update(kwargs)
     quarantine = tmp_path / ".bvrplugin-uninstall-sample.search-test"
