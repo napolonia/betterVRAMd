@@ -72,6 +72,14 @@ def _reject_constant(value: str) -> None:
 
 
 def _serialize_overrides(value: SandboxPolicyOverrides) -> dict[str, Any]:
+    unsupported = (
+        "filesystem", "system_information", "device_access",
+        "clipboard_access", "desktop_automation",
+    )
+    if any(getattr(value, name) is not None for name in unsupported):
+        raise SandboxPolicyStoreError(
+            "unsupported_policy", "Filesystem and unsupported host capabilities cannot be overridden in this slice."
+        )
     result: dict[str, Any] = {}
     for name in _ALLOWED_FIELDS:
         item = getattr(value, name)
