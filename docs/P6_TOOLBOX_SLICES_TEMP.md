@@ -423,7 +423,7 @@ node --test tests/*.js
 The focused commands passed in the user's 2026-12-30 validation run (382 Python tests; 187 JavaScript tests). The final complete regression run passed 3,003 Python tests and 187 JavaScript tests.
 
 ### Slice C2: Dependent-component Force Shutdown
-<badge color="warning">IN PROGRESS · IMPLEMENTATION CHECKPOINT</badge>
+<badge color="success">COMPLETE</badge>
 
 - Implement the distinct dependent-component Force Shutdown flow, confirmation, interruption behavior and cleanup/error contract.
 - Normal shutdown must remain blocked while active-use leases exist.
@@ -438,7 +438,7 @@ The focused commands passed in the user's 2026-12-30 validation run (382 Python 
 - Native package runtimes and individual Integration processes are shared execution scopes. If multiple active Tool operations share one process, or force-quitting an affected native operation would also terminate an unrelated active operation in that package process, Force Shutdown fails closed before interrupting anything.
 - Added a confirmed **Force Shutdown** action to Toolbox → Manage for running packages. It reports the number of dependent operations interrupted and refreshes runtime state after completion.
 - Added focused API regression coverage for dependency interruption, dependent Integration cleanup, shared native-runtime protection, lease-stop failure and operation completion signalling, plus WebUI wiring assertions.
-- **Validation pending:** user-run focused Python/JavaScript tests and live-browser acceptance. C2 remains open until those pass and any discovered issues are resolved.
+- **Validation · 2026-12-30:** user ran `.venv/bin/python -m pytest tests/test_api_server.py` with **288 passed**, and `node --test tests/*.js` with **188 passed**. User also confirmed that Force Shutdown has the correct behaviour in the browser. C2 is complete.
 
 ### Slice C3: Use Toolbox Tools from the interactive CLI
 <badge>NOT STARTED</badge>
