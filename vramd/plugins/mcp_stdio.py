@@ -34,6 +34,11 @@ class MCPStdioClient:
         self._initialized = False
         self._closed = False
         self._lock = threading.RLock()
+        self._request_lock = threading.Lock()
+        self._write_lock = threading.Lock()
+        self._state_lock = threading.RLock()
+        self._active_request_id: int | None = None
+        self._active_operation_id: str | None = None
 
     @property
     def initialized(self) -> bool:
@@ -95,14 +100,26 @@ class MCPStdioClient:
                 seen_cursors.add(next_cursor)
                 cursor = next_cursor
 
-    def call_tool(self, name: str, arguments: dict[str, Any]) -> dict[str, Any]:
-        """Invoke one named MCP tool and return its structured result."""
-        with self._lock:
+    def call_tool(
+        self, name: str, arguments: dict[str, Any], *, operation_id: str | None = None
+    ) -> dict[str, Any]:
+        """Invoke one named MCP tool and correlate it with its Tool event."""
+        with self._state_lock:
             self._require_initialized()
             if not isinstance(name, str) or not name.strip():
                 raise ValueError("MCP tool name must be non-empty text.")
             if not isinstance(arguments, dict):
                 raise TypeError("MCP tool arguments must be an object.")
+            if operation_id is not None and (
+                not isinstance(operation_id, str)
+                or len(operation_id) != 32
+                or any(char not in "0123456789abcdef" for char in operation_id)
+            ):
+                raise ValueError("operation_id must be a durable Tool event ID.")
+            if self._active_operation_id is not None:
+                raise MCPStdioError("Another MCP Tool operation is already active.")
+            self._active_operation_id = operation_id
+        try:
             result = self._request(
                 "tools/call",
                 {"name": name, "arguments": arguments},
@@ -110,6 +127,27 @@ class MCPStdioClient:
             if not isinstance(result, dict):
                 raise MCPStdioError("MCP tools/call result must be an object.")
             return result
+        finally:
+            with self._state_lock:
+                if self._active_operation_id == operation_id:
+                    self._active_operation_id = None
+
+    @property
+    def active_request_id(self) -> int | None:
+        with self._state_lock:
+            return self._active_request_id
+
+    def cancel_request(self, operation_id: str) -> int:
+        """Send MCP notifications/cancelled for the exact active Tool event."""
+        with self._state_lock:
+            if self._active_operation_id != operation_id or self._active_request_id is None:
+                raise MCPStdioError("The requested MCP Tool operation is no longer active.")
+            request_id = self._active_request_id
+        self._notify(
+            "notifications/cancelled",
+            {"requestId": request_id, "reason": "User requested cancellation"},
+        )
+        return request_id
 
     def close(self) -> None:
         """Send the MCP exit notification without owning process reaping."""
@@ -131,46 +169,53 @@ class MCPStdioClient:
             raise MCPStdioError("MCP client must initialize before sending requests.")
 
     def _request(self, method: str, params: dict[str, Any]) -> Any:
-        with self._lock:
-            request_id = self._next_request_id
-            self._next_request_id += 1
-            self._write({
-                "jsonrpc": "2.0",
-                "id": request_id,
-                "method": method,
-                "params": params,
-            })
-            while True:
-                message = self._read()
-                if "method" in message:
-                    if "id" in message:
-                        raise MCPStdioError("MCP server-initiated requests are not supported.")
-                    # Notifications are independent of the outstanding request.
-                    continue
-                if type(message.get("id")) is not int or message["id"] != request_id:
-                    raise MCPStdioError("MCP server returned a response with an unexpected request id.")
-                if "error" in message:
-                    error = message["error"]
-                    if not isinstance(error, dict):
-                        raise MCPStdioError("MCP server returned a malformed JSON-RPC error.")
-                    code = error.get("code")
-                    detail = error.get("message")
-                    raise MCPStdioError(
-                        f"MCP request {method!r} failed"
-                        + (f" ({code})" if isinstance(code, int) else "")
-                        + (f": {detail}" if isinstance(detail, str) else ".")
-                    )
-                if "result" not in message:
-                    raise MCPStdioError("MCP server response did not contain a result.")
-                return message["result"]
+        with self._request_lock:
+            with self._state_lock:
+                request_id = self._next_request_id
+                self._next_request_id += 1
+                self._active_request_id = request_id
+            try:
+                self._write({
+                    "jsonrpc": "2.0",
+                    "id": request_id,
+                    "method": method,
+                    "params": params,
+                })
+                while True:
+                    message = self._read()
+                    if "method" in message:
+                        if "id" in message:
+                            raise MCPStdioError("MCP server-initiated requests are not supported.")
+                        # Notifications, including cancellation acknowledgements,
+                        # are independent of the outstanding request.
+                        continue
+                    if type(message.get("id")) is not int or message["id"] != request_id:
+                        raise MCPStdioError("MCP server returned a response with an unexpected request id.")
+                    if "error" in message:
+                        error = message["error"]
+                        if not isinstance(error, dict):
+                            raise MCPStdioError("MCP server returned a malformed JSON-RPC error.")
+                        code = error.get("code")
+                        detail = error.get("message")
+                        raise MCPStdioError(
+                            f"MCP request {method!r} failed"
+                            + (f" ({code})" if isinstance(code, int) else "")
+                            + (f": {detail}" if isinstance(detail, str) else ".")
+                        )
+                    if "result" not in message:
+                        raise MCPStdioError("MCP server response did not contain a result.")
+                    return message["result"]
+            finally:
+                with self._state_lock:
+                    if self._active_request_id == request_id:
+                        self._active_request_id = None
 
     def _notify(self, method: str, params: dict[str, Any]) -> None:
-        with self._lock:
-            self._write({
-                "jsonrpc": "2.0",
-                "method": method,
-                "params": params,
-            })
+        self._write({
+            "jsonrpc": "2.0",
+            "method": method,
+            "params": params,
+        })
 
     def _write(self, message: dict[str, Any]) -> None:
         try:
@@ -179,8 +224,9 @@ class MCPStdioClient:
             ).encode("utf-8")
             if len(encoded) > MAX_MCP_MESSAGE_BYTES:
                 raise MCPStdioError("MCP request exceeds the message size limit.")
-            self._process.stdin.write(encoded + b"\n")
-            self._process.stdin.flush()
+            with self._write_lock:
+                self._process.stdin.write(encoded + b"\n")
+                self._process.stdin.flush()
         except MCPStdioError:
             raise
         except Exception as exc:
