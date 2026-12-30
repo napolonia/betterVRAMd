@@ -40,6 +40,15 @@ def test_toolbox_package_cli_builds_bvrplugin(tmp_path, capsys):
     assert "sample.search" in captured.out
     assert captured.err == ""
 
+    assert main(["toolbox", "package", "inspect", str(output)]) == 0
+    inspected = capsys.readouterr()
+    assert "Plugin: Sample Search (sample.search)" in inspected.out
+    assert "Version: 1.0.0" in inspected.out
+    assert "Search (search) [tool]" in inspected.out
+    assert "manifest.json" in inspected.out
+    assert "tool.py" in inspected.out
+    assert "never extracts files or executes package code" in inspected.out
+
 
 def test_toolbox_package_cli_help_describes_package_build(capsys):
     assert main(["toolbox", "package", "--help"]) == 0
@@ -49,3 +58,33 @@ def test_toolbox_package_cli_help_describes_package_build(capsys):
     assert "--output" in output
     assert "--force" in output
     assert "never executes package code" in output
+
+
+
+def test_toolbox_package_cli_supports_explicit_build_spelling(tmp_path, capsys):
+    source = tmp_path / "source"
+    source.mkdir()
+    manifest = {
+        "manifest_version": 1,
+        "plugin": {"id": "sample.explicit", "name": "Explicit Build", "version": "1.0.0"},
+        "components": [],
+    }
+    (source / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    output = tmp_path / "sample-explicit.bvrplugin"
+
+    assert main([
+        "toolbox", "package", "build", str(source), "--output", str(output),
+    ]) == 0
+    captured = capsys.readouterr()
+    assert output.is_file()
+    assert "sample.explicit" in captured.out
+    assert captured.err == ""
+
+
+def test_toolbox_package_inspect_rejects_invalid_archive(tmp_path, capsys):
+    invalid = tmp_path / "not-a-package.bvrplugin"
+    invalid.write_bytes(b"not a zip archive")
+
+    assert main(["toolbox", "package", "inspect", str(invalid)]) == 1
+    captured = capsys.readouterr()
+    assert "package" in captured.err.lower()
