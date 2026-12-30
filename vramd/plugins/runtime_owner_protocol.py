@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import math
 import struct
 from typing import Any, BinaryIO
 
@@ -21,7 +22,7 @@ def _validate_json_value(value: Any, *, depth: int = 0) -> None:
     if value is None or isinstance(value, (str, bool, int)):
         return
     if isinstance(value, float):
-        if not __import__("math").isfinite(value):
+        if not math.isfinite(value):
             raise RuntimeOwnerProtocolError("Runtime-owner message contains a non-finite number.")
         return
     if isinstance(value, list):
@@ -111,7 +112,7 @@ def validate_request(message: dict[str, Any]) -> dict[str, Any]:
     """Validate the stable request envelope before dispatch."""
     if set(message) != {"version", "request_id", "operation", "payload"}:
         raise RuntimeOwnerProtocolError("Runtime-owner request envelope has unexpected or missing fields.")
-    if message.get("version") != RUNTIME_OWNER_PROTOCOL_VERSION:
+    if type(message.get("version")) is not int or message.get("version") != RUNTIME_OWNER_PROTOCOL_VERSION:
         raise RuntimeOwnerProtocolError("Runtime-owner protocol version is unsupported.")
     request_id = message.get("request_id")
     operation = message.get("operation")
