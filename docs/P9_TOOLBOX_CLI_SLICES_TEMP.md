@@ -241,7 +241,7 @@ P9.2 is split so the read-only package tooling can be validated independently fr
 **Acceptance:** both build spellings remain functional and package inspection is read-only, deterministic and uses the same validator as installation.
 
 #### P9.2.2 — Manage install
-<badge color="info">IMPLEMENTED · CLI TESTS USER-VALIDATED</badge>
+<badge color="info">LOCAL SERVICE IMPLEMENTED · USER VALIDATION PENDING</badge>
 
 - Add `vramd toolbox manage install PACKAGE_FILE`.
 - Invoke the shared local Toolbox package-management service directly. Do not require an active HTTP API or WebUI process.
