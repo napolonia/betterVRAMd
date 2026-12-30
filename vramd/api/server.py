@@ -2157,6 +2157,14 @@ class BetterVRAMdAPI:
             policy=policy,
         )
 
+    def prepare_plugin_tool_inventory(self) -> None:
+        """Reconcile installed provider metadata before resolving Tool dependencies.
+
+        This performs the same metadata bootstrap as API startup, but does not
+        start the HTTP server, plugin runtimes, Integrations, or Services.
+        """
+        self._bootstrap_installation_manager_graph()
+
     def list_plugin_tools(self, conversation_id: str | None = None) -> list[dict[str, Any]]:
         """Return the installed Tool inventory with live selection and readiness state.
 
