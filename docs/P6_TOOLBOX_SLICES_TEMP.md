@@ -462,6 +462,7 @@ C3 is deliberately split into small, independently testable tasks. It covers the
 - The API service adapter is lazy and is not started or stopped by the CLI. It reuses the application's existing availability contracts without starting an HTTP server or taking ownership of Plugin, Integration, or Service runtimes. Installed provider metadata is bootstrapped before dependency review.
 - Added ToolAvailabilityStore.clear_chat_overrides() and call it in a finally block when the CLI chat exits, including EOF and Ctrl+C. A process crash can leave an orphaned UUID-scoped override, but a later CLI session receives a different UUID and cannot inherit it.
 - Added focused tests for command parsing, inventory display, chat-only enable/disable/reset, session adapter scope isolation and cleanup, prompt-interrupt cleanup, and store cleanup isolation.
+- Improved CLI inventory diagnostics to show the installed plugin name (so similarly named Tools are distinguishable), inherited versus explicit chat availability, whether a required Plugin runtime is running, and the nested Integration/dependency status and connection-selection error details. Added focused formatter coverage for runtime and Integration blockers.
 
 **Validation pending**
 - User-run focused CLI and Tool-availability tests.
