@@ -504,3 +504,11 @@ The source audit confirms the owner boundary must include all of the following, 
 **User validation (2026-12-30):**
 - `.venv/bin/python -m pytest tests/test_runtime_owner_identity.py tests/test_runtime_owner_protocol.py tests/test_package_management_service.py tests/test_api_server.py` → **323 passed in 327.83s (5:27)** (Python 3.14.4, pytest 9.2.0).
 - This validates the identity and protocol primitives plus package-management/API regression coverage. It does not validate singleton locking, IPC transport, owner startup, or API/CLI attachment.
+
+**Implementation checkpoint 3 — owner singleton lock (2026-12-30):**
+- Added `vramd/plugins/runtime_owner_lock.py`. The owner acquires a per-installation kernel lock at `.runtime-owner/owner.lock`, using non-blocking `flock(LOCK_EX|LOCK_NB)` on POSIX and non-blocking `msvcrt.locking` on Windows.
+- Lock-file existence is deliberately not treated as ownership. The file persists after release; the OS lock alone represents a live owner. A competing process receives `RuntimeOwnerAlreadyRunning` immediately.
+- Lock files are opened without following symlinks, checked as regular files, and restricted to the current user on POSIX. The lock handle supports explicit/context-managed release.
+- Added `tests/test_runtime_owner_lock.py` for exclusivity, busy reporting, release/reacquisition, context cleanup, symlink rejection, and POSIX permissions.
+- Commits: `5f6b298` (lock implementation), `7bab239` (tests).
+- **User validation pending.** Next: run focused identity/lock/protocol tests plus the package-management/API regression suites. This still does not create IPC endpoints, authenticate socket clients, start a persistent owner, or attach API/CLI.
