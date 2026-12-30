@@ -352,6 +352,75 @@ class ToolboxRuntimeStatusClient:
         return payload["data"]
 
 
+def _require_package_runtime_preflight(config, plugin_id: str, operation: str) -> dict:
+    """Match the WebUI's runtime-state gates before package mutation.
+
+    The API remains authoritative and performs its own mutation guards. This
+    read-only check prevents the CLI from offering operations the WebUI would
+    currently disable, and fails closed if the live state cannot be established.
+    """
+    client = ToolboxRuntimeStatusClient(config)
+    installed_payload = client.get("/v1/plugins")
+    installed_rows = installed_payload.get("data") if isinstance(installed_payload, dict) else None
+    if not isinstance(installed_rows, list):
+        raise ToolboxRuntimeStatusUnavailable(
+            "the API did not return a valid installed-package inventory"
+        )
+    installed = next(
+        (row for row in installed_rows
+         if isinstance(row, dict) and row.get("id") == plugin_id),
+        None,
+    )
+    if installed is None or installed.get("status") != "installed":
+        raise ToolboxRuntimeStatusUnavailable(
+            f"Plugin {plugin_id} is not currently available as an installed package"
+        )
+
+    runtime_payload = client.get("/v1/plugins/runtime")
+    runtime_plugins = (
+        runtime_payload.get("plugins") if isinstance(runtime_payload, dict) else None
+    )
+    if not isinstance(runtime_plugins, dict):
+        raise ToolboxRuntimeStatusUnavailable(
+            "the API did not return a valid package runtime snapshot"
+        )
+    runtime = runtime_plugins.get(plugin_id)
+    if runtime is None:
+        manifest = installed.get("manifest")
+        # The WebUI defaults packages with their own package-level runtime to
+        # stopped when no host has been created yet. Component-only packages
+        # must have an entry in the combined snapshot because their state is
+        # derived from their Integration/Service processes.
+        if isinstance(manifest, dict) and isinstance(manifest.get("runtime"), dict):
+            runtime = {"state": "stopped", "cleanup_pending": False}
+        else:
+            raise ToolboxRuntimeStatusUnavailable(
+                f"the API could not determine the live runtime state for Plugin {plugin_id}"
+            )
+    if not isinstance(runtime, dict):
+        raise ToolboxRuntimeStatusUnavailable(
+            f"the API returned an invalid runtime state for Plugin {plugin_id}"
+        )
+    state = runtime.get("state")
+    if state not in {"stopped", "running", "starting", "stopping", "failed"}:
+        raise ToolboxRuntimeStatusUnavailable(
+            f"the API returned an unknown runtime state for Plugin {plugin_id}"
+        )
+    if runtime.get("cleanup_pending"):
+        raise ToolboxRuntimeStatusUnavailable(
+            f"Cannot {operation} {plugin_id}: runtime cleanup is pending. Resolve the pending cleanup first."
+        )
+    if operation == "update" and state in {"starting", "stopping"}:
+        raise ToolboxRuntimeStatusUnavailable(
+            f"Cannot update {plugin_id}: its runtime is {state}. Wait until the transition finishes."
+        )
+    if operation == "uninstall" and state != "stopped":
+        raise ToolboxRuntimeStatusUnavailable(
+            f"Cannot uninstall {plugin_id}: its runtime is {state}. Stop it first."
+        )
+    return runtime
+
+
 class ToolboxReadOnlyService:
     """Read Toolbox inventory and preferences without owning runtime processes."""
 
@@ -738,9 +807,9 @@ def handle_manage_update(args: argparse.Namespace) -> int:
         ):
             print("Update cancelled.")
             return 1
-    result = ToolboxAPIClient(load_config()).update_package(
-        args.plugin_id, args.package_file
-    )
+    config = load_config()
+    _require_package_runtime_preflight(config, args.plugin_id, "update")
+    result = ToolboxAPIClient(config).update_package(args.plugin_id, args.package_file)
     print(
         f"Plugin {result.get('id', args.plugin_id)} "
         f"v{result.get('version', 'unknown')}: {result.get('status', 'updated')}."
@@ -764,7 +833,9 @@ def handle_manage_uninstall(args: argparse.Namespace) -> int:
         if not confirmed:
             print("Uninstall cancelled.")
             return 1
-    result = ToolboxAPIClient(load_config()).uninstall_package(
+    config = load_config()
+    _require_package_runtime_preflight(config, args.plugin_id, "uninstall")
+    result = ToolboxAPIClient(config).uninstall_package(
         args.plugin_id, data_policy=data_policy
     )
     print(
