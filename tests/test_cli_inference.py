@@ -462,3 +462,60 @@ def test_cli_tool_session_is_closed_on_prompt_interrupt(monkeypatch, capsys):
 
     assert result == 130
     assert FakeToolSession.instance.closed is True
+
+
+def test_cli_tool_session_reuses_application_inventory_and_cleans_up_scope(monkeypatch):
+    from vramd.cli.inference import CLIToolSession
+
+    class FakeStore:
+        def __init__(self):
+            self.cleared = []
+
+        def clear_chat_overrides(self, session_id):
+            self.cleared.append(session_id)
+            return 1
+
+    class FakeAvailability:
+        def __init__(self):
+            self.updated = []
+
+        def set_chat(self, plugin_id, component_id, session_id, active):
+            self.updated.append((plugin_id, component_id, session_id, active))
+            return {"available": active is not False}
+
+    class FakeAPI:
+        instances = []
+
+        def __init__(self, manager, queue_worker):
+            assert manager is manager_ref
+            assert queue_worker is False
+            self.plugin_tool_availability_store = FakeStore()
+            self.plugin_tool_availability = FakeAvailability()
+            FakeAPI.instances.append(self)
+
+        def prepare_plugin_tool_inventory(self):
+            self.prepared = True
+
+        def list_plugin_tools(self, session_id):
+            return [{"session_id": session_id}]
+
+    manager_ref = object()
+    import vramd.api.server
+    monkeypatch.setattr(vramd.api.server, "BetterVRAMdAPI", FakeAPI)
+
+    first = CLIToolSession(manager_ref)
+    second = CLIToolSession(manager_ref)
+    assert first.session_id != second.session_id
+    assert first.session_id.startswith("cli-")
+    assert len(first.session_id) == 36
+
+    assert first.list_tools() == [{"session_id": first.session_id}]
+    api = FakeAPI.instances[0]
+    assert api.prepared is True
+    assert first.set_tool("web.search", "search", False)["available"] is True
+    assert api.plugin_tool_availability.updated == [
+        ("web.search", "search", first.session_id, False)
+    ]
+    assert first.close() == 1
+    assert api.plugin_tool_availability_store.cleared == [first.session_id]
+    assert second.close() == 0
