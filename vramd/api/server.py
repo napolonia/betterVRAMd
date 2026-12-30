@@ -102,7 +102,6 @@ from vramd.plugins import (
     FilesystemGrant,
     FilesystemAccess,
     bootstrap_registered_provider_graph,
-    execute_package_update_operation,
     InstallationExecutionError,
     InstallationPlanError,
     InstallationManagerStateError,
@@ -120,7 +119,6 @@ from vramd.api.image_context import filter_message_image_context, resolve_image_
 from vramd.plugins.credentials import PluginCredentialStore
 from vramd.plugins.uninstallation import recover_committed_uninstall
 from vramd.plugins.installation_manager_plans import build_uninstall_preview_plan
-from vramd.plugins.installation_manager_api import build_inspected_package_update_plan
 from vramd.plugins.installation_manager_resolver import ProviderResolutionError, compare_versions
 from vramd.plugins.installation_manager_state import manager_graph_snapshot_digest
 from vramd.plugins.runtime_service import PluginRuntimeServiceError
