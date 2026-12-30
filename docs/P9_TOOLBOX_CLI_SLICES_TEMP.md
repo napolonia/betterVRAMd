@@ -230,7 +230,7 @@ P9.2 is split so the read-only package tooling can be validated independently fr
 **Acceptance:** CLI installation has the same plan, dependency, provider, transaction, rollback and cleanup behavior as WebUI installation, with truthful progress and terminal status.
 
 #### P9.2.3 — Manage update and uninstall
-<badge color="warning">RUNTIME PREFLIGHT ADDED · TESTS PENDING</badge>
+<badge color="success">CLI TESTS USER-VALIDATED · LIVE UPDATE/REINSTALL PENDING</badge>
 
 - Add `manage update PLUGIN PACKAGE_FILE` through the existing API `PUT /v1/plugins/{plugin_id}/package` operation.
 - Add `manage uninstall PLUGIN [--keep-data | --delete-data]` through the existing API `DELETE /v1/plugins/{plugin_id}` operation.
@@ -258,7 +258,10 @@ P9.2 is split so the read-only package tooling can be validated independently fr
 - A reinstall attempt using `dist/mock-integration-tool.bvrplugin` reached dependency resolution but was rejected because required dependencies could not currently be installed. This does not yet validate the successful reinstall path; diagnose the dependency/cleanup state before retrying. Do not repeat uninstall against this already-removed package.
 - Live update remains untested.
 
-**Current validation:** the new runtime-preflight tests have been added but are not yet user-run. The previous 23-test result predates this addition. Live update remains untested; successful reinstall remains outstanding.
+**User validation after runtime-preflight addition:**
+- `.venv/bin/python -m pytest tests/test_cli_toolbox_inventory.py tests/test_cli_toolbox_package.py`: **27 passed in 6.02s** (Python 3.14.4, pytest 9.2.0).
+- This run validates the new update/uninstall runtime-preflight coverage together with package inventory and package build/inspection tests.
+- Live update remains untested; successful reinstall remains outstanding.
 
 **Acceptance:** the update/uninstall CLI paths are covered by focused tests and uninstall has been exercised against the live API. Successful live update and a successful reinstall remain outstanding; package mutation and cleanup continue to be owned by the existing application API.
 
