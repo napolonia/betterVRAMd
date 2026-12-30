@@ -212,12 +212,18 @@ P9.2 is split so the read-only package tooling can be validated independently fr
 **Acceptance:** both build spellings remain functional and package inspection is read-only, deterministic and uses the same validator as installation.
 
 #### P9.2.2 — Manage install
-<badge color="info">NEXT</badge>
+<badge color="info">IMPLEMENTATION IN PROGRESS</badge>
 
 - Add `vramd toolbox manage install PACKAGE_FILE`.
 - Send the package to the already-running application API's existing `POST /v1/plugins/install/stream` endpoint. Do not duplicate installation planning, provider resolution, transactions, registry mutation or runtime ownership in the CLI.
 - Consume progress/error/complete SSE events and report success only after the explicit complete event. A disconnected/incomplete stream must not be reported as success.
 - Keep package size limits and API authentication behavior consistent with the server.
+
+**Implementation in progress:**
+- Added `manage install PACKAGE_FILE` and an API client that POSTs to the active application's installation SSE endpoint.
+- Client enforces the API's 16 MiB package limit, uses configured API authentication, bypasses environment proxies, and consumes progress/error/complete events.
+- Success is returned only after a valid `complete` event; stream termination without completion is an error.
+- Added focused tests for authenticated request construction, progress/result handling, incomplete streams, and CLI success output. User test validation is pending.
 
 **Acceptance:** CLI installation has the same plan, dependency, provider, transaction, rollback and cleanup behavior as WebUI installation, with truthful progress and terminal status.
 
