@@ -190,7 +190,7 @@ Excluded:
 P9.2 is split so the read-only package tooling can be validated independently from application-owned mutations.
 
 #### P9.2.1 — Package inspection and build command compatibility
-<badge color="info">IMPLEMENTED · USER VALIDATION PENDING</badge>
+<badge color="success">COMPLETE · USER VALIDATED</badge>
 
 - Preserve the exact legacy `vramd toolbox package SOURCE_DIR --output FILE [--force]` syntax.
 - Add explicit `vramd toolbox package build SOURCE_DIR --output FILE [--force]` as an equivalent spelling.
@@ -202,12 +202,17 @@ P9.2 is split so the read-only package tooling can be validated independently fr
 - Added `vramd toolbox package inspect PACKAGE_FILE` using the existing `inspect_package` validator. Output includes package identity/version, declared components and dependencies, and the validated archive-member inventory.
 - Added explicit `vramd toolbox package build SOURCE_DIR --output FILE [--force]` while preserving the original `vramd toolbox package SOURCE_DIR --output FILE [--force]` form.
 - Inspection reads and validates the archive without extracting files or executing package code.
-- Extended `tests/test_cli_toolbox_package.py` for inspection output, explicit build syntax, and invalid archive rejection.
+- Extended `tests/test_cli_toolbox_package.py` for inspection output, explicit build syntax, and invalid archive rejection. The explicit-build fixture was corrected to include a valid Tool component, and help example line breaks were fixed.
+
+**User validation:**
+- `.venv/bin/python -m pytest tests/test_cli_toolbox_package.py`: **4 passed**.
+- `.venv/bin/python -m vramd toolbox package inspect dist/web-search.bvrplugin`: validated the real Web Search 0.2.3 archive and displayed all three components, dependency edges and nine archive files.
+- `.venv/bin/python -m vramd toolbox package --help`: verified both build forms and inspect example render with proper line breaks.
 
 **Acceptance:** both build spellings remain functional and package inspection is read-only, deterministic and uses the same validator as installation.
 
 #### P9.2.2 — Manage install
-<badge color="warning">NOT STARTED</badge>
+<badge color="info">NEXT</badge>
 
 - Add `vramd toolbox manage install PACKAGE_FILE`.
 - Send the package to the already-running application API's existing `POST /v1/plugins/install/stream` endpoint. Do not duplicate installation planning, provider resolution, transactions, registry mutation or runtime ownership in the CLI.
