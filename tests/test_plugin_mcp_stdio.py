@@ -208,3 +208,38 @@ for line in sys.stdin:
         if process.poll() is None:
             process.terminate()
         process.close()
+
+
+def test_mcp_server_cancellation_error_is_distinguished():
+    from vramd.plugins.mcp_stdio import MCPRequestCancelledError
+
+    source = """
+import json
+import sys
+for line in sys.stdin:
+    message = json.loads(line)
+    method = message.get("method")
+    if method == "notifications/initialized":
+        continue
+    if method == "exit":
+        break
+    if method == "initialize":
+        result = {"protocolVersion": "2025-03-26", "capabilities": {"tools": {}},
+                  "serverInfo": {"name": "cancel-fixture", "version": "1"}}
+        print(json.dumps({"jsonrpc": "2.0", "id": message["id"], "result": result}), flush=True)
+    elif method == "tools/call":
+        print(json.dumps({"jsonrpc": "2.0", "id": message["id"],
+                          "error": {"code": -32800, "message": "Request cancelled"}}), flush=True)
+"""
+    process = spawn_bubblewrap_integration((sys.executable, "-u", "-c", source))
+    try:
+        client = MCPStdioClient(process)
+        client.initialize()
+        with pytest.raises(MCPRequestCancelledError, match="cancelled"):
+            client.call_tool(
+                "web_search", {"query": "cancel"}, operation_id="d" * 32
+            )
+    finally:
+        if process.poll() is None:
+            process.terminate()
+        process.close()
