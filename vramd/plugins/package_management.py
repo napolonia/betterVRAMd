@@ -6,6 +6,7 @@ application surface. HTTP handlers and the CLI are adapters only.
 from __future__ import annotations
 
 import hashlib
+import logging
 import os
 from pathlib import Path
 import stat
@@ -18,7 +19,7 @@ from .installation_manager_api import (
     build_inspected_package_install_plan,
     build_inspected_package_update_plan,
 )
-from .installation_manager_plans import InstallationPlanError, build_uninstall_preview_plan
+from .installation_manager_plans import build_uninstall_preview_plan
 from .installation_manager_resolver import ProviderResolutionError, compare_versions
 from .installation_manager_execution import (
     execute_package_install_operation,
@@ -29,7 +30,6 @@ from .service_archive_environment import ServiceArchiveEnvironmentManager
 from .installation_manager_lock import installation_manager_operation_lock
 from .installation_manager_state import (
     InstallationManagerStateStore,
-    InstallationManagerStateError,
     manager_graph_snapshot_digest,
 )
 from .package import PackageInspectionError, inspect_package
@@ -38,6 +38,8 @@ from .python_provider_environment import PythonProviderEnvironmentManager
 from .registry import PluginRegistry, PluginRegistryError
 from .installation import default_plugin_root
 
+
+logger = logging.getLogger(__name__)
 
 MAX_PLUGIN_PACKAGE_BYTES = 16 * 1024 * 1024
 
@@ -379,7 +381,7 @@ class PackageManagementService:
                     operation_id, "failed", outcome="dependency_graph_commit_failed"
                 )
             except Exception:
-                pass
+                logger.exception("Could not mark failed package removal operation")
             raise
 
     def _provider_ownership_snapshot(
