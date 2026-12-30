@@ -186,6 +186,46 @@ def test_connection_stop_waits_for_an_in_flight_mcp_call():
     assert processes[0].poll() == 0
 
 
+def test_force_quit_targets_only_the_active_operation_and_reaps_process():
+    processes = []
+    force_calls = []
+
+    def start(_plugin_id, _component_id, _instance_ref, _config, _fingerprint):
+        process = spawn_bubblewrap_integration((sys.executable, "-u", "-c", _SERVER))
+        processes.append(process)
+        return process
+
+    def stop(_plugin_id, _component_id, _instance_ref, _fingerprint):
+        process = processes[-1]
+        if process.poll() is None:
+            process.wait(timeout=2)
+        process.close()
+
+    def force(_plugin_id, _component_id, _instance_ref, _fingerprint):
+        force_calls.append(True)
+        process = processes[-1]
+        if process.poll() is None:
+            process.kill()
+        process.wait(timeout=2)
+        process.close()
+
+    manager = IntegrationConnectionManager(
+        start_process=start, stop_process=stop, force_quit_process=force
+    )
+    connection = manager.connect("web.search", "searxng-mcp")
+    operation_id = "e" * 32
+    with manager._lock:
+        manager._active_operations[operation_id] = connection
+    connection._active_operation_id = operation_id
+
+    assert manager.force_quit_tool(operation_id) in (0, -9)
+    assert force_calls == [True]
+    assert processes[0].poll() is not None
+    assert connection._closed is True
+    assert manager._connections == {}
+    manager.stop("web.search", "searxng-mcp")
+
+
 def test_connection_manager_refuses_stop_while_instance_lease_is_active():
     processes: list[IntegrationProcess] = []
 
