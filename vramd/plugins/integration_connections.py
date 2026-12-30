@@ -82,7 +82,8 @@ class IntegrationConnection:
             return self.tools
 
     def call_tool(
-        self, name: str, arguments: dict[str, Any], *, operation_id: str | None = None
+        self, name: str, arguments: dict[str, Any], *, operation_id: str | None = None,
+        on_started: Any = None,
     ) -> dict[str, Any]:
         with self._call_lock:
             with self._lock:
@@ -113,7 +114,9 @@ class IntegrationConnection:
             try:
                 if operation_id is None:
                     return self.client.call_tool(name, arguments)
-                return self.client.call_tool(name, arguments, operation_id=operation_id)
+                return self.client.call_tool(
+                    name, arguments, operation_id=operation_id, on_started=on_started
+                )
             except MCPRequestCancelledError as exc:
                 raise IntegrationConnectionError(
                     "The Integration Tool operation was cancelled by the MCP server.",
@@ -317,6 +320,7 @@ class IntegrationConnectionManager:
     def call_tool(
         self, plugin_id, component_id, tool_name, arguments, *,
         instance_ref=None, config=None, config_fingerprint=None, operation_id=None,
+        on_started=None,
     ) -> dict[str, Any]:
         connection = self.connect(
             plugin_id, component_id, instance_ref=instance_ref,
@@ -334,7 +338,9 @@ class IntegrationConnectionManager:
                     raise IntegrationConnectionError("Tool operation identity is already active.")
                 self._active_operations[operation_id] = connection
         try:
-            return connection.call_tool(tool_name, arguments, operation_id=operation_id)
+            return connection.call_tool(
+                tool_name, arguments, operation_id=operation_id, on_started=on_started
+            )
         finally:
             if operation_id is not None:
                 with self._lock:
