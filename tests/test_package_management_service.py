@@ -239,6 +239,116 @@ def test_pending_delete_data_cleanup_is_retried_and_preserved_when_secret_store_
         service._ensure_no_pending_cleanup("sample.search")
 
 
+def test_uninstall_service_owns_transaction_data_cleanup_and_service_release(
+    tmp_path, monkeypatch
+):
+    from types import SimpleNamespace
+
+    service, _package, state_store, _observed = _service(tmp_path, monkeypatch)
+    state = {
+        "providers": [{"installation_id": "service-1", "kind": "service"}],
+        "consumers": [{
+            "consumer": {"plugin_id": "sample.search", "component_id": "integration"},
+            "provider_installation_id": "service-1",
+        }],
+        "resources": [],
+        "user_intents": [],
+    }
+    plan = {"target": {"plugin_id": "sample.search"}}
+    service._recover_and_bootstrap = lambda: None
+    service.prepare_package_removal = lambda *args, **kwargs: (
+        state, plan, "remove-1", "graph-digest"
+    )
+    committed = []
+    service.commit_package_removal_graph = lambda **kwargs: committed.append(kwargs)
+    transitions = []
+    state_store.transition_operation = lambda *args, **kwargs: transitions.append((args, kwargs))
+    releases = []
+
+    def fake_uninstall(
+        plugin_id, root, registry, *, data_policy, config_store,
+        credential_store, before_registry_commit,
+    ):
+        before_registry_commit(tmp_path / "quarantine")
+        return SimpleNamespace(
+            plugin_id=plugin_id,
+            status="removed",
+            cleanup_path=None,
+            data_policy=data_policy,
+            configuration_cleanup="retained",
+            credentials_cleanup="retained",
+        )
+
+    monkeypatch.setattr(
+        "vramd.plugins.package_management.uninstall_plugin", fake_uninstall
+    )
+
+    outcome = service.uninstall_package(
+        "sample.search",
+        data_policy="retain",
+        active_references=[],
+        release_service_dependencies=lambda plugin, component: releases.append(
+            (plugin, component)
+        ),
+    )
+
+    assert outcome["result"].status == "removed"
+    assert outcome["cleanup_pending"] is False
+    assert outcome["operation_id"] == "remove-1"
+    assert len(committed) == 1
+    assert committed[0]["plan"] is plan
+    assert committed[0]["expected_graph_digest"] == "graph-digest"
+    assert releases == [("sample.search", "integration")]
+    assert transitions == [
+        (("remove-1", "complete"), {"outcome": "package_removed"})
+    ]
+
+
+def test_uninstall_service_marks_committed_failure_for_recovery(
+    tmp_path, monkeypatch
+):
+    from vramd.plugins.uninstallation import PluginUninstallError
+
+    service, _package, state_store, _observed = _service(tmp_path, monkeypatch)
+    service._recover_and_bootstrap = lambda: None
+    service.prepare_package_removal = lambda *args, **kwargs: (
+        {"providers": [], "consumers": [], "resources": [], "user_intents": []},
+        {"target": {"plugin_id": "sample.search"}},
+        "remove-2",
+        "digest",
+    )
+    transitions = []
+    state_store.read_state = lambda: {
+        "operations": [{"operation_id": "remove-2", "phase": "committed"}]
+    }
+    state_store.transition_operation = lambda *args, **kwargs: transitions.append(
+        (args, kwargs)
+    )
+    monkeypatch.setattr(
+        "vramd.plugins.package_management.uninstall_plugin",
+        lambda *args, **kwargs: (_ for _ in ()).throw(
+            PluginUninstallError("recovery_required", "registry cleanup pending")
+        ),
+    )
+
+    with pytest.raises(PluginUninstallError, match="registry cleanup pending"):
+        service.uninstall_package("sample.search")
+
+    assert transitions == [
+        (
+            ("remove-2", "cleanup_pending"),
+            {
+                "pending_work": [{
+                    "kind": "cleanup",
+                    "resource_id": "pkg_sample_search",
+                    "step_id": "manager_graph_remove_commit",
+                }],
+                "outcome": "registry_or_package_cleanup_pending",
+            },
+        )
+    ]
+
+
 def test_package_management_service_refuses_blocked_dependency_plan(
     tmp_path, monkeypatch
 ):
