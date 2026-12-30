@@ -746,7 +746,7 @@
               <h5>Global defaults</h5>
               <label class="toolbox-global-toggle" for="toolbox-sandbox-network"><input id="toolbox-sandbox-network" type="checkbox"><span>Allow network access</span></label>
               <label class="toolbox-global-toggle" for="toolbox-sandbox-process"><input id="toolbox-sandbox-process" type="checkbox"><span>Allow child process execution</span></label>
-              <label for="toolbox-sandbox-environment">Allowed environment variable names <small>Comma-separated. Empty means none.</small><input id="toolbox-sandbox-environment" type="text" placeholder="e.g. LANG, TZ"></label>
+              <label for="toolbox-sandbox-environment">Allowed application-provided environment variable names <small>Comma-separated. Empty means none; the host environment is not inherited.</small><input id="toolbox-sandbox-environment" type="text" placeholder="e.g. LANG, TZ"></label>
               <div class="toolbox-sandbox-limits">
                 <label for="toolbox-sandbox-open-files">Maximum open files <small>Leave blank for no configured limit.</small><input id="toolbox-sandbox-open-files" type="number" min="1" step="1" placeholder="No limit"></label>
                 <label for="toolbox-sandbox-cpu-seconds">CPU time limit (seconds) <small>Cumulative CPU time, not a CPU percentage quota.</small><input id="toolbox-sandbox-cpu-seconds" type="number" min="1" step="1" placeholder="No limit"></label>
