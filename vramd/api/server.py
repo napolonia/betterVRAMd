@@ -2165,6 +2165,10 @@ class BetterVRAMdAPI:
         """
         self._bootstrap_installation_manager_graph()
 
+    def prepare_plugin_tool_inventory(self) -> None:
+        """Reconcile installed provider metadata without starting runtimes."""
+        self._bootstrap_installation_manager_graph()
+
     def list_plugin_tools(self, conversation_id: str | None = None) -> list[dict[str, Any]]:
         """Return the installed Tool inventory with live selection and readiness state.
 
