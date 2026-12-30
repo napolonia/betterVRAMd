@@ -14,6 +14,9 @@ import sys
 from typing import Callable
 
 from .discovery import discover_installed_plugins
+from .configuration import PluginConfigStore
+from .credentials import PluginCredentialError, PluginCredentialStore
+from .uninstallation import PluginUninstallError, recover_committed_uninstall
 from .installation_manager_api import (
     bootstrap_registered_provider_graph,
     build_inspected_package_install_plan,
@@ -65,6 +68,8 @@ class PackageManagementService:
         state_store: InstallationManagerStateStore | None = None,
         python_executable: str | os.PathLike[str] | None = None,
         artifact_cache: PythonArtifactCache | None = None,
+        config_store: PluginConfigStore | None = None,
+        credential_store: PluginCredentialStore | None = None,
     ) -> None:
         self.registry = registry or PluginRegistry()
         self.plugin_root = Path(
@@ -74,6 +79,10 @@ class PackageManagementService:
         self.state_store = state_store or InstallationManagerStateStore(state_path)
         self.python_executable = str(python_executable or sys.executable)
         self.artifact_cache = artifact_cache or PythonArtifactCache()
+        self.config_store = config_store or PluginConfigStore(registry=self.registry)
+        # Native credential access is initialized only when a delete-data
+        # recovery actually needs it. Headless CLI sessions remain usable.
+        self.credential_store = credential_store
 
     def install_package(
         self,
@@ -117,6 +126,10 @@ class PackageManagementService:
             self._recover_and_bootstrap()
             self._report(progress_callback, "Validating the package manifest and contents…")
             inspection = inspect_package(source)
+            package_plugin = inspection.manifest.get("plugin", {})
+            target_plugin_id = package_plugin.get("id") if isinstance(package_plugin, dict) else None
+            if isinstance(target_plugin_id, str):
+                self._ensure_no_pending_cleanup(target_plugin_id)
             discovered = discover_installed_plugins(self.registry, self.plugin_root)
             installed_manifests = [
                 (item.entry.plugin_id, item.manifest, item.status)
@@ -197,6 +210,7 @@ class PackageManagementService:
 
         with installation_manager_operation_lock(self.state_store.path):
             self._recover_and_bootstrap()
+            self._ensure_no_pending_cleanup(plugin_id)
             initial_entry = self.registry.get_entry(plugin_id)
             if initial_entry is None:
                 raise PluginRegistryError(
@@ -278,7 +292,9 @@ class PackageManagementService:
         data_policy: str = "retain",
         active_references: list[dict] | None = None,
     ):
-        """Create a durable package-removal operation after a safe graph preview."""
+        """Create a durable package-removal operation after cleanup recovery."""
+        self.recover_committed_plugin_removals()
+        self._ensure_no_pending_cleanup(plugin_id)
         state = self.state_store.read_state()
         graph_snapshot = {
             key: state[key]
@@ -482,6 +498,236 @@ class PackageManagementService:
             installed_manifests=installed_manifests,
             store=self.state_store,
         )
+        self.recover_committed_plugin_removals()
+
+    def _restore_registry_entry_from_install_journal(
+        self,
+        plugin_id: str,
+        removal_created_at: str,
+        operations: list[dict],
+    ) -> bool:
+        """Restore only a replacement proven by a later committed install journal."""
+        try:
+            if self.registry.get_entry(plugin_id) is not None:
+                return True
+            destination = self.plugin_root / plugin_id
+            info = destination.lstat()
+            if stat.S_ISLNK(info.st_mode) or not stat.S_ISDIR(info.st_mode):
+                return False
+            directory_identity = [info.st_dev, info.st_ino, stat.S_IFMT(info.st_mode)]
+        except FileNotFoundError:
+            return False
+        except Exception:
+            logger.exception("Could not inspect replacement package directory for %s", plugin_id)
+            return False
+
+        candidates = sorted(
+            (
+                item for item in operations
+                if item.get("operation_type") == "install"
+                and item.get("commit_marker") is True
+                and item.get("created_at", "") > removal_created_at
+            ),
+            key=lambda item: item.get("created_at", ""),
+            reverse=True,
+        )
+        for operation in candidates:
+            plan = operation.get("plan_snapshot")
+            package = plan.get("package") if isinstance(plan, dict) else None
+            if not isinstance(package, dict) or package.get("plugin_id") != plugin_id:
+                continue
+            steps = {
+                item.get("step_id"): item
+                for item in operation.get("steps", [])
+                if isinstance(item, dict)
+            }
+            package_step = steps.get("package_directory_publication")
+            graph_step = steps.get("manager_graph_commit")
+            registry_step = steps.get("plugin_registry_publication")
+            package_result = (
+                package_step.get("result")
+                if isinstance(package_step, dict) and package_step.get("status") == "completed"
+                else None
+            )
+            registry_result = (
+                registry_step.get("result")
+                if isinstance(registry_step, dict) and registry_step.get("status") == "completed"
+                else None
+            )
+            if (
+                not isinstance(package_result, dict)
+                or not isinstance(graph_step, dict)
+                or graph_step.get("status") != "completed"
+                or not isinstance(registry_result, dict)
+                or package_result.get("plugin_id") != plugin_id
+                or package_result.get("plugin_version") != package.get("version")
+                or package_result.get("location") != plugin_id
+                or package_result.get("directory_identity") != directory_identity
+                or registry_result.get("plugin_id") != plugin_id
+                or registry_result.get("plugin_version") != package.get("version")
+                or registry_result.get("install_dir") != plugin_id
+                or not isinstance(registry_result.get("installed_at"), str)
+            ):
+                continue
+            try:
+                self.registry.register_installation(
+                    plugin_id, package["version"], installed_at=registry_result["installed_at"]
+                )
+            except Exception:
+                logger.exception("Could not restore registry entry for journal-verified replacement %s", plugin_id)
+                return False
+            logger.warning(
+                "Restored registry entry for %s from its committed install journal after recovery of an older uninstall.",
+                plugin_id,
+            )
+            return True
+        return False
+
+    def recover_committed_plugin_removals(self) -> list[str]:
+        """Retry committed uninstall cleanup without requiring the WebUI/API process."""
+        state = self.state_store.read_state()
+        pending_plugin_ids: list[str] = []
+        for operation in state.get("operations", []):
+            if (
+                operation.get("operation_type") != "remove"
+                or not operation.get("commit_marker")
+                or operation.get("phase") not in {"committed", "cleanup_pending"}
+            ):
+                continue
+            plan = operation.get("plan_snapshot")
+            target = plan.get("target") if isinstance(plan, dict) else None
+            plugin_id = target.get("plugin_id") if isinstance(target, dict) else None
+            if not isinstance(plugin_id, str):
+                logger.error("Committed package removal %s has no valid target identity", operation.get("operation_id"))
+                continue
+            steps = {
+                item.get("step_id"): item
+                for item in operation.get("steps", [])
+                if isinstance(item, dict)
+            }
+            commit_step = steps.get("manager_graph_remove_commit")
+            result = commit_step.get("result") if isinstance(commit_step, dict) else None
+            if not isinstance(commit_step, dict) or commit_step.get("status") != "completed" or not isinstance(result, dict):
+                logger.error("Committed package removal %s has no completed graph commit record", operation.get("operation_id"))
+                continue
+            try:
+                recover_committed_uninstall(
+                    plugin_id,
+                    self.plugin_root,
+                    self.registry,
+                    quarantine_path=result.get("quarantine_path"),
+                    quarantine_identity=result.get("quarantine_identity"),
+                )
+            except PluginUninstallError:
+                pending_plugin_ids.append(plugin_id)
+                logger.exception("Committed package removal recovery remains pending for %s", plugin_id)
+                continue
+
+            replacement_path = self.plugin_root / plugin_id
+            replacement_present = replacement_path.exists() or replacement_path.is_symlink()
+            if replacement_present and self.registry.get_entry(plugin_id) is None:
+                self._restore_registry_entry_from_install_journal(
+                    plugin_id, operation.get("created_at", ""), state.get("operations", [])
+                )
+            if replacement_present and plan.get("data_policy", "retain") == "delete":
+                # Never apply an older generation's delete-data request to a
+                # replacement sharing the same plugin-id config/credential namespace.
+                pending_plugin_ids.append(plugin_id)
+                try:
+                    self.state_store.transition_operation(
+                        operation["operation_id"],
+                        "cleanup_pending",
+                        pending_work=[{
+                            "kind": "cleanup",
+                            "resource_id": "pkg_" + plugin_id.replace(".", "_").replace("-", "_"),
+                            "step_id": "manager_graph_remove_commit",
+                        }],
+                        outcome="package_removal_cleanup_superseded_by_reinstall",
+                    )
+                except Exception:
+                    logger.exception("Could not retain superseded package removal cleanup for %s", plugin_id)
+                logger.warning(
+                    "Skipping old delete-data cleanup for %s because a replacement now shares its data namespace.",
+                    plugin_id,
+                )
+                continue
+
+            cleanup_failed = False
+            if plan.get("data_policy", "retain") == "delete":
+                try:
+                    self.config_store._delete_plugin_config_after_uninstall(plugin_id)
+                except Exception:
+                    cleanup_failed = True
+                    logger.exception("Configuration cleanup recovery failed for %s", plugin_id)
+                if self.credential_store is None:
+                    try:
+                        self.credential_store = PluginCredentialStore(registry=self.registry)
+                    except Exception:
+                        self.credential_store = None
+                if self.credential_store is None:
+                    cleanup_failed = True
+                else:
+                    try:
+                        self.credential_store._delete_plugin_credentials_after_uninstall(plugin_id)
+                    except PluginCredentialError as exc:
+                        cleanup_failed = True
+                        if exc.code in {"secure_store_unavailable", "secure_store_locked"}:
+                            logger.warning("Credential cleanup for %s remains pending: %s", plugin_id, str(exc))
+                        else:
+                            logger.exception("Credential cleanup recovery failed for %s", plugin_id)
+                    except Exception:
+                        cleanup_failed = True
+                        logger.exception("Credential cleanup recovery failed for %s", plugin_id)
+
+            if cleanup_failed:
+                pending_plugin_ids.append(plugin_id)
+                try:
+                    self.state_store.transition_operation(
+                        operation["operation_id"],
+                        "cleanup_pending",
+                        pending_work=[{
+                            "kind": "cleanup",
+                            "resource_id": "pkg_" + plugin_id.replace(".", "_").replace("-", "_"),
+                            "step_id": "manager_graph_remove_commit",
+                        }],
+                        outcome="package_removed_cleanup_pending",
+                    )
+                except Exception:
+                    logger.exception("Could not retain pending package removal recovery for %s", plugin_id)
+            else:
+                try:
+                    self.state_store.transition_operation(
+                        operation["operation_id"],
+                        "complete",
+                        pending_work=[],
+                        outcome="package_removal_recovered",
+                    )
+                except Exception:
+                    logger.exception("Could not complete recovered package removal for %s", plugin_id)
+        return pending_plugin_ids
+
+    def _ensure_no_pending_cleanup(self, plugin_id: str) -> None:
+        """Prevent a new generation from sharing an unresolved delete-data namespace."""
+        state = self.state_store.read_state()
+        pending = []
+        for operation in state.get("operations", []):
+            if operation.get("operation_type") != "remove" or operation.get("phase") != "cleanup_pending":
+                continue
+            plan = operation.get("plan_snapshot")
+            target = plan.get("target") if isinstance(plan, dict) else None
+            if isinstance(target, dict) and target.get("plugin_id") == plugin_id:
+                pending.append(operation)
+        if pending:
+            latest = pending[-1]
+            outcome = latest.get("outcome")
+            if outcome == "package_removal_cleanup_superseded_by_reinstall":
+                detail = "A replacement already shares the old package's configuration/credential namespace; automatic deletion is unsafe."
+            else:
+                detail = "The previous uninstall's configuration or credential cleanup could not be completed."
+            raise PackageManagementServiceError(
+                "cleanup_pending",
+                f"Cannot change Plugin {plugin_id}: {detail} Resolve the pending cleanup before installing, updating, or uninstalling this Plugin.",
+            )
 
     @staticmethod
     def _report(
