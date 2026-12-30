@@ -3,7 +3,7 @@
   "plugin": {
     "id": "web.search",
     "name": "Web Search",
-    "version": "0.2.6"
+    "version": "0.2.5"
   },
   "components": [
     {
@@ -56,22 +56,12 @@
               },
               "engines": {
                 "type": "array",
-                "description": "Optional SearXNG engine IDs. Choose only supported search engines: google, bing, duckduckgo. Omit this field to use the configured default engines.",
                 "items": {
-                  "type": "string",
-                  "enum": [
-                    "google",
-                    "bing",
-                    "duckduckgo"
-                  ]
-                },
-                "uniqueItems": true
+                  "type": "string"
+                }
               },
               "language": {
-                "type": "string",
-                "description": "Optional SearXNG language code such as en or pt-PT. Do not put a search topic or programming language here. Omit this field to use the configured default language.",
-                "pattern": "^(all|auto|[a-z]{2,3}([_-][A-Za-z]{2,4})?)$",
-                "maxLength": 16
+                "type": "string"
               },
               "max_results": {
                 "type": "integer",
