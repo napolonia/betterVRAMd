@@ -93,13 +93,18 @@ node --test tests/test_toolbox_navigation.js
 - Normal shutdown must remain blocked while active-use leases exist.
 - Add lease, dependency, interruption and cleanup tests.
 
-### Slice C3: CLI Tool interaction parity
+### Slice C3: Use Toolbox Tools from the interactive CLI
 <badge>NOT STARTED</badge>
 
-- Complete interactive CLI Tool selection, approval/denial, activity/result presentation, cancellation and Force Quit.
-- CLI message submission and streaming through Manager are already verified; do not rewrite the shared Worker-turn lifecycle.
-- Preserve the P6 Manager → Scheduler → Worker ownership model.
-- Add focused CLI interaction and lifecycle tests.
+**Scope**
+- Bring the Toolbox Tool-use experience to the interactive CLI: present available Tools, let the user approve or deny approval-gated actions, show Tool activity and results, and provide operation cancellation and Force Quit.
+- CLI message submission and streaming through Manager are already verified. Extend the CLI interaction layer without rewriting the shared Worker-turn lifecycle.
+- Preserve the P6 Manager → Scheduler → Worker ownership model and the existing application-owned Tool-operation lifecycle.
+- Add focused CLI interaction, approval, activity/result, cancellation, Force Quit, and lifecycle tests.
+
+**Explicitly out of scope**
+- Chat-history browsing, selection, and management remain WebUI-only; do not implement them in the CLI.
+- This slice is specifically about using Toolbox from the CLI. It does not reopen the completed P3 CLI baseline or require general CLI parity with every WebUI feature. The broader post-P3 CLI parity review is tracked as P9 in `ROADMAP.md`.
 
 ## Workstream D: Resource coordination
 
