@@ -1401,57 +1401,6 @@ class BetterVRAMdAPI:
             "modified_at": info["modified_at"],
         }
 
-    def _prepare_plugin_removal(self, plugin_id: str, *, data_policy: str = "retain"):
-        """Delegate package-removal planning to the shared Toolbox service."""
-        active_references = (
-            self.managed_service_runtime.active_references()
-            if self.managed_service_runtime is not None else []
-        )
-        service = PackageManagementService(
-            registry=self.plugin_registry,
-            plugin_root=self.plugin_root,
-            state_store=self.installation_manager_state_store,
-            python_executable=sys.executable,
-            artifact_cache=PythonArtifactCache(),
-            config_store=self.plugin_config_store,
-            credential_store=self.plugin_credential_store,
-        )
-        try:
-            return service.prepare_package_removal(
-                plugin_id,
-                data_policy=data_policy,
-                active_references=active_references,
-            )
-        except PackageManagementServiceError as exc:
-            if exc.code in {"dependency_removal_blocked", "cleanup_pending"}:
-                raise PluginUninstallError(
-                    exc.code, str(exc), plugin_id=plugin_id
-                ) from exc
-            raise
-
-    def _commit_plugin_removal_graph(
-        self,
-        *,
-        plan: dict[str, Any],
-        operation_id: str,
-        expected_graph_digest: str,
-        quarantine_path: Path | None,
-    ) -> None:
-        """Delegate dependency graph commit to the shared Toolbox service."""
-        service = PackageManagementService(
-            registry=self.plugin_registry,
-            plugin_root=self.plugin_root,
-            state_store=self.installation_manager_state_store,
-            python_executable=sys.executable,
-            artifact_cache=PythonArtifactCache(),
-        )
-        service.commit_package_removal_graph(
-            plan=plan,
-            operation_id=operation_id,
-            expected_graph_digest=expected_graph_digest,
-            quarantine_path=quarantine_path,
-        )
-
     @staticmethod
     def _integration_service_consumer_id(
         plugin_id: str,
