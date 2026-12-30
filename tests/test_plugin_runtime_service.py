@@ -467,6 +467,46 @@ def test_stop_all_is_reusable_for_api_restart(launch_context):
     service.close()
 
 
+def test_operation_force_quit_remains_reachable_during_component_stop(launch_context):
+    import threading
+
+    launcher = FakeLauncher()
+    released = []
+    service = PluginRuntimeService(
+        enabled=True,
+        resolver=lambda plugin_id: launch_context,
+        launcher=launcher,
+        service_stop_callback=lambda plugin_id: released.append(plugin_id),
+    )
+    service.start("example.plugin")
+    host = service._hosts["example.plugin"]
+    host._active_operation_id = "a" * 32
+    stop_entered = threading.Event()
+    release_stop = threading.Event()
+    stop_results = []
+
+    def blocked_stop():
+        stop_entered.set()
+        assert release_stop.wait(timeout=3)
+
+    host.stop = blocked_stop
+    stop_thread = threading.Thread(
+        target=lambda: stop_results.append(service.stop("example.plugin"))
+    )
+    stop_thread.start()
+    assert stop_entered.wait(timeout=2)
+
+    force_result = service.force_quit("example.plugin", "a" * 32)
+    release_stop.set()
+    stop_thread.join(timeout=3)
+
+    assert not stop_thread.is_alive()
+    assert force_result["state"] == PluginProcessState.STOPPED.value
+    assert stop_results[0]["state"] == PluginProcessState.STOPPED.value
+    assert released == ["example.plugin"]
+    service.close()
+
+
 def test_invoke_action_validates_manifest_and_returns_bounded_result(launch_context):
     launcher = FakeLauncher()
     service = PluginRuntimeService(
