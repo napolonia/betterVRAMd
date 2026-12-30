@@ -87,13 +87,17 @@ node --test tests/test_toolbox_navigation.js
 - Existing Integration active-use leases and managed-process ownership are authoritative; operation interruption must preserve their release ordering.
 
 **Implementation checkpoint · 2026-12-30**
-- Added operation-ID correlation to native package-runtime Tool actions using the durable Tool event ID.
-- Added native plugin JSON-RPC active-request tracking and an independently writable `$/cancelRequest` notification, plus host/runtime cancellation entrypoints. This is a cooperative request only; it does not mark the event cancelled or guarantee plugin cooperation.
-- Added exact-operation package-runtime Force Quit. It bypasses protocol shutdown, invokes sandbox process-tree kill, waits for reaping, and fails closed if tree cleanup/reaping is uncertain.
-- Added an Integration process-host Force Quit primitive that kills/reaps the exact managed Integration process and releases its Service dependency lease only after exit is confirmed. It is not yet wired to MCP operation identity or the API.
-- Refactored package-runtime action invocation so the runtime service's global lock is not held while plugin code is running; this is required for concurrent operation controls.
-- Added focused host, runtime, process-connection and managed-Integration tests. They have not yet been run locally; the user performs validation.
-- Still open in C1: MCP request correlation and cooperative cancellation; exact Integration operation binding/Force Quit; application operation registry and authenticated conversation/event API; durable cancellation/Force Quit outcomes and Worker result mapping; WebUI controls/activity updates; race, lease and end-to-end regression coverage.
+- Native package-runtime actions carry the durable Tool event ID through the runtime service and host. The runtime service no longer holds its global lock while waiting for plugin code, so operation controls can reach the active host concurrently.
+- Native JSON-RPC tracks the outstanding request and writes `$/cancelRequest` independently of the response wait. The host exposes exact-operation cooperative Cancel and process-tree Force Quit; Force Quit confirms child/process-scope reaping and fails closed when cleanup is uncertain.
+- MCP STDIO now tracks the active `tools/call` request and Tool event ID. `notifications/cancelled` is written through a separate write lock while the request reader remains blocked. MCP error code `-32800` is distinguished as a confirmed cancellation.
+- IntegrationConnection and IntegrationConnectionManager carry the operation ID, maintain a bounded-to-active-operation lookup, and route Cancel/Force Quit to the exact connection. Normal Stop still waits for an in-flight call; Force Quit serializes against component Stop and removes the retired connection only after its managed process is reaped.
+- Managed Integration Force Quit is wired to the existing process host. Its Service dependency lease is released only after process exit is confirmed; a failed kill/reap retains the dependency reference and surfaces an error.
+- Added application-owned Cancel and Force Quit routes requiring the exact conversation ID and durable Tool event ID. Active callbacks are registered only by trusted dispatch, and stale, terminal, foreign-conversation or mismatched events are rejected.
+- Cancel is only a request. The durable event remains `running` until the execution host confirms cancellation. A normal result wins if the Tool completes despite the request. A confirmed cooperative cancellation is persisted as `cancelled`; successful Force Quit is persisted as `interrupted` after the execution thread observes process termination.
+- Failure exceptions now retain the durable Tool event ID into the Worker activity/result handoff, so terminal outcomes remain correlated to the original Tool call and the existing Worker turn continues through its normal failure-result path.
+- Added live WebUI Cancel and Force Quit controls to running Tool activity. Force Quit requires explicit browser confirmation. After Cancel is requested, Force Quit remains available as escalation; neither control changes the chat-generation Cancel or approval flow.
+- Added focused tests for MCP notification delivery/cancellation errors, Integration routing and Force Quit, API conversation/event identity, durable cancelled/interrupted event outcomes, and WebUI control wiring. **No tests have been run locally in this session; the user performs validation.**
+- Still open in C1: deterministic race/cleanup regression refinement, live-browser review, full focused and regression test validation, and permanent Toolbox documentation updates after acceptance.
 
 ### Slice C2: Dependent-component Force Shutdown
 <badge>NOT STARTED</badge>
