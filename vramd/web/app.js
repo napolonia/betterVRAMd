@@ -2574,6 +2574,11 @@
       environmentInput.disabled = environmentMode.value !== "custom";
       environmentMode.addEventListener("change", () => {
         environmentInput.disabled = environmentMode.value !== "custom";
+        if (environmentMode.value === "custom"
+            && !Object.prototype.hasOwnProperty.call(overrides, "environment_variables")) {
+          environmentInput.value = Array.isArray(global.environment_variables)
+            ? global.environment_variables.join(", ") : "";
+        }
       });
 
       const limitMode = sandboxPolicySelect(
@@ -2600,6 +2605,11 @@
       limitMode.addEventListener("change", () => {
         pluginOpenFiles.disabled = limitMode.value !== "custom";
         pluginCpuSeconds.disabled = limitMode.value !== "custom";
+        if (limitMode.value === "custom"
+            && !Object.prototype.hasOwnProperty.call(overrides, "resource_limits")) {
+          pluginOpenFiles.value = global.resource_limits?.open_files ?? "";
+          pluginCpuSeconds.value = global.resource_limits?.cpu_seconds ?? "";
+        }
       });
 
       controls.append(
