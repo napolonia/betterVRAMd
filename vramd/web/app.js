@@ -2464,6 +2464,279 @@
   let toolboxAutoStartEnabled = false;
   let toolboxSettingsSchemas = {};
   let toolboxSettingsConfigs = {};
+  let toolboxSandboxPolicy = {global_defaults: {}, plugin_overrides: {}};
+  let toolboxSandboxPlugins = [];
+
+  function sandboxPolicyEffective(globalDefaults, pluginOverrides) {
+    const effective = {
+      network_access: false,
+      process_execution: false,
+      environment_variables: [],
+      resource_limits: {},
+    };
+    for (const key of ["network_access", "process_execution", "environment_variables", "resource_limits"]) {
+      if (Object.prototype.hasOwnProperty.call(globalDefaults, key)) effective[key] = globalDefaults[key];
+      if (Object.prototype.hasOwnProperty.call(pluginOverrides, key)) effective[key] = pluginOverrides[key];
+    }
+    return effective;
+  }
+
+  function sandboxPolicySelect(current, choices) {
+    const select = document.createElement("select");
+    for (const [value, label] of choices) {
+      const option = document.createElement("option");
+      option.value = value;
+      option.textContent = label;
+      select.append(option);
+    }
+    select.value = current;
+    return select;
+  }
+
+  function sandboxPolicySetting(labelText, control, hint = "") {
+    const label = toolboxElement("label", "toolbox-plugin-setting");
+    label.append(toolboxElement("span", "toolbox-plugin-setting-title", labelText), control);
+    if (hint) label.append(toolboxElement("small", "muted compact", hint));
+    return label;
+  }
+
+  function renderToolboxSandboxPolicy() {
+    const status = byId("toolbox-sandbox-policy-status");
+    const global = toolboxSandboxPolicy.global_defaults || {};
+    const network = byId("toolbox-sandbox-network");
+    const process = byId("toolbox-sandbox-process");
+    const environment = byId("toolbox-sandbox-environment");
+    const openFiles = byId("toolbox-sandbox-open-files");
+    const cpuSeconds = byId("toolbox-sandbox-cpu-seconds");
+    if (network) network.checked = global.network_access === true;
+    if (process) process.checked = global.process_execution === true;
+    if (environment) environment.value = Array.isArray(global.environment_variables)
+      ? global.environment_variables.join(", ") : "";
+    if (openFiles) openFiles.value = global.resource_limits?.open_files ?? "";
+    if (cpuSeconds) cpuSeconds.value = global.resource_limits?.cpu_seconds ?? "";
+    if (status) status.textContent = "Global defaults are saved. Per-plugin overrides take precedence and apply on the next package-runtime start.";
+    const list = byId("toolbox-sandbox-plugin-list");
+    if (!list) return;
+    const openIds = new Set(Array.from(
+      list.querySelectorAll("details[data-sandbox-plugin-id][open]"),
+      (item) => item.dataset.sandboxPluginId
+    ));
+    list.replaceChildren();
+    if (!toolboxSandboxPlugins.length) {
+      addText(list, "p", "No installed plugins with package-level runtimes are available for per-plugin overrides.", "muted compact");
+      return;
+    }
+    for (const plugin of toolboxSandboxPlugins) {
+      const pluginId = plugin.id;
+      const overrides = toolboxSandboxPolicy.plugin_overrides?.[pluginId] || {};
+      const effective = sandboxPolicyEffective(global, overrides);
+      const details = toolboxElement("details", "toolbox-sandbox-plugin");
+      details.dataset.sandboxPluginId = pluginId;
+      details.open = openIds.has(pluginId);
+      const summary = toolboxElement("summary", "toolbox-settings-tool-summary");
+      const identity = toolboxElement("span", "toolbox-settings-tool-identity");
+      identity.append(
+        toolboxElement("strong", "", plugin.manifest?.plugin?.name || pluginId),
+        toolboxElement("small", "", pluginId + " · package-level runtime")
+      );
+      summary.append(identity, toolboxElement("span", "toolbox-settings-tool-state", "Effective policy"));
+      details.append(summary);
+
+      const controls = toolboxElement("div", "toolbox-sandbox-plugin-controls");
+      const networkSelect = sandboxPolicySelect(
+        Object.prototype.hasOwnProperty.call(overrides, "network_access")
+          ? (overrides.network_access ? "allow" : "deny") : "inherit",
+        [["inherit", "Inherit global default"], ["allow", "Allow"], ["deny", "Deny"]]
+      );
+      networkSelect.dataset.sandboxPluginField = "network_access";
+      const processSelect = sandboxPolicySelect(
+        Object.prototype.hasOwnProperty.call(overrides, "process_execution")
+          ? (overrides.process_execution ? "allow" : "deny") : "inherit",
+        [["inherit", "Inherit global default"], ["allow", "Allow"], ["deny", "Deny"]]
+      );
+      processSelect.dataset.sandboxPluginField = "process_execution";
+      const environmentMode = sandboxPolicySelect(
+        Object.prototype.hasOwnProperty.call(overrides, "environment_variables") ? "custom" : "inherit",
+        [["inherit", "Inherit global allowlist"], ["custom", "Use custom allowlist"]]
+      );
+      environmentMode.dataset.sandboxPluginField = "environment_mode";
+      const environmentInput = document.createElement("input");
+      environmentInput.type = "text";
+      environmentInput.value = Array.isArray(overrides.environment_variables)
+        ? overrides.environment_variables.join(", ") : "";
+      environmentInput.placeholder = "e.g. LANG, TZ";
+      environmentInput.dataset.sandboxPluginField = "environment_variables";
+      environmentInput.disabled = environmentMode.value !== "custom";
+      environmentMode.addEventListener("change", () => {
+        environmentInput.disabled = environmentMode.value !== "custom";
+      });
+
+      const limitMode = sandboxPolicySelect(
+        Object.prototype.hasOwnProperty.call(overrides, "resource_limits") ? "custom" : "inherit",
+        [["inherit", "Inherit global limits"], ["custom", "Use custom limits"]]
+      );
+      limitMode.dataset.sandboxPluginField = "resource_limit_mode";
+      const pluginOpenFiles = document.createElement("input");
+      pluginOpenFiles.type = "number";
+      pluginOpenFiles.min = "1";
+      pluginOpenFiles.step = "1";
+      pluginOpenFiles.placeholder = "No limit";
+      pluginOpenFiles.value = overrides.resource_limits?.open_files ?? "";
+      pluginOpenFiles.dataset.sandboxPluginField = "open_files";
+      const pluginCpuSeconds = document.createElement("input");
+      pluginCpuSeconds.type = "number";
+      pluginCpuSeconds.min = "1";
+      pluginCpuSeconds.step = "1";
+      pluginCpuSeconds.placeholder = "No limit";
+      pluginCpuSeconds.value = overrides.resource_limits?.cpu_seconds ?? "";
+      pluginCpuSeconds.dataset.sandboxPluginField = "cpu_seconds";
+      pluginOpenFiles.disabled = limitMode.value !== "custom";
+      pluginCpuSeconds.disabled = limitMode.value !== "custom";
+      limitMode.addEventListener("change", () => {
+        pluginOpenFiles.disabled = limitMode.value !== "custom";
+        pluginCpuSeconds.disabled = limitMode.value !== "custom";
+      });
+
+      controls.append(
+        sandboxPolicySetting("Network access", networkSelect),
+        sandboxPolicySetting("Child process execution", processSelect),
+        sandboxPolicySetting("Environment variable policy", environmentMode),
+        sandboxPolicySetting("Custom environment names", environmentInput, "Comma-separated. An empty custom list allows none."),
+        sandboxPolicySetting("Resource limit policy", limitMode),
+        sandboxPolicySetting("Custom maximum open files", pluginOpenFiles),
+        sandboxPolicySetting("Custom CPU time limit (seconds)", pluginCpuSeconds, "This is cumulative CPU time, not a CPU quota.")
+      );
+      const actions = toolboxElement("div", "toolbox-sandbox-plugin-actions");
+      const save = toolboxElement("button", "button secondary compact-button", "Save plugin overrides");
+      save.type = "button";
+      save.dataset.sandboxPluginAction = "save";
+      save.dataset.pluginId = pluginId;
+      const reset = toolboxElement("button", "button quiet compact-button", "Use global defaults");
+      reset.type = "button";
+      reset.dataset.sandboxPluginAction = "reset";
+      reset.dataset.pluginId = pluginId;
+      reset.disabled = !Object.keys(overrides).length;
+      actions.append(save, reset);
+      details.append(controls, actions);
+      const limits = effective.resource_limits || {};
+      const limitDescription = [
+        limits.open_files ? "open files " + limits.open_files : null,
+        limits.cpu_seconds ? "CPU time " + limits.cpu_seconds + "s" : null,
+      ].filter(Boolean).join(", ") || "no configured limits";
+      details.append(toolboxElement(
+        "p",
+        "muted compact toolbox-sandbox-effective",
+        "Effective: network " + (effective.network_access ? "allowed" : "denied")
+          + " · child processes " + (effective.process_execution ? "allowed" : "denied")
+          + " · environment " + (effective.environment_variables?.length
+            ? effective.environment_variables.join(", ") : "none")
+          + " · limits " + limitDescription
+      ));
+      list.append(details);
+    }
+  }
+
+  async function saveToolboxGlobalSandboxPolicy() {
+    const button = byId("toolbox-sandbox-global-save");
+    const network = byId("toolbox-sandbox-network");
+    const process = byId("toolbox-sandbox-process");
+    const environment = byId("toolbox-sandbox-environment");
+    const openFiles = byId("toolbox-sandbox-open-files");
+    const cpuSeconds = byId("toolbox-sandbox-cpu-seconds");
+    if (!network || !process || !environment || !openFiles || !cpuSeconds) return;
+    const defaults = {
+      network_access: network.checked,
+      process_execution: process.checked,
+      environment_variables: environment.value.split(",").map((item) => item.trim()).filter(Boolean),
+    };
+    const limits = {};
+    for (const [key, input] of [["open_files", openFiles], ["cpu_seconds", cpuSeconds]]) {
+      if (input.value.trim()) {
+        const value = Number(input.value);
+        if (!Number.isSafeInteger(value) || value <= 0) {
+          input.focus();
+          if (byId("toolbox-sandbox-policy-status")) byId("toolbox-sandbox-policy-status").textContent = "Resource limits must be positive whole numbers.";
+          return;
+        }
+        limits[key] = value;
+      }
+    }
+    if (Object.keys(limits).length) defaults.resource_limits = limits;
+    if (button) button.disabled = true;
+    const operationId = beginOperationFeedback("Plugin sandbox policy", "Saving global sandbox defaults…");
+    try {
+      await api("/v1/plugins/sandbox-policy", {
+        method: "PUT",
+        body: JSON.stringify({global_defaults: defaults}),
+      });
+      completeOperationFeedback(operationId, "Global plugin sandbox defaults saved. They apply on the next plugin start.");
+      await refreshToolboxSettings();
+    } catch (error) {
+      failOperationFeedback(operationId, error);
+    } finally {
+      if (button) button.disabled = false;
+    }
+  }
+
+  async function saveToolboxPluginSandboxPolicy(pluginId, reset = false, button = null) {
+    const list = byId("toolbox-sandbox-plugin-list");
+    const card = list?.querySelector('[data-sandbox-plugin-id="' + CSS.escape(pluginId) + '"]');
+    if (!card) return;
+    if (button) button.disabled = true;
+    const operationId = beginOperationFeedback(
+      "Plugin sandbox override",
+      (reset ? "Restoring global defaults for " : "Saving sandbox overrides for ") + pluginId + "…"
+    );
+    try {
+      if (reset) {
+        await api("/v1/plugins/" + encodeURIComponent(pluginId) + "/sandbox-policy", {method: "DELETE"});
+      } else {
+        const overrides = {};
+        const network = card.querySelector('[data-sandbox-plugin-field="network_access"]')?.value;
+        const process = card.querySelector('[data-sandbox-plugin-field="process_execution"]')?.value;
+        if (network && network !== "inherit") overrides.network_access = network === "allow";
+        if (process && process !== "inherit") overrides.process_execution = process === "allow";
+        const environmentMode = card.querySelector('[data-sandbox-plugin-field="environment_mode"]')?.value;
+        if (environmentMode === "custom") {
+          const raw = card.querySelector('[data-sandbox-plugin-field="environment_variables"]')?.value || "";
+          overrides.environment_variables = raw.split(",").map((item) => item.trim()).filter(Boolean);
+        }
+        const limitMode = card.querySelector('[data-sandbox-plugin-field="resource_limit_mode"]')?.value;
+        if (limitMode === "custom") {
+          const limits = {};
+          for (const [key, selector] of [
+            ["open_files", '[data-sandbox-plugin-field="open_files"]'],
+            ["cpu_seconds", '[data-sandbox-plugin-field="cpu_seconds"]'],
+          ]) {
+            const raw = card.querySelector(selector)?.value.trim();
+            if (raw) {
+              const value = Number(raw);
+              if (!Number.isSafeInteger(value) || value <= 0) {
+                card.querySelector(selector)?.focus();
+                throw new Error("Custom resource limits must be positive whole numbers.");
+              }
+              limits[key] = value;
+            }
+          }
+          overrides.resource_limits = limits;
+        }
+        await api("/v1/plugins/" + encodeURIComponent(pluginId) + "/sandbox-policy", {
+          method: "PUT",
+          body: JSON.stringify({overrides}),
+        });
+      }
+      completeOperationFeedback(
+        operationId,
+        reset ? "Global sandbox defaults restored for " + pluginId + "."
+          : "Sandbox overrides saved for " + pluginId + ". Changes apply on the next plugin start."
+      );
+      await refreshToolboxSettings();
+    } catch (error) {
+      failOperationFeedback(operationId, error);
+    } finally {
+      if (button) button.disabled = false;
+    }
+  }
 
   function renderToolboxSettings() {
     const list = byId("toolbox-global-tool-list");
@@ -2471,6 +2744,7 @@
     const master = byId("toolbox-auto-start-enabled");
     if (!list) return;
     if (master) { master.checked = Boolean(toolboxAutoStartEnabled); master.disabled = false; }
+    renderToolboxSandboxPolicy();
     const openToolKeys = new Set(
       Array.from(
         list.querySelectorAll("details.toolbox-settings-tool[open]"),
@@ -2766,15 +3040,20 @@
     if (status) status.textContent = "Loading global Tool settings…";
     if (refresh) refresh.disabled = true;
     try {
-      const [settings, tools, plugins] = await Promise.all([
+      const [settings, tools, plugins, sandboxPolicy] = await Promise.all([
         api("/v1/plugins/settings"),
         api("/v1/plugins/tools"),
         api("/v1/plugins"),
+        api("/v1/plugins/sandbox-policy"),
       ]);
       if (sequence !== toolboxSettingsSequence) return;
       toolboxAutoStartEnabled = settings.data?.auto_start_enabled === true;
       toolboxSettingsRows = Array.isArray(tools.data) ? tools.data : [];
       const pluginRows = Array.isArray(plugins.data) ? plugins.data : [];
+      toolboxSandboxPolicy = sandboxPolicy.data || {global_defaults: {}, plugin_overrides: {}};
+      toolboxSandboxPlugins = pluginRows.filter((plugin) =>
+        plugin.status === "installed" && plugin.manifest?.runtime && typeof plugin.manifest.runtime === "object"
+      );
       toolboxSettingsSchemas = Object.fromEntries(pluginRows.map((plugin) => [
         plugin.id,
         (plugin.manifest?.components || []).filter((component) =>
@@ -2914,6 +3193,17 @@
 
 
   byId("toolbox-settings-refresh")?.addEventListener("click", () => void refreshToolboxSettings());
+  byId("toolbox-sandbox-global-save")?.addEventListener("click", () => void saveToolboxGlobalSandboxPolicy());
+  document.addEventListener("click", (event) => {
+    const button = event.target instanceof Element
+      ? event.target.closest("[data-sandbox-plugin-action]") : null;
+    if (!(button instanceof HTMLButtonElement)) return;
+    void saveToolboxPluginSandboxPolicy(
+      button.dataset.pluginId,
+      button.dataset.sandboxPluginAction === "reset",
+      button
+    );
+  });
   byId("toolbox-auto-start-enabled")?.addEventListener("change", (event) => {
     const input = event.currentTarget;
     void setToolboxAutoStartMaster(input.checked, input);
