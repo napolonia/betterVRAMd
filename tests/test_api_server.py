@@ -5029,6 +5029,58 @@ def test_plugin_approval_api_reviews_chat_scope_and_revokes_exact_action(api_ser
     assert missing["error"]["message"] == "Conversation not found."
 
 
+def test_plugin_operation_cancel_api_requires_exact_active_conversation_event(api_server, tmp_path):
+    from vramd.db import ConversationDatabase
+
+    manager, api, base = api_server
+    manager.conversation_database = ConversationDatabase(tmp_path / "cancel-events.sqlite3")
+    conversation = manager.conversation_database.create_conversation("Cancelable Tool")
+    event = manager.conversation_database.create_tool_event(
+        conversation["id"],
+        "sample.plugin",
+        "sample_tool",
+        "read",
+        arguments={"path": "README.md"},
+        status="running",
+    )
+    requested = []
+    api._register_tool_operation(
+        event["id"], conversation["id"], "sample.plugin", "sample_tool", "read",
+        lambda: requested.append(event["id"]),
+    )
+
+    status, result = request_json(
+        base + "/v1/plugins/operations/cancel",
+        method="POST",
+        payload={
+            "conversation_id": conversation["id"],
+            "tool_event_id": event["id"],
+        },
+    )
+
+    assert status == 200
+    assert result["data"] == {
+        "tool_event_id": event["id"],
+        "conversation_id": conversation["id"],
+        "cancel_requested": True,
+    }
+    assert requested == [event["id"]]
+    # Cancellation is only a request. The durable event stays running until
+    # the execution host confirms that it has stopped.
+    assert manager.conversation_database.get_tool_event(event["id"])["status"] == "running"
+
+    status, error = request_json(
+        base + "/v1/plugins/operations/cancel",
+        method="POST",
+        payload={
+            "conversation_id": "another-conversation",
+            "tool_event_id": event["id"],
+        },
+    )
+    assert status == 409
+    assert error["error"]["code"] == "tool_operation_not_active"
+
+
 def test_plugin_approval_resolution_rejects_client_action_overrides(api_server):
     _, _, base = api_server
     status, error = request_json(
