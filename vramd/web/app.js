@@ -1598,6 +1598,17 @@
       runtimeButton.disabled = runtime.cleanup_pending || transitioning || plugin.status !== "installed";
       runtimeButton.addEventListener("click", () => void setToolboxPluginRuntime(plugin.id, !running, runtimeButton));
       actions.append(runtimeButton);
+      if (plugin.status === "installed" && running) {
+        const forceShutdownButton = toolboxElement(
+          "button", "button danger compact-button", "Force Shutdown"
+        );
+        forceShutdownButton.type = "button";
+        forceShutdownButton.disabled = runtime.cleanup_pending || transitioning;
+        forceShutdownButton.addEventListener("click", () =>
+          void forceShutdownToolboxPlugin(plugin.id, forceShutdownButton)
+        );
+        actions.append(forceShutdownButton);
+      }
       if (plugin.status === "installed") {
         const updateInput = toolboxElement("input", "toolbox-plugin-file");
         updateInput.type = "file";
@@ -1862,6 +1873,45 @@
       if (button) {
         button.disabled = false;
         button.textContent = start ? "Start" : "Stop";
+      }
+    }
+  }
+
+  async function forceShutdownToolboxPlugin(pluginId, button = null) {
+    const pluginName = toolboxPluginRows.find((plugin) => plugin.id === pluginId)?.manifest?.plugin?.name || pluginId;
+    const accepted = await window.betterVRAMdConfirmation.confirm(
+      "Force Shutdown " + pluginName + "? Active Tool operations in components that depend on this package will be interrupted. Dependent Integration processes will also be stopped. Unrelated active operations are protected; if a shared package process cannot be stopped safely, the request will fail without proceeding.",
+      {title: "Force Shutdown", confirmLabel: "Force Shutdown", confirmTone: "danger"}
+    );
+    if (!accepted) return;
+    const operationId = beginOperationFeedback(
+      "Force Shutdown " + pluginName,
+      "Interrupting dependent Tool operations and stopping package components…"
+    );
+    if (button) {
+      button.disabled = true;
+      button.textContent = "Shutting down…";
+    }
+    try {
+      const response = await api(
+        "/v1/plugins/" + encodeURIComponent(pluginId) + "/force-shutdown",
+        {method: "POST", body: "{}"}
+      );
+      await refreshToolboxManage();
+      const interrupted = Array.isArray(response?.data?.interrupted_operations)
+        ? response.data.interrupted_operations.length : 0;
+      completeOperationFeedback(
+        operationId,
+        pluginName + " was force-shut down. " + interrupted
+          + " dependent Tool operation(s) interrupted."
+      );
+    } catch (error) {
+      failOperationFeedback(operationId, error);
+      await refreshToolboxManage();
+    } finally {
+      if (button) {
+        button.disabled = false;
+        button.textContent = "Force Shutdown";
       }
     }
   }
