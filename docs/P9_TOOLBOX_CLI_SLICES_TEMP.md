@@ -491,3 +491,12 @@ The source audit confirms the owner boundary must include all of the following, 
 - `.venv/bin/python -m pytest tests/test_runtime_owner_protocol.py tests/test_package_management_service.py tests/test_api_server.py` → **315 passed in 260.85s (4:20)** (Python 3.14.4, pytest 9.2.0).
 - This validates the protocol primitive, shared package-management service, and API regression coverage at this checkpoint. It does not validate a running Runtime Owner, cross-process lifecycle coordination, or standalone CLI update/uninstall.
 - The standalone CLI cleanup-recovery requirement above remains required and not yet implemented/validated; ensure the CLI Manage preflight retries committed-removal cleanup independently of API/WebUI startup before package mutations.
+
+**Implementation checkpoint 2 — secure owner identity primitives (2026-12-30):**
+- Added `vramd/plugins/runtime_owner_identity.py`. It derives a per-installation private runtime directory beside the canonical Installation Manager state file, rejects a linked/non-directory runtime path, and enforces current-user ownership plus mode `0700` on POSIX.
+- Added exclusive creation and validated reads for a 256-bit random owner capability stored as a mode-`0600` regular file. Existing capability material is never overwritten; capability comparisons use constant-time comparison.
+- Added a strict owner identity record with protocol identity version, UUID owner ID, PID, process start identity, creation timestamp, and a typed endpoint descriptor. Identity writes are atomically published and reads reject malformed, oversized, linked, non-regular, or non-private files.
+- Process start identity uses Linux boot ID + `/proc/<pid>/stat` start ticks, or Windows process creation FILETIME, so PID reuse can be detected. Other platforms currently fail closed until a reliable process-identity implementation is added.
+- Added `tests/test_runtime_owner_identity.py` for private directory/capability permissions, symlink rejection, non-overwrite behavior, identity round-trip/schema validation, and unsafe file permissions.
+- Commits: `750b8be` (identity primitives), `7843b86` (tests).
+- **User validation pending.** Next: run the focused protocol/identity/service/API tests. These primitives do not yet create a socket/pipe, acquire an owner singleton lock, authenticate a connection, launch an owner process, or attach API/CLI clients. No runtime lifecycle has been moved.
