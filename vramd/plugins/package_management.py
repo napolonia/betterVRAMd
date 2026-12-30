@@ -8,6 +8,7 @@ from __future__ import annotations
 import hashlib
 import os
 from pathlib import Path
+import stat
 import sys
 from typing import Callable
 
@@ -17,7 +18,7 @@ from .installation_manager_api import (
     build_inspected_package_install_plan,
     build_inspected_package_update_plan,
 )
-from .installation_manager_plans import build_uninstall_preview_plan
+from .installation_manager_plans import InstallationPlanError, build_uninstall_preview_plan
 from .installation_manager_resolver import ProviderResolutionError, compare_versions
 from .installation_manager_execution import (
     execute_package_install_operation,
@@ -26,7 +27,11 @@ from .installation_manager_execution import (
 )
 from .service_archive_environment import ServiceArchiveEnvironmentManager
 from .installation_manager_lock import installation_manager_operation_lock
-from .installation_manager_state import InstallationManagerStateStore
+from .installation_manager_state import (
+    InstallationManagerStateStore,
+    InstallationManagerStateError,
+    manager_graph_snapshot_digest,
+)
 from .package import PackageInspectionError, inspect_package
 from .python_artifact_cache import PythonArtifactCache
 from .python_provider_environment import PythonProviderEnvironmentManager
@@ -263,6 +268,119 @@ class PackageManagementService:
                 service_archive_manager=ServiceArchiveEnvironmentManager(),
             )
             return transaction_result["registry_entry"]
+
+    def prepare_package_removal(
+        self,
+        plugin_id: str,
+        *,
+        data_policy: str = "retain",
+        active_references: list[dict] | None = None,
+    ):
+        """Create a durable package-removal operation after a safe graph preview."""
+        state = self.state_store.read_state()
+        graph_snapshot = {
+            key: state[key]
+            for key in ("providers", "consumers", "resources", "user_intents")
+        }
+        plan = build_uninstall_preview_plan(
+            package_id=plugin_id,
+            state_snapshot=graph_snapshot,
+            active_references=active_references or [],
+            provider_ownership=self._provider_ownership_snapshot(
+                state, target_plugin_id=plugin_id
+            ),
+            data_policy=data_policy,
+        )
+        if not plan["executable"]:
+            codes = ", ".join(item["code"] for item in plan["blocking_issues"])
+            raise PackageManagementServiceError(
+                "dependency_removal_blocked",
+                f"Package removal is blocked by dependency ownership or active use: {codes}",
+            )
+        operation = self.state_store.create_operation_from_plan(plan)
+        self.state_store.transition_operation(operation["operation_id"], "applying")
+        return state, plan, operation["operation_id"], manager_graph_snapshot_digest(state)
+
+    def commit_package_removal_graph(
+        self,
+        *,
+        plan: dict,
+        operation_id: str,
+        expected_graph_digest: str,
+        quarantine_path: Path | None,
+    ) -> None:
+        """Commit dependency graph removal and journal its quarantine identity."""
+        provider_ids = [
+            item["provider_installation_id"]
+            for item in plan["provider_decisions"]
+            if item["action"] == "cleanup_eligible"
+        ]
+        resource_ids = [
+            item["resource_id"]
+            for item in plan["resource_decisions"]
+            if item["action"] == "cleanup_eligible"
+        ]
+        removed_provider_ids = set(provider_ids)
+        detach_resource_ids = [
+            item["resource_id"]
+            for item in plan["resource_decisions"]
+            if item["provider_installation_id"] in removed_provider_ids
+            and item["action"] != "cleanup_eligible"
+        ]
+        intent_ids = [
+            item["resource_id"]
+            for item in plan["resource_decisions"]
+            if item["action"] == "cleanup_eligible"
+            and any(
+                intent["resource_id"] == item["resource_id"]
+                for intent in self.state_store.read_state()["user_intents"]
+            )
+        ]
+        edge_ids = [item["edge_id"] for item in plan["released_consumer_edges"]]
+        try:
+            quarantine_info = quarantine_path.lstat() if quarantine_path is not None else None
+            quarantine_identity = (
+                [
+                    quarantine_info.st_dev,
+                    quarantine_info.st_ino,
+                    stat.S_IFMT(quarantine_info.st_mode),
+                ]
+                if quarantine_info is not None else None
+            )
+        except FileNotFoundError:
+            quarantine_identity = None
+        commit_step = {
+            "step_id": "manager_graph_remove_commit",
+            "action": "commit_manager_dependency_graph_removal",
+            "resource_ids": [],
+            "status": "completed",
+            "result": {
+                "package_id": plan["target"]["plugin_id"],
+                "quarantine_path": str(quarantine_path) if quarantine_path is not None else None,
+                "quarantine_identity": quarantine_identity,
+                "data_policy": plan.get("data_policy", "retain"),
+            },
+            "compensation": None,
+        }
+        try:
+            self.state_store.commit_remove_operation(
+                operation_id,
+                remove_consumer_edge_ids=edge_ids,
+                remove_provider_installation_ids=provider_ids,
+                remove_resource_ids=resource_ids,
+                detach_resource_ids=detach_resource_ids,
+                remove_user_intent_resource_ids=intent_ids,
+                expected_graph_digest=expected_graph_digest,
+                commit_step=commit_step,
+            )
+        except Exception:
+            try:
+                self.state_store.transition_operation(
+                    operation_id, "failed", outcome="dependency_graph_commit_failed"
+                )
+            except Exception:
+                pass
+            raise
 
     def _provider_ownership_snapshot(
         self, state: dict, *, target_plugin_id: str | None = None
