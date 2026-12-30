@@ -252,13 +252,19 @@ class PluginRuntimeService:
         self._validate_plugin_id(plugin_id)
         with self._lock:
             host = self._hosts.get(plugin_id)
-            if host is not None and self._host_may_be_alive(host):
-                if not stop_if_active:
-                    raise PluginRuntimeServiceError(
-                        "Stop the plugin before changing its installed package.",
-                        code="plugin_active",
-                    )
+            needs_stop = host is not None and self._host_may_be_alive(host)
+            if needs_stop and not stop_if_active:
+                raise PluginRuntimeServiceError(
+                    "Stop the plugin before changing its installed package.",
+                    code="plugin_active",
+                )
+            if needs_stop:
+                self._begin_host_control(plugin_id)
+        try:
+            if needs_stop and host is not None:
                 try:
+                    # Release the service-wide lock while shutdown waits so an
+                    # operation-specific Force Quit can still reach this host.
                     host.stop()
                 except (PluginShutdownError, PluginHostError) as exc:
                     logger.exception("Plugin %s could not be stopped before package mutation", plugin_id)
@@ -266,12 +272,19 @@ class PluginRuntimeService:
                         "Plugin process could not be reaped before its package was updated.",
                         code="plugin_shutdown_failed",
                     ) from exc
-                if self._host_may_be_alive(host):
+            with self._lock:
+                if host is not None and self._host_may_be_alive(host):
                     raise PluginRuntimeServiceError(
                         "Plugin process may still be active; package update was not started.",
                         code="plugin_process_unreaped",
                     )
-            yield
+                # Keep the lifecycle lock through package mutation. A concurrent
+                # start cannot race between the confirmed stop and the update.
+                yield
+        finally:
+            if needs_stop:
+                with self._lock:
+                    self._end_host_control(plugin_id)
 
     def status(self, plugin_id: str) -> dict[str, Any]:
         self._validate_plugin_id(plugin_id)
