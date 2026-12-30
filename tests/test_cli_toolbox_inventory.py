@@ -366,3 +366,157 @@ def test_toolbox_manage_install_command_reports_success(tmp_path, monkeypatch, c
     output = capsys.readouterr()
     assert "Plugin sample.search v1.0.0: installed." in output.out
     assert output.err == ""
+
+
+
+def test_toolbox_api_client_updates_package_through_active_api(tmp_path, monkeypatch):
+    package = tmp_path / "replacement.bvrplugin"
+    package.write_bytes(b"replacement-package")
+    config = SimpleNamespace(
+        api_enabled=True,
+        api_host="0.0.0.0",
+        api_port=8765,
+        api_authentication=False,
+    )
+    observed = {}
+
+    class Response:
+        def read(self):
+            return b'{"data":{"id":"sample.search","version":"2.0.0","status":"updated","cleanup_pending":false}}'
+
+        def close(self):
+            observed["closed"] = True
+
+    class Opener:
+        def open(self, request, timeout):
+            observed["url"] = request.full_url
+            observed["method"] = request.get_method()
+            observed["payload"] = json.loads(request.data.decode("utf-8"))
+            observed["timeout"] = timeout
+            return Response()
+
+    monkeypatch.setattr("urllib.request.build_opener", lambda *handlers: Opener())
+    result = ToolboxAPIClient(config).update_package("sample.search", package)
+
+    assert result == {
+        "id": "sample.search",
+        "version": "2.0.0",
+        "status": "updated",
+        "cleanup_pending": False,
+    }
+    assert observed["url"] == "http://127.0.0.1:8765/v1/plugins/sample.search/package"
+    assert observed["method"] == "PUT"
+    assert observed["payload"]["package_base64"] == "cmVwbGFjZW1lbnQtcGFja2FnZQ=="
+    assert observed["timeout"] == 120.0
+    assert observed["closed"] is True
+
+
+def test_toolbox_api_client_uninstalls_with_explicit_data_policy(monkeypatch):
+    config = SimpleNamespace(
+        api_enabled=True,
+        api_host="127.0.0.1",
+        api_port=8765,
+        api_authentication=False,
+    )
+    observed = {}
+
+    class Response:
+        def read(self):
+            return b'{"data":{"id":"mock.integration.tool","status":"removed","cleanup_pending":false,"data_policy":"retain"}}'
+
+        def close(self):
+            observed["closed"] = True
+
+    class Opener:
+        def open(self, request, timeout):
+            observed["url"] = request.full_url
+            observed["method"] = request.get_method()
+            observed["payload"] = json.loads(request.data.decode("utf-8"))
+            return Response()
+
+    monkeypatch.setattr("urllib.request.build_opener", lambda *handlers: Opener())
+    result = ToolboxAPIClient(config).uninstall_package(
+        "mock.integration.tool", data_policy="retain"
+    )
+
+    assert result["status"] == "removed"
+    assert result["data_policy"] == "retain"
+    assert observed["url"] == "http://127.0.0.1:8765/v1/plugins/mock.integration.tool"
+    assert observed["method"] == "DELETE"
+    assert observed["payload"] == {"data_policy": "retain"}
+    assert observed["closed"] is True
+
+
+def test_toolbox_manage_update_requires_confirmation_and_reports_result(monkeypatch, tmp_path, capsys):
+    package = tmp_path / "replacement.bvrplugin"
+    package.write_bytes(b"replacement")
+    monkeypatch.setattr("sys.stdin.isatty", lambda: True)
+    monkeypatch.setattr("builtins.input", lambda _prompt: "yes")
+    monkeypatch.setattr(
+        "vramd.cli.toolbox.load_config",
+        lambda: SimpleNamespace(api_enabled=True),
+    )
+    observed = {}
+    monkeypatch.setattr(
+        "vramd.cli.toolbox.ToolboxAPIClient.update_package",
+        lambda self, plugin_id, package_path: observed.update(
+            plugin_id=plugin_id, package_path=package_path
+        ) or {
+            "id": plugin_id, "version": "2.0.0", "status": "updated",
+            "cleanup_pending": False,
+        },
+    )
+
+    assert main([
+        "toolbox", "manage", "update", "sample.search", str(package)
+    ]) == 0
+    assert observed == {"plugin_id": "sample.search", "package_path": package}
+    assert "Plugin sample.search v2.0.0: updated." in capsys.readouterr().out
+
+
+def test_toolbox_manage_uninstall_requires_typed_confirmation_for_delete_data(
+    monkeypatch, capsys
+):
+    monkeypatch.setattr("sys.stdin.isatty", lambda: True)
+    monkeypatch.setattr(
+        "builtins.input", lambda prompt: "mock.integration.tool"
+    )
+    monkeypatch.setattr(
+        "vramd.cli.toolbox.load_config",
+        lambda: SimpleNamespace(api_enabled=True),
+    )
+    observed = {}
+    monkeypatch.setattr(
+        "vramd.cli.toolbox.ToolboxAPIClient.uninstall_package",
+        lambda self, plugin_id, data_policy="retain": observed.update(
+            plugin_id=plugin_id, data_policy=data_policy
+        ) or {
+            "id": plugin_id, "status": "removed_cleanup_pending",
+            "cleanup_pending": True, "cleanup_name": "mock.integration.tool",
+            "data_policy": data_policy,
+        },
+    )
+
+    assert main([
+        "toolbox", "manage", "uninstall", "mock.integration.tool", "--delete-data"
+    ]) == 0
+    assert observed == {
+        "plugin_id": "mock.integration.tool", "data_policy": "delete"
+    }
+    output = capsys.readouterr().out
+    assert "Data policy: delete." in output
+    assert "cleanup is pending" in output
+
+
+def test_toolbox_manage_uninstall_cancel_does_not_call_api(monkeypatch, capsys):
+    monkeypatch.setattr("sys.stdin.isatty", lambda: True)
+    monkeypatch.setattr("builtins.input", lambda _prompt: "no")
+    monkeypatch.setattr(
+        "vramd.cli.toolbox.ToolboxAPIClient.uninstall_package",
+        lambda *args, **kwargs: (_ for _ in ()).throw(AssertionError("API must not be called")),
+    )
+
+    assert main([
+        "toolbox", "manage", "uninstall", "sample.search", "--keep-data"
+    ]) == 1
+    assert "Uninstall cancelled." in capsys.readouterr().out
