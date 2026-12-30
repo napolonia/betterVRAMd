@@ -146,6 +146,37 @@ class ManagedIntegrationProcessHost:
                     self._release_dependencies()
         return self._state
 
+    def force_quit(self) -> int | None:
+        """Immediately kill and reap this Integration process.
+
+        Service dependencies remain leased until process exit is confirmed.
+        This does not stop the Tool, Service, or any other Integration instance.
+        """
+        process = self._process
+        if process is None:
+            if self._state != ManagedIntegrationProcessState.FAILED:
+                self._state = ManagedIntegrationProcessState.STOPPED
+            self._release_dependencies()
+            return None
+        try:
+            if process.poll() is None:
+                process.kill()
+            exit_code = process.wait(timeout=5.0)
+            process.close()
+            self._process = None
+            self._state = ManagedIntegrationProcessState.STOPPED
+            self._failure = None
+            return exit_code
+        except Exception as exc:
+            self._failure = f"Integration process could not be force-quit and reaped: {exc}"
+            self._state = ManagedIntegrationProcessState.FAILED
+            raise ManagedIntegrationProcessError(self._failure) from exc
+        finally:
+            # Never release a Service dependency while the Integration child
+            # may still be alive, even after a failed force-quit attempt.
+            if process.poll() is not None:
+                self._release_dependencies()
+
     def stop(self) -> None:
         process = self._process
         try:
