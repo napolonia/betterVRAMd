@@ -6529,12 +6529,23 @@ def test_api_startup_defers_credential_cleanup_when_secret_service_is_unavailabl
     assert api.plugin_registry.get_entry("sample.plugin").plugin_version == "2.0.0"
     assert (replacement / "payload" / "readme.txt").read_bytes() == b"Package payload"
     assert cleanup_calls == {"config": 1, "credentials": 1}
-    assert "Skipping data cleanup for removed package sample.plugin" in caplog.text
+    assert "old credential/configuration cleanup was superseded and retained" in caplog.text
     recovered = next(
         item for item in api.installation_manager_state_store.read_state()["operations"]
         if item["operation_id"] == operation["operation_id"]
     )
-    assert recovered["phase"] == "cleanup_pending"
+    assert recovered["phase"] == "complete"
+    assert recovered["pending_work"] == []
+    assert recovered["outcome"] == "package_removal_cleanup_superseded_by_reinstall"
+
+    # A subsequent startup must not retry or warn about the superseded cleanup.
+    caplog.clear()
+    with caplog.at_level("WARNING", logger="vramd.api.server"):
+        api._recover_committed_plugin_removals()
+    assert "superseded and retained" not in caplog.text
+    assert cleanup_calls == {"config": 1, "credentials": 1}
+    assert api.plugin_registry.get_entry("sample.plugin").plugin_version == "2.0.0"
+    assert (replacement / "payload" / "readme.txt").read_bytes() == b"Package payload"
 
 
 def test_api_launches_integration_after_service_and_injects_provider_endpoint(
