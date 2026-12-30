@@ -7742,3 +7742,110 @@ def test_conversation_delete_succeeds_when_integration_overlay_cleanup_fails(api
 
     assert status == 200
     assert payload == {"deleted_conversation": conversation["id"]}
+
+
+
+def test_tool_settings_replace_invalid_model_arguments_with_configured_defaults():
+    tool_component = {
+        "config_schema": {
+            "properties": {
+                "default_engines": {
+                    "x-bettervramd-action-argument": "engines",
+                },
+                "default_language": {
+                    "x-bettervramd-action-argument": "language",
+                },
+            }
+        }
+    }
+    action = {
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "engines": {
+                    "type": "array",
+                    "items": {
+                        "type": "string",
+                        "enum": ["google", "bing", "duckduckgo"],
+                    },
+                },
+                "language": {
+                    "type": "string",
+                    "pattern": "^(all|auto|[a-z]{2,3}([_-][A-Za-z]{2,4})?)$",
+                },
+            },
+        }
+    }
+
+    resolved = BetterVRAMdAPI._apply_tool_component_settings(
+        {
+            "query": "python",
+            "engines": ["python"],
+            "language": "python",
+        },
+        tool_component,
+        {
+            "default_engines": ["google"],
+            "default_language": "en",
+        },
+        action,
+    )
+
+    assert resolved == {
+        "query": "python",
+        "engines": ["google"],
+        "language": "en",
+    }
+
+
+def test_tool_settings_preserve_valid_model_search_overrides():
+    tool_component = {
+        "config_schema": {
+            "properties": {
+                "default_engines": {
+                    "x-bettervramd-action-argument": "engines",
+                },
+                "default_language": {
+                    "x-bettervramd-action-argument": "language",
+                },
+            }
+        }
+    }
+    action = {
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "engines": {
+                    "type": "array",
+                    "items": {
+                        "type": "string",
+                        "enum": ["google", "bing", "duckduckgo"],
+                    },
+                },
+                "language": {
+                    "type": "string",
+                    "pattern": "^(all|auto|[a-z]{2,3}([_-][A-Za-z]{2,4})?)$",
+                },
+            },
+        }
+    }
+
+    resolved = BetterVRAMdAPI._apply_tool_component_settings(
+        {
+            "query": "python",
+            "engines": ["duckduckgo"],
+            "language": "pt-PT",
+        },
+        tool_component,
+        {
+            "default_engines": ["google"],
+            "default_language": "en",
+        },
+        action,
+    )
+
+    assert resolved == {
+        "query": "python",
+        "engines": ["duckduckgo"],
+        "language": "pt-PT",
+    }
