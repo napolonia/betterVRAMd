@@ -35,7 +35,11 @@ class ConfigManager:
 def test_config_parser_exposes_editing_commands():
     parser = create_parser()
     session_set_args = parser.parse_args(["config", "set", "context_size", "4096"])
+    show_args = parser.parse_args(["config", "show"])
+    list_args = parser.parse_args(["config", "list"])
     assert session_set_args.requires_manager is True
+    assert show_args.requires_manager is False
+    assert list_args.requires_manager is False
 
     for command in (
         ["config", "list"],
@@ -60,7 +64,10 @@ def test_config_manager_dispatch_distinguishes_session_and_persistent_set():
 
     assert command_requires_manager(session_args) is True
     assert command_requires_manager(persistent_args) is False
-    assert command_requires_manager(show_args) is True
+    list_args = parser.parse_args(["config", "list"])
+
+    assert command_requires_manager(show_args) is False
+    assert command_requires_manager(list_args) is False
     assert command_requires_manager(reset_args) is False
 
 
@@ -149,7 +156,9 @@ def test_config_list_includes_current_values_and_editability(monkeypatch, capsys
     )
     args = create_parser().parse_args(["config", "list", "--json"])
 
-    assert handle_list(args, ConfigManager()) == 0
+    monkeypatch.setattr(cli_config, "load_config", lambda: SimpleNamespace(model_dump=lambda mode="python": {"context_size": 2048}))
+
+    assert handle_list(args) == 0
     data = json.loads(capsys.readouterr().out)
     assert data[0]["current"] == 2048
     assert data[0]["editable"] is True
@@ -187,7 +196,9 @@ def test_config_list_human_output_uses_readable_setting_records(monkeypatch, cap
     )
 
     args = create_parser().parse_args(["config", "list"])
-    assert handle_list(args, manager) == 0
+    monkeypatch.setattr(cli_config, "load_config", lambda: SimpleNamespace(model_dump=lambda mode="python": manager.get_config()))
+
+    assert handle_list(args) == 0
     output = capsys.readouterr().out
 
     assert "[ Inference ]" in output
@@ -315,3 +326,32 @@ def test_config_set_accepts_toml_style_name_for_message_summary_aggregation(monk
     assert json.loads(capsys.readouterr().out)["saved"][
         "context_message_summary_aggregation_enabled"
     ] is True
+
+
+def test_config_show_and_list_do_not_start_manager(monkeypatch, capsys):
+    import vramd.cli.config as cli_config
+    import vramd.cli.main as cli_main
+
+    config_values = {"context_size": 4096, "threads": 8}
+    monkeypatch.setattr(
+        cli_config,
+        "load_config",
+        lambda: SimpleNamespace(model_dump=lambda mode="python": config_values),
+    )
+    monkeypatch.setattr(
+        cli_config,
+        "get_config_field_inventory",
+        lambda: [{"name": "context_size", "editable": True, "persisted": False}],
+    )
+    monkeypatch.setattr(
+        cli_main,
+        "run_with_manager",
+        lambda *args, **kwargs: pytest.fail("read-only config inspection must not start a manager"),
+    )
+
+    assert cli_main.main(["config", "show", "--json"]) == 0
+    assert json.loads(capsys.readouterr().out) == config_values
+
+    assert cli_main.main(["config", "list", "--json"]) == 0
+    listing = json.loads(capsys.readouterr().out)
+    assert listing[0]["current"] == 4096
