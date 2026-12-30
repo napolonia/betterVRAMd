@@ -8866,6 +8866,7 @@ class BetterVRAMdAPI:
                             {"scope": "trusted application and Python runtime", "access": "read-only"},
                             {"scope": "private plugin data", "access": "read-write"},
                             {"scope": "private plugin workspace", "access": "read-write"},
+                            {"scope": "host workspace and other host paths", "access": "denied"},
                         ],
                         "capabilities": {
                             "network_access": "supported",
