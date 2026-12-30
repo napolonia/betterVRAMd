@@ -2822,7 +2822,7 @@ def test_api_stop_retains_live_queue_worker_and_prevents_duplicate_start():
 
 
 
-def test_api_start_waits_for_an_in_progress_stop_then_restarts():
+def test_api_start_waits_for_an_in_progress_stop_then_restarts(monkeypatch):
     manager = FakeManager()
     entered = threading.Event()
     release = threading.Event()
@@ -2834,6 +2834,14 @@ def test_api_start_waits_for_an_in_progress_stop_then_restarts():
     )[-1]
 
     api = BetterVRAMdAPI(manager, manager.config, port=0, queue_worker=True)
+    # This test covers lifecycle-lock serialization, not the independent
+    # Installation Manager recovery and conversation-reconciliation work
+    # performed during a normal application startup. Keep those startup
+    # operations out of the concurrency timing window.
+    monkeypatch.setattr(api, "_recover_installation_manager_operations", lambda: None)
+    monkeypatch.setattr(api, "_bootstrap_installation_manager_graph", lambda: None)
+    monkeypatch.setattr(api, "_recover_committed_plugin_removals", lambda: None)
+    monkeypatch.setattr(api, "_reconcile_conversation_turns", lambda: None)
     api.start()
     base = f"http://{api.address[0]}:{api.address[1]}"
     request_thread = threading.Thread(
