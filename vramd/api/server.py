@@ -1413,6 +1413,8 @@ class BetterVRAMdAPI:
             state_store=self.installation_manager_state_store,
             python_executable=sys.executable,
             artifact_cache=PythonArtifactCache(),
+            config_store=self.plugin_config_store,
+            credential_store=self.plugin_credential_store,
         )
         try:
             return service.prepare_package_removal(
