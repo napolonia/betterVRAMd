@@ -6764,29 +6764,26 @@ class BetterVRAMdAPI:
                 # Credential/configuration namespaces are keyed by plugin id,
                 # not by package installation generation. Once a replacement
                 # package exists, replaying the old delete-data request could
-                # erase the replacement's configuration or credentials. Keep
-                # the old cleanup journal pending rather than touching data
-                # that may now belong to the new installation.
+                # erase the replacement's configuration or credentials. The
+                # old cleanup is therefore superseded, not retryable: finalize
+                # its journal while retaining the shared data namespace.
                 try:
                     self.installation_manager_state_store.transition_operation(
                         operation["operation_id"],
-                        "cleanup_pending",
-                        pending_work=[{
-                            "kind": "cleanup",
-                            "resource_id": "pkg_" + plugin_id.replace(".", "_").replace("-", "_"),
-                            "step_id": "manager_graph_remove_commit",
-                        }],
+                        "complete",
+                        pending_work=[],
                         outcome="package_removal_cleanup_superseded_by_reinstall",
                     )
                 except Exception:
                     logger.exception(
-                        "Could not retain superseded package removal cleanup for %s",
+                        "Could not finalize superseded package removal for %s",
                         plugin_id,
                     )
+                    continue
                 logger.warning(
-                    "Skipping data cleanup for removed package %s because a replacement "
-                    "installation now uses the same plugin identity; old credential/config "
-                    "cleanup cannot be safely separated from the replacement.",
+                    "Finalized old package removal for %s without deleting shared data: "
+                    "a replacement installation now owns the same plugin identity, so "
+                    "the old credential/configuration cleanup was superseded and retained.",
                     plugin_id,
                 )
                 continue
