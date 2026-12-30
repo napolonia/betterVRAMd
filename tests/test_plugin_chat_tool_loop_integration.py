@@ -1543,14 +1543,20 @@ def test_web_search_model_tool_dispatch_uses_trusted_chat_and_integration_path(
         }
 
     calls = []
+    operation_ids = []
 
     def call_tool(
         plugin_id, component_id, tool_name, arguments, *,
         instance_ref, config, config_fingerprint,
+        operation_id=None, on_started=None,
     ):
         assert config == {}
         assert config_fingerprint == "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
         assert api.integration_config_store.usage_tracker.usage_count(instance_ref) == 1
+        assert isinstance(operation_id, str) and len(operation_id) == 32
+        operation_ids.append(operation_id)
+        if on_started is not None:
+            on_started()
         calls.append((plugin_id, component_id, tool_name, arguments, instance_ref))
         return {
             "isError": False,
@@ -1594,6 +1600,7 @@ def test_web_search_model_tool_dispatch_uses_trusted_chat_and_integration_path(
             expected_ref,
         )
     ]
+    assert len(operation_ids) == 1
     assert api.integration_config_store.usage_tracker.usage_count(expected_ref) == 0
     assert len(outcomes) == 1
     assert outcomes[0]["tool_call_id"] == "web-search-call-1"
