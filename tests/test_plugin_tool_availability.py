@@ -389,3 +389,27 @@ def test_any_chat_authorization_does_not_survive_tool_reinstallation(tmp_path):
 
     generation[0] = "install-two"
     assert service.any_chat_authorized("sample.plugin", "sample.tool") is False
+
+
+def test_clear_chat_overrides_removes_only_the_requested_scope(tmp_path):
+    store = ToolAvailabilityStore(tmp_path / "availability.sqlite3")
+    store.set_chat_override("sample.plugin", "sample.tool", "cli-session-a", False)
+    store.set_chat_override("sample.plugin", "sample.tool", "cli-session-b", False)
+    store.set_chat_override("other.plugin", "other.tool", "cli-session-a", False)
+
+    assert store.clear_chat_overrides("cli-session-a") == 2
+    assert store.get_chat_override(
+        "sample.plugin", "sample.tool", "cli-session-a"
+    ) is None
+    assert store.get_chat_override(
+        "other.plugin", "other.tool", "cli-session-a"
+    ) is None
+    assert store.get_chat_override(
+        "sample.plugin", "sample.tool", "cli-session-b"
+    ) is False
+
+
+def test_clear_chat_overrides_rejects_invalid_scope_id(tmp_path):
+    store = ToolAvailabilityStore(tmp_path / "availability.sqlite3")
+    with pytest.raises(ValueError, match="Invalid conversation id"):
+        store.clear_chat_overrides("")
