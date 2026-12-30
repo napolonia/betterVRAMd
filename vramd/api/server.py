@@ -1261,6 +1261,8 @@ class BetterVRAMdAPI:
         self._active_tool_operations: dict[str, dict[str, Any]] = {}
         self._cancel_requested_tool_events: set[str] = set()
         self._force_quit_requested_tool_events: set[str] = set()
+        self._tool_activity_callbacks_lock = threading.RLock()
+        self._tool_activity_callbacks: dict[tuple[str, str], Any] = {}
         self._chat_continuation_bindings: dict[tuple[str, str], str] = {}
         self._chat_continuation_bindings_lock = threading.RLock()
         self._lifecycle_lock = threading.RLock()
@@ -3311,6 +3313,63 @@ class BetterVRAMdAPI:
             resolved[argument_name] = value
         return resolved
 
+    def _register_tool_activity_callback(
+        self, request_id: str | int, tool_call_id: str, callback: Any
+    ) -> None:
+        key = (str(request_id), tool_call_id)
+        with self._tool_activity_callbacks_lock:
+            self._tool_activity_callbacks[key] = callback
+
+    def _unregister_tool_activity_callback(
+        self, request_id: str | int, tool_call_id: str
+    ) -> None:
+        key = (str(request_id), tool_call_id)
+        with self._tool_activity_callbacks_lock:
+            self._tool_activity_callbacks.pop(key, None)
+
+    def _publish_tool_operation_started(
+        self,
+        *,
+        request_id: str | int | None,
+        tool_call_id: str | None,
+        tool_name: str | None,
+        plugin_id: str,
+        component_id: str,
+        action_id: str,
+        arguments: dict[str, Any],
+        tool_event_id: str,
+    ) -> None:
+        if request_id is None:
+            return
+        request_key = str(request_id)
+        callback = None
+        if isinstance(tool_call_id, str) and tool_call_id:
+            with self._tool_activity_callbacks_lock:
+                callback = self._tool_activity_callbacks.get((request_key, tool_call_id))
+        activity = {
+            "activity_id": (
+                f"{request_key}:{tool_call_id}"
+                if isinstance(tool_call_id, str) and tool_call_id
+                else f"{request_key}:{tool_event_id}"
+            ),
+            "tool_call_id": tool_call_id,
+            "request_id": request_key,
+            "name": tool_name if isinstance(tool_name, str) and tool_name else component_id,
+            "plugin_id": plugin_id,
+            "action_id": action_id,
+            "arguments": arguments,
+            "status": "running",
+            "tool_event_id": tool_event_id,
+        }
+        if callable(callback):
+            callback(tool_event_id)
+            return
+        if request_key.isdigit():
+            self._publish_stream_event(
+                int(request_key),
+                {"type": "delta", "channel": "tool_activity", "token": activity},
+            )
+
     def _register_tool_operation(
         self, operation_id: str, conversation_id: str, plugin_id: str,
         component_id: str, action_id: str, cancel: Any, force_quit: Any = None,
@@ -3801,6 +3860,16 @@ class BetterVRAMdAPI:
                     context.scope_id, event_id, "running"
                 )
                 dispatch_started = True
+                self._publish_tool_operation_started(
+                    request_id=request_id,
+                    tool_call_id=tool_call_id,
+                    tool_name=tool_name,
+                    plugin_id=plugin_id,
+                    component_id=component_id,
+                    action_id=action_id,
+                    arguments=arguments,
+                    tool_event_id=event_id,
+                )
                 try:
                     # The authorization layer carries a legacy timeout option; the runtime contract
                     # deliberately has no action timeout and waits for the Tool result.
@@ -4123,6 +4192,8 @@ class BetterVRAMdAPI:
                 approval_token=approval_token,
                 tool_event_id=tool_event_id,
                 request_id=event.get("request_id"),
+                tool_call_id=event.get("tool_call_id"),
+                tool_name=event.get("tool_name"),
             )
         except ActionAuthorizationError as exc:
             # A request/event mismatch is not a resolution. Preserve the
@@ -4445,9 +4516,16 @@ class BetterVRAMdAPI:
             "status": "running",
         }
         # Publish immediately so the client can show the live operation while
-        # Toolbox dispatch is still in progress. The terminal event below
-        # updates this same activity_id rather than creating a second card.
+        # Toolbox dispatch is still in progress. The durable event identity is
+        # added by invoke_plugin_action as soon as the event enters running.
         on_event("tool_activity", dict(activity))
+        self._register_tool_activity_callback(
+            request_id,
+            tool_call_id,
+            lambda event_id: on_event(
+                "tool_activity", {**activity, "tool_event_id": event_id}
+            ),
+        )
         try:
             outcomes = self.dispatch_model_tool_calls(request_id, [call])
             outcome = next(
@@ -4467,6 +4545,7 @@ class BetterVRAMdAPI:
                     },
                 }
         except Exception as exc:
+            self._unregister_tool_activity_callback(request_id, tool_call_id)
             logger.exception(
                 "Native Worker Tool dispatch failed for request %s, call %s",
                 request_id,
@@ -4482,6 +4561,7 @@ class BetterVRAMdAPI:
                 },
             }
 
+        self._unregister_tool_activity_callback(request_id, tool_call_id)
         status = outcome.get("status")
         activity["status"] = status if isinstance(status, str) else "failed"
         tool_event_id = outcome.get("tool_event_id")
