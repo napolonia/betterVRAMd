@@ -2801,8 +2801,8 @@ class BetterVRAMdAPI:
                             + ", ".join(sorted(unrelated))
                         )
 
-            interrupted: list[str] = []
-            deadline = time.monotonic() + 15.0
+            force_quit_requested: list[str] = []
+            deadline = time.monotonic() + 30.0
             for operation_id, active in active_snapshot.items():
                 ready = active.get("ready")
                 completed = active.get("completed")
@@ -2821,7 +2821,7 @@ class BetterVRAMdAPI:
                     self.force_quit_plugin_action(
                         active.get("conversation_id", ""), operation_id
                     )
-                    interrupted.append(operation_id)
+                    force_quit_requested.append(operation_id)
                 except ActionAuthorizationError as exc:
                     if exc.code == "tool_operation_force_quit_pending":
                         interrupted.append(operation_id)
@@ -2848,6 +2848,51 @@ class BetterVRAMdAPI:
                         f"Dependent Tool operation {operation_id} did not finish cleanup; shutdown was not continued."
                     )
 
+            terminal_statuses: dict[str, str] = {}
+            if active_snapshot:
+                database = getattr(self.manager, "conversation_database", None)
+                if database is None:
+                    raise RuntimeError(
+                        "Persistent conversation history is required to confirm dependent Tool interruption."
+                    )
+                while True:
+                    pending_events: list[str] = []
+                    for operation_id in active_snapshot:
+                        if operation_id in terminal_statuses:
+                            continue
+                        try:
+                            event = database.get_tool_event(operation_id)
+                        except Exception as exc:
+                            raise RuntimeError(
+                                f"Could not verify terminal state for dependent Tool operation {operation_id}."
+                            ) from exc
+                        status = event.get("status") if isinstance(event, dict) else None
+                        if status in {"completed", "failed", "cancelled", "interrupted"}:
+                            terminal_statuses[operation_id] = status
+                        elif status == "running":
+                            pending_events.append(operation_id)
+                        else:
+                            raise RuntimeError(
+                                f"Dependent Tool operation {operation_id} reached unexpected state {status!r}."
+                            )
+                    if not pending_events:
+                        break
+                    remaining = deadline - time.monotonic()
+                    if remaining <= 0:
+                        raise RuntimeError(
+                            "Dependent Tool operations did not persist terminal outcomes before the shutdown deadline: "
+                            + ", ".join(pending_events)
+                        )
+                    time.sleep(min(0.05, remaining))
+
+            interrupted = [
+                operation_id for operation_id, status in terminal_statuses.items()
+                if status == "interrupted"
+            ]
+            completed_operations = [
+                operation_id for operation_id, status in terminal_statuses.items()
+                if status == "completed"
+            ]
             stopped_dependents: list[str] = []
             for ref in sorted(affected - targets):
                 resolution = catalog.get(ref)
@@ -2863,6 +2908,8 @@ class BetterVRAMdAPI:
             result = self.stop_plugin_components(plugin_id)
             result["force_shutdown"] = True
             result["interrupted_operations"] = interrupted
+            result["completed_operations"] = completed_operations
+            result["force_quit_requested_operations"] = force_quit_requested
             result["stopped_dependent_integrations"] = stopped_dependents
             return result
         finally:
