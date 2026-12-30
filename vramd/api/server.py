@@ -3318,6 +3318,10 @@ class BetterVRAMdAPI:
     ) -> None:
         key = (str(request_id), tool_call_id)
         with self._tool_activity_callbacks_lock:
+            if key in self._tool_activity_callbacks:
+                raise RuntimeError("A live Tool activity callback is already registered.")
+            if len(self._tool_activity_callbacks) >= 128:
+                raise RuntimeError("Too many live Tool activity callbacks are registered.")
             self._tool_activity_callbacks[key] = callback
 
     def _unregister_tool_activity_callback(
