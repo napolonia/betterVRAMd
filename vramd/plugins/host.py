@@ -390,8 +390,9 @@ class PluginProcessHost:
                 self._state = (
                     PluginProcessState.EXITED if exit_code == 0 else PluginProcessState.FAILED
                 )
-                self._close_connection()
-                return
+                raise PluginHostError(
+                    "The requested Tool operation's process had already exited."
+                )
             self._state = PluginProcessState.STOPPING
             try:
                 # kill() also tears down the sandbox resource scope/process tree.
