@@ -3674,7 +3674,8 @@ class BetterVRAMdAPI:
                     )
                 except Exception as exc:
                     code = getattr(exc, "code", None)
-                    if code == "tool_operation_cancelled" or self._consume_tool_cancel_request(event_id):
+                    cancel_requested = self._consume_tool_cancel_request(event_id)
+                    if code == "tool_operation_cancelled" or cancel_requested:
                         database.update_tool_event(
                             context.scope_id,
                             event_id,
@@ -3703,6 +3704,9 @@ class BetterVRAMdAPI:
                         )
                     raise
 
+                # A completed result wins if the Tool returned normally,
+                # even when a cancellation notification was sent meanwhile.
+                self._consume_tool_cancel_request(event_id)
                 if response.get("ok") is True:
                     database.update_tool_event(
                         context.scope_id,
