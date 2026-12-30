@@ -447,18 +447,21 @@ C3 is deliberately split into small, independently testable tasks. It covers the
 
 **Shared boundaries**
 - Keep chat-history browsing, selection, and management WebUI-only. The CLI does not gain a History feature.
-- Do not pull unrelated WebUI surfaces into C3, such as Toolbox package installation/management, global Toolbox Settings, Integration connection administration, or general application settings. Broader post-P3 CLI parity remains tracked as P9 in `ROADMAP.md`.
+- Keep C3 focused on using Tools from inference commands. Full CLI parity for WebUI Toolbox administration belongs to P9: `vramd toolbox` must cover the complete WebUI Toolbox surface, not only package building/inspection. This includes package installation and management, plugin/component settings and runtime controls, Integration connections, availability, and configuration, reusing the existing Toolbox services and persisted settings rather than introducing a parallel configuration system.
 - Preserve the P6 Manager → Scheduler → Worker ownership model and the existing application-owned Tool-operation lifecycle. Do not duplicate Worker-turn orchestration in the CLI.
 - Preserve current CLI chat behavior, normal text/thinking streaming, attachments, and Ctrl+C request cancellation.
 - Each task must add focused CLI tests; user-run full-suite and interactive-terminal acceptance are required before closing C3.
 
 #### C3.1: Tool discovery and chat availability
-<badge color="success">IMPLEMENTED · USER-VALIDATED</badge>
+<badge color="warning">REVISION REQUIRED</badge>
 
 **Implementation**
 - Extracted the installed Tool inventory into BetterVRAMdAPI.list_plugin_tools(), shared by the existing HTTP endpoint and CLI adapter. It retains the existing manifest validation, global selection, per-chat override, Integration dependency review, runtime readiness, and Tool-summary preference data.
 - Added CLIToolSession in the CLI inference layer. Each vramd chat invocation creates one cli-<UUID> scope ID, without creating a ConversationDatabase row or exposing a History entry. The ID is passed to the existing ToolAvailabilityService; global Toolbox settings remain untouched.
-- Added /tools and /tools list to inspect installed Tools and their global selection, chat selection, readiness, and availability reasons. /tools enable PLUGIN/COMPONENT, /tools disable PLUGIN/COMPONENT, and /tools reset PLUGIN/COMPONENT change only this CLI session's override. Enabling remains subject to the existing global-enabled and readiness rules.
+- The current /tools presentation and command interface need revision before C3.1 can be considered accepted. The normal list should be deliberately concise: `n. <Tool name> : <what it is>`. Do not expose plugin/component IDs or detailed dependency diagnostics in the default list.
+- Identify/enable Tools by their user-facing Tool names, not by requiring users to know plugin/component IDs. A Tool selection should resolve and activate its required Plugin, Integration, and Service dependency chain through existing Toolbox lifecycle/availability services. Do not require users to enable dependency components separately. If a dependency cannot be configured or made ready automatically, give a concise actionable explanation and leave administration to `vramd toolbox`.
+- Tool selection remains scoped to the current CLI invocation; do not mutate global Toolbox settings. The existing global-disabled gate and dependency activation behavior must be reconciled with this requirement without silently changing global settings.
+- Replace the current low-level `/tools enable PLUGIN/COMPONENT` interface with Tool-name-based selection; keep list output as the concise numbered name/description format above.
 - The API service adapter is lazy and is not started or stopped by the CLI. It reuses the application's existing availability contracts without starting an HTTP server or taking ownership of Plugin, Integration, or Service runtimes. Installed provider metadata is bootstrapped before dependency review.
 - Added ToolAvailabilityStore.clear_chat_overrides() and call it in a finally block when the CLI chat exits, including EOF and Ctrl+C. A process crash can leave an orphaned UUID-scoped override, but a later CLI session receives a different UUID and cannot inherit it.
 - Added focused tests for command parsing, inventory display, chat-only enable/disable/reset, session adapter scope isolation and cleanup, prompt-interrupt cleanup, and store cleanup isolation.
@@ -470,18 +473,28 @@ C3 is deliberately split into small, independently testable tasks. It covers the
 - Interactive terminal validation confirmed that `/tools` and `/tools list` show the current session's inventory and detailed readiness; enabling the ready mock Integration Tool applies an explicit chat override; a fresh CLI chat inherits the global setting again, proving session cleanup; malformed `/tools enable` prints concise usage without a traceback.
 - Global Toolbox settings are not modified by the chat-scoped commands. No ConversationDatabase row is created by C3.1, so this slice does not add a CLI chat to WebUI History.
 - The complete Python and JavaScript regression suites remain a C3-level final checkpoint and will be run before closing the parent workstream.
+- The previous interactive validation established session-scoped overrides and cleanup, but does not validate the revised concise listing or Tool-name/dependency activation behavior. C3.1 has therefore been reopened for this UX/activation revision.
 
-**Acceptance:** user can inspect the Tools available in the current CLI chat and change only that chat's availability. C3.1 is user-validated; History remains WebUI-only.
+**Acceptance:** user can see a concise numbered list of Tools as `n. <name> : <what it is>`, select a Tool by its user-facing name, and have Toolbox resolve its required dependency chain for this invocation without changing global settings. History remains WebUI-only.
 
 #### C3.2: Live Tool activity and result presentation
 <badge color="warning">IN PROGRESS · ARCHITECTURE AUDIT</badge>
+
+**Invocation and session contract**
+- A CLI Tool session is ephemeral and scoped to one command invocation: one session for each `vramd chat` run and one session for each `vramd run` invocation. Do not create a WebUI History entry.
+- Both inference commands expose the same selection option: `-t` and `--tools` are aliases. The option accepts one or more user-facing Tool names/selections and applies them to that invocation. If omitted, existing Toolbox default availability applies.
+- Expected usage:
+  - `vramd run -t web-search "Search for ..."`
+  - `vramd chat -t web-search`
+- Preserve `run`'s required positional prompt, option parsing, literal prompt handling, and multiline brace-block behavior. The option must work in both the interactive `vramd>` shell and standalone CLI invocation.
+- Keep Tool discovery/selection presentation consistent between `run` and `chat`; the underlying Toolbox settings and dependency configuration remain authoritative.
 
 **Initial architecture audit · 2026-12-30**
 - The native Worker emits structured turn events through Manager's `on_turn_event` callback. The relevant event stream includes `tool_call`, `status`, `text_delta`, and `reasoning_delta`; progress events are handled separately by Manager.
 - The API queue consumer is the current application-owned consumer of these events. It routes `tool_call` into `BetterVRAMdAPI._handle_native_worker_tool_call()`, which dispatches the Tool through the existing authorization, durable Tool-event and operation-lifecycle path, then submits the exact result to the same Worker turn. Other Worker events are relayed to the stream consumer.
 - CLI `handle_chat()` calls synchronous `app.run()`. Although `Manager.run()` accepts `on_turn_event` and `on_turn_started`, it currently drops them before `_execute_inference()`; the synchronous execution path also calls `execute_next()` without either callback. Simply displaying a raw `tool_call` event would therefore not execute the Tool or resume the turn.
 - The existing application Tool dispatcher requires a real ConversationDatabase conversation: `invoke_plugin_action()` validates the conversation and persists the durable Tool event there. Approval continuation also resolves against that same durable event. C3.1 deliberately uses a CLI-only availability scope ID and creates no conversation row.
-- **Design decision required before implementation:** retain the existing durable dispatcher by giving each CLI session a temporary conversation record that is explicitly excluded from WebUI History and deleted on session exit, or introduce a separate transient Tool-event/dispatch persistence abstraction. The former appears to preserve the existing authorization and operation lifecycle with less duplicated orchestration, but needs a robust History-exclusion and crash-cleanup design. Do not silently create ordinary visible History entries or bypass durable Tool events.
+- The user has confirmed the one-session-per-invocation model for both `chat` and `run`. The remaining implementation decision is how that ephemeral invocation scope is represented for the existing durable Tool dispatcher: use a temporary conversation record explicitly excluded from WebUI History and cleaned up on exit, or introduce a transient Tool-event/dispatch persistence abstraction. Preserve the existing authorization and operation lifecycle; do not create ordinary visible History entries or bypass durable Tool events.
 
 - Extend the CLI chat event handling to recognize the existing request-scoped Tool lifecycle events, rather than treating Tool activity as ordinary assistant text.
 - Present Tool identity, action, meaningful lifecycle state, and final result/error in the terminal while preserving interleaved assistant thinking/content output.
