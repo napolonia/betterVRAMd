@@ -214,7 +214,7 @@ def test_force_quit_targets_only_the_active_operation_and_reaps_process():
     )
     connection = manager.connect("web.search", "searxng-mcp")
     operation_id = "e" * 32
-    with manager._lock:
+    with manager._active_operations_lock:
         manager._active_operations[operation_id] = connection
     connection._active_operation_id = operation_id
 
@@ -224,6 +224,104 @@ def test_force_quit_targets_only_the_active_operation_and_reaps_process():
     assert connection._closed is True
     assert manager._connections == {}
     manager.stop("web.search", "searxng-mcp")
+
+
+def test_force_quit_can_escalate_while_component_stop_waits_for_active_call():
+    import time
+
+    processes = []
+    stop_calls = []
+    source = """
+import json
+import sys
+import time
+for line in sys.stdin:
+    message = json.loads(line)
+    method = message.get("method")
+    if method == "notifications/initialized":
+        continue
+    if method == "exit":
+        break
+    if method == "initialize":
+        result = {"protocolVersion": "2025-03-26", "capabilities": {"tools": {}},
+                  "serverInfo": {"name": "blocking-fixture", "version": "1"}}
+        print(json.dumps({"jsonrpc": "2.0", "id": message["id"], "result": result}), flush=True)
+    elif method == "tools/call":
+        time.sleep(30)
+        print(json.dumps({"jsonrpc": "2.0", "id": message["id"], "result": {"content": []}}), flush=True)
+"""
+    def start(_plugin_id, _component_id, _instance_ref, _config, _fingerprint):
+        process = spawn_bubblewrap_integration((sys.executable, "-u", "-c", source))
+        processes.append(process)
+        return process
+
+    def stop(_plugin_id, _component_id, _instance_ref, _fingerprint):
+        stop_calls.append(True)
+        process = processes[-1]
+        if process.poll() is None:
+            process.wait(timeout=2)
+        process.close()
+
+    def force(_plugin_id, _component_id, _instance_ref, _fingerprint):
+        process = processes[-1]
+        if process.poll() is None:
+            process.kill()
+        process.wait(timeout=2)
+        process.close()
+
+    manager = IntegrationConnectionManager(
+        start_process=start, stop_process=stop, force_quit_process=force
+    )
+    connection = manager.connect("web.search", "searxng-mcp")
+    operation_id = "9" * 32
+    started = threading.Event()
+    close_entered = threading.Event()
+    stop_finished = threading.Event()
+    call_errors = []
+    original_close = connection.close
+
+    def observed_close():
+        close_entered.set()
+        original_close()
+
+    connection.close = observed_close
+
+    def call():
+        try:
+            manager.call_tool(
+                "web.search", "searxng-mcp", "web_search", {"query": "slow"},
+                operation_id=operation_id,
+                on_started=started.set,
+            )
+        except Exception as exc:
+            call_errors.append(exc)
+
+    call_thread = threading.Thread(target=call)
+    call_thread.start()
+    assert started.wait(timeout=2)
+
+    def stop_component():
+        manager.stop("web.search", "searxng-mcp")
+        stop_finished.set()
+
+    stop_thread = threading.Thread(target=stop_component)
+    stop_thread.start()
+    assert close_entered.wait(timeout=2)
+    assert not stop_finished.is_set()
+
+    exit_code = manager.force_quit_tool(operation_id)
+
+    call_thread.join(timeout=3)
+    stop_thread.join(timeout=3)
+    assert not call_thread.is_alive()
+    assert not stop_thread.is_alive()
+    assert exit_code != None
+    assert processes[0].poll() is not None
+    assert call_errors
+    assert stop_finished.is_set()
+    # The force-quit path already reaped the process; normal close must not
+    # run a second process/dependency-stop callback.
+    assert stop_calls == []
 
 
 def test_connection_manager_refuses_stop_while_instance_lease_is_active():
@@ -341,6 +439,6 @@ def test_manager_routes_cancel_to_exact_active_operation():
     )
 
     assert manager.cancel_tool(operation_id) == 17
-    with manager._lock:
+    with manager._active_operations_lock:
         manager._active_operations.pop(operation_id, None)
     manager.stop("web.search", "searxng-mcp")
