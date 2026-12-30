@@ -4,6 +4,13 @@
 
 **Rule:** Keep this file focused on actionable future work. When an item is implemented and accepted, remove it from this backlog and update the permanent documentation to describe the delivered capability. Temporary implementation notes and test plans should be deleted once their useful decisions and evidence have been reconciled.
 
+## P9. Full Toolbox CLI parity
+
+- [ ] Deliver the complete CLI counterpart of WebUI Toolbox Manage, Settings, and Integrations using the audited scope and implementation slices in [P9 Toolbox CLI Slices](P9_TOOLBOX_CLI_SLICES_TEMP.md).
+- [ ] Complete P9.1 through P9.7 in order: read-only service/command foundation; package lifecycle; Integration instances; global Integration defaults; Tool/global settings; sandbox policy; integrated parity and acceptance.
+- P9 is a prerequisite for P6 Slice C3. Do not resume C3 Tool activation/invocation implementation until P9 is complete.
+- Preserve the P3 CLI baseline. Chat History, per-chat Integration overrides, approvals/activity, and per-operation controls remain outside Toolbox administration and are not pulled into P9.
+
 ## 1. First-milestone capabilities
 
 ### 1.1 Integration connections and lifecycle
