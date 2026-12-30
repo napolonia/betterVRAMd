@@ -6612,6 +6612,99 @@ class BetterVRAMdAPI:
         with self._lifecycle_lock:
             self._start_locked()
 
+    def _restore_registry_entry_from_install_journal(
+        self, plugin_id: str, removal_created_at: str, operations: list[dict[str, Any]]
+    ) -> bool:
+        """Restore only a replacement whose exact directory is proven by a later install journal."""
+        try:
+            if self.plugin_registry.get_entry(plugin_id) is not None:
+                return True
+            destination = self.plugin_root / plugin_id
+            info = destination.lstat()
+            if stat.S_ISLNK(info.st_mode) or not stat.S_ISDIR(info.st_mode):
+                return False
+            directory_identity = [
+                info.st_dev, info.st_ino, stat.S_IFMT(info.st_mode)
+            ]
+        except FileNotFoundError:
+            return False
+        except Exception:
+            logger.exception(
+                "Could not inspect replacement package directory for %s",
+                plugin_id,
+            )
+            return False
+
+        candidates = sorted(
+            (
+                item for item in operations
+                if item.get("operation_type") == "install"
+                and item.get("commit_marker") is True
+                and item.get("created_at", "") > removal_created_at
+            ),
+            key=lambda item: item.get("created_at", ""),
+            reverse=True,
+        )
+        for operation in candidates:
+            plan = operation.get("plan_snapshot")
+            package = plan.get("package") if isinstance(plan, dict) else None
+            if not isinstance(package, dict) or package.get("plugin_id") != plugin_id:
+                continue
+            steps = {
+                item.get("step_id"): item
+                for item in operation.get("steps", [])
+                if isinstance(item, dict)
+            }
+            package_step = steps.get("package_directory_publication")
+            graph_step = steps.get("manager_graph_commit")
+            registry_step = steps.get("plugin_registry_publication")
+            package_result = (
+                package_step.get("result")
+                if isinstance(package_step, dict)
+                and package_step.get("status") == "completed"
+                else None
+            )
+            registry_result = (
+                registry_step.get("result")
+                if isinstance(registry_step, dict)
+                and registry_step.get("status") == "completed"
+                else None
+            )
+            if (
+                not isinstance(package_result, dict)
+                or not isinstance(graph_step, dict)
+                or graph_step.get("status") != "completed"
+                or not isinstance(registry_result, dict)
+                or package_result.get("plugin_id") != plugin_id
+                or package_result.get("plugin_version") != package.get("version")
+                or package_result.get("location") != plugin_id
+                or package_result.get("directory_identity") != directory_identity
+                or registry_result.get("plugin_id") != plugin_id
+                or registry_result.get("plugin_version") != package.get("version")
+                or registry_result.get("install_dir") != plugin_id
+                or not isinstance(registry_result.get("installed_at"), str)
+            ):
+                continue
+            try:
+                self.plugin_registry.register_installation(
+                    plugin_id,
+                    package["version"],
+                    installed_at=registry_result["installed_at"],
+                )
+            except Exception:
+                logger.exception(
+                    "Could not restore registry entry for journal-verified replacement %s",
+                    plugin_id,
+                )
+                return False
+            logger.warning(
+                "Restored registry entry for %s from its committed install journal "
+                "after recovery of an older uninstall.",
+                plugin_id,
+            )
+            return True
+        return False
+
     def _recover_committed_plugin_removals(self) -> None:
         """Finish registry, quarantine, and explicit data cleanup after graph commit."""
         state = self.installation_manager_state_store.read_state()
@@ -6659,6 +6752,12 @@ class BetterVRAMdAPI:
             replacement_present = (
                 replacement_path.exists() or replacement_path.is_symlink()
             )
+            if replacement_present and self.plugin_registry.get_entry(plugin_id) is None:
+                self._restore_registry_entry_from_install_journal(
+                    plugin_id,
+                    operation["created_at"],
+                    state["operations"],
+                )
             if replacement_present and plan.get("data_policy", "retain") == "delete":
                 # Credential/configuration namespaces are keyed by plugin id,
                 # not by package installation generation. Once a replacement
