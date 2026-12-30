@@ -37,15 +37,26 @@ The current P9.1/P9.2 implementation violated the required separation: CLI inven
 - Added `tests/test_package_management_service.py` for local transaction orchestration, blocked dependency plans, recovery/bootstrap, and symlink rejection. Updated CLI tests to assert no WebUI API request is made by inventory or install.
 - User validation: `.venv/bin/python -m pytest tests/test_package_management_service.py tests/test_cli_toolbox_inventory.py tests/test_cli_toolbox_package.py tests/test_api_server.py` → **316 passed in 292.49s** (Python 3.14.4, pytest 9.2.0).
 - P9.0.1 acceptance is complete. P9.0.2.1 has moved package update planning and execution into the shared service; CLI update remains API-backed until P9.0.3 provides standalone lifecycle guards. Uninstall extraction is next in P9.0.2.2.
-### P9.0.2.1 — Shared package update transaction service
+### P9.0.2.2 — Shared uninstall planning and dependency-graph removal
 <badge color="info">IMPLEMENTED · USER TESTS PENDING</badge>
+
+- Added `PackageManagementService.prepare_package_removal()` to own removal preview planning, provider ownership resolution, dependency/active-reference checks, durable operation creation, and the transition to `applying`.
+- Added `PackageManagementService.commit_package_removal_graph()` to own the atomic graph-removal commit, including consumer-edge release, provider/resource cleanup decisions, retained-resource detachment, user-intent cleanup, expected graph digest validation, and quarantine path/identity journaling.
+- The API's `_prepare_plugin_removal()` and `_commit_plugin_removal_graph()` are now thin adapters over the shared service. Removed the duplicate API-owned provider-ownership resolver.
+- The API route still owns the live Plugin mutation guard, Integration mutation barrier, actual filesystem quarantine/uninstall adapter, and Managed Service dependency release. Those runtime safety responsibilities are intentionally not bypassed or moved into a CLI process yet.
+- Added service tests for executable removal planning, fail-closed blocked removal before journaling, and graph commit/quarantine identity.
+- **User validation pending.** Next: finish extracting the uninstall transaction and data-cleanup orchestration, then P9.0.3 will provide independent runtime ownership and cross-process safety before CLI update/uninstall are switched to local execution.
+
+### P9.0.2.1 — Shared package update transaction service
+<badge color="success">COMPLETE · USER-VALIDATED</badge>
 
 - Added `PackageManagementService.update_package()`. It validates the replacement package source, recovers/bootstrap the canonical Installation Manager state, validates the installed package and strictly newer matching replacement, resolves provider ownership, previews removal against active Managed Service references, builds the immutable replacement plan, journals it, and executes the existing journaled update transaction.
 - Moved the provider-ownership snapshot logic from the API facade into the shared package-management service so update planning is not dependent on `BetterVRAMdAPI`.
 - The WebUI API update handler now delegates planning and transaction execution to the shared service. It still owns the active Plugin runtime mutation guard and Integration mutation barrier around the operation; these guards are not bypassed.
 - Added service tests for successful update orchestration, dependency/active-use blocking, and replacement-plan blocking.
 - CLI update remains API-backed for now. It must not be switched to the local service until P9.0.3 provides a standalone runtime/lifecycle guard with cross-process coordination. This avoids silently updating package files while a separate WebUI-owned Plugin/Integration/Service process may still be using them.
-- **User validation pending.** Next: P9.0.2.2 shared uninstall transaction and graph-removal service.
+- User validation: `.venv/bin/python -m pytest tests/test_package_management_service.py tests/test_api_server.py` → **294 passed in 277.98s** (Python 3.14.4, pytest 9.2.0). The user also completed a live CLI installation of `mock.integration.tool` v0.1.0 through provider resolution, staging, publishing, and registration.
+- P9.0.2.1 acceptance is complete. P9.0.2.2 is now extracting shared uninstall planning and dependency-graph removal.
 
 ## 1. WebUI and backend audit
 
