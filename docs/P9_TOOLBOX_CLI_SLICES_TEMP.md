@@ -420,3 +420,46 @@ P9.2 is split so the read-only package tooling can be validated independently fr
 - Keep each slice bounded and update this document with implementation and user-validation evidence.
 - Do not claim tests, builds, or live behavior were run unless the user reports the results.
 - P9 implementation must not perform model loads, inference, or GPU operations.
+
+
+### P9.0.3 — Runtime-owner contract and implementation sequence
+<badge color="info">DESIGN CHECKPOINT · IMPLEMENTATION NEXT</badge>
+
+**Ownership decision:** one long-lived local Runtime Owner must own the complete process graph for a single betterVRAMd data/configuration root. API and CLI are clients of that owner; neither may construct a second independent set of Plugin, Integration, or Managed Service runtimes for the same root.
+
+The source audit confirms the owner boundary must include all of the following, not only `PluginRuntimeService`:
+- `PluginRuntimeService`: Plugin process hosts, lifecycle control counts, package mutation guards, action invocation, and service-start/stop callbacks.
+- `IntegrationConnectionManager` plus the API's managed Integration process registry: MCP sessions, Integration subprocess lifecycle, active operations, cancellation/Force Quit, and per-Plugin Integration mutation barriers.
+- `ManagedServiceRuntime`: shared Service provider hosts, consumer-to-provider references, operation leases, active-use references, and release-on-confirmed-process-exit behavior.
+- The callbacks and stores that connect these systems, including Integration configuration/usage tracking, Installation Manager graph state, sandbox policies, credentials, and package manifest resolution.
+
+**IPC contract:**
+1. Use a private local Unix-domain socket on supported POSIX systems, with a Windows named-pipe transport behind the same interface. Do not expose a TCP listener or reuse the WebUI HTTP API.
+2. Restrict the socket/pipe to the current OS user. Authenticate each connection using OS peer credentials where available plus a per-owner random capability secret held in a permission-restricted runtime directory. Never place the secret in CLI arguments, logs, or environment variables.
+3. Use a versioned, bounded JSON request/response protocol. Validate message size, nesting, operation names, identifiers, and payload schemas before dispatch. No arbitrary Python/object serialization.
+4. Provide explicit owner handshake/status, runtime snapshot, package lifecycle, Integration lifecycle/operation, and mutation-coordination methods. Return structured error codes and cleanup-pending state; do not flatten uncertain process state into stopped.
+5. The owner remains alive after a one-shot CLI command. It shuts down only after an explicit administrative shutdown or a defined idle policy that first proves there are no running hosts, active operations, Service references, or pending cleanup. Initial implementation should prefer explicit shutdown over an unsafe idle timeout.
+6. API startup must attach to the existing owner or start it and become its client. CLI must attach to the same owner, and must never start a second owner when an owner is already active. A failed/ambiguous handshake is a hard failure for mutations.
+
+**Cross-process mutation contract:**
+- The owner serializes start/stop/Force Shutdown and package mutation against its authoritative in-memory process graph.
+- The existing Installation Manager OS advisory lock continues to serialize journal/package-tree transactions across processes. Lock ordering must be documented and consistent: acquire the runtime owner's package-mutation reservation first, then the Installation Manager lock; release in reverse order.
+- Update may request an orderly Plugin stop while holding a reservation that prevents a concurrent start. Uninstall requires the existing stopped/no-cleanup-pending gate. Both retain Integration mutation barriers and active Managed Service reference checks inside the owner.
+- If the owner is unavailable, its identity is stale, a child may still be alive, or process reaping is uncertain, update/uninstall fail closed. Never infer stopped from a missing socket, dead API, or absent in-memory record in a different process.
+- Owner crash recovery must inspect/reap known child processes where possible and otherwise persist an explicit uncertain/cleanup-pending state that blocks package replacement. PID alone is not sufficient identity; record process start identity (and Linux pidfd where available) to avoid PID-reuse errors.
+
+**Bounded implementation order:**
+1. Add and test the owner identity, private endpoint, capability, lock, and bounded IPC framing primitives without moving lifecycle ownership yet.
+2. Extract API runtime construction into one application factory so the owner can instantiate the existing runtime graph exactly once.
+3. Add the owner server and client, then route API lifecycle/runtime calls through the client while preserving existing HTTP contracts.
+4. Add CLI attach/status and persistent Start/Stop/Force Shutdown through the owner; prove one-shot CLI exit leaves a started runtime alive.
+5. Add an owner-side package mutation reservation and connect shared update/uninstall service calls to it; only then remove the CLI HTTP client/preflight paths.
+
+**Non-goals:** no second CLI runtime, no fallback to WebUI HTTP, no package mutation based only on persisted settings, no automatic killing of unknown processes, and no weakening of Integration/Service dependency or Force Shutdown guarantees.
+
+**Current source observations:** `PluginRuntimeService.mutation_guard()` protects only one service instance's in-memory lock; `IntegrationConnectionManager` and `ManagedServiceRuntime` likewise keep their ownership/reference state in memory. `installation_manager_operation_lock()` is a separate cross-process advisory lock for package transactions and cannot discover those live hosts or leases.
+
+
+**Latest user validation (2026-12-30):**
+- `.venv/bin/python -m pytest tests/test_package_management_service.py tests/test_api_server.py tests/test_cli_toolbox_inventory.py tests/test_cli_toolbox_package.py` → **329 passed in 261.14s** (Python 3.14.4, pytest 9.2.0).
+- This validates the shared uninstall transaction and API adapter extraction. It does not validate standalone runtime ownership or CLI update/uninstall yet.
