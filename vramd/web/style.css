@@ -2461,7 +2461,7 @@ footer { max-width: 1160px; margin: 0 auto; }
 .toolbox-sandbox-global input:not([type="checkbox"]) { width: min(100%, 360px); min-height: 32px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 7px; background: var(--surface-raised); color: var(--text); font: inherit; }
 .toolbox-sandbox-global small { color: var(--muted); font-size: 10px; font-weight: 400; }
 .toolbox-sandbox-limits { display: flex; flex-wrap: wrap; gap: 14px; }
-.toolbox-sandbox-baseline { display: grid; gap: 4px; padding: 10px 12px; border-left: 3px solid var(--line-strong); color: var(--muted); font-size: 10px; line-height: 1.5; }
+.toolbox-sandbox-baseline { display: grid; gap: 4px; padding: 10px 12px; border-left: 3px solid var(--line); color: var(--muted); font-size: 10px; line-height: 1.5; }
 .toolbox-sandbox-baseline strong { color: var(--text); font-size: 11px; }
 .toolbox-sandbox-plugin-list { display: grid; gap: 8px; }
 .toolbox-sandbox-plugin { overflow: hidden; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); }
