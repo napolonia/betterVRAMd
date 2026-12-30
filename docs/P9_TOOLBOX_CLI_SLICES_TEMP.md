@@ -320,6 +320,16 @@ P9.2 is split so the read-only package tooling can be validated independently fr
 - This run validates the new update/uninstall runtime-preflight coverage together with package inventory and package build/inspection tests.
 - Live update remains untested; successful reinstall remains outstanding.
 
+**Latest user validation (2026-12-30):**
+- `.venv/bin/python -m pytest tests/test_package_management_service.py tests/test_api_server.py tests/test_cli_toolbox_inventory.py tests/test_cli_toolbox_package.py` → **327 passed in 242.70s** (Python 3.14.4, pytest 9.2.0).
+- Live CLI checks of `vramd toolbox manage uninstall mock.integration.tool --keep-data` and `--delete-data` both reached confirmation, then failed with `the configured API endpoint is not reachable` because the WebUI/API process was not running.
+- This is the expected, still-open P9.2.3 architecture defect: update/uninstall remain API-backed. The confirmation flow is not the failure. Do not treat these commands as standalone-ready, and do not retry by starting the WebUI as a workaround; the acceptance requirement is that CLI mutation works independently.
+- The 327-test run is regression evidence for the current shared service/API/CLI adapters, not evidence that the standalone runtime guard or local uninstall transaction is complete.
+
+**Next implementation checkpoint:**
+- Finish P9.0.2.2 by moving the complete uninstall transaction and data-cleanup orchestration into `PackageManagementService`; the current extraction covers removal planning and dependency-graph commit only.
+- Then implement P9.0.3 runtime ownership and cross-process coordination before switching CLI update/uninstall from `ToolboxAPIClient` to local service calls. Preserve the API's Plugin runtime mutation guard, Integration mutation barrier/leases, Managed Service dependency release, quarantine/rollback, credential/configuration retention/deletion, and cleanup-pending behavior. Do not bypass these guards to make the CLI appear standalone.
+
 **Previous CLI tests validate request construction and confirmation behavior only.** They do not establish standalone operation. P9.2.3 remains open until update/uninstall use shared local services, preserve runtime/Integration guards across process boundaries, and pass tests with the WebUI/API stopped. Successful live update and reinstall remain outstanding.
 
 #### P9.2.4 — Manage runtime lifecycle
