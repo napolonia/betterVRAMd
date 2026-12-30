@@ -115,7 +115,7 @@ node --test tests/test_toolbox_navigation.js
   tests/test_plugin_integration_dispatch.py \
   tests/test_api_server.py
 node --check vramd/web/app.js
-node --test tests/test_webui_chat_interactions.js
+node --test tests/*.js
 ```
 
 ### Slice C2: Dependent-component Force Shutdown
