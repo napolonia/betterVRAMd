@@ -117,7 +117,8 @@ class LinuxPluginRPCConnection:
             return self._active_request_id
 
     def request(
-        self, method: str, params: dict[str, Any], *, timeout: float | None = None
+        self, method: str, params: dict[str, Any], *, timeout: float | None = None,
+        on_started: Any = None,
     ) -> Any:
         if not isinstance(method, str) or not method.strip():
             raise ValueError("method must be a non-empty string.")
@@ -142,6 +143,10 @@ class LinuxPluginRPCConnection:
                     "method": method,
                     "params": params,
                 })
+                if on_started is not None:
+                    if not callable(on_started):
+                        raise TypeError("on_started must be callable.")
+                    on_started()
                 while True:
                     try:
                         wait_interval = 0.1
