@@ -26,10 +26,11 @@
 - Complete the distinct dependent-component Force Shutdown flow (P6 Slice C2), confirmation, interruption behavior, and cleanup/error contract. Normal shutdown must continue to be blocked while active-use leases exist. Operation-level Cancel and Force Quit are implemented and user-accepted in P6 Slice C1.
 
 ### 1.6 CLI Tool interaction parity (P6 Slice C3; P9)
-- Complete the interactive CLI experience for using Toolbox Tools: Tool selection, approval or denial, activity and result presentation, cancellation, and Force Quit.
-- CLI message submission and streaming through Manager are already verified. This is the missing Toolbox interaction experience, not a rewrite of the shared Worker-turn lifecycle.
-- Keep the P3 CLI baseline closed. This item covers using Toolbox from the CLI; it does not expand into general parity with every WebUI feature.
-- Chat-history browsing and management are WebUI-only and are explicitly excluded from CLI scope. The broader audit of CLI parity for capabilities added after P3 is tracked as P9 in `ROADMAP.md`.
+- Deliver the interactive CLI Tool-use experience through the bounded tasks defined in `P6_TOOLBOX_SLICES_TEMP.md`: C3.1 Tool discovery/chat availability, C3.2 live Tool activity/results, C3.3 approval/denial, C3.4 active-operation Cancel/Force Quit, and C3.5 end-to-end acceptance.
+- CLI message submission and streaming through Manager are already verified. Extend the CLI interaction layer without rewriting the shared Worker-turn lifecycle.
+- Keep the P3 CLI baseline closed. This item covers using Toolbox Tools from the CLI, not general parity with every WebUI feature.
+- Chat-history browsing, selection, and management remain WebUI-only. No CLI History feature is planned.
+- Do not fold unrelated WebUI Toolbox administration surfaces into C3. The broader post-P3 CLI parity audit remains tracked separately as P9 in `ROADMAP.md`.
 
 ### 1.7 VRAM-intensive Tool coordination
 - Implement and accept the application-owned Sleep → resource grant → Tool execution → resource release → Wake coordinator.
