@@ -1260,6 +1260,7 @@ class BetterVRAMdAPI:
         self._tool_operations_lock = threading.RLock()
         self._active_tool_operations: dict[str, dict[str, Any]] = {}
         self._cancel_requested_tool_events: set[str] = set()
+        self._force_quit_requested_tool_events: set[str] = set()
         self._chat_continuation_bindings: dict[tuple[str, str], str] = {}
         self._chat_continuation_bindings_lock = threading.RLock()
         self._lifecycle_lock = threading.RLock()
@@ -1935,7 +1936,7 @@ class BetterVRAMdAPI:
             if host is None:
                 raise RuntimeError("The active Integration process host was not found.")
             host.force_quit()
-            if host.process_may_be_alive:
+            if host.process is not None:
                 raise RuntimeError("Integration process cleanup remains uncertain.")
             self._managed_integration_processes.pop(consumer_id, None)
 
@@ -3312,7 +3313,7 @@ class BetterVRAMdAPI:
 
     def _register_tool_operation(
         self, operation_id: str, conversation_id: str, plugin_id: str,
-        component_id: str, action_id: str, cancel: Any,
+        component_id: str, action_id: str, cancel: Any, force_quit: Any = None,
     ) -> None:
         """Register trusted control callbacks for one executing durable Tool event."""
         lock = getattr(self, "_tool_operations_lock", None)
@@ -3321,6 +3322,7 @@ class BetterVRAMdAPI:
             lock = self._tool_operations_lock
             self._active_tool_operations = {}
             self._cancel_requested_tool_events = set()
+            self._force_quit_requested_tool_events = set()
         with lock:
             if operation_id in self._active_tool_operations:
                 raise ActionAuthorizationError(
@@ -3333,6 +3335,7 @@ class BetterVRAMdAPI:
                 "component_id": component_id,
                 "action_id": action_id,
                 "cancel": cancel,
+                "force_quit": force_quit,
             }
 
     def _unregister_tool_operation(self, operation_id: str) -> None:
@@ -3413,6 +3416,78 @@ class BetterVRAMdAPI:
             self._cancel_requested_tool_events.discard(tool_event_id)
             return True
 
+    def force_quit_plugin_action(self, conversation_id: str, tool_event_id: str) -> dict[str, Any]:
+        """Force-quit the execution process for one exact active Tool event."""
+        if (
+            not isinstance(conversation_id, str) or not conversation_id.strip()
+            or not isinstance(tool_event_id, str) or len(tool_event_id) != 32
+            or any(char not in "0123456789abcdef" for char in tool_event_id)
+        ):
+            raise ActionAuthorizationError(
+                "Tool operation identity is invalid.", code="tool_event_identity_invalid"
+            )
+        database = getattr(self.manager, "conversation_database", None)
+        if database is None:
+            raise ActionAuthorizationError(
+                "Persistent conversation history is required.",
+                code="tool_event_storage_unavailable",
+            )
+        try:
+            event = database.get_tool_event(tool_event_id)
+        except (ConversationNotFoundError, ValueError) as exc:
+            raise ActionAuthorizationError(
+                "Tool event was not found.", code="tool_event_not_found"
+            ) from exc
+        if event.get("conversation_id") != conversation_id or event.get("status") != "running":
+            raise ActionAuthorizationError(
+                "Tool event is not an active operation in this conversation.",
+                code="tool_operation_not_active",
+            )
+        lock = getattr(self, "_tool_operations_lock", None)
+        if lock is None:
+            raise ActionAuthorizationError(
+                "Tool operation is no longer active.", code="tool_operation_not_active"
+            )
+        with lock:
+            active = self._active_tool_operations.get(tool_event_id)
+            if (
+                active is None
+                or active.get("conversation_id") != conversation_id
+                or active.get("plugin_id") != event.get("plugin_id")
+                or active.get("component_id") != event.get("component_id")
+                or active.get("action_id") != event.get("action_id")
+                or not callable(active.get("force_quit"))
+            ):
+                raise ActionAuthorizationError(
+                    "Operation-specific Force Quit is unavailable for this Tool operation.",
+                    code="tool_operation_force_quit_unavailable",
+                )
+            force_quit = active["force_quit"]
+        try:
+            force_quit()
+        except Exception as exc:
+            raise ActionAuthorizationError(
+                "The Tool operation process could not be force-quit and reaped.",
+                code=getattr(exc, "code", "tool_force_quit_failed"),
+            ) from exc
+        with lock:
+            self._force_quit_requested_tool_events.add(tool_event_id)
+        return {
+            "tool_event_id": tool_event_id,
+            "conversation_id": conversation_id,
+            "force_quit": True,
+        }
+
+    def _consume_tool_force_quit_request(self, tool_event_id: str) -> bool:
+        lock = getattr(self, "_tool_operations_lock", None)
+        if lock is None:
+            return False
+        with lock:
+            if tool_event_id not in self._force_quit_requested_tool_events:
+                return False
+            self._force_quit_requested_tool_events.discard(tool_event_id)
+            return True
+
     def _invoke_declared_tool_action(
         self,
         plugin_id: str,
@@ -3454,6 +3529,7 @@ class BetterVRAMdAPI:
             self._register_tool_operation(
                 operation_id, conversation_id or "", plugin_id, component_id, action_id,
                 lambda: self.plugin_runtime_service.cancel_action(plugin_id, operation_id),
+                lambda: self.plugin_runtime_service.force_quit(plugin_id, operation_id),
             )
             try:
                 return self.plugin_runtime_service.invoke_action(
@@ -3530,6 +3606,7 @@ class BetterVRAMdAPI:
                     self._register_tool_operation(
                         operation_id, conversation_id or "", plugin_id, component_id, action_id,
                         lambda: self.integration_connections.cancel_tool(operation_id),
+                        lambda: self.integration_connections.force_quit_tool(operation_id),
                     )
                 try:
                     result = adapter_registry.invoke(
@@ -3693,7 +3770,19 @@ class BetterVRAMdAPI:
                     )
                 except Exception as exc:
                     code = getattr(exc, "code", None)
+                    force_quit_requested = self._consume_tool_force_quit_request(event_id)
                     cancel_requested = self._consume_tool_cancel_request(event_id)
+                    if force_quit_requested:
+                        database.update_tool_event(
+                            context.scope_id,
+                            event_id,
+                            "interrupted",
+                            error={
+                                "code": "user_force_quit",
+                                "message": "The user force-quit this Tool operation.",
+                            },
+                        )
+                        raise
                     if code == "tool_operation_cancelled" or cancel_requested:
                         database.update_tool_event(
                             context.scope_id,
@@ -3726,6 +3815,7 @@ class BetterVRAMdAPI:
                 # A completed result wins if the Tool returned normally,
                 # even when a cancellation notification was sent meanwhile.
                 self._consume_tool_cancel_request(event_id)
+                self._consume_tool_force_quit_request(event_id)
                 if response.get("ok") is True:
                     database.update_tool_event(
                         context.scope_id,
@@ -9644,6 +9734,20 @@ class BetterVRAMdAPI:
                         )
                     try:
                         result = owner.cancel_plugin_action(
+                            payload["conversation_id"], payload["tool_event_id"]
+                        )
+                        return {"data": result}
+                    except ActionAuthorizationError as exc:
+                        status = 404 if exc.code == "tool_event_not_found" else 409
+                        raise ApiRequestError(status, str(exc), exc.code) from exc
+                if path == "/v1/plugins/operations/force-quit":
+                    if set(payload) != {"conversation_id", "tool_event_id"}:
+                        raise ApiRequestError(
+                            400,
+                            "Tool Force Quit requires conversation_id and tool_event_id.",
+                        )
+                    try:
+                        result = owner.force_quit_plugin_action(
                             payload["conversation_id"], payload["tool_event_id"]
                         )
                         return {"data": result}
