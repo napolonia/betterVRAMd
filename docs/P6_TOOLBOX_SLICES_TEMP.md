@@ -95,9 +95,28 @@ node --test tests/test_toolbox_navigation.js
 - Added application-owned Cancel and Force Quit routes requiring the exact conversation ID and durable Tool event ID. Active callbacks are registered only by trusted dispatch, and stale, terminal, foreign-conversation or mismatched events are rejected.
 - Cancel is only a request. The durable event remains `running` until the execution host confirms cancellation. A normal result wins if the Tool completes despite the request. A confirmed cooperative cancellation is persisted as `cancelled`; successful Force Quit is persisted as `interrupted` after the execution thread observes process termination.
 - Failure exceptions now retain the durable Tool event ID into the Worker activity/result handoff, so terminal outcomes remain correlated to the original Tool call and the existing Worker turn continues through its normal failure-result path.
-- Added live WebUI Cancel and Force Quit controls to running Tool activity. Force Quit requires explicit browser confirmation. After Cancel is requested, Force Quit remains available as escalation; neither control changes the chat-generation Cancel or approval flow.
-- Added focused tests for MCP notification delivery/cancellation errors, Integration routing and Force Quit, API conversation/event identity, durable cancelled/interrupted event outcomes, and WebUI control wiring. **No tests have been run locally in this session; the user performs validation.**
-- Still open in C1: deterministic race/cleanup regression refinement, live-browser review, full focused and regression test validation, and permanent Toolbox documentation updates after acceptance.
+- Live activity now receives the durable Tool event ID only after the native/MCP request has actually been written and its active request ID is available. This avoids exposing controls during the small registration-to-dispatch window. Approval-resumed operations publish the same activity update through the still-open Worker stream.
+- Native runtime Stop no longer holds the service-wide lock while waiting for the process. A per-plugin lifecycle-control count blocks restart during Stop/Force Quit, and service dependency release is guarded so concurrent Stop and Force Quit release it once. Package-mutation stop also releases the service lock while waiting, leaving Force Quit reachable.
+- Integration Force Quit uses a separate active-operation lock rather than the connection-map lock. This lets it kill an operation even when normal component Stop is holding the connection-map lock while waiting for the in-flight call. Added a regression test for that escalation path.
+- Live WebUI Cancel and Force Quit controls are shown on running Tool activity. Force Quit uses the application's confirmation dialog. After Cancel is requested, Force Quit remains available as escalation; neither control changes chat-generation Cancel or the approval flow.
+- Added focused tests for native/MCP request-start callbacks, MCP notification delivery/cancellation errors, Integration routing and Force Quit during Stop, native Force Quit during Stop, API conversation/event identity, durable cancelled/interrupted event outcomes, and WebUI control wiring. **No tests have been run locally in this session; the user performs validation.**
+- Still open in C1: deterministic race/cleanup regression refinement, live-browser review, focused and full regression validation, and permanent Toolbox documentation updates after acceptance.
+
+**Suggested focused validation**
+```bash
+.venv/bin/python -m pytest \
+  tests/test_plugin_host.py \
+  tests/test_plugin_process_connection.py \
+  tests/test_plugin_runtime_service.py \
+  tests/test_plugin_mcp_stdio.py \
+  tests/test_plugin_integration_connections.py \
+  tests/test_plugin_managed_integration_process.py \
+  tests/test_plugin_integration_adapters.py \
+  tests/test_plugin_integration_dispatch.py \
+  tests/test_api_server.py
+node --check vramd/web/app.js
+node --test tests/test_webui_chat_interactions.js
+```
 
 ### Slice C2: Dependent-component Force Shutdown
 <badge>NOT STARTED</badge>
