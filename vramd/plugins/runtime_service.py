@@ -503,6 +503,11 @@ class PluginRuntimeService:
         except PluginRuntimeServiceError:
             raise
         except Exception as exc:
+            if getattr(exc, "code", None) == -32800:
+                raise PluginRuntimeServiceError(
+                    "The plugin Tool operation was cancelled by the plugin process.",
+                    code="tool_operation_cancelled",
+                ) from exc
             logger.exception("Plugin %s action %s/%s failed", plugin_id, component_id, action_id)
             raise PluginRuntimeServiceError(
                 "Plugin action failed because the process or RPC connection failed.",
