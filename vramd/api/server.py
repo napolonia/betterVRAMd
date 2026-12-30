@@ -10453,6 +10453,11 @@ class BetterVRAMdAPI:
                             handle.flush()
                             os.fsync(handle.fileno())
                         progress = getattr(self, "_installation_progress_callback", None)
+                        expected_state_path = owner.plugin_registry.path.parent / "installation_manager.json"
+                        if owner.installation_manager_state_store.path != expected_state_path:
+                            owner.installation_manager_state_store = InstallationManagerStateStore(
+                                expected_state_path
+                            )
                         try:
                             result = PackageManagementService(
                                 registry=owner.plugin_registry,
