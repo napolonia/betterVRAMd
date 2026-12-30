@@ -3349,7 +3349,6 @@ class BetterVRAMdAPI:
                 # name. Keep this compatibility guard for older manifests whose
                 # action and settings schemas predate the locale pattern.
                 if valid and argument_name == "language":
-                    import re
                     valid = (
                         isinstance(candidate, str)
                         and re.fullmatch(
