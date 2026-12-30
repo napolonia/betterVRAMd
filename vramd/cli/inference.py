@@ -173,7 +173,7 @@ def register_commands(subparsers) -> None:
         epilog=(
             "Example:\n"
             "  vramd chat -m my-model\n"
-            "Inside chat, use /image PATH or /file PATH to attach local files.\n"
+            "Inside chat, use /image PATH or /file PATH to attach local files, or /tools to inspect and configure chat Tool availability.\n"
             "If -m is omitted, model selection uses the active model, then the default model."
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
