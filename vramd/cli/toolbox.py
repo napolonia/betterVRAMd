@@ -277,7 +277,7 @@ def register_commands(subparsers) -> None:
         help="Build or inspect a .bvrplugin package.",
         description=(
             "Build a package from a source directory or inspect an existing archive. "
-            "Inspection validates the archive without extracting files or executing package code."
+            "Inspection validates the archive and never extracts files or executes package code."
         ),
         epilog=(
             "Examples:\\n"
