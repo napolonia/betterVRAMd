@@ -45,7 +45,7 @@ The existing API/domain surface is sufficient for these capabilities. Principal 
 | Start / stop package runtime | `POST /v1/plugins/{plugin_id}/start`, `POST /v1/plugins/{plugin_id}/stop` |
 | Dependent-component Force Shutdown | `POST /v1/plugins/{plugin_id}/force-shutdown` |
 
-The current CLI already supports `vramd toolbox package SOURCE_DIR --output FILE [--force]`. Preserve that syntax as the package-build operation. Add local archive inspection using the existing read-only package inspector; inspection must not extract or execute package code. Manage Start/Stop remains package-level: the WebUI does not expose independent component Start/Stop controls. Integration instance enablement is a configuration state, while Integration and Service process startup is owned by the existing dependency/lifecycle services.
+The current CLI already supports `vramd toolbox package SOURCE_DIR --output FILE [--force]`. Preserve it as a backwards-compatible build alias. The explicit `package build` form may be added for consistency with the nested command tree. Add `package inspect PACKAGE_FILE` using the existing read-only package inspector; inspection must not extract or execute package code. Manage Start/Stop remains package-level: the WebUI does not expose independent component Start/Stop controls. Integration instance enablement is a configuration state, while Integration and Service process startup is owned by the existing dependency/lifecycle services.
 
 **Settings**
 
@@ -88,9 +88,9 @@ The following is the target command structure. Names are user-facing; internal p
 
 ```text
 vramd toolbox
-  package
-    build SOURCE_DIR --output FILE [--force]
-    inspect PACKAGE_FILE
+  package SOURCE_DIR --output FILE [--force]   # existing build syntax, retained
+  package build SOURCE_DIR --output FILE [--force]
+  package inspect PACKAGE_FILE
 
   manage
     list
