@@ -118,9 +118,7 @@ from vramd.plugins import (
 from vramd.api.image_context import filter_message_image_context, resolve_image_context
 from vramd.plugins.credentials import PluginCredentialStore
 from vramd.plugins.uninstallation import recover_committed_uninstall
-from vramd.plugins.installation_manager_plans import build_uninstall_preview_plan
 from vramd.plugins.installation_manager_resolver import ProviderResolutionError, compare_versions
-from vramd.plugins.installation_manager_state import manager_graph_snapshot_digest
 from vramd.plugins.runtime_service import PluginRuntimeServiceError
 from vramd.plugins.installation_manager_lock import installation_manager_operation_lock
 from vramd.plugins.package_management import PackageManagementService, PackageManagementServiceError
@@ -1402,94 +1400,6 @@ class BetterVRAMdAPI:
             "size_bytes": info["size_bytes"],
             "modified_at": info["modified_at"],
         }
-
-    def _provider_ownership_snapshot(
-        self, state: dict[str, Any], *, target_plugin_id: str | None = None
-    ) -> list[dict[str, str]]:
-        """Resolve provider payload ownership from installed package declarations."""
-        discovery = discover_installed_plugins(self.plugin_registry, self.plugin_root)
-        manifests = [
-            (item.entry.plugin_id, item.manifest)
-            for item in discovery.plugins
-            if item.status == "installed"
-            and isinstance(item.manifest, dict)
-            and getattr(item, "entry", None) is not None
-        ]
-        ownership: list[dict[str, str]] = []
-        for provider in state["providers"]:
-            installation_id = provider["installation_id"]
-            supplier_plugin_id = "unknown"
-            supplier_component_id = "unknown"
-            status = "unknown"
-            if provider["kind"] == "python-runtime":
-                # Provider-isolated environments are stored and owned by Toolbox,
-                # independently of the package that first requested them.
-                supplier_plugin_id = "bettervramd"
-                supplier_component_id = "runtime"
-                status = "manager-owned"
-            elif provider["kind"] == "integration":
-                location = provider["location_id"]
-                if location.startswith("packages/"):
-                    candidate_id = location[len("packages/"):]
-                    matches = [
-                        (plugin_id, component)
-                        for plugin_id, manifest in manifests
-                        if plugin_id == candidate_id
-                        for component in manifest.get("components", [])
-                        if isinstance(component, dict)
-                        and any(
-                            declaration.get("id") == provider["provider_id"]
-                            and declaration.get("version") == provider["provider_version"]
-                            for declaration in component.get("provides", [])
-                            if isinstance(declaration, dict)
-                        )
-                    ]
-                    if candidate_id:
-                        supplier_plugin_id = candidate_id
-                        if len(matches) == 1:
-                            supplier_component_id = matches[0][1]["id"]
-                            status = "package-owned"
-                        else:
-                            # The package-relative provider location still proves
-                            # which package owns the payload even if its declaration
-                            # cannot be uniquely reconciled.
-                            status = "unknown"
-            elif provider["kind"] == "service":
-                matches = [
-                    (plugin_id, component)
-                    for plugin_id, manifest in manifests
-                    for component in manifest.get("components", [])
-                    if isinstance(component, dict) and component.get("type") == "service"
-                    and any(
-                        declaration.get("id") == provider["provider_id"]
-                        and declaration.get("version") == provider["provider_version"]
-                        for declaration in component.get("provides", [])
-                        if isinstance(declaration, dict)
-                    )
-                ]
-                target_matches = [
-                    item for item in matches
-                    if target_plugin_id is not None and item[0] == target_plugin_id
-                ]
-                if len(matches) == 1:
-                    supplier_plugin_id = matches[0][0]
-                    supplier_component_id = matches[0][1]["id"]
-                    # The managed Service process executes the supplying package's
-                    # component entrypoint, so its implementation remains package-owned.
-                    status = "package-owned"
-                elif target_matches:
-                    supplier_plugin_id = target_plugin_id
-                    supplier_component_id = (
-                        target_matches[0][1]["id"] if len(target_matches) == 1 else "unknown"
-                    )
-                    status = "unknown"
-            ownership.append({
-                "provider_installation_id": installation_id,
-                "supplier_plugin_id": supplier_plugin_id,
-                "supplier_component_id": supplier_component_id,
-                "ownership": status,
-            })
-        return ownership
 
     def _prepare_plugin_removal(self, plugin_id: str, *, data_policy: str = "retain"):
         """Delegate package-removal planning to the shared Toolbox service."""
