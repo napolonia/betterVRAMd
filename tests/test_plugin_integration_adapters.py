@@ -67,6 +67,7 @@ def test_registry_dispatches_only_through_registered_adapter_handler():
         "instance_ref": None,
         "config": {"enabled": True},
         "config_fingerprint": "1" * 64,
+        "operation_id": None,
     }]
 
 
@@ -102,6 +103,7 @@ def test_mcp_adapter_preserves_existing_connection_manager_contract():
         instance_ref=None,
         config={"endpoint": "http://127.0.0.1"},
         config_fingerprint="2" * 64,
+        operation_id="c" * 32,
     )
 
     assert result == {"content": [{"type": "text", "text": "ok"}]}
@@ -111,5 +113,6 @@ def test_mcp_adapter_preserves_existing_connection_manager_contract():
             "instance_ref": None,
             "config": {"endpoint": "http://127.0.0.1"},
             "config_fingerprint": "2" * 64,
+            "operation_id": "c" * 32,
         },
     )]
