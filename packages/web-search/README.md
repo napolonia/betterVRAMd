@@ -33,11 +33,10 @@ installation responsibilities.
 
 The Web Search Tool exposes its default search engines, language, maximum result
 count, and time range in **Toolbox → Settings**. Select one or more engines to
-query together. These values are applied when a search action omits the corresponding
-argument. A model-provided value takes precedence only when it satisfies the
-declared action schema; invalid engine IDs or language codes fall back to the
-configured defaults rather than being sent to SearXNG. Choosing `Any time`
-for the configured time range leaves the search unrestricted by age.
+query together. These values are applied only
+when a search action omits the corresponding argument. A model-provided value
+for an individual search always takes precedence. Choosing `Any time` for the
+configured time range leaves the search unrestricted by age.
 
 ## Build
 
