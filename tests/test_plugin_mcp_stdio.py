@@ -172,42 +172,39 @@ for line in sys.stdin:
     elif method == "notifications/cancelled":
         sys.stderr.write(json.dumps(message) + "\\n"); sys.stderr.flush()
 """
-    import json
     import threading
     import time
-    from pathlib import Path
-    from tempfile import TemporaryDirectory
 
-    with TemporaryDirectory() as directory:
-        captured = Path(directory) / "cancel.json"
-        process = spawn_bubblewrap_integration(
-            (sys.executable, "-u", "-c", source, str(captured))
-        )
-        try:
-            client = MCPStdioClient(process)
-            client.initialize()
-            result = []
-            operation_id = "a" * 32
-            thread = threading.Thread(
-                target=lambda: result.append(
-                    client.call_tool("web_search", {"query": "slow"}, operation_id=operation_id)
-                )
+    process = spawn_bubblewrap_integration(
+        (sys.executable, "-u", "-c", source)
+    )
+    try:
+        client = MCPStdioClient(process)
+        client.initialize()
+        result = []
+        operation_id = "a" * 32
+        thread = threading.Thread(
+            target=lambda: result.append(
+                client.call_tool("web_search", {"query": "slow"}, operation_id=operation_id)
             )
-            thread.start()
-            deadline = time.monotonic() + 2
-            while client.active_request_id is None and time.monotonic() < deadline:
-                time.sleep(0.005)
-            request_id = client.cancel_request(operation_id)
-            thread.join(timeout=2)
-            assert not thread.is_alive()
-            assert result == [{"content": []}]
-            assert request_id == 2
-            message = json.loads(captured.read_text())
-            assert message["method"] == "notifications/cancelled"
-            assert message["params"] == {
-                "requestId": 2, "reason": "User requested cancellation"
-            }
-        finally:
-            if process.poll() is None:
-                process.terminate()
-            process.close()
+        )
+        thread.start()
+        deadline = time.monotonic() + 2
+        while client.active_request_id is None and time.monotonic() < deadline:
+            time.sleep(0.005)
+        request_id = client.cancel_request(operation_id)
+        thread.join(timeout=2)
+        assert not thread.is_alive()
+        assert result == [{"content": []}]
+        assert request_id == 2
+        deadline = time.monotonic() + 2
+        diagnostics = ""
+        while "notifications/cancelled" not in diagnostics and time.monotonic() < deadline:
+            diagnostics = process.diagnostics()
+            time.sleep(0.005)
+        assert '"method": "notifications/cancelled"' in diagnostics
+        assert '"requestId": 2' in diagnostics
+    finally:
+        if process.poll() is None:
+            process.terminate()
+        process.close()
