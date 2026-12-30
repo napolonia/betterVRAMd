@@ -7842,3 +7842,154 @@ def test_tool_settings_preserve_valid_model_search_overrides():
         "engines": ["duckduckgo"],
         "language": "pt-PT",
     }
+
+
+def _force_shutdown_api_fixture(monkeypatch, *, active_operations=None):
+    target_ref = ComponentRef("target.package", "service")
+    dependent_tool = ComponentRef("dependent.package", "tool")
+    dependent_integration = ComponentRef("dependent.package", "integration")
+    records = [
+        SimpleNamespace(ref=target_ref, dependencies=(), component_type="service"),
+        SimpleNamespace(ref=dependent_tool, dependencies=(target_ref,), component_type="tool"),
+        SimpleNamespace(ref=dependent_integration, dependencies=(target_ref,), component_type="integration"),
+    ]
+    resolutions = {
+        record.ref: SimpleNamespace(component=SimpleNamespace(component_type=record.component_type))
+        for record in records
+    }
+    catalog = SimpleNamespace(components=records, get=lambda ref: resolutions.get(ref))
+    installed = SimpleNamespace(
+        status="installed",
+        entry=SimpleNamespace(plugin_id="target.package"),
+        manifest={"components": [{"id": "service", "type": "service"}]},
+    )
+    monkeypatch.setattr(
+        api_server_module,
+        "discover_installed_plugins",
+        lambda *_args, **_kwargs: SimpleNamespace(plugins=[installed]),
+    )
+
+    owner = object.__new__(BetterVRAMdAPI)
+    owner.plugin_registry = object()
+    owner.plugin_root = Path("/unused")
+    owner._build_integration_component_catalog = lambda: catalog
+    owner._tool_operations_lock = threading.RLock()
+    owner._active_tool_operations = dict(active_operations or {})
+    owner._component_service_consumers_started = set()
+    owner.integration_connections = SimpleNamespace(stop=lambda *_args: None)
+    owner.stop_integration_service_dependencies = lambda *_args: None
+    owner.stop_plugin_components = lambda plugin_id: {
+        "plugin_id": plugin_id, "state": "stopped"
+    }
+    return owner, dependent_tool, dependent_integration
+
+
+def test_force_shutdown_interrupts_dependent_operations_and_stops_dependent_integrations(monkeypatch):
+    operation_id = "a" * 32
+    ready = threading.Event()
+    ready.set()
+    completed = threading.Event()
+    active = {
+        operation_id: {
+            "conversation_id": "conversation-1",
+            "plugin_id": "dependent.package",
+            "component_id": "tool",
+            "process_scope": "integration",
+            "ready": ready,
+            "completed": completed,
+            "force_quit": lambda: None,
+        }
+    }
+    owner, _tool_ref, integration_ref = _force_shutdown_api_fixture(
+        monkeypatch, active_operations=active
+    )
+    forced = []
+    stopped_integrations = []
+    target_stops = []
+    owner.force_quit_plugin_action = lambda _conversation_id, event_id: (
+        forced.append(event_id), completed.set()
+    )
+    owner.integration_connections.stop = lambda plugin_id, component_id: (
+        stopped_integrations.append((plugin_id, component_id))
+    )
+    owner.stop_integration_service_dependencies = lambda plugin_id, component_id: None
+    owner.stop_plugin_components = lambda plugin_id: (
+        target_stops.append(plugin_id) or {"plugin_id": plugin_id, "state": "stopped"}
+    )
+
+    result = owner.force_shutdown_plugin_components("target.package")
+
+    assert forced == [operation_id]
+    assert stopped_integrations == [(integration_ref.plugin_id, integration_ref.component_id)]
+    assert target_stops == ["target.package"]
+    assert result["force_shutdown"] is True
+    assert result["interrupted_operations"] == [operation_id]
+    assert result["stopped_dependent_integrations"] == ["dependent.package/integration"]
+
+
+def test_force_shutdown_refuses_to_kill_a_shared_native_runtime_with_unrelated_active_work(monkeypatch):
+    affected_id = "b" * 32
+    unrelated_id = "c" * 32
+    active = {}
+    for operation_id, component_id in ((affected_id, "tool"), (unrelated_id, "other_tool")):
+        ready = threading.Event()
+        ready.set()
+        active[operation_id] = {
+            "conversation_id": "conversation-1",
+            "plugin_id": "dependent.package",
+            "component_id": component_id,
+            "process_scope": "plugin",
+            "ready": ready,
+            "completed": threading.Event(),
+            "force_quit": lambda: None,
+        }
+    owner, _tool_ref, _integration_ref = _force_shutdown_api_fixture(
+        monkeypatch, active_operations=active
+    )
+    forced = []
+    stopped = []
+    owner.force_quit_plugin_action = lambda *_args: forced.append(True)
+    owner.stop_plugin_components = lambda plugin_id: (
+        stopped.append(plugin_id) or {"plugin_id": plugin_id, "state": "stopped"}
+    )
+
+    with pytest.raises(RuntimeError, match="unrelated active Tool operations"):
+        owner.force_shutdown_plugin_components("target.package")
+
+    assert forced == []
+    assert stopped == []
+
+
+def test_force_shutdown_does_not_bypass_a_remaining_integration_lease(monkeypatch):
+    owner, _tool_ref, integration_ref = _force_shutdown_api_fixture(monkeypatch)
+    stopped = []
+    owner.integration_connections.stop = lambda *_args: (
+        stopped.append("integration"), (_ for _ in ()).throw(RuntimeError("active lease"))
+    )
+    owner.stop_plugin_components = lambda plugin_id: (
+        stopped.append("target"), {"plugin_id": plugin_id, "state": "stopped"}
+    )
+
+    with pytest.raises(RuntimeError, match="active lease"):
+        owner.force_shutdown_plugin_components("target.package")
+
+    assert stopped == ["integration"]
+
+
+def test_tool_operation_registry_completion_signal_is_set_on_unregister():
+    owner = object.__new__(BetterVRAMdAPI)
+    owner._tool_operations_lock = threading.RLock()
+    owner._active_tool_operations = {}
+    owner._register_tool_operation(
+        "d" * 32, "conversation-1", "example.package", "tool", "run",
+        lambda: None, lambda: None, process_scope="integration",
+    )
+    active = owner._active_tool_operations["d" * 32]
+    assert active["process_scope"] == "integration"
+    assert active["ready"].is_set() is False
+    assert active["completed"].is_set() is False
+
+    owner._unregister_tool_operation("d" * 32)
+
+    assert active["ready"].is_set() is True
+    assert active["completed"].is_set() is True
