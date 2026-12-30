@@ -7087,8 +7087,9 @@
       forceButton.type = "button";
       forceButton.addEventListener("click", async () => {
         if (actions.dataset.forceBusy === "true") return;
-        if (!window.confirm(
-          "Force-quit this Tool operation's execution process? The Tool may not finish its work, and the operation will be recorded as interrupted."
+        if (!await window.betterVRAMdConfirmation.confirm(
+          "Force-quit this Tool operation's execution process? The Tool may not finish its work, and the operation will be recorded as interrupted.",
+          {confirmLabel: "Force Quit", tone: "danger"},
         )) return;
         actions.dataset.forceBusy = "true";
         actions.querySelectorAll("button").forEach((item) => { item.disabled = true; });
