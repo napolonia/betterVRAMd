@@ -7061,34 +7061,36 @@
       const cancelButton = addText(actions, "button", "Cancel", "chat-tool-approval-button remember");
       cancelButton.type = "button";
       cancelButton.addEventListener("click", async () => {
-        if (actions.dataset.busy === "true") return;
-        actions.dataset.busy = "true";
-        actions.querySelectorAll("button").forEach((item) => { item.disabled = true; });
+        if (actions.dataset.cancelBusy === "true" || actions.dataset.cancelRequested === "true") return;
+        actions.dataset.cancelBusy = "true";
+        cancelButton.disabled = true;
         cancelButton.textContent = "Requesting…";
         try {
           await onCancel();
+          actions.dataset.cancelRequested = "true";
           cancelButton.textContent = "Cancellation requested";
           addText(
             controls,
             "p",
-            "Waiting for the Tool to stop. Its status will update when execution has ended.",
+            "Waiting for the Tool to stop. Force Quit remains available if it does not stop cooperatively.",
             "chat-tool-continuation-unavailable",
           );
         } catch (error) {
-          actions.dataset.busy = "false";
-          actions.querySelectorAll("button").forEach((item) => { item.disabled = false; });
+          cancelButton.disabled = false;
           cancelButton.textContent = "Cancel";
           notice("Could not request Tool cancellation: " + formatError(error));
+        } finally {
+          actions.dataset.cancelBusy = "false";
         }
       });
       const forceButton = addText(actions, "button", "Force Quit", "chat-tool-approval-button danger");
       forceButton.type = "button";
       forceButton.addEventListener("click", async () => {
-        if (actions.dataset.busy === "true") return;
+        if (actions.dataset.forceBusy === "true") return;
         if (!window.confirm(
           "Force-quit this Tool operation's execution process? The Tool may not finish its work, and the operation will be recorded as interrupted."
         )) return;
-        actions.dataset.busy = "true";
+        actions.dataset.forceBusy = "true";
         actions.querySelectorAll("button").forEach((item) => { item.disabled = true; });
         forceButton.textContent = "Stopping…";
         try {
@@ -7101,8 +7103,9 @@
             "chat-tool-continuation-unavailable",
           );
         } catch (error) {
-          actions.dataset.busy = "false";
-          actions.querySelectorAll("button").forEach((item) => { item.disabled = false; });
+          actions.dataset.forceBusy = "false";
+          cancelButton.disabled = actions.dataset.cancelRequested === "true";
+          forceButton.disabled = false;
           forceButton.textContent = "Force Quit";
           notice("Could not force-quit the Tool operation: " + formatError(error));
         }
