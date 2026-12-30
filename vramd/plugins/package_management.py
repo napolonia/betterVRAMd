@@ -129,7 +129,7 @@ class PackageManagementService:
             package_plugin = inspection.manifest.get("plugin", {})
             target_plugin_id = package_plugin.get("id") if isinstance(package_plugin, dict) else None
             if isinstance(target_plugin_id, str):
-                self._ensure_no_pending_cleanup(target_plugin_id)
+                self._ensure_no_pending_cleanup(target_plugin_id, allow_reinstall=True)
             discovered = discover_installed_plugins(self.registry, self.plugin_root)
             installed_manifests = [
                 (item.entry.plugin_id, item.manifest, item.status)
@@ -710,8 +710,13 @@ class PackageManagementService:
                     logger.exception("Could not complete recovered package removal for %s", plugin_id)
         return pending_plugin_ids
 
-    def _ensure_no_pending_cleanup(self, plugin_id: str) -> None:
-        """Prevent a new generation from sharing an unresolved delete-data namespace."""
+    def _ensure_no_pending_cleanup(
+        self,
+        plugin_id: str,
+        *,
+        allow_reinstall: bool = False,
+    ) -> None:
+        """Prevent unsafe lifecycle changes while old package data cleanup is pending."""
         state = self.state_store.read_state()
         pending = []
         for operation in state.get("operations", []):
@@ -725,17 +730,39 @@ class PackageManagementService:
             target = plan.get("target") if isinstance(plan, dict) else None
             if isinstance(target, dict) and target.get("plugin_id") == plugin_id:
                 pending.append(operation)
-        if pending:
-            latest = pending[-1]
-            outcome = latest.get("outcome")
-            if outcome == "package_removal_cleanup_superseded_by_reinstall":
-                detail = "A replacement already shares the old package's configuration/credential namespace; automatic deletion is unsafe."
-            else:
-                detail = "The previous uninstall's configuration or credential cleanup could not be completed."
-            raise PackageManagementServiceError(
-                "cleanup_pending",
-                f"Cannot change Plugin {plugin_id}: {detail} Resolve the pending cleanup before installing, updating, or uninstalling this Plugin.",
+        if not pending:
+            return
+
+        # A fresh install may replace a package whose removal and quarantine
+        # cleanup already committed, even if deleting its old config/credentials
+        # is still pending (for example, because Secret Service is unavailable).
+        # The old cleanup journal will be finalized as superseded once the new
+        # package directory exists. Never allow this exception for update or
+        # uninstall, or while the old package/quarantine removal is unresolved.
+        if allow_reinstall:
+            package_path = self.plugin_root / plugin_id
+            package_absent = not package_path.exists() and not package_path.is_symlink()
+            registry_absent = self.registry.get_entry(plugin_id) is None
+            fully_removed_data_cleanup = all(
+                operation.get("phase") == "cleanup_pending"
+                and operation.get("outcome") == "package_removed_cleanup_pending"
+                and isinstance(operation.get("plan_snapshot"), dict)
+                and operation["plan_snapshot"].get("data_policy") == "delete"
+                for operation in pending
             )
+            if package_absent and registry_absent and fully_removed_data_cleanup:
+                return
+
+        latest = pending[-1]
+        outcome = latest.get("outcome")
+        if outcome == "package_removal_cleanup_superseded_by_reinstall":
+            detail = "A replacement already shares the old package's configuration/credential namespace; automatic deletion is unsafe."
+        else:
+            detail = "The previous uninstall's configuration or credential cleanup could not be completed."
+        raise PackageManagementServiceError(
+            "cleanup_pending",
+            f"Cannot change Plugin {plugin_id}: {detail} Resolve the pending cleanup before updating or uninstalling this Plugin; a fresh install is only allowed after package removal has fully committed.",
+        )
 
     @staticmethod
     def _report(
