@@ -443,15 +443,68 @@ The focused commands passed in the user's 2026-12-30 validation run (382 Python 
 ### Slice C3: Use Toolbox Tools from the interactive CLI
 <badge>NOT STARTED</badge>
 
-**Scope**
-- Bring the Toolbox Tool-use experience to the interactive CLI: present available Tools, let the user approve or deny approval-gated actions, show Tool activity and results, and provide operation cancellation and Force Quit.
-- CLI message submission and streaming through Manager are already verified. Extend the CLI interaction layer without rewriting the shared Worker-turn lifecycle.
-- Preserve the P6 Manager → Scheduler → Worker ownership model and the existing application-owned Tool-operation lifecycle.
-- Add focused CLI interaction, approval, activity/result, cancellation, Force Quit, and lifecycle tests.
+C3 is deliberately split into small, independently testable tasks. It covers the interactive experience required to use Toolbox Tools from `vramd chat`; it is **not** a general port of the WebUI or a reopening of the completed P3 CLI baseline.
 
-**Explicitly out of scope**
-- Chat-history browsing, selection, and management remain WebUI-only; do not implement them in the CLI.
-- This slice is specifically about using Toolbox from the CLI. It does not reopen the completed P3 CLI baseline or require general CLI parity with every WebUI feature. The broader post-P3 CLI parity review is tracked as P9 in `ROADMAP.md`.
+**Shared boundaries**
+- Keep chat-history browsing, selection, and management WebUI-only. The CLI does not gain a History feature.
+- Do not pull unrelated WebUI surfaces into C3, such as Toolbox package installation/management, global Toolbox Settings, Integration connection administration, or general application settings. Broader post-P3 CLI parity remains tracked as P9 in `ROADMAP.md`.
+- Preserve the P6 Manager → Scheduler → Worker ownership model and the existing application-owned Tool-operation lifecycle. Do not duplicate Worker-turn orchestration in the CLI.
+- Preserve current CLI chat behavior, normal text/thinking streaming, attachments, and Ctrl+C request cancellation.
+- Each task must add focused CLI tests; user-run full-suite and interactive-terminal acceptance are required before closing C3.
+
+#### C3.1: Tool discovery and chat availability
+<badge>NOT STARTED</badge>
+
+- Inspect and reuse the existing live Tool inventory and conversation-scoped availability contracts.
+- Let the CLI user inspect which Tools are available and control which Tools are enabled for the active CLI chat.
+- Preserve existing global defaults and new-chat availability semantics; do not create a second source of truth for Tool eligibility.
+- Define how the non-persistent CLI chat session maps to the existing conversation-scoped availability model before implementation.
+- Test empty inventories, unavailable/not-ready Tools, default availability, explicit enable/disable, and isolation between CLI chat sessions.
+
+**Acceptance:** a user can see the Tools that can actually be used in the current CLI chat and select availability without changing global Toolbox settings or another chat.
+
+#### C3.2: Live Tool activity and result presentation
+<badge>NOT STARTED</badge>
+
+- Extend the CLI chat event handling to recognize the existing request-scoped Tool lifecycle events, rather than treating Tool activity as ordinary assistant text.
+- Present Tool identity, action, meaningful lifecycle state, and final result/error in the terminal while preserving interleaved assistant thinking/content output.
+- Keep event identity and ordering correct across multiple Tool calls and multiple rounds in one model turn.
+- Use the existing application-owned event payloads and persisted outcomes; do not invent a CLI-only Tool protocol.
+- Test event ordering, repeated Tool calls, partial/failing outcomes, and non-interactive/quiet output behavior.
+
+**Acceptance:** the user can follow what the model is doing with Tools and see each Tool's outcome in the correct turn.
+
+#### C3.3: Approval and denial interaction
+<badge>NOT STARTED</badge>
+
+- Present approval-gated Tool requests in the terminal with enough action and argument context for an informed decision.
+- Support explicit approve and deny decisions, then resume the same model turn with the exact terminal Tool outcome.
+- Preserve existing authorization, approval scope, and remembered-approval rules. Do not bypass server-side authorization or create a separate CLI approval store.
+- Define safe behavior for EOF, Ctrl+C, malformed input, and non-interactive execution; never silently approve.
+- Test approve, deny, cancellation/EOF, invalid input, remembered approval interaction, and same-turn continuation.
+
+**Acceptance:** approval-gated Tools can be safely approved or denied from an interactive CLI session, with the model turn continuing correctly.
+
+#### C3.4: Active Tool operation controls
+<badge>NOT STARTED</badge>
+
+- Expose exact-operation cancellation and confirmed Force Quit for the currently active Tool operation.
+- Reuse the application-owned operation IDs and existing cancel/Force Quit semantics. Do not kill a package or Integration process directly from CLI code.
+- Keep request cancellation distinct from Tool-operation cancellation and Force Quit; Ctrl+C must retain its established request-level behavior.
+- Provide a usable terminal interaction while a Tool is active, without corrupting or blocking the normal streamed transcript.
+- Test exact-operation targeting, cancellation, confirmation/cancel of Force Quit, terminal outcomes, cleanup, and unrelated-operation isolation.
+
+**Acceptance:** the user can cancel or force-quit the intended active Tool operation from the CLI without affecting unrelated work.
+
+#### C3.5: End-to-end CLI Tool-turn acceptance
+<badge>NOT STARTED</badge>
+
+- Verify the complete path: Tool availability → model Tool call → approval/denial when required → live activity/result → same-turn continuation → terminal request outcome.
+- Cover multiple Tool rounds, multiple Tools in one turn, Tool failure, user cancellation, Force Quit, and non-interactive invocation.
+- Confirm that normal text-only chat and existing CLI commands remain unchanged.
+- Add focused end-to-end tests and document interactive terminal acceptance steps.
+
+**Acceptance:** the complete CLI Tool-use flow works through the existing Manager → Scheduler → Worker lifecycle, with no History feature and no unrelated WebUI parity expansion.
 
 ## Workstream D: Resource coordination
 
