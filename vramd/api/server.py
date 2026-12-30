@@ -4013,54 +4013,58 @@ class BetterVRAMdAPI:
             conversation_id=conversation_id,
         )
         try:
-            effective_config = self.integration_config_store.resolve_effective_config(
-                catalog, instance_ref, chat_id=conversation_id
-            )
-            config_fingerprint = self.integration_config_store.effective_config_fingerprint(
-                effective_config
-            )
-            with self.integration_config_store.lease_instance(catalog, instance_ref):
-                if operation_id is not None:
-                    self._register_tool_operation(
-                        operation_id, conversation_id or "", plugin_id, component_id, action_id,
-                        lambda: self.integration_connections.cancel_tool(operation_id),
-                        lambda: self.integration_connections.force_quit_tool(operation_id),
-                        request_id=request_id,
-                        tool_call_id=tool_call_id,
-                        process_scope="integration",
-                        process_identity=(
-                            f"integration:{target_plugin}/{target_component}/"
-                            f"{instance_ref.instance_id if instance_ref is not None else 'default'}/"
-                            f"{config_fingerprint}"
-                        ),
-                    )
-                try:
-                    result = adapter_registry.invoke(
-                        adapter_type,
-                        plugin_id=target_plugin,
-                        component_id=target_component,
-                        operation=target_tool,
-                        arguments=arguments,
-                        instance_ref=instance_ref,
-                        config=effective_config,
-                        config_fingerprint=config_fingerprint,
-                        operation_id=operation_id,
-                        on_operation_started=(
-                            lambda: self._publish_tool_operation_started(
-                                request_id=request_id,
-                                tool_call_id=tool_call_id,
-                                tool_name=tool_name,
-                                plugin_id=plugin_id,
-                                component_id=component_id,
-                                action_id=action_id,
-                                arguments=arguments,
-                                tool_event_id=operation_id,
-                            )
-                        ),
-                    )
-            finally:
-                if operation_id is not None:
-                    self._unregister_tool_operation(operation_id)
+            try:
+                effective_config = self.integration_config_store.resolve_effective_config(
+                    catalog, instance_ref, chat_id=conversation_id
+                )
+                config_fingerprint = self.integration_config_store.effective_config_fingerprint(
+                    effective_config
+                )
+                with self.integration_config_store.lease_instance(catalog, instance_ref):
+                    if operation_id is not None:
+                        self._register_tool_operation(
+                            operation_id, conversation_id or "", plugin_id, component_id, action_id,
+                            lambda: self.integration_connections.cancel_tool(operation_id),
+                            lambda: self.integration_connections.force_quit_tool(operation_id),
+                            request_id=request_id,
+                            tool_call_id=tool_call_id,
+                            process_scope="integration",
+                            process_identity=(
+                                f"integration:{target_plugin}/{target_component}/"
+                                f"{instance_ref.instance_id if instance_ref is not None else 'default'}/"
+                                f"{config_fingerprint}"
+                            ),
+                        )
+                    try:
+                        result = adapter_registry.invoke(
+                            adapter_type,
+                            plugin_id=target_plugin,
+                            component_id=target_component,
+                            operation=target_tool,
+                            arguments=arguments,
+                            instance_ref=instance_ref,
+                            config=effective_config,
+                            config_fingerprint=config_fingerprint,
+                            operation_id=operation_id,
+                            on_operation_started=(
+                                lambda: self._publish_tool_operation_started(
+                                    request_id=request_id,
+                                    tool_call_id=tool_call_id,
+                                    tool_name=tool_name,
+                                    plugin_id=plugin_id,
+                                    component_id=component_id,
+                                    action_id=action_id,
+                                    arguments=arguments,
+                                    tool_event_id=operation_id,
+                                )
+                            ),
+                        )
+                finally:
+                    if operation_id is not None:
+                        self._unregister_tool_operation(operation_id)
+        finally:
+            if operation_id is not None:
+                self._unregister_tool_operation(operation_id)
         except IntegrationConfigError as exc:
             raise ActionAuthorizationError(
                 str(exc), code=exc.code
