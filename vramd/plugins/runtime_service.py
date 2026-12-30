@@ -509,6 +509,37 @@ class PluginRuntimeService:
                 code="plugin_action_failed",
             ) from exc
 
+    def cancel_action(self, plugin_id: str, operation_id: str) -> dict[str, Any]:
+        """Request cooperative cancellation of the exact active Tool operation."""
+        self._validate_plugin_id(plugin_id)
+        if (
+            not isinstance(operation_id, str)
+            or len(operation_id) != 32
+            or any(char not in "0123456789abcdef" for char in operation_id)
+        ):
+            raise PluginRuntimeServiceError(
+                "Invalid Tool operation identity.", code="invalid_tool_operation_id"
+            )
+        with self._lock:
+            host = self._hosts.get(plugin_id)
+        if host is None:
+            raise PluginRuntimeServiceError(
+                "The Tool operation is no longer active.", code="tool_operation_not_active"
+            )
+        try:
+            host.cancel_action(operation_id)
+        except PluginHostError as exc:
+            raise PluginRuntimeServiceError(
+                str(exc), code="tool_operation_not_active"
+            ) from exc
+        except Exception as exc:
+            logger.exception("Plugin %s operation %s cancellation request failed", plugin_id, operation_id)
+            raise PluginRuntimeServiceError(
+                "The Tool operation could not receive a cancellation request.",
+                code="plugin_cancel_failed",
+            ) from exc
+        return {"plugin_id": plugin_id, "tool_event_id": operation_id, "cancel_requested": True}
+
     def force_quit(self, plugin_id: str, operation_id: str) -> dict[str, Any]:
         """Force-quit only the process hosting the exact active Tool operation."""
         self._validate_plugin_id(plugin_id)
