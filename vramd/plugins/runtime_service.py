@@ -101,6 +101,7 @@ class PluginRuntimeService:
         self._hosts: dict[str, PluginProcessHost] = {}
         self._lock = threading.RLock()
         self._host_control_counts: dict[str, int] = {}
+        self._stopping_plugins: set[str] = set()
         self._service_release_lock = threading.RLock()
         self._released_service_plugins: set[str] = set()
         self._closed = False
@@ -251,6 +252,11 @@ class PluginRuntimeService:
         """
         self._validate_plugin_id(plugin_id)
         with self._lock:
+            if self._host_control_counts.get(plugin_id, 0):
+                raise PluginRuntimeServiceError(
+                    "Plugin lifecycle control is already in progress.",
+                    code="plugin_lifecycle_in_progress",
+                )
             host = self._hosts.get(plugin_id)
             needs_stop = host is not None and self._host_may_be_alive(host)
             if needs_stop and not stop_if_active:
@@ -642,6 +648,12 @@ class PluginRuntimeService:
             host = self._hosts.get(plugin_id)
             if host is None:
                 return self.status(plugin_id)
+            if plugin_id in self._stopping_plugins:
+                raise PluginRuntimeServiceError(
+                    "Plugin shutdown is already in progress.",
+                    code="plugin_lifecycle_in_progress",
+                )
+            self._stopping_plugins.add(plugin_id)
             self._begin_host_control(plugin_id)
         try:
             # Do not hold the service-wide lock while waiting for the process.
@@ -670,6 +682,7 @@ class PluginRuntimeService:
         finally:
             with self._lock:
                 self._end_host_control(plugin_id)
+                self._stopping_plugins.discard(plugin_id)
 
     def credential_channel(self, plugin_id: str):
         """Return the host-validated private channel for credential delivery."""
