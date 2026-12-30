@@ -3488,7 +3488,6 @@ class BetterVRAMdAPI:
                     "Force Quit has already been requested for this Tool operation.",
                     code="tool_operation_force_quit_pending",
                 )
-        with lock:
             self._cancel_requested_tool_events.add(tool_event_id)
         try:
             cancel()
@@ -3571,7 +3570,6 @@ class BetterVRAMdAPI:
                     "Force Quit has already been requested for this Tool operation.",
                     code="tool_operation_force_quit_pending",
                 )
-        with lock:
             self._force_quit_requested_tool_events.add(tool_event_id)
         try:
             force_quit()
