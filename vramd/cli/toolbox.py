@@ -308,6 +308,8 @@ def handle_manage_show(args: argparse.Namespace) -> int:
 
 def handle_manage_components(args: argparse.Namespace) -> int:
     service = _service()
+    if args.plugin_id is not None and service.plugin(args.plugin_id) is None:
+        raise ValueError(f"Toolbox package '{args.plugin_id}' was not found.")
     components = service.components(args.plugin_id)
     if not components:
         print("No installed components found.")
