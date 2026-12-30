@@ -472,7 +472,8 @@ def handle_integrations_list(args: argparse.Namespace) -> int:
 
 
 def handle_integrations_show(args: argparse.Namespace) -> int:
-    component, record = _service().integration_record(args.reference)
+    service = _service()
+    component, record = service.integration_record(args.reference)
     instance = record.instance
     print(
         f"{component.component_name} "
@@ -483,6 +484,14 @@ def handle_integrations_show(args: argparse.Namespace) -> int:
     print(f"Enabled: {'yes' if instance.enabled else 'no'}")
     print(f"Configuration valid: {'yes' if record.config_valid else 'no'}")
     print(f"Migration required: {'yes' if record.config_needs_migration else 'no'}")
+    live, error = service.live_component_statuses()
+    state = live.get((component.ref.plugin_id, component.ref.component_id))
+    if state is not None:
+        readiness = state.get("status", "unknown")
+        detail = state.get("error")
+        print(f"Readiness: {readiness}" + (f" ({detail})" if detail else ""))
+    else:
+        print(f"Readiness: unknown ({error or 'not reported by the active API'})")
     if record.config_issues:
         for issue in record.config_issues:
             print(f"  Configuration issue: {getattr(issue, 'message', issue)}")
