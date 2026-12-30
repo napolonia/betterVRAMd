@@ -177,6 +177,37 @@ def test_stop_uses_protocol_shutdown_before_closing():
     assert connection.close_calls == 1
 
 
+def test_force_quit_kills_and_reaps_without_protocol_shutdown():
+    connection = FakeConnection(waits=[-9])
+    host = PluginProcessHost("example.plugin", FakeLauncher(connection))
+    host.start()
+
+    host.force_quit()
+
+    assert connection.requests == [
+        ("initialize", {"protocolVersion": "1", "pluginId": "example.plugin"}, 10.0)
+    ]
+    assert connection.terminate_calls == 0
+    assert connection.kill_calls == 1
+    assert connection.close_calls == 1
+    assert host.state == PluginProcessState.STOPPED
+    assert host.process_may_be_alive is False
+
+
+def test_force_quit_fails_closed_when_process_tree_cleanup_fails():
+    connection = FakeConnection()
+    host = PluginProcessHost("example.plugin", FakeLauncher(connection))
+    host.start()
+    connection.kill = lambda: (_ for _ in ()).throw(RuntimeError("tree cleanup failed"))
+
+    with pytest.raises(PluginShutdownError, match="force-quit and reaped"):
+        host.force_quit()
+
+    assert host.state == PluginProcessState.FAILED
+    assert host.process_may_be_alive is True
+    assert "tree cleanup failed" in (host.failure or "")
+
+
 def test_stop_escalates_from_graceful_shutdown_to_terminate_then_kill():
     connection = FakeConnection(waits=[
         TimeoutError("graceful timeout"),
