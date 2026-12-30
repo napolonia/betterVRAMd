@@ -263,11 +263,13 @@ for line in sys.stdin:
         process.close()
 
     def force(_plugin_id, _component_id, _instance_ref, _fingerprint):
+        # This test isolates manager/connection lock ordering. Process reaping
+        # is the contract under test here; stream/guard-thread cleanup is
+        # covered by the managed-process lifecycle tests.
         process = processes[-1]
         if process.poll() is None:
             process.kill()
         process.wait(timeout=2)
-        process.close()
 
     manager = IntegrationConnectionManager(
         start_process=start, stop_process=stop, force_quit_process=force
@@ -309,12 +311,27 @@ for line in sys.stdin:
     assert close_entered.wait(timeout=2)
     assert not stop_finished.is_set()
 
-    exit_code = manager.force_quit_tool(operation_id)
+    force_results = []
+    force_errors = []
+
+    def force_operation():
+        try:
+            force_results.append(manager.force_quit_tool(operation_id))
+        except Exception as exc:
+            force_errors.append(exc)
+
+    force_thread = threading.Thread(target=force_operation, daemon=True)
+    force_thread.start()
+    force_thread.join(timeout=5)
+    assert not force_thread.is_alive(), "Force Quit blocked behind component Stop"
 
     call_thread.join(timeout=3)
     stop_thread.join(timeout=3)
-    assert not call_thread.is_alive()
-    assert not stop_thread.is_alive()
+    assert not call_thread.is_alive(), "killed MCP action did not return"
+    assert not stop_thread.is_alive(), "component Stop did not finish after Force Quit"
+    assert not force_errors
+    assert len(force_results) == 1
+    exit_code = force_results[0]
     assert exit_code != None
     assert processes[0].poll() is not None
     assert call_errors
