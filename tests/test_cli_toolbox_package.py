@@ -47,7 +47,7 @@ def test_toolbox_package_cli_builds_bvrplugin(tmp_path, capsys):
     assert "Search (search) [tool]" in inspected.out
     assert "manifest.json" in inspected.out
     assert "tool.py" in inspected.out
-    assert "never extracts files or executes package code" in inspected.out
+    assert "no files extracted and no package code executed" in inspected.out
 
 
 def test_toolbox_package_cli_help_describes_package_build(capsys):
