@@ -37,15 +37,17 @@ The current P9.1/P9.2 implementation violated the required separation: CLI inven
 - Added `tests/test_package_management_service.py` for local transaction orchestration, blocked dependency plans, recovery/bootstrap, and symlink rejection. Updated CLI tests to assert no WebUI API request is made by inventory or install.
 - User validation: `.venv/bin/python -m pytest tests/test_package_management_service.py tests/test_cli_toolbox_inventory.py tests/test_cli_toolbox_package.py tests/test_api_server.py` → **316 passed in 292.49s** (Python 3.14.4, pytest 9.2.0).
 - P9.0.1 acceptance is complete. P9.0.2.1 has moved package update planning and execution into the shared service; CLI update remains API-backed until P9.0.3 provides standalone lifecycle guards. Uninstall extraction is next in P9.0.2.2.
-### P9.0.2.2 — Shared uninstall planning and dependency-graph removal
+### P9.0.2.2 — Shared uninstall transaction and dependency-graph removal
 <badge color="info">IMPLEMENTED · USER TESTS PENDING</badge>
 
 - Added `PackageManagementService.prepare_package_removal()` to own removal preview planning, provider ownership resolution, dependency/active-reference checks, durable operation creation, and the transition to `applying`.
 - Added `PackageManagementService.commit_package_removal_graph()` to own the atomic graph-removal commit, including consumer-edge release, provider/resource cleanup decisions, retained-resource detachment, user-intent cleanup, expected graph digest validation, and quarantine path/identity journaling.
 - The API's `_prepare_plugin_removal()` and `_commit_plugin_removal_graph()` are now thin adapters over the shared service. Removed the duplicate API-owned provider-ownership resolver.
-- The API route still owns the live Plugin mutation guard, Integration mutation barrier, actual filesystem quarantine/uninstall adapter, and Managed Service dependency release. Those runtime safety responsibilities are intentionally not bypassed or moved into a CLI process yet.
-- Added service tests for executable removal planning, fail-closed blocked removal before journaling, and graph commit/quarantine identity.
-- **User validation pending.** Next: finish extracting the uninstall transaction and data-cleanup orchestration, then P9.0.3 will provide independent runtime ownership and cross-process safety before CLI update/uninstall are switched to local execution.
+- Added `PackageManagementService.uninstall_package()` to own the complete journaled uninstall orchestration: recovery/bootstrap, removal planning, dependency graph commit, quarantine/registry removal through the existing safe uninstaller, configuration/credential cleanup, Managed Service dependency release callback, and complete versus cleanup-pending journal outcomes.
+- The API DELETE route now delegates the transaction to this shared service. It retains the live Plugin `mutation_guard` and Integration mutation barrier around the call, and supplies active Managed Service references plus the dependency-release callback. The CLI is not connected yet because it still needs the P9.0.3 cross-process runtime guard.
+- The service takes the canonical Installation Manager advisory lock across the full uninstall orchestration, in addition to the package-root lock used by the low-level quarantine transaction.
+- Added service tests for successful orchestration, graph commit callback, Managed Service release, and committed-failure cleanup-pending reconciliation. Existing API uninstall integration tests exercise the new service-backed route.
+- **User validation pending.** Next: implement P9.0.3 runtime ownership and cross-process safety before CLI update/uninstall are switched to local execution.
 
 ### P9.0.2.1 — Shared package update transaction service
 <badge color="success">COMPLETE · USER-VALIDATED</badge>
@@ -319,6 +321,13 @@ P9.2 is split so the read-only package tooling can be validated independently fr
 - `.venv/bin/python -m pytest tests/test_cli_toolbox_inventory.py tests/test_cli_toolbox_package.py`: **27 passed in 6.02s** (Python 3.14.4, pytest 9.2.0).
 - This run validates the new update/uninstall runtime-preflight coverage together with package inventory and package build/inspection tests.
 - Live update remains untested; successful reinstall remains outstanding.
+
+**Latest implementation checkpoint (2026-12-30):**
+- Commit `e9289ee`: added the complete `PackageManagementService.uninstall_package()` orchestration.
+- Commit `6b66a4d`: added focused service tests for successful uninstall orchestration and committed-failure journal reconciliation.
+- Commit `1bed8f5`: changed the API DELETE adapter to call the shared service while retaining its Plugin runtime mutation guard and Integration mutation barrier.
+- No local tests have been run by the assistant. The user should run the focused service/API/CLI test set before any further extraction or CLI dispatch changes.
+- The CLI still uses the API for update/uninstall. This extraction alone does not satisfy standalone CLI acceptance.
 
 **Latest user validation (2026-12-30):**
 - `.venv/bin/python -m pytest tests/test_package_management_service.py tests/test_api_server.py tests/test_cli_toolbox_inventory.py tests/test_cli_toolbox_package.py` → **327 passed in 242.70s** (Python 3.14.4, pytest 9.2.0).
