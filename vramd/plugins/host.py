@@ -63,7 +63,10 @@ class PluginProcessConnection(Protocol):
     @property
     def pid(self) -> int: ...
 
-    def request(self, method: str, params: dict[str, Any], *, timeout: float | None = None) -> Any:
+    def request(
+        self, method: str, params: dict[str, Any], *, timeout: float | None = None,
+        on_started: Any = None,
+    ) -> Any:
         """Send one JSON-RPC request and return its result."""
         ...
 
@@ -285,6 +288,7 @@ class PluginProcessHost:
         arguments: dict[str, Any],
         *,
         operation_id: str | None = None,
+        on_started: Any = None,
     ) -> Any:
         """Invoke one declared Tool action, correlated to its durable operation."""
         if not isinstance(component_id, str) or not _PLUGIN_ID.fullmatch(component_id):
@@ -313,6 +317,9 @@ class PluginProcessHost:
                         raise PluginHostError("Another Tool operation is already active.")
                     self._active_operation_id = operation_id
             try:
+                request_kwargs = {"timeout": None}
+                if on_started is not None:
+                    request_kwargs["on_started"] = on_started
                 response = connection.request(
                     "tools/call",
                     {
@@ -320,7 +327,7 @@ class PluginProcessHost:
                         "actionId": action_id,
                         "arguments": arguments,
                     },
-                    timeout=None,
+                    **request_kwargs,
                 )
                 if connection.poll() is not None:
                     self.refresh()
