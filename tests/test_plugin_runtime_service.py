@@ -479,7 +479,8 @@ def test_invoke_action_validates_manifest_and_returns_bounded_result(launch_cont
     } if method == "tools/call" else {}
 
     result = service.invoke_action(
-        "example.plugin", "search", "query", {"query": "hello"}
+        "example.plugin", "search", "query", {"query": "hello"},
+        operation_id="a" * 32,
     )
 
     assert result == {"ok": True, "result": {"items": ["one", "two"]}}
