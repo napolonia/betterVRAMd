@@ -2779,9 +2779,20 @@ class BetterVRAMdAPI:
                     )
 
         interrupted: list[str] = []
+        deadline = time.monotonic() + 15.0
         for operation_id, active in active_snapshot.items():
+            ready = active.get("ready")
             completed = active.get("completed")
-            if isinstance(completed, threading.Event) and completed.is_set():
+            if not isinstance(ready, threading.Event) or not isinstance(completed, threading.Event):
+                raise RuntimeError(
+                    f"Dependent Tool operation {operation_id} has no lifecycle signals; cleanup is uncertain."
+                )
+            remaining = max(0.0, deadline - time.monotonic())
+            if not ready.wait(timeout=remaining):
+                raise RuntimeError(
+                    f"Dependent Tool operation {operation_id} did not reach dispatch or completion; shutdown was not continued."
+                )
+            if completed.is_set():
                 continue
             try:
                 self.force_quit_plugin_action(
@@ -2802,7 +2813,6 @@ class BetterVRAMdAPI:
                         f"Dependent Tool operation {operation_id} could not be interrupted: {exc}"
                     ) from exc
 
-        deadline = time.monotonic() + 15.0
         for operation_id, active in active_snapshot.items():
             completed = active.get("completed")
             if not isinstance(completed, threading.Event):
@@ -3527,6 +3537,13 @@ class BetterVRAMdAPI:
         arguments: dict[str, Any],
         tool_event_id: str,
     ) -> None:
+        lock = getattr(self, "_tool_operations_lock", None)
+        if lock is not None:
+            with lock:
+                active = getattr(self, "_active_tool_operations", {}).get(tool_event_id)
+                ready = active.get("ready") if isinstance(active, dict) else None
+                if isinstance(ready, threading.Event):
+                    ready.set()
         if request_id is None:
             return
         request_key = str(request_id)
@@ -3605,6 +3622,7 @@ class BetterVRAMdAPI:
                 "cancel": cancel,
                 "force_quit": force_quit,
                 "process_scope": process_scope,
+                "ready": threading.Event(),
                 "completed": threading.Event(),
             }
 
@@ -3615,6 +3633,9 @@ class BetterVRAMdAPI:
         with lock:
             active = self._active_tool_operations.pop(operation_id, None)
             if active is not None:
+                ready = active.get("ready")
+                if isinstance(ready, threading.Event):
+                    ready.set()
                 completed = active.get("completed")
                 if isinstance(completed, threading.Event):
                     completed.set()
