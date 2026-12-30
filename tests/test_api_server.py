@@ -8020,3 +8020,31 @@ def test_tool_operation_registration_is_blocked_during_dependent_force_shutdown(
         )
 
     assert owner._active_tool_operations == {}
+
+
+def test_force_shutdown_refuses_multiple_active_operations_sharing_one_execution_process(monkeypatch):
+    active = {}
+    for operation_id in ("f" * 32, "1" * 32):
+        ready = threading.Event()
+        ready.set()
+        active[operation_id] = {
+            "conversation_id": "conversation-1",
+            "plugin_id": "dependent.package",
+            "component_id": "tool",
+            "process_scope": "integration",
+            "process_identity": "integration:provider/search/default:" + "a" * 64,
+            "ready": ready,
+            "completed": threading.Event(),
+            "force_quit": lambda: None,
+        }
+    owner, _tool_ref, _integration_ref = _force_shutdown_api_fixture(
+        monkeypatch, active_operations=active
+    )
+    forced = []
+    owner.force_quit_plugin_action = lambda *_args: forced.append(True)
+
+    with pytest.raises(RuntimeError, match="multiple active Tool operations"):
+        owner.force_shutdown_plugin_components("target.package")
+
+    assert forced == []
+    assert owner._force_shutdown_components == set()
