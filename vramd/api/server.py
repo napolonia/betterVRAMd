@@ -1129,25 +1129,25 @@ def _parse_sandbox_policy_overrides(value: Any) -> SandboxPolicyOverrides:
             if not isinstance(item, list) or any(
                 not isinstance(entry, str) for entry in item
             ):
-                raise ApiRequestError(400, "'environment_variables' must be an array of variable names.")
+                raise ApiRequestError(400, "'environment_variables' must be an array of variable names.", "invalid_sandbox_policy")
             parsed[name] = tuple(item)
         elif name == "resource_limits":
             if not isinstance(item, dict) or set(item) - {
                 "memory_bytes", "process_count", "open_files", "cpu_seconds"
             }:
-                raise ApiRequestError(400, "'resource_limits' contains unsupported fields.")
+                raise ApiRequestError(400, "'resource_limits' contains unsupported fields.", "invalid_sandbox_policy")
             try:
                 parsed[name] = SandboxResourceLimits(**item)
             except (TypeError, ValueError) as exc:
-                raise ApiRequestError(400, "Sandbox resource limits are invalid.") from exc
+                raise ApiRequestError(400, "Sandbox resource limits are invalid.", "invalid_sandbox_policy") from exc
         else:
             if type(item) is not bool:
-                raise ApiRequestError(400, f"'{name}' must be a boolean.")
+                raise ApiRequestError(400, f"'{name}' must be a boolean.", "invalid_sandbox_policy")
             parsed[name] = item
     try:
         return SandboxPolicyOverrides(**parsed)
     except (TypeError, ValueError) as exc:
-        raise ApiRequestError(400, "Sandbox policy values are invalid.") from exc
+        raise ApiRequestError(400, "Sandbox policy values are invalid.", "invalid_sandbox_policy") from exc
 
 
 def _sandbox_policy_overrides_json(value: SandboxPolicyOverrides) -> dict[str, Any]:
