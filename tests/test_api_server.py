@@ -4792,6 +4792,7 @@ def test_plugin_sandbox_policy_api_persists_global_defaults_and_plugin_overrides
         {"scope": "trusted application and Python runtime", "access": "read-only"},
         {"scope": "private plugin data", "access": "read-write"},
         {"scope": "private plugin workspace", "access": "read-write"},
+        {"scope": "host workspace and other host paths", "access": "denied"},
     ]
 
     status, global_saved = request_json(
