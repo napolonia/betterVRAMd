@@ -389,6 +389,47 @@ def test_cli_tools_command_parsing_and_inventory_formatting():
     assert "Plugin runtime is required but is not running." in rendered
 
 
+
+def test_malformed_cli_tools_command_shows_usage_without_traceback(
+    monkeypatch, capsys
+):
+    import builtins
+    import sys
+
+    class PipedInput:
+        def isatty(self):
+            return False
+
+    class FakeToolSession:
+        def __init__(self, _manager):
+            self.closed = False
+
+        def close(self):
+            self.closed = True
+
+    class Manager:
+        config = SimpleNamespace(debug=True)
+
+    monkeypatch.setattr(sys, "stdin", PipedInput())
+    monkeypatch.setattr(inference, "CLIToolSession", FakeToolSession)
+    lines = iter(("/tools enable", "/exit"))
+    monkeypatch.setattr(builtins, "input", lambda _prompt="": next(lines))
+
+    result = inference.handle_chat(
+        SimpleNamespace(
+            model=None, predict=32, force=False, quiet=True, debug=True,
+        ),
+        Manager(),
+    )
+    captured = capsys.readouterr()
+
+    assert result == 0
+    assert "Error: Usage: /tools" in captured.err
+    assert "Traceback" not in captured.err
+    assert "ValueError" not in captured.err
+
+
+
 def test_cli_tools_commands_are_session_scoped_and_do_not_submit_inference(
     monkeypatch, capsys
 ):
