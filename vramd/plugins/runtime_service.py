@@ -393,6 +393,7 @@ class PluginRuntimeService:
         arguments: dict[str, Any],
         *,
         operation_id: str | None = None,
+        on_started: Any = None,
     ) -> dict[str, Any]:
         """Invoke a manifest-declared Tool action on an already-running plugin."""
         self._validate_plugin_id(plugin_id)
@@ -467,7 +468,8 @@ class PluginRuntimeService:
 
         try:
             response = host.call_action(
-                component_id, action_id, arguments, operation_id=operation_id
+                component_id, action_id, arguments, operation_id=operation_id,
+                on_started=on_started,
             )
             self._bounded_json_size(response, limit=MAX_ACTION_RESULT_BYTES, label="result")
             if not isinstance(response, dict) or set(response) not in (
