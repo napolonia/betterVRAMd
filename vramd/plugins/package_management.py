@@ -334,7 +334,7 @@ class PackageManagementService:
         dependency graph journaling, quarantine, registry mutation, and data
         cleanup are owned here and shared by every adapter.
         """
-        if data_policy not in {"retain", "delete"}:
+        if not isinstance(data_policy, str) or data_policy not in {"retain", "delete"}:
             raise PackageManagementServiceError(
                 "invalid_data_policy", "Data policy must be 'retain' or 'delete'."
             )
