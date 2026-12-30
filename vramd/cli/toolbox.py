@@ -378,6 +378,7 @@ def handle_settings_show(_args: argparse.Namespace) -> int:
         print(
             f"  {tool['name']} ({tool['plugin_id']}/{tool['component_id']})"
             f"\n    Global availability: {'enabled' if tool['global_enabled'] else 'disabled'}"
+            f"\n    Auto-start: {'enabled' if tool['auto_start'] else 'disabled'}"
             f"\n    Any-chat authorization: {'enabled' if tool['any_chat_authorized'] else 'disabled'}"
             f"\n    Tool-result summary: {summary} "
             f"(effective {'enabled' if tool['summary_effective'] else 'disabled'})"
