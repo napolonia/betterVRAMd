@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import urllib.request
 from types import SimpleNamespace
 
 from vramd.cli.main import main
@@ -208,7 +209,7 @@ def test_runtime_status_client_uses_configured_api_and_bearer_token(tmp_path, mo
 
     def fake_build_opener(*handlers):
         observed["proxy_disabled"] = any(
-            isinstance(handler, __import__("urllib.request").request.ProxyHandler)
+            isinstance(handler, urllib.request.ProxyHandler)
             and handler.proxies == {}
             for handler in handlers
         )
