@@ -99,33 +99,27 @@ node --test tests/test_toolbox_navigation.js
 - Native runtime Stop no longer holds the service-wide lock while waiting for the process. A per-plugin lifecycle-control count blocks restart during Stop/Force Quit, and service dependency release is guarded so concurrent Stop and Force Quit release it once. Package-mutation stop also releases the service lock while waiting, leaving Force Quit reachable.
 - Integration Force Quit uses a separate active-operation lock rather than the connection-map lock. This lets it kill an operation even when normal component Stop is holding the connection-map lock while waiting for the in-flight call. Added a regression test for that escalation path.
 - Live WebUI Cancel and Force Quit controls are shown on running Tool activity. Force Quit uses the application's confirmation dialog. After Cancel is requested, Force Quit remains available as escalation; neither control changes chat-generation Cancel or the approval flow.
-- Added focused tests for native/MCP request-start callbacks, MCP notification delivery/cancellation errors, Integration routing and Force Quit during Stop, native Force Quit during Stop, API conversation/event identity, durable cancelled/interrupted event outcomes, and WebUI control wiring. The first user-run focused batch exposed a missing `_state_lock` in an `object.__new__` RPC test fixture and an Integration Stop-escalation test that used a real Bubblewrap process unnecessarily. Both tests have been corrected: the fixture initializes the lock, and the manager lock-order regression now uses deterministic synchronization fakes with bounded joins. **The corrected tests have not yet been run.**
-- Still open in C1: deterministic race/cleanup regression refinement, live-browser review, focused and full regression validation, and permanent Toolbox documentation updates after acceptance.
+- Added focused tests for native/MCP request-start callbacks, MCP notification delivery/cancellation errors, Integration routing and Force Quit during Stop, native Force Quit during Stop, API conversation/event identity, durable cancelled/interrupted event outcomes, and WebUI control wiring. The first user-run batch exposed an incomplete `object.__new__` RPC test fixture and a slow Integration Stop-escalation test that unnecessarily used a real Bubblewrap process. Both were corrected with explicit lock initialization and deterministic synchronization fakes with bounded joins.
+- **User validation · 2026-12-30:** all nine focused Python modules passed: `382 passed in 263.32s`. This includes host, process connection, runtime service, MCP STDIO, Integration connections, managed Integration process, Integration adapters, Integration dispatch and API server. The complete JavaScript suite also passed: `187 passed`. Earlier isolated compatibility failures were resolved and included in the clean 382-test run.
+- Still open in C1: broader Python regression validation, live-browser review of Cancel/Force Quit (including escalation while component Stop waits), any race/cleanup fixes those checks expose, and permanent Toolbox documentation updates after acceptance.
 
-**Suggested focused validation**
+**Recorded focused validation commands**
 ```bash
-# First: the two tests that failed or stalled in the interrupted run.
-.venv/bin/python -m pytest -q \
-  tests/test_plugin_process_connection.py::test_unbounded_action_rpc_returns_when_plugin_process_is_killed \
-  tests/test_plugin_integration_connections.py::test_force_quit_can_escalate_while_component_stop_waits_for_active_call
-
-# Then run the focused C1 set in smaller batches so a stall is easy to isolate.
-.venv/bin/python -m pytest -q \
+.venv/bin/python -m pytest \
   tests/test_plugin_host.py \
   tests/test_plugin_process_connection.py \
   tests/test_plugin_runtime_service.py \
-  tests/test_plugin_mcp_stdio.py
-
-.venv/bin/python -m pytest -q \
+  tests/test_plugin_mcp_stdio.py \
   tests/test_plugin_integration_connections.py \
   tests/test_plugin_managed_integration_process.py \
   tests/test_plugin_integration_adapters.py \
-  tests/test_plugin_integration_dispatch.py
+  tests/test_plugin_integration_dispatch.py \
+  tests/test_api_server.py
 
-.venv/bin/python -m pytest -q tests/test_api_server.py
 node --check vramd/web/app.js
 node --test tests/*.js
 ```
+Both commands passed in the user's 2026-12-30 validation run (382 Python tests; 187 JavaScript tests).
 
 ### Slice C2: Dependent-component Force Shutdown
 <badge>NOT STARTED</badge>
