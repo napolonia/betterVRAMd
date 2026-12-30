@@ -349,18 +349,19 @@ class IntegrationConnectionManager:
         return connection.cancel_tool(operation_id)
 
     def force_quit_tool(self, operation_id: str) -> int:
+        # Serialize against component Stop/eviction. The active call thread
+        # releases its connection call lock before it tries to clear this map.
         with self._lock:
             connection = self._active_operations.get(operation_id)
+            if connection is None:
+                raise IntegrationConnectionError("The requested Tool operation is no longer active.")
             keys = [key for key, value in self._connections.items() if value is connection]
-        if connection is None:
-            raise IntegrationConnectionError("The requested Tool operation is no longer active.")
-        exit_code = connection.force_quit_tool(operation_id)
-        with self._lock:
+            exit_code = connection.force_quit_tool(operation_id)
             self._active_operations.pop(operation_id, None)
             for key in keys:
                 if self._connections.get(key) is connection:
                     self._connections.pop(key, None)
-        return exit_code
+            return exit_code
 
     def _stop_key(self, key) -> None:
         plugin_id, component_id, instance_id, fingerprint = key
