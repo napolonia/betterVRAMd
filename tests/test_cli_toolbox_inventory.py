@@ -199,13 +199,22 @@ def test_runtime_status_client_uses_configured_api_and_bearer_token(tmp_path, mo
         def read(self):
             return b'{"data":{"plugins":{"sample.search":{"state":"running"}}}}'
 
-    def fake_urlopen(request, timeout):
-        observed["url"] = request.full_url
-        observed["authorization"] = request.get_header("Authorization")
-        observed["timeout"] = timeout
-        return Response()
+    class Opener:
+        def open(self, request, timeout):
+            observed["url"] = request.full_url
+            observed["authorization"] = request.get_header("Authorization")
+            observed["timeout"] = timeout
+            return Response()
 
-    monkeypatch.setattr("urllib.request.urlopen", fake_urlopen)
+    def fake_build_opener(*handlers):
+        observed["proxy_disabled"] = any(
+            isinstance(handler, __import__("urllib.request").request.ProxyHandler)
+            and handler.proxies == {}
+            for handler in handlers
+        )
+        return Opener()
+
+    monkeypatch.setattr("urllib.request.build_opener", fake_build_opener)
 
     result = ToolboxRuntimeStatusClient(config).get("/v1/plugins/runtime")
 
@@ -214,4 +223,5 @@ def test_runtime_status_client_uses_configured_api_and_bearer_token(tmp_path, mo
         "url": "http://127.0.0.1:8765/v1/plugins/runtime",
         "authorization": "Bearer test-secret-token",
         "timeout": 1.5,
+        "proxy_disabled": True,
     }
