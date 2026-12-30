@@ -2628,6 +2628,8 @@
       const limitDescription = [
         limits.open_files ? "open files " + limits.open_files : null,
         limits.cpu_seconds ? "CPU time " + limits.cpu_seconds + "s" : null,
+        limits.memory_bytes ? "memory " + Math.round(limits.memory_bytes / (1024 * 1024)) + " MiB" : null,
+        limits.process_count ? "process count " + limits.process_count : null,
       ].filter(Boolean).join(", ") || "no configured limits";
       details.append(toolboxElement(
         "p",
@@ -2655,7 +2657,11 @@
       process_execution: process.checked,
       environment_variables: environment.value.split(",").map((item) => item.trim()).filter(Boolean),
     };
+    const existingLimits = toolboxSandboxPolicy.global_defaults?.resource_limits || {};
     const limits = {};
+    for (const key of ["memory_bytes", "process_count"]) {
+      if (existingLimits[key] !== undefined && existingLimits[key] !== null) limits[key] = existingLimits[key];
+    }
     for (const [key, input] of [["open_files", openFiles], ["cpu_seconds", cpuSeconds]]) {
       if (input.value.trim()) {
         const value = Number(input.value);
@@ -2709,7 +2715,11 @@
         }
         const limitMode = card.querySelector('[data-sandbox-plugin-field="resource_limit_mode"]')?.value;
         if (limitMode === "custom") {
+          const existingLimits = toolboxSandboxPolicy.plugin_overrides?.[pluginId]?.resource_limits || {};
           const limits = {};
+          for (const key of ["memory_bytes", "process_count"]) {
+            if (existingLimits[key] !== undefined && existingLimits[key] !== null) limits[key] = existingLimits[key];
+          }
           for (const [key, selector] of [
             ["open_files", '[data-sandbox-plugin-field="open_files"]'],
             ["cpu_seconds", '[data-sandbox-plugin-field="cpu_seconds"]'],
