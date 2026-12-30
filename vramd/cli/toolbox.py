@@ -10,11 +10,9 @@ import argparse
 from dataclasses import asdict, is_dataclass
 import json
 from pathlib import Path
-from typing import Any
 
 from vramd.core.config import load_config
 from vramd.plugins.components import ComponentRef, resolve_components
-from vramd.plugins.configuration import PluginConfigStore
 from vramd.plugins.discovery import discover_installed_plugins
 from vramd.plugins.installation import default_plugin_root
 from vramd.plugins.integration_config import IntegrationConfigStore
@@ -34,7 +32,6 @@ class ToolboxReadOnlyService:
         self.plugin_root = default_plugin_root()
         self.discovery = discover_installed_plugins(self.registry, self.plugin_root)
         self.integration_store = IntegrationConfigStore()
-        self.plugin_config_store = PluginConfigStore(registry=self.registry)
         plugin_data_root = Path(config.plugin_data_directory).expanduser()
         self.availability_store = ToolAvailabilityStore(
             plugin_data_root / "tool-availability.sqlite3"
@@ -176,9 +173,9 @@ def register_commands(subparsers) -> None:
             "used by Toolbox installation; it never executes package code or setup hooks."
         ),
         epilog=(
-            "Example:\\n"
-            "  vramd toolbox package ./packages/web-search --output ./dist/web-search.bvrplugin\\n"
-            "  vramd toolbox package ./packages/web-search --output ./dist/web-search.bvrplugin --force\\n"
+            "Example:\n"
+            "  vramd toolbox package ./packages/web-search --output ./dist/web-search.bvrplugin\n"
+            "  vramd toolbox package ./packages/web-search --output ./dist/web-search.bvrplugin --force\n"
             "Integration wheel SHA-256 digests may be omitted from source manifest wheel records; "
             "the builder calculates them from the included wheel files."
         ),
@@ -243,10 +240,10 @@ def handle_package(args: argparse.Namespace) -> int:
         overwrite=getattr(args, "force", False),
     )
     print(
-        f"Built {result.path}\\n"
-        f"  Plugin: {result.plugin_id}\\n"
-        f"  Version: {result.version}\\n"
-        f"  Files: {result.file_count}\\n"
+        f"Built {result.path}\n"
+        f"  Plugin: {result.plugin_id}\n"
+        f"  Version: {result.version}\n"
+        f"  Files: {result.file_count}\n"
         f"  Archive: {result.archive_size} bytes"
     )
     return 0
