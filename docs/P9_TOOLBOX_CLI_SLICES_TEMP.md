@@ -303,6 +303,8 @@ P9.2 is split so the read-only package tooling can be validated independently fr
 - When a replacement already exists, old delete-data cleanup remains unresolved rather than deleting configuration or credentials that may belong to the replacement. The lifecycle gate blocks further changes to that Plugin ID until the ambiguity is resolved. This is a deliberate safety stop, not a successful cleanup.
 - Fixed the removal graph unit-test fixture: `user_intents[].resource_id` is the managed resource identity, so the fixture now uses `resource-1` rather than the unrelated `intent-1` value. The implementation continues to remove only intents attached to cleanup-eligible resources.
 - Added tests for cleanup retry and same-Plugin-ID blocking across install, update, and uninstall planning, including the Secret Service unavailable case. These tests have not yet been run by the user.
+- API adapters now return HTTP 409 for the `cleanup_pending` conflict on install, update, and uninstall, and the uninstall planner receives the same configuration/credential stores as the API's committed-removal recovery path.
+- The user-reported `test_package_management_service_commits_removal_graph_and_quarantine_identity` failure was a malformed test fixture: `user_intents[].resource_id` must reference the managed resource. The fixture now uses `resource-1`, matching the expected removal identity. No production graph-removal semantics were weakened.
 
 **Prior user validation (before runtime-preflight addition):**
 - `.venv/bin/python -m pytest tests/test_cli_toolbox_inventory.py tests/test_cli_toolbox_package.py`: **23 passed**.
