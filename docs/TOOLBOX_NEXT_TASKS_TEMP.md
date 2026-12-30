@@ -18,8 +18,9 @@
 - Broader folder selection and write/delete access are outside the initial capability.
 
 ### 1.4 Dependency and effective-policy explanation
-- Make dependency readiness, effective Tool availability, and effective sandbox permissions understandable in Manage/Settings.
-- Add persistent global sandbox defaults and per-plugin policy overrides with user-facing controls.
+- [x] Make dependency readiness, effective Tool availability, and effective sandbox permissions understandable in Manage/Settings. B1 is closed and user-validated.
+- [x] Add persistent global sandbox defaults and per-plugin policy overrides with user-facing controls. B2 is closed and user-validated, including global/per-plugin persistence, inheritance/reset, effective-policy precedence, fixed filesystem baseline wording, and unsupported/conditional controls.
+- The persistent policy controls apply to package-level plugin runtimes only. Integration and Managed Service processes retain their independent policies and launch paths.
 
 ### 1.5 Operation controls
 - Complete user-facing operation cancellation and Force Quit, including operation-level cancellation, cleanup, and durable event outcomes.
