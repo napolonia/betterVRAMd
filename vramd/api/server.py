@@ -3391,6 +3391,16 @@ class BetterVRAMdAPI:
                     code="tool_operation_not_active",
                 )
             cancel = active["cancel"]
+            if tool_event_id in self._cancel_requested_tool_events:
+                raise ActionAuthorizationError(
+                    "Cancellation has already been requested for this Tool operation.",
+                    code="tool_cancel_already_requested",
+                )
+            if tool_event_id in self._force_quit_requested_tool_events:
+                raise ActionAuthorizationError(
+                    "Force Quit has already been requested for this Tool operation.",
+                    code="tool_operation_force_quit_pending",
+                )
         with lock:
             self._cancel_requested_tool_events.add(tool_event_id)
         try:
@@ -3465,6 +3475,11 @@ class BetterVRAMdAPI:
                     code="tool_operation_force_quit_unavailable",
                 )
             force_quit = active["force_quit"]
+            if tool_event_id in self._force_quit_requested_tool_events:
+                raise ActionAuthorizationError(
+                    "Force Quit has already been requested for this Tool operation.",
+                    code="tool_operation_force_quit_pending",
+                )
         with lock:
             self._force_quit_requested_tool_events.add(tool_event_id)
         try:
