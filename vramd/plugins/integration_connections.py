@@ -356,6 +356,7 @@ class IntegrationConnectionManager:
             raise IntegrationConnectionError("The requested Tool operation is no longer active.")
         exit_code = connection.force_quit_tool(operation_id)
         with self._lock:
+            self._active_operations.pop(operation_id, None)
             for key in keys:
                 if self._connections.get(key) is connection:
                     self._connections.pop(key, None)
