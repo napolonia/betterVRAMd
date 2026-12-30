@@ -5,7 +5,7 @@ import urllib.request
 from types import SimpleNamespace
 
 from vramd.cli.main import main
-from vramd.cli.toolbox import ToolboxRuntimeStatusClient
+from vramd.cli.toolbox import ToolboxAPIClient, ToolboxRuntimeStatusClient
 from vramd.plugins.registry import PluginRegistry
 
 
@@ -226,3 +226,143 @@ def test_runtime_status_client_uses_configured_api_and_bearer_token(tmp_path, mo
         "timeout": 1.5,
         "proxy_disabled": True,
     }
+
+
+
+def test_toolbox_api_client_streams_package_install_progress_and_result(tmp_path, monkeypatch):
+    package = tmp_path / "sample.bvrplugin"
+    package.write_bytes(b"sample-package-bytes")
+    config = SimpleNamespace(
+        api_enabled=True,
+        api_host="0.0.0.0",
+        api_port=8765,
+        api_authentication=True,
+        api_api_key_file=tmp_path / "api-token",
+    )
+    config.api_api_key_file.write_text("install-token", encoding="utf-8")
+    observed = {}
+    frames = [
+        b"event: progress\\n",
+        b'data: {"message":"Preparing transaction"}\\n',
+        b"\\n",
+        b"event: complete\\n",
+        b'data: {"data":{"id":"sample.search","version":"1.0.0","status":"installed"}}\\n',
+        b"\\n",
+    ]
+
+    class Response:
+        headers = {"Content-Type": "text/event-stream; charset=utf-8"}
+
+        def __init__(self):
+            self.lines = iter(frames)
+            self.closed = False
+
+        def readline(self):
+            return next(self.lines, b"")
+
+        def close(self):
+            self.closed = True
+
+    response = Response()
+
+    class Opener:
+        def open(self, request, timeout):
+            observed["url"] = request.full_url
+            observed["method"] = request.get_method()
+            observed["headers"] = dict(request.header_items())
+            observed["payload"] = json.loads(request.data.decode("utf-8"))
+            observed["timeout"] = timeout
+            return response
+
+    def fake_build_opener(*handlers):
+        observed["proxy_disabled"] = any(
+            isinstance(handler, urllib.request.ProxyHandler)
+            and handler.proxies == {}
+            for handler in handlers
+        )
+        return Opener()
+
+    monkeypatch.setattr("urllib.request.build_opener", fake_build_opener)
+    progress = []
+    result = ToolboxAPIClient(config).install_package(
+        package, progress_callback=progress.append
+    )
+
+    assert result == {
+        "id": "sample.search",
+        "version": "1.0.0",
+        "status": "installed",
+    }
+    assert progress == ["Preparing transaction"]
+    assert response.closed is True
+    assert observed["url"] == "http://127.0.0.1:8765/v1/plugins/install/stream"
+    assert observed["method"] == "POST"
+    assert observed["headers"]["Accept"] == "text/event-stream"
+    assert observed["headers"]["Authorization"] == "Bearer install-token"
+    assert observed["payload"]["package_base64"] == "c2FtcGxlLXBhY2thZ2UtYnl0ZXM="
+    assert observed["timeout"] == 120.0
+    assert observed["proxy_disabled"] is True
+
+
+def test_toolbox_api_client_does_not_report_incomplete_install_as_success(tmp_path, monkeypatch):
+    package = tmp_path / "sample.bvrplugin"
+    package.write_bytes(b"sample")
+
+    class Response:
+        headers = {"Content-Type": "text/event-stream"}
+
+        def __init__(self):
+            self.lines = iter([
+                b"event: progress\\n",
+                b'data: {"message":"Started"}\\n',
+                b"\\n",
+            ])
+
+        def readline(self):
+            return next(self.lines, b"")
+
+        def close(self):
+            pass
+
+    class Opener:
+        def open(self, request, timeout):
+            return Response()
+
+    monkeypatch.setattr(
+        "urllib.request.build_opener",
+        lambda *handlers: Opener(),
+    )
+    config = SimpleNamespace(
+        api_enabled=True,
+        api_host="127.0.0.1",
+        api_port=8765,
+        api_authentication=False,
+    )
+
+    from vramd.cli.toolbox import ToolboxRuntimeStatusUnavailable
+    import pytest
+
+    with pytest.raises(ToolboxRuntimeStatusUnavailable, match="before completion"):
+        ToolboxAPIClient(config).install_package(package)
+
+
+def test_toolbox_manage_install_command_reports_success(tmp_path, monkeypatch, capsys):
+    package = tmp_path / "sample.bvrplugin"
+    package.write_bytes(b"sample")
+    monkeypatch.setattr(
+        "vramd.cli.toolbox.load_config",
+        lambda: SimpleNamespace(api_enabled=True),
+    )
+    monkeypatch.setattr(
+        "vramd.cli.toolbox.ToolboxAPIClient.install_package",
+        lambda self, path, progress_callback=None: {
+            "id": "sample.search",
+            "version": "1.0.0",
+            "status": "installed",
+        },
+    )
+
+    assert main(["toolbox", "manage", "install", str(package), "--quiet"]) == 0
+    output = capsys.readouterr()
+    assert "Plugin sample.search v1.0.0: installed." in output.out
+    assert output.err == ""
