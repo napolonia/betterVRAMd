@@ -388,8 +388,17 @@ def recover_committed_uninstall(
                     )
                 _assert_plain_tree(quarantine)
 
+        # The package id may have been reinstalled while this committed
+        # removal remains cleanup-pending (for example, because OS credential
+        # cleanup is unavailable). Never let recovery of the old operation
+        # unregister the replacement's registry entry. The uninstall protocol
+        # renames the old package into quarantine before unregistering it, so a
+        # package directory at the canonical destination now belongs to a
+        # subsequent installation.
+        destination = root / plugin_id
+        replacement_present = destination.exists() or destination.is_symlink()
         try:
-            if registry.get_entry(plugin_id) is not None:
+            if not replacement_present and registry.get_entry(plugin_id) is not None:
                 registry.unregister_installation(plugin_id)
         except Exception as exc:
             raise PluginUninstallError(
