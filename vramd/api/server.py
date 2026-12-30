@@ -3363,7 +3363,7 @@ class BetterVRAMdAPI:
         }
         if callable(callback):
             try:
-                callback(tool_event_id)
+                callback(activity)
             except Exception:
                 logger.exception(
                     "Could not publish running Tool activity for event %s",
@@ -4534,8 +4534,8 @@ class BetterVRAMdAPI:
         self._register_tool_activity_callback(
             request_id,
             tool_call_id,
-            lambda event_id: on_event(
-                "tool_activity", {**activity, "tool_event_id": event_id}
+            lambda live_activity: on_event(
+                "tool_activity", {**activity, **live_activity}
             ),
         )
         try:
