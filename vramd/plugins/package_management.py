@@ -630,24 +630,28 @@ class PackageManagementService:
                     plugin_id, operation.get("created_at", ""), state.get("operations", [])
                 )
             if replacement_present and plan.get("data_policy", "retain") == "delete":
-                # Never apply an older generation's delete-data request to a
-                # replacement sharing the same plugin-id config/credential namespace.
-                pending_plugin_ids.append(plugin_id)
+                # The replacement shares the plugin-id configuration/credential
+                # namespace. The old generation's delete-data request can no
+                # longer be applied safely, so finalize it as superseded rather
+                # than leaving a permanent cleanup_pending blocker.
                 try:
                     self.state_store.transition_operation(
                         operation["operation_id"],
-                        "cleanup_pending",
-                        pending_work=[{
-                            "kind": "cleanup",
-                            "resource_id": "pkg_" + plugin_id.replace(".", "_").replace("-", "_"),
-                            "step_id": "manager_graph_remove_commit",
-                        }],
+                        "complete",
+                        pending_work=[],
                         outcome="package_removal_cleanup_superseded_by_reinstall",
                     )
                 except Exception:
-                    logger.exception("Could not retain superseded package removal cleanup for %s", plugin_id)
+                    pending_plugin_ids.append(plugin_id)
+                    logger.exception(
+                        "Could not finalize superseded package removal for %s",
+                        plugin_id,
+                    )
+                    continue
                 logger.warning(
-                    "Skipping old delete-data cleanup for %s because a replacement now shares its data namespace.",
+                    "Finalized old package removal for %s without deleting shared data: "
+                    "a replacement installation now owns the same plugin identity, so "
+                    "the old credential/configuration cleanup was superseded and retained.",
                     plugin_id,
                 )
                 continue
