@@ -7,6 +7,7 @@ Plugin, Integration, or Managed Service runtimes.
 from __future__ import annotations
 
 import argparse
+import http.client
 from dataclasses import asdict, is_dataclass
 import json
 from pathlib import Path
@@ -89,7 +90,7 @@ class ToolboxRuntimeStatusClient:
             else:
                 reason = f"the API returned HTTP {exc.code}"
             raise ToolboxRuntimeStatusUnavailable(reason) from exc
-        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+        except (urllib.error.URLError, http.client.HTTPException, TimeoutError, OSError) as exc:
             raise ToolboxRuntimeStatusUnavailable(
                 "the configured API endpoint is not reachable"
             ) from exc
