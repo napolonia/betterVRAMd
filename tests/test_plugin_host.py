@@ -32,6 +32,7 @@ class FakeConnection:
         self.waits = deque(waits)
         self.requests = []
         self.notifications = []
+        self.active_request_id = 7
         self.terminate_calls = 0
         self.kill_calls = 0
         self.close_calls = 0
@@ -175,6 +176,29 @@ def test_stop_uses_protocol_shutdown_before_closing():
     assert connection.terminate_calls == 0
     assert connection.kill_calls == 0
     assert connection.close_calls == 1
+
+
+def test_cancel_action_sends_correlated_json_rpc_notification():
+    connection = FakeConnection()
+    host = PluginProcessHost("example.plugin", FakeLauncher(connection))
+    host.start()
+    host._active_operation_id = "a" * 32
+
+    host.cancel_action("a" * 32)
+
+    assert connection.notifications[-1] == ("$/cancelRequest", {"id": 7})
+
+
+def test_cancel_action_rejects_stale_operation_identity():
+    connection = FakeConnection()
+    host = PluginProcessHost("example.plugin", FakeLauncher(connection))
+    host.start()
+    host._active_operation_id = "a" * 32
+
+    with pytest.raises(RuntimeError, match="no longer active"):
+        host.cancel_action("b" * 32)
+
+    assert connection.notifications == [("initialized", {})]
 
 
 def test_force_quit_kills_and_reaps_without_protocol_shutdown():
