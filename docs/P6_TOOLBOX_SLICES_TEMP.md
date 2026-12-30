@@ -441,7 +441,7 @@ The focused commands passed in the user's 2026-12-30 validation run (382 Python 
 - **Validation · 2026-12-30:** user ran `.venv/bin/python -m pytest tests/test_api_server.py` with **288 passed**, and `node --test tests/*.js` with **188 passed**. User also confirmed that Force Shutdown has the correct behaviour in the browser. C2 is complete.
 
 ### Slice C3: Use Toolbox Tools from the interactive CLI
-<badge>NOT STARTED</badge>
+<badge color="warning">IN PROGRESS</badge>
 
 C3 is deliberately split into small, independently testable tasks. It covers the interactive experience required to use Toolbox Tools from `vramd chat`; it is **not** a general port of the WebUI or a reopening of the completed P3 CLI baseline.
 
@@ -453,15 +453,22 @@ C3 is deliberately split into small, independently testable tasks. It covers the
 - Each task must add focused CLI tests; user-run full-suite and interactive-terminal acceptance are required before closing C3.
 
 #### C3.1: Tool discovery and chat availability
-<badge>NOT STARTED</badge>
+<badge color="warning">IMPLEMENTED · AWAITING USER VALIDATION</badge>
 
-- Inspect and reuse the existing live Tool inventory and conversation-scoped availability contracts.
-- Let the CLI user inspect which Tools are available and control which Tools are enabled for the active CLI chat.
-- Preserve existing global defaults and new-chat availability semantics; do not create a second source of truth for Tool eligibility.
-- Define how the non-persistent CLI chat session maps to the existing conversation-scoped availability model before implementation.
-- Test empty inventories, unavailable/not-ready Tools, default availability, explicit enable/disable, and isolation between CLI chat sessions.
+**Implementation**
+- Extracted the installed Tool inventory into BetterVRAMdAPI.list_plugin_tools(), shared by the existing HTTP endpoint and CLI adapter. It retains the existing manifest validation, global selection, per-chat override, Integration dependency review, runtime readiness, and Tool-summary preference data.
+- Added CLIToolSession in the CLI inference layer. Each vramd chat invocation creates one cli-<UUID> scope ID, without creating a ConversationDatabase row or exposing a History entry. The ID is passed to the existing ToolAvailabilityService; global Toolbox settings remain untouched.
+- Added /tools and /tools list to inspect installed Tools and their global selection, chat selection, readiness, and availability reasons. /tools enable PLUGIN/COMPONENT, /tools disable PLUGIN/COMPONENT, and /tools reset PLUGIN/COMPONENT change only this CLI session's override. Enabling remains subject to the existing global-enabled and readiness rules.
+- The API service adapter is lazy and is not started or stopped by the CLI. It reuses the application's existing availability contracts without starting an HTTP server or taking ownership of Plugin, Integration, or Service runtimes. Installed provider metadata is bootstrapped before dependency review.
+- Added ToolAvailabilityStore.clear_chat_overrides() and call it in a finally block when the CLI chat exits, including EOF and Ctrl+C. A process crash can leave an orphaned UUID-scoped override, but a later CLI session receives a different UUID and cannot inherit it.
+- Added focused tests for command parsing, inventory display, chat-only enable/disable/reset, session adapter scope isolation and cleanup, prompt-interrupt cleanup, and store cleanup isolation.
 
-**Acceptance:** a user can see the Tools that can actually be used in the current CLI chat and select availability without changing global Toolbox settings or another chat.
+**Validation pending**
+- User-run focused CLI and Tool-availability tests.
+- User-run full Python and JavaScript suites.
+- Interactive terminal acceptance for /tools, enable/disable/reset, and confirmation that global Toolbox settings and WebUI History remain unchanged.
+
+**Acceptance:** a user can see the Tools that can actually be used in the current CLI chat and select availability without changing global Toolbox settings or another chat. History remains WebUI-only.
 
 #### C3.2: Live Tool activity and result presentation
 <badge>NOT STARTED</badge>
