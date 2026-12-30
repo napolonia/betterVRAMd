@@ -2474,10 +2474,19 @@
       process_execution: false,
       environment_variables: [],
       resource_limits: {},
+      sources: {},
     };
     for (const key of ["network_access", "process_execution", "environment_variables", "resource_limits"]) {
-      if (Object.prototype.hasOwnProperty.call(globalDefaults, key)) effective[key] = globalDefaults[key];
-      if (Object.prototype.hasOwnProperty.call(pluginOverrides, key)) effective[key] = pluginOverrides[key];
+      if (Object.prototype.hasOwnProperty.call(globalDefaults, key)) {
+        effective[key] = globalDefaults[key];
+        effective.sources[key] = "global default";
+      } else {
+        effective.sources[key] = "restrictive baseline";
+      }
+      if (Object.prototype.hasOwnProperty.call(pluginOverrides, key)) {
+        effective[key] = pluginOverrides[key];
+        effective.sources[key] = "plugin override";
+      }
     }
     return effective;
   }
@@ -2645,10 +2654,14 @@
         "p",
         "muted compact toolbox-sandbox-effective",
         "Effective: network " + (effective.network_access ? "allowed" : "denied")
+          + " (" + effective.sources.network_access + ")"
           + " · child processes " + (effective.process_execution ? "allowed" : "denied")
+          + " (" + effective.sources.process_execution + ")"
           + " · environment " + (effective.environment_variables?.length
             ? effective.environment_variables.join(", ") : "none")
+          + " (" + effective.sources.environment_variables + ")"
           + " · limits " + limitDescription
+          + " (" + effective.sources.resource_limits + ")"
       ));
       list.append(details);
     }
