@@ -3323,22 +3323,42 @@ class BetterVRAMdAPI:
             # declared action schema. Invalid values fall back to the user's
             # configured Tool setting rather than reaching the MCP server.
             if argument_name in resolved:
+                candidate = resolved[argument_name]
                 argument_schema = action_properties.get(argument_name)
-                if not isinstance(argument_schema, dict):
-                    continue
-                try:
-                    validate_integration_config(
-                        {
-                            "type": "object",
-                            "properties": {argument_name: argument_schema},
-                            "required": [argument_name],
-                            "additionalProperties": False,
-                        },
-                        {argument_name: resolved[argument_name]},
+                valid = True
+                # Validate against both contracts. Older installed Tool manifests
+                # may leave model-facing fields permissive, while the corresponding
+                # application setting schema still declares the supported values.
+                for constraint in (property_schema, argument_schema):
+                    if not isinstance(constraint, dict):
+                        continue
+                    try:
+                        validate_integration_config(
+                            {
+                                "type": "object",
+                                "properties": {argument_name: constraint},
+                                "required": [argument_name],
+                                "additionalProperties": False,
+                            },
+                            {argument_name: candidate},
+                        )
+                    except ConfigSchemaError:
+                        valid = False
+                        break
+                # A language is a locale tag, not a free-form topic or language
+                # name. Keep this compatibility guard for older manifests whose
+                # action and settings schemas predate the locale pattern.
+                if valid and argument_name == "language":
+                    import re
+                    valid = (
+                        isinstance(candidate, str)
+                        and re.fullmatch(
+                            r"(all|auto|[a-z]{2,3}([_-][A-Za-z]{2,4})?)",
+                            candidate,
+                        ) is not None
                     )
+                if valid:
                     continue
-                except ConfigSchemaError:
-                    pass
 
             if value is None:
                 resolved.pop(argument_name, None)
