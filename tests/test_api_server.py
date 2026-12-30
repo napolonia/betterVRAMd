@@ -50,6 +50,7 @@ from vramd.plugins.installation_manager_state import (
     manager_graph_snapshot_digest,
 )
 from vramd.plugins.installation_manager_plans import build_uninstall_preview_plan
+from vramd.plugins.package_management import PackageManagementService
 
 
 class FakeManager:
@@ -6509,14 +6510,21 @@ def test_api_startup_defers_credential_cleanup_when_secret_service_is_unavailabl
     # A subsequent install may reuse the same plugin id while credential
     # cleanup for the old uninstall remains pending. Replaying that old
     # operation must not unregister the replacement.
+    replacement_package = tmp_path / "replacement.bvrplugin"
+    replacement_package.write_bytes(_plugin_package_bytes(version="2.0.0"))
+    installed = PackageManagementService(
+        registry=api.plugin_registry,
+        plugin_root=api.plugin_root,
+        state_store=api.installation_manager_state_store,
+    ).install_package(replacement_package)
+    assert installed["id"] == "sample.plugin"
+    assert installed["version"] == "2.0.0"
     replacement = api.plugin_root / "sample.plugin"
-    replacement.mkdir()
-    (replacement / "payload.txt").write_text("replacement package", encoding="utf-8")
-    api.plugin_registry.register_installation("sample.plugin", "2.0.0")
+    assert (replacement / "payload" / "readme.txt").read_bytes() == b"Package payload"
     with caplog.at_level("WARNING", logger="vramd.api.server"):
         api._recover_committed_plugin_removals()
     assert api.plugin_registry.get_entry("sample.plugin").plugin_version == "2.0.0"
-    assert (replacement / "payload.txt").read_text(encoding="utf-8") == "replacement package"
+    assert (replacement / "payload" / "readme.txt").read_bytes() == b"Package payload"
     assert cleanup_calls == {"config": 1, "credentials": 1}
     assert "Skipping data cleanup for removed package sample.plugin" in caplog.text
     recovered = next(
