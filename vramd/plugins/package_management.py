@@ -1,4 +1,4 @@
-"""Shared local Toolbox package installation service.
+"""Shared local Toolbox package lifecycle service.
 
 This service owns package-install planning and journaled execution for every
 application surface. HTTP handlers and the CLI are adapters only.
@@ -48,7 +48,7 @@ class PackageManagementServiceError(ValueError):
 
 
 class PackageManagementService:
-    """Perform journaled package installation without an HTTP/API process."""
+    """Perform journaled package lifecycle operations without an HTTP/API process."""
 
     def __init__(
         self,
