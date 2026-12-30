@@ -280,10 +280,10 @@ def register_commands(subparsers) -> None:
             "Inspection validates the archive, never executes package code, and never extracts files."
         ),
         epilog=(
-            "Examples:\\n"
-            "  vramd toolbox package ./packages/web-search --output ./dist/web-search.bvrplugin\\n"
-            "  vramd toolbox package build ./packages/web-search --output ./dist/web-search.bvrplugin\\n"
-            "  vramd toolbox package inspect ./dist/web-search.bvrplugin\\n"
+            "Examples:\n"
+            "  vramd toolbox package ./packages/web-search --output ./dist/web-search.bvrplugin\n"
+            "  vramd toolbox package build ./packages/web-search --output ./dist/web-search.bvrplugin\n"
+            "  vramd toolbox package inspect ./dist/web-search.bvrplugin\n"
             "Integration wheel SHA-256 digests may be omitted from source manifest wheel records; "
             "the builder calculates them from the included wheel files."
         ),
@@ -373,10 +373,10 @@ def handle_package(args: argparse.Namespace) -> int:
         overwrite=getattr(args, "force", False),
     )
     print(
-        f"Built {result.path}\\n"
-        f"  Plugin: {result.plugin_id}\\n"
-        f"  Version: {result.version}\\n"
-        f"  Files: {result.file_count}\\n"
+        f"Built {result.path}\n"
+        f"  Plugin: {result.plugin_id}\n"
+        f"  Version: {result.version}\n"
+        f"  Files: {result.file_count}\n"
         f"  Archive: {result.archive_size} bytes"
     )
     return 0
