@@ -95,6 +95,10 @@ from vramd.plugins import (
     ManagedServiceRuntime,
     LinuxBubblewrapIntegrationLauncher,
     SandboxPolicy,
+    SandboxPolicyOverrides,
+    SandboxResourceLimits,
+    SandboxPolicyStore,
+    SandboxPolicyStoreError,
     FilesystemGrant,
     FilesystemAccess,
     bootstrap_registered_provider_graph,
@@ -1128,6 +1132,7 @@ class BetterVRAMdAPI:
         self.plugin_root = default_plugin_root()
         self.installation_manager_state_store = InstallationManagerStateStore()
         self.plugin_config_store = PluginConfigStore(registry=self.plugin_registry)
+        self.plugin_sandbox_policy_store = SandboxPolicyStore()
         self.plugin_credential_store = None
         plugin_runtime_enabled = bool(getattr(self.config, "plugin_runtime_enabled", False))
         self._managed_service_launcher = None
@@ -1155,6 +1160,7 @@ class BetterVRAMdAPI:
             data_root=getattr(self.config, "plugin_data_directory", Path.home() / ".local/share/vramd/plugin-data"),
             workspace_root=getattr(self.config, "plugin_workspace_directory", Path.home() / ".local/share/vramd/plugin-workspaces"),
             cgroup_root=getattr(self.config, "plugin_cgroup_root", None),
+            policy_store=self.plugin_sandbox_policy_store,
         )
         approval_root = Path(getattr(
             self.config, "plugin_data_directory",
