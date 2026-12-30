@@ -161,7 +161,7 @@ Excluded:
 ## 4. Implementation slices
 
 ### P9.1 — Toolbox CLI foundation and read-only inventory
-<badge color="info">IN PROGRESS · USER VALIDATION PENDING</badge>
+<badge color="success">COMPLETE · USER VALIDATED</badge>
 
 - Expand `vramd toolbox` into a nested command namespace while preserving the existing `package` build command.
 - Establish a CLI service adapter over the application's existing Toolbox domain/API services. Do not start a second HTTP server, duplicate a Manager, or take ownership of Plugin/Integration/Service runtimes.
@@ -169,7 +169,7 @@ Excluded:
 - Provide consistent human-readable names, IDs where needed, status/readiness, and actionable blocker output. Keep ordinary list views concise; use `show` for detailed dependency trees.
 - Add command parsing, output, error mapping, and service-adapter tests. No mutations in this slice.
 
-**Initial implementation (user validation pending):**
+**Implementation and validation:**
 - Added read-only `manage list/show/components`, `integrations list/show`, and `settings show` commands while preserving the existing `toolbox package` build syntax.
 - Added a standalone read-only service adapter using the existing PluginRegistry/discovery, component catalog, IntegrationConfigStore, ToolAvailabilityStore, ToolSummaryPreferenceStore, and SandboxPolicyStore.
 - The adapter does not create an API server, Manager, Plugin runtime, Integration connection, or Managed Service runtime. It reads shared persistent state and displays non-secret Integration configuration only.
@@ -178,8 +178,11 @@ Excluded:
 - Live data sources: `GET /v1/plugins/runtime` for the combined package/component runtime snapshot; `GET /v1/plugins/components` for component and dependency readiness. Manage and Integration views combine this live snapshot with the existing persistent inventory/configuration stores.
 - If the API is disabled, unreachable, shutting down, or authentication fails, the CLI reports readiness/runtime as unknown with a reason. It never falls back to constructing another runtime service or inferring live state from persisted configuration.
 - Added focused CLI inventory and active-API adapter tests in `tests/test_cli_toolbox_inventory.py`.
+- User validation: `.venv/bin/python -m pytest tests/test_cli_toolbox_package.py tests/test_cli_toolbox_inventory.py` reported **11 passed**.
+- User interactively validated the commands from `.venv/bin/python -m vramd shell`: `manage list`, `manage show web.search`, `manage components`, and `integrations list`. The active API correctly reported the Web Search package as running, other listed packages as stopped, and all six component readiness entries as ready.
+- Integration list continues to show each saved instance's enabled/disabled configuration separately from its Integration component readiness. Component readiness does not imply that every saved instance is enabled or selected.
 
-**Acceptance:** the CLI can inspect installed packages, declared component dependencies, configured Integration instances, and persisted Toolbox settings without changing preferences or starting runtimes. Live runtime/readiness must be either obtained from the active application runtime through an established shared interface or explicitly shown as unknown; it must never be guessed from a second runtime service.
+**Acceptance:** complete. The CLI inspects installed packages, declared component dependencies, configured Integration instances, and persisted Toolbox settings without changing preferences or starting runtimes. Live runtime/readiness is obtained from the active application runtime through its existing API; when unavailable, it is explicitly shown as unknown. No second runtime owner is created.
 
 ### P9.2 — Package build, inspection, and Manage lifecycle
 <badge color="warning">NOT STARTED</badge>
