@@ -251,10 +251,15 @@ class SandboxPolicyStore:
             raise SandboxPolicyStoreError(
                 "policy_corrupt", "Sandbox policy file has an unsupported structure."
             )
-        _parse_overrides(value["global_defaults"])
-        for plugin_id, override in value["plugins"].items():
-            self._plugin_id(plugin_id)
-            _parse_overrides(override)
+        try:
+            _parse_overrides(value["global_defaults"])
+            for plugin_id, override in value["plugins"].items():
+                self._plugin_id(plugin_id)
+                _parse_overrides(override)
+        except SandboxPolicyStoreError as exc:
+            raise SandboxPolicyStoreError(
+                "policy_corrupt", "Sandbox policy file contains invalid policy data."
+            ) from exc
         return value
 
     def _write(self, value: dict[str, Any]) -> None:
