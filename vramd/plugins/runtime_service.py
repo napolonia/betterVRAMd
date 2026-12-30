@@ -391,6 +391,8 @@ class PluginRuntimeService:
         component_id: str,
         action_id: str,
         arguments: dict[str, Any],
+        *,
+        operation_id: str | None = None,
     ) -> dict[str, Any]:
         """Invoke a manifest-declared Tool action on an already-running plugin."""
         self._validate_plugin_id(plugin_id)
@@ -401,7 +403,18 @@ class PluginRuntimeService:
         if not isinstance(arguments, dict):
             raise PluginRuntimeServiceError("Action arguments must be a JSON object.", code="invalid_action_arguments")
         self._bounded_json_size(arguments, limit=MAX_ACTION_ARGUMENT_BYTES, label="arguments")
+        if operation_id is not None and (
+            not isinstance(operation_id, str)
+            or len(operation_id) != 32
+            or any(char not in "0123456789abcdef" for char in operation_id)
+        ):
+            raise PluginRuntimeServiceError(
+                "Invalid Tool operation identity.", code="invalid_tool_operation_id"
+            )
 
+        # Validate the installed action and capture its host under the service
+        # lock, but never hold that global lock while waiting for plugin code.
+        # Operation-level Force Quit must be able to reach the host concurrently.
         with self._lock:
             self._require_ready()
             if self._closed:
@@ -443,49 +456,102 @@ class PluginRuntimeService:
                         "Action arguments do not match the installed manifest schema.",
                         code="invalid_action_arguments",
                     ) from exc
-
-                response = host.call_action(
-                    component_id, action_id, arguments
-                )
-                self._bounded_json_size(response, limit=MAX_ACTION_RESULT_BYTES, label="result")
-                if not isinstance(response, dict) or set(response) not in (
-                    {"ok", "result"}, {"ok", "error"}
-                ) or type(response.get("ok")) is not bool:
-                    raise PluginRuntimeServiceError(
-                        "Plugin returned an invalid action response.",
-                        code="invalid_plugin_action_response",
-                    )
-                if response["ok"] is True:
-                    if set(response) != {"ok", "result"}:
-                        raise PluginRuntimeServiceError(
-                            "Plugin returned an invalid success response.",
-                            code="invalid_plugin_action_response",
-                        )
-                    return {"ok": True, "result": response["result"]}
-                error = response.get("error")
-                if (
-                    not isinstance(error, dict)
-                    or set(error) != {"code", "message"}
-                    or not isinstance(error.get("code"), str)
-                    or not re.fullmatch(r"[a-z][a-z0-9_]{0,63}", error["code"])
-                    or not isinstance(error.get("message"), str)
-                ):
-                    raise PluginRuntimeServiceError(
-                        "Plugin returned an invalid action error.",
-                        code="invalid_plugin_action_response",
-                    )
-                return {
-                    "ok": False,
-                    "error": {"code": error["code"], "message": "Plugin action failed."},
-                }
             except PluginRuntimeServiceError:
                 raise
             except Exception as exc:
-                logger.exception("Plugin %s action %s/%s failed", plugin_id, component_id, action_id)
+                logger.exception("Plugin %s action declaration validation failed", plugin_id)
                 raise PluginRuntimeServiceError(
-                    "Plugin action failed because the process or RPC connection failed.",
-                    code="plugin_action_failed",
+                    "Plugin action declaration could not be validated.",
+                    code="plugin_manifest_unavailable",
                 ) from exc
+
+        try:
+            response = host.call_action(
+                component_id, action_id, arguments, operation_id=operation_id
+            )
+            self._bounded_json_size(response, limit=MAX_ACTION_RESULT_BYTES, label="result")
+            if not isinstance(response, dict) or set(response) not in (
+                {"ok", "result"}, {"ok", "error"}
+            ) or type(response.get("ok")) is not bool:
+                raise PluginRuntimeServiceError(
+                    "Plugin returned an invalid action response.",
+                    code="invalid_plugin_action_response",
+                )
+            if response["ok"] is True:
+                if set(response) != {"ok", "result"}:
+                    raise PluginRuntimeServiceError(
+                        "Plugin returned an invalid success response.",
+                        code="invalid_plugin_action_response",
+                    )
+                return {"ok": True, "result": response["result"]}
+            error = response.get("error")
+            if (
+                not isinstance(error, dict)
+                or set(error) != {"code", "message"}
+                or not isinstance(error.get("code"), str)
+                or not re.fullmatch(r"[a-z][a-z0-9_]{0,63}", error["code"])
+                or not isinstance(error.get("message"), str)
+            ):
+                raise PluginRuntimeServiceError(
+                    "Plugin returned an invalid action response.",
+                    code="invalid_plugin_action_response",
+                )
+            return {
+                "ok": False,
+                "error": {"code": error["code"], "message": "Plugin action failed."},
+            }
+        except PluginRuntimeServiceError:
+            raise
+        except Exception as exc:
+            logger.exception("Plugin %s action %s/%s failed", plugin_id, component_id, action_id)
+            raise PluginRuntimeServiceError(
+                "Plugin action failed because the process or RPC connection failed.",
+                code="plugin_action_failed",
+            ) from exc
+
+    def force_quit(self, plugin_id: str, operation_id: str) -> dict[str, Any]:
+        """Force-quit only the process hosting the exact active Tool operation."""
+        self._validate_plugin_id(plugin_id)
+        if (
+            not isinstance(operation_id, str)
+            or len(operation_id) != 32
+            or any(char not in "0123456789abcdef" for char in operation_id)
+        ):
+            raise PluginRuntimeServiceError(
+                "Invalid Tool operation identity.", code="invalid_tool_operation_id"
+            )
+        with self._lock:
+            host = self._hosts.get(plugin_id)
+        if host is None:
+            raise PluginRuntimeServiceError(
+                "The Tool operation is no longer active.", code="tool_operation_not_active"
+            )
+        try:
+            host.force_quit(operation_id)
+        except PluginShutdownError as exc:
+            logger.exception("Plugin %s operation %s could not be force-quit", plugin_id, operation_id)
+            raise PluginRuntimeServiceError(
+                "Plugin process could not be force-quit and reaped.",
+                code="plugin_force_quit_failed",
+            ) from exc
+        except PluginHostError as exc:
+            raise PluginRuntimeServiceError(
+                str(exc), code="tool_operation_not_active"
+            ) from exc
+        if host.process_may_be_alive:
+            raise PluginRuntimeServiceError(
+                "Plugin process cleanup remains uncertain.",
+                code="plugin_force_quit_failed",
+            )
+        if self._service_stop_callback is not None:
+            try:
+                self._service_stop_callback(plugin_id)
+            except Exception as exc:
+                raise PluginRuntimeServiceError(
+                    "Plugin process stopped, but a required Service dependency could not be released.",
+                    code="plugin_service_stop_failed",
+                ) from exc
+        return {"plugin_id": plugin_id, **self._snapshot_host(host)}
 
     def stop(self, plugin_id: str) -> dict[str, Any]:
         self._validate_plugin_id(plugin_id)
