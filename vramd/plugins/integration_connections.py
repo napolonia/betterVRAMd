@@ -307,19 +307,16 @@ class IntegrationConnectionManager:
             process = self._start_process(
                 plugin_id, component_id, instance_ref, effective_config, fingerprint
             )
-            connection = IntegrationConnection(
-                process,
-                stop_process=lambda: self._stop_process(
+            connection_kwargs = {
+                "stop_process": lambda: self._stop_process(
                     plugin_id, component_id, instance_ref, fingerprint
                 ),
-                force_quit_process=(
-                    (lambda: self._force_quit_process(
-                        plugin_id, component_id, instance_ref, fingerprint
-                    ))
-                    if self._force_quit_process is not None
-                    else None
-                ),
-            )
+            }
+            if self._force_quit_process is not None:
+                connection_kwargs["force_quit_process"] = lambda: self._force_quit_process(
+                    plugin_id, component_id, instance_ref, fingerprint
+                )
+            connection = IntegrationConnection(process, **connection_kwargs)
             self._connections[key] = connection
             return connection, True
 
