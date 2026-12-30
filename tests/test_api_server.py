@@ -6438,12 +6438,16 @@ def test_api_startup_defers_credential_cleanup_when_secret_service_is_unavailabl
         tmp_path / "installation-manager.json"
     )
 
+    cleanup_calls = {"config": 0, "credentials": 0}
+
     class ConfigStore:
         def _delete_plugin_config_after_uninstall(self, _plugin_id):
+            cleanup_calls["config"] += 1
             return None
 
     class UnavailableCredentialStore:
         def _delete_plugin_credentials_after_uninstall(self, _plugin_id):
+            cleanup_calls["credentials"] += 1
             raise PluginCredentialError(
                 "secure_store_unavailable",
                 "Native Secret Service is unavailable.",
@@ -6513,6 +6517,8 @@ def test_api_startup_defers_credential_cleanup_when_secret_service_is_unavailabl
         api._recover_committed_plugin_removals()
     assert api.plugin_registry.get_entry("sample.plugin").plugin_version == "2.0.0"
     assert (replacement / "payload.txt").read_text(encoding="utf-8") == "replacement package"
+    assert cleanup_calls == {"config": 1, "credentials": 1}
+    assert "Skipping data cleanup for removed package sample.plugin" in caplog.text
     recovered = next(
         item for item in api.installation_manager_state_store.read_state()["operations"]
         if item["operation_id"] == operation["operation_id"]
