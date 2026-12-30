@@ -38,7 +38,7 @@ The current P9.1/P9.2 implementation violated the required separation: CLI inven
 - User validation: `.venv/bin/python -m pytest tests/test_package_management_service.py tests/test_cli_toolbox_inventory.py tests/test_cli_toolbox_package.py tests/test_api_server.py` → **316 passed in 292.49s** (Python 3.14.4, pytest 9.2.0).
 - P9.0.1 acceptance is complete. P9.0.2.1 has moved package update planning and execution into the shared service; CLI update remains API-backed until P9.0.3 provides standalone lifecycle guards. Uninstall extraction is next in P9.0.2.2.
 ### P9.0.2.2 — Shared uninstall transaction and dependency-graph removal
-<badge color="info">IMPLEMENTED · USER TESTS PENDING</badge>
+<badge color="success">COMPLETE · USER-VALIDATED</badge>
 
 - Added `PackageManagementService.prepare_package_removal()` to own removal preview planning, provider ownership resolution, dependency/active-reference checks, durable operation creation, and the transition to `applying`.
 - Added `PackageManagementService.commit_package_removal_graph()` to own the atomic graph-removal commit, including consumer-edge release, provider/resource cleanup decisions, retained-resource detachment, user-intent cleanup, expected graph digest validation, and quarantine path/identity journaling.
@@ -423,7 +423,7 @@ P9.2 is split so the read-only package tooling can be validated independently fr
 
 
 ### P9.0.3 — Runtime-owner contract and implementation sequence
-<badge color="info">DESIGN CHECKPOINT · IMPLEMENTATION NEXT</badge>
+<badge color="info">PROTOCOL PRIMITIVE IMPLEMENTED · OWNER NOT YET WIRED</badge>
 
 **Ownership decision:** one long-lived local Runtime Owner must own the complete process graph for a single betterVRAMd data/configuration root. API and CLI are clients of that owner; neither may construct a second independent set of Plugin, Integration, or Managed Service runtimes for the same root.
 
@@ -463,3 +463,11 @@ The source audit confirms the owner boundary must include all of the following, 
 **Latest user validation (2026-12-30):**
 - `.venv/bin/python -m pytest tests/test_package_management_service.py tests/test_api_server.py tests/test_cli_toolbox_inventory.py tests/test_cli_toolbox_package.py` → **329 passed in 261.14s** (Python 3.14.4, pytest 9.2.0).
 - This validates the shared uninstall transaction and API adapter extraction. It does not validate standalone runtime ownership or CLI update/uninstall yet.
+
+
+**Implementation checkpoint 1:**
+- Added `vramd/plugins/runtime_owner_protocol.py` with a versioned request/response envelope, four-byte length-prefixed UTF-8 JSON frames, bounded message size (1 MiB), bounded nesting depth, strict JSON value validation, exact stream reads/writes, and strict request/response envelope validation.
+- Added `tests/test_runtime_owner_protocol.py` covering framing round-trips, malformed/truncated/oversized frames, invalid JSON values, nesting limits, and request/response schema rejection.
+- Commits: `03879cd` (protocol), `31f8ed1` (strict version typing), `200fd50` (tests), `5d2ee43` (envelope validation).
+- No local tests have been run by the assistant. The user should run `.venv/bin/python -m pytest tests/test_runtime_owner_protocol.py tests/test_package_management_service.py tests/test_api_server.py` before the next implementation slice.
+- This is only the transport contract primitive. There is not yet an owner process, endpoint, capability authentication, runtime attachment, or CLI/API routing. CLI update/uninstall remain API-backed and are not standalone-ready.
