@@ -153,6 +153,12 @@ class MCPStdioClient:
         )
         return request_id
 
+    def mark_process_terminated(self) -> None:
+        """Retire the session after its owning process has been force-quit."""
+        with self._state_lock:
+            self._initialized = False
+            self._closed = True
+
     def close(self) -> None:
         """Send the MCP exit notification without owning process reaping."""
         with self._lock:
