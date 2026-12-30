@@ -170,7 +170,7 @@ for line in sys.stdin:
         print(json.dumps({"jsonrpc": "2.0", "id": message["id"],
                           "result": {"content": []}}), flush=True)
     elif method == "notifications/cancelled":
-        open(sys.argv[1], "w").write(json.dumps(message))
+        sys.stderr.write(json.dumps(message) + "\\n"); sys.stderr.flush()
 """
     import json
     import threading
