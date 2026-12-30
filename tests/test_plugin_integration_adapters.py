@@ -67,7 +67,6 @@ def test_registry_dispatches_only_through_registered_adapter_handler():
         "instance_ref": None,
         "config": {"enabled": True},
         "config_fingerprint": "1" * 64,
-        "operation_id": None,
     }]
 
 
