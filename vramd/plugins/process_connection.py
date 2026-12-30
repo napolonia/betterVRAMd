@@ -48,6 +48,7 @@ class LinuxPluginRPCConnection:
         self._request_lock = threading.Lock()
         self._state_lock = threading.Lock()
         self._next_id = 1
+        self._active_request_id: int | None = None
         self._closed = False
         self._reader_error: BaseException | None = None
         self._reader = threading.Thread(
@@ -110,6 +111,11 @@ class LinuxPluginRPCConnection:
         except Exception:
             raise
 
+    @property
+    def active_request_id(self) -> int | None:
+        with self._state_lock:
+            return self._active_request_id
+
     def request(
         self, method: str, params: dict[str, Any], *, timeout: float | None = None
     ) -> Any:
@@ -122,66 +128,69 @@ class LinuxPluginRPCConnection:
         ):
             raise ValueError("timeout must be a positive number or None.")
         # One outstanding request keeps response correlation deterministic.
-        # Action calls have no deadline: poll the child process while waiting so
-        # SIGKILL/exit is returned immediately even if a descendant inherited
-        # the stdout pipe and keeps the reader thread from seeing EOF.
+        # Notifications may still be written concurrently for cancellation.
         deadline = time.monotonic() + float(timeout) if timeout is not None else None
         with self._request_lock:
             request_id = self._next_id
             self._next_id += 1
-            self._write({
-                "jsonrpc": "2.0",
-                "id": request_id,
-                "method": method,
-                "params": params,
-            })
-            while True:
-                try:
-                    wait_interval = 0.1
-                    if deadline is not None:
-                        remaining = deadline - time.monotonic()
-                        if remaining <= 0:
+            with self._state_lock:
+                self._active_request_id = request_id
+            try:
+                self._write({
+                    "jsonrpc": "2.0",
+                    "id": request_id,
+                    "method": method,
+                    "params": params,
+                })
+                while True:
+                    try:
+                        wait_interval = 0.1
+                        if deadline is not None:
+                            remaining = deadline - time.monotonic()
+                            if remaining <= 0:
+                                raise TimeoutError(
+                                    f"Plugin RPC request {method!r} timed out."
+                                ) from None
+                            wait_interval = min(wait_interval, remaining)
+                        message = self._messages.get(timeout=wait_interval)
+                    except Empty:
+                        exit_code = self._process.poll()
+                        if exit_code is not None:
+                            raise PluginRPCError(
+                                f"Plugin process exited during RPC request with code {exit_code}."
+                            )
+                        if deadline is not None and time.monotonic() >= deadline:
                             raise TimeoutError(
                                 f"Plugin RPC request {method!r} timed out."
                             ) from None
-                        wait_interval = min(wait_interval, remaining)
-                    message = self._messages.get(timeout=wait_interval)
-                except Empty:
-                    exit_code = self._process.poll()
-                    if exit_code is not None:
-                        raise PluginRPCError(
-                            f"Plugin process exited during RPC request with code {exit_code}."
+                        continue
+                    if message is _EOF:
+                        detail = self._reader_error
+                        if detail is not None:
+                            raise PluginRPCError(f"Plugin RPC reader failed: {detail}") from detail
+                        exit_code = self._process.poll()
+                        if exit_code is None:
+                            try:
+                                exit_code = self._process.wait(timeout=0.1)
+                            except subprocess.TimeoutExpired:
+                                exit_code = None
+                        if exit_code is not None:
+                            raise PluginRPCError(
+                                f"Plugin process exited during RPC request with code {exit_code}."
+                            )
+                        raise PluginRPCError("Plugin closed its RPC output before replying.")
+                    if message.get("id") != request_id:
+                        raise PluginRPCProtocolError(
+                            "Plugin RPC response ID does not match the outstanding request."
                         )
-                    if deadline is not None and time.monotonic() >= deadline:
-                        raise TimeoutError(
-                            f"Plugin RPC request {method!r} timed out."
-                        ) from None
-                    continue
-                if message is _EOF:
-                    detail = self._reader_error
-                    if detail is not None:
-                        raise PluginRPCError(f"Plugin RPC reader failed: {detail}") from detail
-                    exit_code = self._process.poll()
-                    if exit_code is None:
-                        # EOF can reach the reader thread just before the OS
-                        # makes the child's exit status observable via poll().
-                        # Reap briefly so a just-killed child is reported as
-                        # an exit, not as an ordinary early pipe closure.
-                        try:
-                            exit_code = self._process.wait(timeout=0.1)
-                        except subprocess.TimeoutExpired:
-                            exit_code = None
-                    if exit_code is not None:
-                        raise PluginRPCError(
-                            f"Plugin process exited during RPC request with code {exit_code}."
-                        )
-                    raise PluginRPCError("Plugin closed its RPC output before replying.")
-                if message.get("id") != request_id:
-                    raise PluginRPCProtocolError("Plugin RPC response ID does not match the outstanding request.")
-                if "error" in message:
-                    error = message["error"]
-                    raise PluginRPCRemoteError(error["code"], error["message"], error.get("data"))
-                return message["result"]
+                    if "error" in message:
+                        error = message["error"]
+                        raise PluginRPCRemoteError(error["code"], error["message"], error.get("data"))
+                    return message["result"]
+            finally:
+                with self._state_lock:
+                    if self._active_request_id == request_id:
+                        self._active_request_id = None
 
     def notify(self, method: str, params: dict[str, Any] | None = None) -> None:
         if not isinstance(method, str) or not method.strip():
