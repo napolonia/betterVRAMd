@@ -1,8 +1,8 @@
 """Toolbox CLI commands.
 
 Read-only inventory commands use the same persistent stores and validated
-installation discovery as the WebUI. They deliberately do not create or start
-Plugin, Integration, or Managed Service runtimes.
+installation discovery as the WebUI. Mutating commands delegate to the active
+application API; the CLI never creates a second runtime owner.
 """
 from __future__ import annotations
 
