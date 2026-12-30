@@ -77,6 +77,17 @@ def test_policy_resolution_uses_baseline_then_global_then_plugin_override(tmp_pa
     assert effective.filesystem == baseline.filesystem
 
 
+def test_saving_empty_plugin_override_restores_inheritance(tmp_path):
+    store = SandboxPolicyStore(tmp_path / "sandbox-policy.json")
+    store.set_global_defaults(SandboxPolicyOverrides(network_access=True))
+    store.set_plugin_overrides("example.plugin", SandboxPolicyOverrides(network_access=False))
+
+    store.set_plugin_overrides("example.plugin", SandboxPolicyOverrides())
+
+    assert "example.plugin" not in store.snapshot()["plugins"]
+    assert store.resolve(SandboxPolicy(), "example.plugin").network_access is True
+
+
 def test_clearing_plugin_override_restores_inheritance(tmp_path):
     store = SandboxPolicyStore(tmp_path / "sandbox-policy.json")
     store.set_global_defaults(SandboxPolicyOverrides(network_access=True))
