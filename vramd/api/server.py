@@ -1188,12 +1188,6 @@ class BetterVRAMdAPI:
         self.plugin_registry = PluginRegistry()
         self.plugin_root = default_plugin_root()
         self.installation_manager_state_store = InstallationManagerStateStore()
-        self.package_management_service = PackageManagementService(
-            registry=self.plugin_registry,
-            plugin_root=self.plugin_root,
-            state_store=self.installation_manager_state_store,
-            python_executable=sys.executable,
-        )
         self.plugin_config_store = PluginConfigStore(registry=self.plugin_registry)
         self.plugin_sandbox_policy_store = SandboxPolicyStore()
         self.plugin_credential_store = None
@@ -10460,7 +10454,12 @@ class BetterVRAMdAPI:
                             os.fsync(handle.fileno())
                         progress = getattr(self, "_installation_progress_callback", None)
                         try:
-                            result = owner.package_management_service.install_package(
+                            result = PackageManagementService(
+                                registry=owner.plugin_registry,
+                                plugin_root=owner.plugin_root,
+                                state_store=owner.installation_manager_state_store,
+                                python_executable=sys.executable,
+                            ).install_package(
                                 temporary_path,
                                 progress_callback=progress if callable(progress) else None,
                             )
