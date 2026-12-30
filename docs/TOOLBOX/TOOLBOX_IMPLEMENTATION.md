@@ -643,7 +643,17 @@ The Linux launcher was subsequently wired into application lifecycle management 
 
 ### Acceptance boundary
 
-Passing a package, runtime, API, UI, fake-model, or protocol-adapter test proves only that boundary. The real-model native acceptance applies only to the tested llama.cpp/Qwen3-VL scenarios. The Integration subprocess and Service endpoint handoff, persistent MCP connection manager, authorized Tool dispatch, Integration instance selection/leases, and installed Web Search chat path are implemented and user-verified. Slice 06 lifecycle verification also covers provider graph planning, Service-before-Integration launch and endpoint injection, package update/uninstall, shared-provider retention and leases, recovery, and shutdown ordering through focused tests. Remaining independent gaps include the workspace-restricted Files Tool, full CLI interaction, cancellation/Force Quit, delegated cgroup acceptance, Windows sandbox, and VRAM-intensive Tool coordination.
+Passing a package, runtime, API, UI, fake-model, or protocol-adapter test proves only that boundary. The real-model native acceptance applies only to the tested llama.cpp/Qwen3-VL scenarios. The Integration subprocess and Service endpoint handoff, persistent MCP connection manager, authorized Tool dispatch, Integration instance selection/leases, installed Web Search chat path, and operation-level Cancel/Force Quit for native and MCP Tool actions are implemented and user-verified. Slice 06 lifecycle verification also covers provider graph planning, Service-before-Integration launch and endpoint injection, package update/uninstall, shared-provider retention and leases, recovery, and shutdown ordering through focused tests. Remaining independent gaps include the workspace-restricted Files Tool, full CLI interaction, component Force Shutdown, delegated cgroup acceptance, Windows sandbox, and VRAM-intensive Tool coordination.
+
+### P6 C1: Operation cancellation and Force Quit
+
+Operation-level controls are implemented for package-runtime Tool actions and MCP Integration Tool actions. The application registers active operations against durable Tool-event identity, exposes conversation/event-scoped Cancel and Force Quit endpoints, and rejects stale or mismatched controls. Cooperative cancellation is confirmed by the execution transport before the durable event becomes `cancelled`; a normal completion wins a cancellation race. Native JSON-RPC cancellation and MCP `notifications/cancelled` are delivered independently of the blocked response reader. Force Quit targets the exact operation process tree and reports success only after exit/reaping is confirmed. Managed Integration Service dependency leases are released only after confirmed process exit; uncertain cleanup retains the lease and reports failure. Durable Force Quit outcomes become `interrupted`. The WebUI exposes running-operation Cancel and confirmed Force Quit controls, with Force Quit remaining available after a Cancel request. These controls are separate from chat-generation Cancel and component/package Stop or Force Shutdown.
+
+User-accepted validation on 2026-12-30:
+- Focused operation/API Python modules: **382 passed in 263.32s**.
+- Complete Python regression suite: **3,003 passed in 1020.15s**.
+- Complete JavaScript suite: **187 passed**.
+- User live-browser acceptance covered the operation controls and escalation while component Stop waits.
 
 ### Installation Manager provider-environment acceptance
 
@@ -702,7 +712,6 @@ The plugin foundation and tested native Worker path are implemented, but the bro
 - **Initial Web Search Tool and Integration:** implemented and user-verified end to end through the installed SearXNG-backed MCP path. Its narrow application-owned automatic-approval exception must not be generalized to other actions.
 - **Workspace-restricted read-only Files Tool:** implement and verify access restricted to the betterVRAMd workspace. Broader folder selection and write/delete access are not part of this initial capability.
 - **Dependency and effective-policy explanation:** implemented and user-validated. Manage/Settings explains dependency readiness and effective Tool availability; package-runtime sandbox Settings provide persistent global defaults, per-plugin overrides, inheritance/reset, and the effective-policy precedence summary. Integration and Managed Service policies remain separate.
-- **Operation cancellation and Force Quit:** complete user-facing controls and the operation-level cancellation/cleanup contract. This is separate from plugin component/package shutdown.
 - **Component Force Shutdown:** complete the explicit dependent-operation interruption flow, confirmation, event outcomes, and cleanup/error behavior. Normal shutdown remains blocked while active-use leases exist.
 - **CLI interaction parity:** complete interactive Tool selection, approval, activity/result, cancellation, and Force Quit behavior. CLI submission and streaming through Manager are verified, but full interactive Tool parity is not.
 - **VRAM-intensive Tool coordination:** implement the application-owned Sleep → resource grant/Tool execution/release → Wake coordinator, including failure, cancellation, and same-turn continuation. VRAM-intensive Tools remain unsupported until this exists and is accepted.
