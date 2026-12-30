@@ -1421,7 +1421,7 @@ class BetterVRAMdAPI:
                 active_references=active_references,
             )
         except PackageManagementServiceError as exc:
-            if exc.code == "dependency_removal_blocked":
+            if exc.code in {"dependency_removal_blocked", "cleanup_pending"}:
                 raise PluginUninstallError(
                     exc.code, str(exc), plugin_id=plugin_id
                 ) from exc
@@ -10458,7 +10458,9 @@ class BetterVRAMdAPI:
                                 progress_callback=progress if callable(progress) else None,
                             )
                         except PackageManagementServiceError as exc:
-                            status = 409 if exc.code in {"installation_plan_blocked", "already_registered"} else (
+                            status = 409 if exc.code in {
+                                "installation_plan_blocked", "already_registered", "cleanup_pending"
+                            } else (
                                 413 if exc.code == "package_too_large" else 400
                             )
                             raise ApiRequestError(status, str(exc), exc.code) from exc
@@ -12094,7 +12096,7 @@ class BetterVRAMdAPI:
                             except PackageManagementServiceError as exc:
                                 status = 409 if exc.code in {
                                     "version_not_newer", "dependency_removal_blocked",
-                                    "installation_plan_blocked", "registry_changed",
+                                    "installation_plan_blocked", "registry_changed", "cleanup_pending",
                                 } else 400
                                 raise ApiRequestError(status, str(exc), exc.code) from exc
                             except PackageInspectionError as exc:
