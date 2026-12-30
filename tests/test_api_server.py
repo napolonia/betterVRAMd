@@ -2842,6 +2842,7 @@ def test_api_start_waits_for_an_in_progress_stop_then_restarts(monkeypatch):
     monkeypatch.setattr(api, "_bootstrap_installation_manager_graph", lambda: None)
     monkeypatch.setattr(api, "_recover_committed_plugin_removals", lambda: None)
     monkeypatch.setattr(api, "_reconcile_conversation_turns", lambda: None)
+    monkeypatch.setattr(api, "start_auto_start_tools", lambda: None)
     api.start()
     base = f"http://{api.address[0]}:{api.address[1]}"
     request_thread = threading.Thread(
