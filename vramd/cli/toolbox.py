@@ -10,6 +10,8 @@ import argparse
 from dataclasses import asdict, is_dataclass
 import json
 from pathlib import Path
+import urllib.error
+import urllib.request
 
 from vramd.core.config import load_config
 from vramd.plugins.components import ComponentRef, resolve_components
@@ -24,11 +26,88 @@ from vramd.plugins.tool_summary_preferences import ToolSummaryPreferenceStore
 from vramd.plugins.package_builder import build_package
 
 
+class ToolboxRuntimeStatusUnavailable(RuntimeError):
+    """The active application API cannot provide authoritative runtime state."""
+
+
+class ToolboxRuntimeStatusClient:
+    """Read live state from the already-running application API.
+
+    This client never creates an API, Manager, or runtime service. The API
+    process remains the sole owner of Plugin, Integration, and Service hosts.
+    """
+
+    def __init__(self, config) -> None:
+        self.config = config
+
+    def get(self, path: str):
+        if not bool(getattr(self.config, "api_enabled", False)):
+            raise ToolboxRuntimeStatusUnavailable(
+                "the HTTP API is disabled in application configuration"
+            )
+
+        host = str(getattr(self.config, "api_host", "127.0.0.1") or "127.0.0.1")
+        if host in {"0.0.0.0", ""}:
+            host = "127.0.0.1"
+        elif host == "::":
+            host = "::1"
+        authority = f"[{host}]" if ":" in host and not host.startswith("[") else host
+        port = int(getattr(self.config, "api_port", 8765))
+        url = f"http://{authority}:{port}{path}"
+
+        headers = {"Accept": "application/json"}
+        if bool(getattr(self.config, "api_authentication", False)):
+            token_path = getattr(self.config, "api_api_key_file", None)
+            if token_path is None:
+                raise ToolboxRuntimeStatusUnavailable(
+                    "API authentication is enabled but no API key file is configured"
+                )
+            try:
+                token = Path(token_path).expanduser().read_text(encoding="utf-8").strip()
+            except OSError as exc:
+                raise ToolboxRuntimeStatusUnavailable(
+                    "the configured API key file could not be read"
+                ) from exc
+            if not token:
+                raise ToolboxRuntimeStatusUnavailable(
+                    "the configured API key file is empty"
+                )
+            headers["Authorization"] = f"Bearer {token}"
+
+        request = urllib.request.Request(url, headers=headers, method="GET")
+        try:
+            with urllib.request.urlopen(request, timeout=1.5) as response:
+                payload = json.loads(response.read().decode("utf-8"))
+        except urllib.error.HTTPError as exc:
+            if exc.code == 401:
+                reason = "API authentication failed"
+            elif exc.code == 503:
+                reason = "the API is shutting down"
+            else:
+                reason = f"the API returned HTTP {exc.code}"
+            raise ToolboxRuntimeStatusUnavailable(reason) from exc
+        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            raise ToolboxRuntimeStatusUnavailable(
+                "the configured API endpoint is not reachable"
+            ) from exc
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise ToolboxRuntimeStatusUnavailable(
+                "the API returned an invalid response"
+            ) from exc
+
+        if not isinstance(payload, dict) or "data" not in payload:
+            raise ToolboxRuntimeStatusUnavailable(
+                "the API response did not contain a data payload"
+            )
+        return payload["data"]
+
+
 class ToolboxReadOnlyService:
     """Read Toolbox inventory and preferences without owning runtime processes."""
 
     def __init__(self) -> None:
         config = load_config()
+        self.runtime_status_client = ToolboxRuntimeStatusClient(config)
         self.registry = PluginRegistry()
         self.plugin_root = default_plugin_root()
         self.discovery = discover_installed_plugins(self.registry, self.plugin_root)
@@ -56,6 +135,21 @@ class ToolboxReadOnlyService:
             self.discovery,
             enabled_components=enabled,
         )
+
+    def live_data(self, path: str):
+        try:
+            return self.runtime_status_client.get(path), None
+        except ToolboxRuntimeStatusUnavailable as exc:
+            return None, str(exc)
+
+    def live_component_statuses(self):
+        data, error = self.live_data("/v1/plugins/components")
+        if not isinstance(data, list):
+            return {}, error or "the API returned an invalid component inventory"
+        return {
+            (item.get("plugin_id"), item.get("component_id")): item
+            for item in data if isinstance(item, dict)
+        }, None
 
     def plugin(self, plugin_id: str):
         return next(
@@ -273,7 +367,18 @@ def handle_manage_list(_args: argparse.Namespace) -> int:
         print("Unregistered directories:")
         for orphan in service.discovery.orphans:
             print(f"  {orphan.name} [{orphan.status}]")
-    print("Live runtime state: not queried by the standalone read-only CLI.")
+    runtime, error = service.live_data("/v1/plugins/runtime")
+    if isinstance(runtime, dict):
+        print("Live runtime state (active application API):")
+        plugins = runtime.get("plugins", {})
+        if isinstance(plugins, dict) and plugins:
+            for plugin_id, state in sorted(plugins.items()):
+                label = state.get("state", "unknown") if isinstance(state, dict) else "unknown"
+                print(f"  {plugin_id}: {label}")
+        else:
+            print("  No active Plugin runtimes reported.")
+    else:
+        print(f"Live runtime state: not queried ({error}).")
     return 0
 
 
@@ -302,7 +407,13 @@ def handle_manage_show(args: argparse.Namespace) -> int:
                         "    depends on "
                         f"{dependency.get('plugin_id', '?')}/{dependency.get('component_id', '?')}"
                     )
-    print("Live runtime state: not queried by the standalone read-only CLI.")
+    runtime, error = service.live_data(
+        f"/v1/plugins/{args.plugin_id}/runtime"
+    )
+    if isinstance(runtime, dict):
+        print(f"Live runtime: {runtime.get('state', 'unknown')}")
+    else:
+        print(f"Live runtime: not queried ({error}).")
     return 0
 
 
@@ -314,6 +425,7 @@ def handle_manage_components(args: argparse.Namespace) -> int:
     if not components:
         print("No installed components found.")
         return 0
+    live, error = service.live_component_statuses()
     for component in components:
         dependencies = ", ".join(
             f"{item.plugin_id}/{item.component_id}" for item in component.dependencies
@@ -323,7 +435,13 @@ def handle_manage_components(args: argparse.Namespace) -> int:
             f"[{component.component_type}]"
         )
         print(f"  Depends on: {dependencies}")
-    print("Live dependency readiness: not queried; Service health belongs to the active application runtime.")
+        state = live.get((component.ref.plugin_id, component.ref.component_id))
+        if state is not None:
+            readiness = state.get("status", "unknown")
+            detail = state.get("error")
+            print(f"  Readiness: {readiness}" + (f" ({detail})" if detail else ""))
+        else:
+            print(f"  Readiness: unknown ({error or 'not reported by the active API'})")
     return 0
 
 
@@ -333,6 +451,7 @@ def handle_integrations_list(args: argparse.Namespace) -> int:
     if not records:
         print("No configured Integration instances found.")
         return 0
+    live, error = service.live_component_statuses()
     for component, record in records:
         instance = record.instance
         print(
@@ -342,7 +461,13 @@ def handle_integrations_list(args: argparse.Namespace) -> int:
         )
         if not record.config_valid:
             print("  Configuration: invalid or migration required")
-    print("Live Integration/Service readiness: not queried by the standalone read-only CLI.")
+        state = live.get((component.ref.plugin_id, component.ref.component_id))
+        if state is not None:
+            readiness = state.get("status", "unknown")
+            detail = state.get("error")
+            print(f"  Readiness: {readiness}" + (f" ({detail})" if detail else ""))
+        else:
+            print(f"  Readiness: unknown ({error or 'not reported by the active API'})")
     return 0
 
 
