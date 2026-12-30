@@ -341,9 +341,12 @@ class IntegrationConnectionManager:
                     raise IntegrationConnectionError("Tool operation identity is already active.")
                 self._active_operations[operation_id] = connection
         try:
-            return connection.call_tool(
-                tool_name, arguments, operation_id=operation_id, on_started=on_started
-            )
+            call_kwargs = {}
+            if operation_id is not None:
+                call_kwargs["operation_id"] = operation_id
+            if on_started is not None:
+                call_kwargs["on_started"] = on_started
+            return connection.call_tool(tool_name, arguments, **call_kwargs)
         finally:
             if operation_id is not None:
                 with self._active_operations_lock:
