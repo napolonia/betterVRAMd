@@ -29,6 +29,7 @@ class IntegrationAdapter(Protocol):
         instance_ref: IntegrationInstanceRef | None,
         config: dict[str, Any],
         config_fingerprint: str,
+        operation_id: str | None = None,
     ) -> dict[str, Any]:
         """Invoke one application-authorized operation."""
 
@@ -105,6 +106,7 @@ class IntegrationAdapterRegistry:
         instance_ref: IntegrationInstanceRef | None,
         config: dict[str, Any],
         config_fingerprint: str,
+        operation_id: str | None = None,
     ) -> dict[str, Any]:
         registration = self.resolve(adapter_type)
         if registration.adapter is None:
@@ -119,6 +121,7 @@ class IntegrationAdapterRegistry:
             instance_ref=instance_ref,
             config=config,
             config_fingerprint=config_fingerprint,
+            operation_id=operation_id,
         )
         if not isinstance(result, dict):
             raise IntegrationAdapterError("Integration adapter returned an invalid result.")
@@ -152,6 +155,7 @@ class MCPStdioIntegrationAdapter:
             instance_ref=instance_ref,
             config=config,
             config_fingerprint=config_fingerprint,
+            operation_id=operation_id,
         )
 
 
