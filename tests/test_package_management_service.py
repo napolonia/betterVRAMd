@@ -106,6 +106,136 @@ def test_package_management_service_installs_locally_with_shared_transaction(
     assert (tmp_path / "installation_manager.json.lock").is_file()
 
 
+def _pending_remove(plugin_id: str) -> dict:
+    return {
+        "operation_id": "remove-pending",
+        "operation_type": "remove",
+        "phase": "cleanup_pending",
+        "commit_marker": True,
+        "created_at": "2026-12-30T00:00:00+00:00",
+        "plan_snapshot": {
+            "target": {"plugin_id": plugin_id},
+            "data_policy": "delete",
+        },
+        "steps": [{
+            "step_id": "manager_graph_remove_commit",
+            "status": "completed",
+            "result": {"quarantine_path": None, "quarantine_identity": None},
+        }],
+        "outcome": "package_removed_cleanup_pending",
+    }
+
+
+def test_install_retries_and_blocks_on_same_plugin_pending_cleanup(
+    tmp_path, monkeypatch
+):
+    service, package, state_store, observed = _service(tmp_path, monkeypatch)
+    state_store.read_state = lambda: {
+        "providers": [], "consumers": [], "resources": [], "user_intents": [],
+        "operations": [_pending_remove("sample.search")],
+    }
+    recovery_calls = []
+    service.recover_committed_plugin_removals = lambda: recovery_calls.append(True) or ["sample.search"]
+
+    with pytest.raises(PackageManagementServiceError, match="cleanup"):
+        service.install_package(package)
+
+    assert recovery_calls == [True]
+    assert observed["executed"] is False
+    assert state_store.created_plan is None
+
+
+def test_update_retries_and_blocks_on_same_plugin_pending_cleanup(
+    tmp_path, monkeypatch
+):
+    service, package, state_store, observed = _update_service(tmp_path, monkeypatch)
+    state = state_store.read_state()
+    state["operations"] = [_pending_remove("sample.search")]
+    state_store.read_state = lambda: state
+    recovery_calls = []
+    service.recover_committed_plugin_removals = lambda: recovery_calls.append(True) or ["sample.search"]
+
+    with pytest.raises(PackageManagementServiceError, match="cleanup"):
+        service.update_package("sample.search", package)
+
+    assert recovery_calls == [True]
+    assert observed["executed"] is False
+    assert state_store.created_plan is None
+
+
+def test_uninstall_planning_retries_and_blocks_on_same_plugin_pending_cleanup(
+    tmp_path, monkeypatch
+):
+    service, _package, state_store, _observed = _service(tmp_path, monkeypatch)
+    state_store.read_state = lambda: {
+        "providers": [], "consumers": [], "resources": [], "user_intents": [],
+        "operations": [_pending_remove("sample.search")],
+    }
+    recovery_calls = []
+    service.recover_committed_plugin_removals = lambda: recovery_calls.append(True) or ["sample.search"]
+
+    with pytest.raises(PackageManagementServiceError, match="cleanup"):
+        service.prepare_package_removal("sample.search")
+
+    assert recovery_calls == [True]
+
+
+def test_pending_delete_data_cleanup_is_retried_and_preserved_when_secret_store_unavailable(
+    tmp_path, monkeypatch
+):
+    from vramd.plugins.credentials import PluginCredentialError
+
+    state_store = _StateStore(tmp_path / "installation_manager.json")
+    operation = _pending_remove("sample.search")
+    state_store.read_state = lambda: {
+        "providers": [], "consumers": [], "resources": [], "user_intents": [],
+        "operations": [operation],
+    }
+    transitions = []
+
+    class Registry:
+        path = tmp_path / "plugin-registry.json"
+
+        def get_entry(self, _plugin_id):
+            return None
+
+    class ConfigStore:
+        def __init__(self):
+            self.deleted = []
+
+        def _delete_plugin_config_after_uninstall(self, plugin_id):
+            self.deleted.append(plugin_id)
+
+    class CredentialStore:
+        def _delete_plugin_credentials_after_uninstall(self, _plugin_id):
+            raise PluginCredentialError(
+                "secure_store_unavailable", "Native Secret Service is unavailable."
+            )
+
+    config_store = ConfigStore()
+    service = PackageManagementService(
+        registry=Registry(),
+        plugin_root=tmp_path / "plugins",
+        state_store=state_store,
+        config_store=config_store,
+        credential_store=CredentialStore(),
+    )
+    state_store.transition_operation = lambda *args, **kwargs: transitions.append((args, kwargs))
+    monkeypatch.setattr(
+        "vramd.plugins.package_management.recover_committed_uninstall",
+        lambda *_args, **_kwargs: None,
+    )
+
+    pending = service.recover_committed_plugin_removals()
+
+    assert pending == ["sample.search"]
+    assert config_store.deleted == ["sample.search"]
+    assert transitions[-1][0] == ("remove-pending", "cleanup_pending")
+    assert transitions[-1][1]["outcome"] == "package_removed_cleanup_pending"
+    with pytest.raises(PackageManagementServiceError, match="cleanup"):
+        service._ensure_no_pending_cleanup("sample.search")
+
+
 def test_package_management_service_refuses_blocked_dependency_plan(
     tmp_path, monkeypatch
 ):
