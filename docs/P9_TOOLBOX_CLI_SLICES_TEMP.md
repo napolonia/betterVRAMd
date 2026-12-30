@@ -230,7 +230,7 @@ P9.2 is split so the read-only package tooling can be validated independently fr
 **Acceptance:** CLI installation has the same plan, dependency, provider, transaction, rollback and cleanup behavior as WebUI installation, with truthful progress and terminal status.
 
 #### P9.2.3 — Manage update and uninstall
-<badge color="success">CLI TESTS USER-VALIDATED · LIVE UNINSTALL VALIDATED</badge>
+<badge color="warning">RUNTIME PREFLIGHT ADDED · TESTS PENDING</badge>
 
 - Add `manage update PLUGIN PACKAGE_FILE` through the existing API `PUT /v1/plugins/{plugin_id}/package` operation.
 - Add `manage uninstall PLUGIN [--keep-data | --delete-data]` through the existing API `DELETE /v1/plugins/{plugin_id}` operation.
@@ -247,14 +247,18 @@ P9.2 is split so the read-only package tooling can be validated independently fr
 - Uninstall defaults to retaining configuration and credentials. Interactive retain-data uninstall requires confirmation; `--delete-data` requires typing the exact Plugin ID. Non-interactive uninstall fails closed unless `--yes` is explicitly supplied. `--delete-data --yes` is therefore an explicit destructive choice.
 - Cleanup-pending output distinguishes a committed package removal from unfinished cleanup and includes the cleanup name when provided. The CLI does not implement its own dependency, lease, runtime, configuration or credential cleanup logic.
 - Added focused tests for update request construction, uninstall method/path/data policy, update confirmation/output, typed delete-data confirmation, cleanup-pending reporting, and cancellation before API invocation.
+- Added a read-only preflight against the active API's installed-package inventory and combined runtime snapshot before update/uninstall. It fails closed if the API or authoritative state is unavailable, the package is not installed, or a component-only package has no runtime entry.
+- Update now follows the WebUI gate: allowed while running (the API performs its guarded orderly stop), but blocked during starting/stopping transitions or pending cleanup. Uninstall follows the WebUI gate: only stopped packages with no pending cleanup are allowed. The API mutation guards remain authoritative against races after preflight.
 
-**User validation:**
+**Prior user validation (before runtime-preflight addition):**
 - `.venv/bin/python -m pytest tests/test_cli_toolbox_inventory.py tests/test_cli_toolbox_package.py`: **23 passed**.
 - Verified both `manage update --help` and `manage uninstall --help`, including confirmation and data-retention options.
 - Live uninstall of `mock.integration.tool` with `--delete-data`: two incorrect confirmations were cancelled; typing the exact Plugin ID committed removal and applied the `delete` data policy. A subsequent uninstall correctly reported that the Plugin was no longer registered.
 - The API reported **cleanup pending** after removal. The CLI displayed the warning and advised checking application logs/operation state before reinstalling.
 - A reinstall attempt using `dist/mock-integration-tool.bvrplugin` reached dependency resolution but was rejected because required dependencies could not currently be installed. This does not yet validate the successful reinstall path; diagnose the dependency/cleanup state before retrying. Do not repeat uninstall against this already-removed package.
 - Live update remains untested.
+
+**Current validation:** the new runtime-preflight tests have been added but are not yet user-run. The previous 23-test result predates this addition. Live update remains untested; successful reinstall remains outstanding.
 
 **Acceptance:** the update/uninstall CLI paths are covered by focused tests and uninstall has been exercised against the live API. Successful live update and a successful reinstall remain outstanding; package mutation and cleanup continue to be owned by the existing application API.
 
