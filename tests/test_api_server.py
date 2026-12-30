@@ -7745,14 +7745,21 @@ def test_conversation_delete_succeeds_when_integration_overlay_cleanup_fails(api
 
 
 
+
 def test_tool_settings_replace_invalid_model_arguments_with_configured_defaults():
+    # Older installed manifests can have permissive action schemas. The
+    # Tool-settings schema remains the source of allowed configured values.
     tool_component = {
         "config_schema": {
             "properties": {
                 "default_engines": {
+                    "type": "array",
+                    "items": {"type": "string", "enum": ["google", "bing", "duckduckgo"]},
                     "x-bettervramd-action-argument": "engines",
                 },
                 "default_language": {
+                    "type": "string",
+                    "maxLength": 16,
                     "x-bettervramd-action-argument": "language",
                 },
             }
@@ -7762,17 +7769,8 @@ def test_tool_settings_replace_invalid_model_arguments_with_configured_defaults(
         "input_schema": {
             "type": "object",
             "properties": {
-                "engines": {
-                    "type": "array",
-                    "items": {
-                        "type": "string",
-                        "enum": ["google", "bing", "duckduckgo"],
-                    },
-                },
-                "language": {
-                    "type": "string",
-                    "pattern": "^(all|auto|[a-z]{2,3}([_-][A-Za-z]{2,4})?)$",
-                },
+                "engines": {"type": "array", "items": {"type": "string"}},
+                "language": {"type": "string"},
             },
         }
     }
@@ -7803,9 +7801,13 @@ def test_tool_settings_preserve_valid_model_search_overrides():
         "config_schema": {
             "properties": {
                 "default_engines": {
+                    "type": "array",
+                    "items": {"type": "string", "enum": ["google", "bing", "duckduckgo"]},
                     "x-bettervramd-action-argument": "engines",
                 },
                 "default_language": {
+                    "type": "string",
+                    "maxLength": 16,
                     "x-bettervramd-action-argument": "language",
                 },
             }
@@ -7815,17 +7817,8 @@ def test_tool_settings_preserve_valid_model_search_overrides():
         "input_schema": {
             "type": "object",
             "properties": {
-                "engines": {
-                    "type": "array",
-                    "items": {
-                        "type": "string",
-                        "enum": ["google", "bing", "duckduckgo"],
-                    },
-                },
-                "language": {
-                    "type": "string",
-                    "pattern": "^(all|auto|[a-z]{2,3}([_-][A-Za-z]{2,4})?)$",
-                },
+                "engines": {"type": "array", "items": {"type": "string"}},
+                "language": {"type": "string"},
             },
         }
     }
