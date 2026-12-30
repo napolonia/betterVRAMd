@@ -441,19 +441,21 @@ The focused commands passed in the user's 2026-12-30 validation run (382 Python 
 - **Validation · 2026-12-30:** user ran `.venv/bin/python -m pytest tests/test_api_server.py` with **288 passed**, and `node --test tests/*.js` with **188 passed**. User also confirmed that Force Shutdown has the correct behaviour in the browser. C2 is complete.
 
 ### Slice C3: Use Toolbox Tools from the interactive CLI
-<badge color="warning">IN PROGRESS</badge>
+<badge color="warning">PAUSED · P9 PREREQUISITE</badge>
 
-C3 is deliberately split into small, independently testable tasks. It covers the interactive experience required to use Toolbox Tools from `vramd chat`; it is **not** a general port of the WebUI or a reopening of the completed P3 CLI baseline.
+C3 is deliberately split into small, independently testable tasks. It covers using Toolbox Tools from `vramd run` and `vramd chat`; it is **not** a general port of the WebUI or a reopening of the completed P3 CLI baseline. Resume C3 after P9 delivers the authoritative `vramd toolbox` administration surface, because Tool activation must reuse Toolbox's Plugin/Integration/Service relationships, configured connections, enabled state, and lifecycle services.
 
 **Shared boundaries**
 - Keep chat-history browsing, selection, and management WebUI-only. The CLI does not gain a History feature.
-- Keep C3 focused on using Tools from inference commands. Full CLI parity for WebUI Toolbox administration belongs to P9: `vramd toolbox` must cover the complete WebUI Toolbox surface, not only package building/inspection. This includes package installation and management, plugin/component settings and runtime controls, Integration connections, availability, and configuration, reusing the existing Toolbox services and persisted settings rather than introducing a parallel configuration system.
+- P9 must be completed first. Its `vramd toolbox` command is the CLI counterpart of the complete WebUI Toolbox, not only package building/inspection. Audit and expose all applicable WebUI Toolbox capabilities, including package lifecycle, Plugin/component settings and runtime controls, global Tool availability, Integration connection administration and selection, dependency readiness, and operation controls. Reuse existing Toolbox services and persisted settings; do not create a parallel configuration system.
+- After P9, selecting a Tool by its user-facing name (through `-t, --tools` or chat interaction) must start/enable the Tool and its required Plugin → Integration → Service dependency chain through Toolbox-owned lifecycle services. Users must not select or enable dependency components individually. Invocation-scoped selection must not silently rewrite global Toolbox preferences.
+- Both `vramd run` and `vramd chat` use identical `-t, --tools` aliases. Create one ephemeral Tool session per command invocation; when the option is omitted, use Toolbox defaults.
 - Preserve the P6 Manager → Scheduler → Worker ownership model and the existing application-owned Tool-operation lifecycle. Do not duplicate Worker-turn orchestration in the CLI.
 - Preserve current CLI chat behavior, normal text/thinking streaming, attachments, and Ctrl+C request cancellation.
 - Each task must add focused CLI tests; user-run full-suite and interactive-terminal acceptance are required before closing C3.
 
-#### C3.1: Tool discovery and chat availability
-<badge color="warning">REVISION REQUIRED</badge>
+#### C3.1: Tool discovery and invocation-scoped activation
+<badge color="warning">PAUSED · AFTER P9</badge>
 
 **Implementation**
 - Extracted the installed Tool inventory into BetterVRAMdAPI.list_plugin_tools(), shared by the existing HTTP endpoint and CLI adapter. It retains the existing manifest validation, global selection, per-chat override, Integration dependency review, runtime readiness, and Tool-summary preference data.
@@ -478,7 +480,7 @@ C3 is deliberately split into small, independently testable tasks. It covers the
 **Acceptance:** user can see a concise numbered list of Tools as `n. <name> : <what it is>`, select a Tool by its user-facing name, and have Toolbox resolve its required dependency chain for this invocation without changing global settings. History remains WebUI-only.
 
 #### C3.2: Live Tool activity and result presentation
-<badge color="warning">IN PROGRESS · ARCHITECTURE AUDIT</badge>
+<badge color="warning">PAUSED · AFTER P9</badge>
 
 **Invocation and session contract**
 - A CLI Tool session is ephemeral and scoped to one command invocation: one session for each `vramd chat` run and one session for each `vramd run` invocation. Do not create a WebUI History entry.
