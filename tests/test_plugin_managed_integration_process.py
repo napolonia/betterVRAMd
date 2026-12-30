@@ -31,6 +31,7 @@ class FakeProcess:
         self.stderr = io.BytesIO(diagnostics)
         self.guard = FakeThread()
         self.terminated = False
+        self.killed = False
 
     def poll(self):
         return self.returncode
@@ -45,6 +46,7 @@ class FakeProcess:
         self.returncode = 0
 
     def kill(self):
+        self.killed = True
         self.returncode = -9
 
 
@@ -109,6 +111,55 @@ def test_managed_integration_process_launches_with_service_environment_and_relea
     assert fake.stdin.closed and fake.stdout.closed and fake.stderr.closed
     assert fake.guard.joined is True
     assert host.state == ManagedIntegrationProcessState.STOPPED
+    assert released == [True]
+
+
+def test_force_quit_kills_and_reaps_before_releasing_service_dependencies(tmp_path):
+    fake = FakeProcess()
+    released = []
+    host = ManagedIntegrationProcessHost(
+        launcher=FakeLauncher(_handle(fake)),
+        launch_spec=_spec(tmp_path),
+        policy=SandboxPolicy(),
+        release_dependencies=lambda: released.append(True),
+    )
+    host.start()
+
+    assert host.force_quit() == -9
+
+    assert fake.killed is True
+    assert fake.terminated is False
+    assert fake.stdin.closed and fake.stdout.closed and fake.stderr.closed
+    assert fake.guard.joined is True
+    assert host.state == ManagedIntegrationProcessState.STOPPED
+    assert released == [True]
+
+
+def test_failed_force_quit_retains_service_dependency_until_process_exits(tmp_path):
+    class FailingKillProcess(FakeProcess):
+        def kill(self):
+            raise RuntimeError("controlled kill failure")
+
+    fake = FailingKillProcess()
+    released = []
+    host = ManagedIntegrationProcessHost(
+        launcher=FakeLauncher(_handle(fake)),
+        launch_spec=_spec(tmp_path),
+        policy=SandboxPolicy(),
+        release_dependencies=lambda: released.append(True),
+    )
+    host.start()
+
+    with pytest.raises(ManagedIntegrationProcessError, match="force-quit and reaped"):
+        host.force_quit()
+
+    assert released == []
+    assert fake.stdin.closed is False
+    assert host.state == ManagedIntegrationProcessState.FAILED
+
+    fake.returncode = 9
+    assert host.state == ManagedIntegrationProcessState.FAILED
+    assert fake.stdin.closed and fake.stdout.closed and fake.stderr.closed
     assert released == [True]
 
 
