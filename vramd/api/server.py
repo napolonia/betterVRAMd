@@ -6655,6 +6655,41 @@ class BetterVRAMdAPI:
                 )
                 continue
 
+            replacement_path = self.plugin_root / plugin_id
+            replacement_present = (
+                replacement_path.exists() or replacement_path.is_symlink()
+            )
+            if replacement_present and plan.get("data_policy", "retain") == "delete":
+                # Credential/configuration namespaces are keyed by plugin id,
+                # not by package installation generation. Once a replacement
+                # package exists, replaying the old delete-data request could
+                # erase the replacement's configuration or credentials. Keep
+                # the old cleanup journal pending rather than touching data
+                # that may now belong to the new installation.
+                try:
+                    self.installation_manager_state_store.transition_operation(
+                        operation["operation_id"],
+                        "cleanup_pending",
+                        pending_work=[{
+                            "kind": "cleanup",
+                            "resource_id": "pkg_" + plugin_id.replace(".", "_").replace("-", "_"),
+                            "step_id": "manager_graph_remove_commit",
+                        }],
+                        outcome="package_removal_cleanup_superseded_by_reinstall",
+                    )
+                except Exception:
+                    logger.exception(
+                        "Could not retain superseded package removal cleanup for %s",
+                        plugin_id,
+                    )
+                logger.warning(
+                    "Skipping data cleanup for removed package %s because a replacement "
+                    "installation now uses the same plugin identity; old credential/config "
+                    "cleanup cannot be safely separated from the replacement.",
+                    plugin_id,
+                )
+                continue
+
             cleanup_failed = False
             if plan.get("data_policy", "retain") == "delete":
                 try:
