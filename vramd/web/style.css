@@ -2325,6 +2325,15 @@ footer { max-width: 1160px; margin: 0 auto; }
   flex-wrap: wrap;
   gap: 6px;
 }
+.chat-tool-operation-controls {
+  margin-top: 10px;
+  padding-top: 9px;
+  border-top: 1px solid var(--line, rgba(148, 163, 184, .25));
+}
+.chat-tool-operation-controls .chat-tool-approval-actions {
+  align-items: center;
+}
+
 .chat-tool-approval-button {
   border: 1px solid var(--accent, #a7f36b);
   border-radius: 7px;
