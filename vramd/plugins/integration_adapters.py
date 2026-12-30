@@ -115,17 +115,19 @@ class IntegrationAdapterRegistry:
             raise IntegrationAdapterError(
                 f"Integration adapter {adapter_type!r} is registered but has no executable handler."
             )
-        result = registration.adapter.invoke(
-            plugin_id=plugin_id,
-            component_id=component_id,
-            operation=operation,
-            arguments=arguments,
-            instance_ref=instance_ref,
-            config=config,
-            config_fingerprint=config_fingerprint,
-            operation_id=operation_id,
-            on_operation_started=on_operation_started,
-        )
+        invoke_kwargs = {
+            "plugin_id": plugin_id,
+            "component_id": component_id,
+            "operation": operation,
+            "arguments": arguments,
+            "instance_ref": instance_ref,
+            "config": config,
+            "config_fingerprint": config_fingerprint,
+            "operation_id": operation_id,
+        }
+        if on_operation_started is not None:
+            invoke_kwargs["on_operation_started"] = on_operation_started
+        result = registration.adapter.invoke(**invoke_kwargs)
         if not isinstance(result, dict):
             raise IntegrationAdapterError("Integration adapter returned an invalid result.")
         return result
@@ -152,16 +154,16 @@ class MCPStdioIntegrationAdapter:
         operation_id: str | None = None,
         on_operation_started: Any = None,
     ) -> dict[str, Any]:
+        connection_kwargs = {
+            "instance_ref": instance_ref,
+            "config": config,
+            "config_fingerprint": config_fingerprint,
+            "operation_id": operation_id,
+        }
+        if on_operation_started is not None:
+            connection_kwargs["on_started"] = on_operation_started
         return self._connections.call_tool(
-            plugin_id,
-            component_id,
-            operation,
-            arguments,
-            instance_ref=instance_ref,
-            config=config,
-            config_fingerprint=config_fingerprint,
-            operation_id=operation_id,
-            on_started=on_operation_started,
+            plugin_id, component_id, operation, arguments, **connection_kwargs
         )
 
 
