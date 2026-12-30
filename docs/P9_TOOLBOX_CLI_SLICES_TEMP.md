@@ -1,0 +1,241 @@
+# P9 — Full Toolbox CLI parity slices
+
+**Branch:** `vmm-sleep-wake`  
+**Status:** AUDITED · READY FOR IMPLEMENTATION  
+**Purpose:** Make `vramd toolbox` the terminal administration interface for the existing WebUI Toolbox. P9 must be completed before resuming P6 Slice C3 Tool activation/invocation work.
+
+This is a CLI presentation layer over the existing Toolbox domain services, stores, and lifecycle owners. It must not create parallel configuration, persistence, dependency resolution, or runtime ownership.
+
+## 1. WebUI and backend audit
+
+The WebUI Toolbox has three administration areas:
+
+- **Manage:** installed package inventory, package runtime state and lifecycle, package installation/update/uninstall, component disclosure, per-Tool Auto-start, and package Force Shutdown.
+- **Settings:** global Auto-start master; per-Tool global availability, per-Tool Auto-start, any-chat authorization, Tool-result summarisation preference, and manifest-declared Tool configuration; plus global and per-plugin package-runtime sandbox policy.
+- **Integrations:** installed Integration component readiness, named connection/instance management, schema-driven non-secret configuration, enabled state, cardinality, and global Tool → Integration connection defaults.
+
+The existing API/domain surface is sufficient for these capabilities. Principal implementation locations:
+
+| Responsibility | Existing owner |
+|---|---|
+| CLI entry point and current package builder | `vramd/cli/toolbox.py` |
+| WebUI Toolbox presentation | `vramd/web/app.js`, page/navigation shells in `vramd/web/index.html` |
+| API integration/facade | `BetterVRAMdAPI` in `vramd/api/server.py` |
+| Package build/inspection | `vramd/plugins/package_builder.py`, `package.py` |
+| Package discovery/registry/lifecycle | `discovery.py`, `registry.py`, `installation.py`, `transaction.py`, `updates.py`, `uninstallation.py` |
+| Package runtime and component readiness | `runtime_service.py`, component catalogue/readiness in `components.py` and API |
+| Tool settings and availability | `tool_availability.py`, `configuration.py`, `config_schema.py`, `tool_summary_preferences.py` |
+| Integration instances, configuration, and selection | `integrations.py`, `integration_config.py`, `integration_connections.py` |
+| Package-runtime sandbox policy | `sandbox_policy.py`, `sandbox_policy_store.py` |
+| Existing regression coverage | `tests/test_toolbox_navigation.js`, `tests/test_cli_toolbox_package.py`, and the focused `tests/test_plugin_*.py` suites |
+
+### 1.1 Existing API contract inventory
+
+**Package and Manage**
+
+| Operation | Existing API |
+|---|---|
+| List registered packages and orphan directories | `GET /v1/plugins` |
+| Inspect installed package | `GET /v1/plugins/{plugin_id}` |
+| Runtime snapshot / one package runtime | `GET /v1/plugins/runtime`, `GET /v1/plugins/{plugin_id}/runtime` |
+| Component dependency/readiness catalogue | `GET /v1/plugins/components` |
+| Install package | `POST /v1/plugins/install` |
+| Update package | `PUT /v1/plugins/{plugin_id}/package` |
+| Uninstall package with retain/delete data policy | `DELETE /v1/plugins/{plugin_id}` |
+| Start / stop package runtime | `POST /v1/plugins/{plugin_id}/start`, `POST /v1/plugins/{plugin_id}/stop` |
+| Dependent-component Force Shutdown | `POST /v1/plugins/{plugin_id}/force-shutdown` |
+
+The current CLI already supports `vramd toolbox package SOURCE_DIR --output FILE [--force]`. Preserve that syntax as the package-build operation. Add local archive inspection using the existing read-only package inspector; inspection must not extract or execute package code.
+
+**Settings**
+
+| Capability | Existing API / owner |
+|---|---|
+| Read/update global Auto-start master | `GET/POST /v1/plugins/settings` |
+| Read Tool inventory and readiness | `GET /v1/plugins/tools` |
+| Global Tool availability | `POST /v1/plugins/tools/availability` with `enabled` |
+| Per-Tool Auto-start | Full plugin config through `GET/PUT /v1/plugins/{plugin_id}/config`, reserved `bettervramd_auto_start_tools` key |
+| Manifest-declared Tool settings | Same full-object plugin config API, validated against manifest `config_schema` |
+| Any-chat authorization | `POST /v1/plugins/tools/any-chat-authorization` |
+| Tool-result summarisation preference | `POST /v1/plugins/tools/summary-preference` |
+| Global/per-plugin package-runtime sandbox policy | `GET/PUT /v1/plugins/sandbox-policy`, `PUT/DELETE /v1/plugins/{plugin_id}/sandbox-policy` |
+
+Any-chat authorization is a consequential setting: it permits that Tool's actions in any chat without a separate approval prompt. The CLI must explain this effect in help and confirmation/feedback, and must preserve the existing authorization service semantics.
+
+Tool configuration is schema-driven and non-secret. Updates must preserve unrelated plugin configuration fields and use the existing validation contract. Summary preference must support restoring the manifest default, not only forcing enabled/disabled.
+
+Sandbox settings apply to package-level Tool runtimes only. They do not configure Integration or Managed Service process policies. Preserve the existing supported fields, inheritance, effective-policy reporting, and limitations; do not imply that CPU-time limits are CPU quotas or that delegated cgroup limits are enforced where they are not.
+
+**Integrations**
+
+| Capability | Existing API |
+|---|---|
+| List Integration component readiness and configured instances | `GET /v1/plugins/integrations/instances` (optional paired plugin/component filters) |
+| Create named connection/instance | `POST /v1/plugins/integrations/instances` |
+| Inspect / update / delete an instance | `GET/PUT/DELETE /v1/plugins/integrations/instances/{plugin_id}/{component_id}/{instance_id}` |
+| List global Tool → Integration defaults | `GET /v1/plugins/integrations/selections` |
+| Set / clear a global default | `POST/DELETE /v1/plugins/integrations/selections` |
+
+The API derives Integration type, schema, readiness, and cardinality from the installed manifest. Connection configuration is validated against the declared schema. Enable/disable is an instance update, not a separate lifecycle process command. Active-use leases block unsafe update/removal. Global selection accepts only eligible enabled, valid instances; automatic selection is allowed only when exactly one eligible instance exists.
+
+The existing WebUI also has **chat-specific** Integration selection and configuration overlays. Those live in Chat → Configure and are explicitly not part of global Toolbox administration. Do not expose them under P9.
+
+Credential values are not ordinary Integration configuration. The application stores opaque credential bindings and delivers secret values through the native credential channel. The current Toolbox Integrations UI does not expose a general credential CRUD surface. Do not add command-line secret arguments, print credential values/references, or invent credential subcommands as part of this parity pass.
+
+## 2. CLI command map
+
+The following is the target command structure. Names are user-facing; internal plugin/component/instance identifiers may be accepted where needed to disambiguate administrative targets, but should be shown alongside human-readable names in detailed output.
+
+```text
+vramd toolbox
+  package
+    build SOURCE_DIR --output FILE [--force]
+    inspect PACKAGE_FILE
+
+  manage
+    list
+    show PLUGIN
+    components [PLUGIN]
+    install PACKAGE_FILE
+    update PLUGIN PACKAGE_FILE
+    uninstall PLUGIN [--keep-data | --delete-data]
+    start PLUGIN
+    stop PLUGIN
+    force-shutdown PLUGIN
+
+  integrations
+    list [--plugin PLUGIN] [--component COMPONENT]
+    show PLUGIN/COMPONENT/INSTANCE
+    add PLUGIN/COMPONENT --instance INSTANCE [--config-file FILE]
+    update PLUGIN/COMPONENT/INSTANCE [--config-file FILE] [--enable | --disable]
+    enable PLUGIN/COMPONENT/INSTANCE
+    disable PLUGIN/COMPONENT/INSTANCE
+    remove PLUGIN/COMPONENT/INSTANCE
+    defaults
+      list
+      set TOOL INTEGRATION INSTANCE
+      clear TOOL INTEGRATION
+
+  settings
+    show
+    auto-start enable | disable
+    tools list
+    tools enable TOOL
+    tools disable TOOL
+    tools auto-start enable TOOL
+    tools auto-start disable TOOL
+    tools config show TOOL
+    tools config set TOOL KEY JSON_VALUE
+    tools summary enable TOOL
+    tools summary disable TOOL
+    tools summary default TOOL
+    tools any-chat-authorization enable TOOL
+    tools any-chat-authorization disable TOOL
+    sandbox show
+    sandbox global set ...
+    sandbox plugin set PLUGIN ...
+    sandbox plugin reset PLUGIN
+```
+
+This command map mirrors the WebUI groups rather than reproducing its visual layout. Before implementing mutating subcommands, define exact argument validation, confirmation behavior, JSON/config-file encoding, and human-readable output in each slice. Complex schema-driven configuration should support a JSON file or a safe interactive prompt; do not force users to encode nested configuration in shell syntax. Secret values must never be accepted as ordinary config fields or exposed in shell history.
+
+The existing CLI package-build command remains compatible. Root help should describe `toolbox` as managing and configuring installed Toolbox packages, Tools, and Integrations, not merely building packages.
+
+## 3. Explicit P9 boundaries
+
+Included:
+- All user-facing WebUI Toolbox Manage, Settings, and Integrations capabilities listed above.
+- Readiness and dependency explanations that help users understand why a Tool or connection is blocked.
+- Safe confirmations for destructive or interruptive package operations.
+- Reuse of existing persistent settings and application-owned lifecycle services.
+
+Excluded:
+- Conversation History browsing/selection/management.
+- Per-chat Tool selection, `-t, --tools` on `run`/ `chat`, and interactive Tool activation. These resume under P6 C3 after P9.
+- Per-chat Integration selections and config overlays.
+- Chat approval review, Tool activity presentation, and operation-level Cancel/Force Quit. These belong to chat interaction/C3; package/component Force Shutdown in Manage is included.
+- New credential CRUD or secret transport surfaces not present in the current WebUI Toolbox.
+- Online package catalogues, publisher verification/signing, and deferred provider distribution features.
+- VRAM-intensive Tool resource coordination.
+
+## 4. Implementation slices
+
+### P9.1 — Toolbox CLI foundation and read-only inventory
+<badge color="warning">NOT STARTED</badge>
+
+- Expand `vramd toolbox` into a nested command namespace while preserving the existing `package` build command.
+- Establish a CLI service adapter over the application's existing Toolbox domain/API services. Do not start a second HTTP server, duplicate a Manager, or take ownership of Plugin/Integration/Service runtimes.
+- Implement read-only `manage list/show/components`, `integrations list/show`, and `settings show` foundations.
+- Provide consistent human-readable names, IDs where needed, status/readiness, and actionable blocker output. Keep ordinary list views concise; use `show` for detailed dependency trees.
+- Add command parsing, output, error mapping, and service-adapter tests. No mutations in this slice.
+
+**Acceptance:** the CLI can inspect the same installed packages, runtime/readiness, Integration connections, and Toolbox settings as the WebUI without changing state or starting runtimes.
+
+### P9.2 — Package build, inspection, and Manage lifecycle
+<badge color="warning">NOT STARTED</badge>
+
+- Preserve `vramd toolbox package SOURCE_DIR --output FILE [--force]`; add read-only `package inspect PACKAGE_FILE`.
+- Implement Manage install, update, uninstall, package Start/Stop, and dependent-component Force Shutdown through the existing transaction/runtime services.
+- Preserve uninstall Keep data/Delete data choice and require explicit confirmation for destructive uninstall and Force Shutdown. Provide a deliberate non-interactive confirmation flag only where safe.
+- Surface operation progress, completion, cleanup-pending states, and errors without claiming success before the service confirms it.
+
+**Acceptance:** package operations have the same validation, transaction, runtime, lease, rollback, and cleanup behavior as WebUI operations.
+
+### P9.3 — Integration connection/instance management
+<badge color="warning">NOT STARTED</badge>
+
+- Implement Integration list/show/add/update/enable/disable/remove.
+- Use installed manifest schemas, defaults, readiness and cardinality. Support bounded JSON configuration input/file and display validation/migration issues.
+- Preserve instance identity, active-use lease protection, credential-binding preservation, and secret redaction.
+- Explain when a component is not ready while still allowing only those saved-connection operations the existing API permits.
+
+**Acceptance:** users can perform all Toolbox Integrations instance-management operations from the terminal without bypassing schema, cardinality, readiness, lease, or credential rules.
+
+### P9.4 — Global Integration defaults
+<badge color="warning">NOT STARTED</badge>
+
+- Implement listing, setting, and clearing global Tool → Integration instance defaults.
+- Display whether the effective result is an explicit global default or automatic single-eligible-instance selection.
+- Reject disabled, invalid, stale, undeclared, or ambiguous selections using the existing API/domain contract.
+- Keep per-chat overrides and overlays out of this command group.
+
+**Acceptance:** global Integration selection can be administered from CLI and is immediately reflected in the WebUI because both use the same store.
+
+### P9.5 — Tool and global Toolbox settings
+<badge color="warning">NOT STARTED</badge>
+
+- Implement the global Auto-start master.
+- Implement per-Tool global availability, per-Tool Auto-start, manifest-schema configuration, Tool-result summarisation preference (including manifest-default reset), and any-chat authorization.
+- Preserve the separation between global availability, Auto-start, per-chat selection, dependency readiness, and runtime state.
+- Clearly warn/confirm the any-chat authorization effect; never silently broaden action authorization.
+- Use read-modify-write for full plugin config objects so unrelated values and reserved host-managed fields survive.
+
+**Acceptance:** every Settings control for Tools and the Auto-start master is available in CLI with the same persistence and validation semantics as WebUI.
+
+### P9.6 — Sandbox policy administration
+<badge color="warning">NOT STARTED</badge>
+
+- Implement global sandbox defaults, per-plugin overrides, effective-policy display, and reset-to-global.
+- Preserve inheritance semantics and all supported policy fields.
+- Clearly identify that these settings affect package-level Plugin runtimes only, and state the actual enforcement limitations.
+- Apply changes through the existing policy store; changes take effect on the next package-runtime start as in WebUI.
+
+**Acceptance:** global and per-plugin sandbox settings can be inspected and changed from CLI without weakening defaults or misrepresenting enforcement.
+
+### P9.7 — Integrated parity and acceptance
+<badge color="warning">NOT STARTED</badge>
+
+- Review root and nested help, examples, output consistency, shell completion behavior where supported, non-interactive use, and error guidance.
+- Add cross-surface regression tests proving CLI changes are visible in WebUI and vice versa through shared persistence.
+- Run focused tests per slice; user-run full Python/JavaScript suites and interactive terminal acceptance are the final checkpoint.
+- Reconcile accepted behavior into permanent Toolbox implementation documentation.
+
+**Acceptance:** the user can administer every applicable WebUI Toolbox Manage, Settings, and Integrations capability through `vramd toolbox`; no duplicate configuration or lifecycle path exists. P6 C3 can then resume.
+
+## 5. Validation and workflow
+
+- Work only on `vmm-sleep-wake`; do not create a branch.
+- Use GitHub for implementation edits. The user runs local tests/builds/live validation.
+- Keep each slice bounded and update this document with implementation and user-validation evidence.
+- Do not claim tests, builds, or live behavior were run unless the user reports the results.
+- P9 implementation must not perform model loads, inference, or GPU operations.
