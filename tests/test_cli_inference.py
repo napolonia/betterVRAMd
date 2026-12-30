@@ -335,20 +335,33 @@ def test_cli_tools_command_parsing_and_inventory_formatting():
     with pytest.raises(ValueError, match="PLUGIN/COMPONENT"):
         _parse_tools_command("/tools enable invalid-reference")
 
-    rendered = _format_tool_inventory([{
-        "plugin_id": "web.search",
-        "component_id": "search",
-        "name": "Search",
-        "global_enabled": True,
-        "chat_override": False,
-        "available": False,
-        "availability_reasons": ["disabled_in_chat"],
-    }])
+    assert _format_tool_inventory([]) == "No installed Tools were found."
+
+    rendered = _format_tool_inventory([
+        {
+            "plugin_id": "web.search",
+            "component_id": "search",
+            "name": "Search",
+            "global_enabled": True,
+            "chat_override": False,
+            "available": False,
+            "availability_reasons": ["disabled_in_chat"],
+        },
+        {
+            "plugin_id": "web.fetch",
+            "component_id": "fetch",
+            "name": "Fetch",
+            "global_enabled": True,
+            "chat_override": None,
+            "available": False,
+            "availability_reasons": ["runtime_not_ready"],
+        },
+    ])
     assert "web.search/search  Search" in rendered
     assert "globally enabled" in rendered
     assert "disabled in this chat" in rendered
     assert "not currently available" in rendered
-    assert "disabled in chat" in rendered
+    assert "runtime not ready" in rendered
 
 
 def test_cli_tools_commands_are_session_scoped_and_do_not_submit_inference(
