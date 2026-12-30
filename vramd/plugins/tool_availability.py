@@ -178,6 +178,17 @@ class ToolAvailabilityStore:
                 """, (plugin_id, component_id, installation_id, conversation_id, int(active)))
         return active
 
+    def clear_chat_overrides(self, conversation_id: str) -> int:
+        """Delete every Tool availability override owned by one chat scope."""
+        if not isinstance(conversation_id, str) or not _SCOPE_ID.fullmatch(conversation_id):
+            raise ValueError("Invalid conversation id.")
+        with self._lock, closing(self._connect()) as db:
+            cursor = db.execute(
+                "DELETE FROM plugin_tool_chat_overrides WHERE conversation_id=?",
+                (conversation_id,),
+            )
+            return cursor.rowcount
+
     def effective(
         self, plugin_id: str, component_id: str, conversation_id: str,
         installation_id: str = "default",
