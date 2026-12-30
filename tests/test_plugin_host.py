@@ -203,7 +203,7 @@ def test_force_quit_fails_closed_when_process_tree_cleanup_fails():
     connection.kill = lambda: (_ for _ in ()).throw(RuntimeError("tree cleanup failed"))
 
     with pytest.raises(PluginShutdownError, match="force-quit and reaped"):
-        host.force_quit()
+        host.force_quit('a' * 32)
 
     assert host.state == PluginProcessState.FAILED
     assert host.process_may_be_alive is True
