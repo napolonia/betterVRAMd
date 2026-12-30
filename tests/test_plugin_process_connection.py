@@ -14,6 +14,8 @@ from vramd.plugins.rpc import PluginRPCError, PluginRPCProtocolError, PluginRPCR
 def test_unbounded_action_rpc_returns_when_plugin_process_is_killed():
     connection = object.__new__(LinuxPluginRPCConnection)
     connection._request_lock = threading.Lock()
+    connection._state_lock = threading.Lock()
+    connection._active_request_id = None
     connection._next_id = 1
     connection._messages = Queue()
     connection._process = type("ExitedProcess", (), {"poll": lambda self: -9})()
