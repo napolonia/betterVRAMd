@@ -29,6 +29,7 @@ from vramd.plugins.tool_availability import ToolAvailabilityStore
 from vramd.plugins.tool_summary_preferences import ToolSummaryPreferenceStore
 from vramd.plugins.package import inspect_package
 from vramd.plugins.package_builder import build_package
+from vramd.plugins.package_management import PackageManagementService
 
 
 class ToolboxRuntimeStatusUnavailable(RuntimeError):
@@ -454,20 +455,11 @@ class ToolboxReadOnlyService:
             enabled_components=enabled,
         )
 
-    def live_data(self, path: str):
-        try:
-            return self.runtime_status_client.get(path), None
-        except ToolboxRuntimeStatusUnavailable as exc:
-            return None, str(exc)
+    def live_data(self, _path: str):
+        return None, "standalone CLI inventory does not attach to a runtime owner"
 
     def live_component_statuses(self):
-        data, error = self.live_data("/v1/plugins/components")
-        if not isinstance(data, list):
-            return {}, error or "the API returned an invalid component inventory"
-        return {
-            (item.get("plugin_id"), item.get("component_id")): item
-            for item in data if isinstance(item, dict)
-        }, None
+        return {}, "component readiness is owned by the active runtime service"
 
     def plugin(self, plugin_id: str):
         return next(
@@ -621,19 +613,19 @@ def register_commands(subparsers) -> None:
     manage = commands.add_parser("manage", help="Inspect and administer installed packages.")
     manage_commands = manage.add_subparsers(dest="toolbox_manage_command")
     manage_install = manage_commands.add_parser(
-        "install", help="Install a .bvrplugin package through the active application API."
+        "install", help="Install a .bvrplugin package using the local Toolbox service."
     )
     manage_install.add_argument("package_file", type=Path, metavar="PACKAGE_FILE")
     manage_install.set_defaults(handler=handle_manage_install, requires_manager=False)
     manage_update = manage_commands.add_parser(
-        "update", help="Update an installed package through the active application API."
+        "update", help="Update an installed package."
     )
     manage_update.add_argument("plugin_id", metavar="PLUGIN")
     manage_update.add_argument("package_file", type=Path, metavar="PACKAGE_FILE")
     manage_update.add_argument("--yes", action="store_true", help="Confirm the update without an interactive prompt.")
     manage_update.set_defaults(handler=handle_manage_update, requires_manager=False)
     manage_uninstall = manage_commands.add_parser(
-        "uninstall", help="Uninstall a package through the active application API."
+        "uninstall", help="Uninstall an installed package."
     )
     manage_uninstall.add_argument("plugin_id", metavar="PLUGIN")
     uninstall_data = manage_uninstall.add_mutually_exclusive_group()
@@ -768,23 +760,15 @@ def handle_package_inspect(package_path: Path) -> int:
 
 
 def handle_manage_install(args: argparse.Namespace) -> int:
-    config = load_config()
-    client = ToolboxAPIClient(config)
-
     def report_progress(message: str) -> None:
         if not getattr(args, "quiet", False):
             print(f"Install: {message}", file=sys.stderr, flush=True)
 
-    result = client.install_package(
+    result = PackageManagementService().install_package(
         args.package_file,
         progress_callback=report_progress,
     )
-    plugin_id = result.get("id", "unknown")
-    version = result.get("version", "unknown")
-    status = result.get("status", "installed")
-    print(f"Plugin {plugin_id} v{version}: {status}.")
-    if result.get("cleanup_pending"):
-        print("Cleanup is pending; check Toolbox operation status.")
+    print(f"Plugin {result['id']} v{result['version']}: {result['status']}.")
     return 0
 
 
@@ -868,7 +852,7 @@ def handle_manage_list(_args: argparse.Namespace) -> int:
             print(f"  {orphan.name} [{orphan.status}]")
     runtime, error = service.live_data("/v1/plugins/runtime")
     if isinstance(runtime, dict):
-        print("Live runtime state (active application API):")
+        print("Live runtime state:")
         plugins = runtime.get("plugins", {})
         if isinstance(plugins, dict) and plugins:
             for plugin_id, state in sorted(plugins.items()):
