@@ -161,7 +161,7 @@ Excluded:
 ## 4. Implementation slices
 
 ### P9.1 — Toolbox CLI foundation and read-only inventory
-<badge color="warning">NOT STARTED</badge>
+<badge color="info">IN PROGRESS · USER VALIDATION PENDING</badge>
 
 - Expand `vramd toolbox` into a nested command namespace while preserving the existing `package` build command.
 - Establish a CLI service adapter over the application's existing Toolbox domain/API services. Do not start a second HTTP server, duplicate a Manager, or take ownership of Plugin/Integration/Service runtimes.
@@ -169,7 +169,14 @@ Excluded:
 - Provide consistent human-readable names, IDs where needed, status/readiness, and actionable blocker output. Keep ordinary list views concise; use `show` for detailed dependency trees.
 - Add command parsing, output, error mapping, and service-adapter tests. No mutations in this slice.
 
-**Acceptance:** the CLI can inspect the same installed packages, runtime/readiness, Integration connections, and Toolbox settings as the WebUI without changing state or starting runtimes.
+**Initial implementation (user validation pending):**
+- Added read-only `manage list/show/components`, `integrations list/show`, and `settings show` commands while preserving the existing `toolbox package` build syntax.
+- Added a standalone read-only service adapter using the existing PluginRegistry/discovery, component catalog, IntegrationConfigStore, ToolAvailabilityStore, ToolSummaryPreferenceStore, and SandboxPolicyStore.
+- The adapter does not create an API server, Manager, Plugin runtime, Integration connection, or Managed Service runtime. It reads shared persistent state and displays non-secret Integration configuration only.
+- Live Plugin/Service/Integration runtime state and runtime-derived readiness are explicitly reported as **not queried**. The WebUI API owns those live in-memory runtime hosts in its process; a standalone CLI process must not construct a second runtime owner and report its empty snapshot as the real state. A shared live-status transport/adapter remains an architectural follow-up before P9.1 can be closed.
+- Added focused CLI inventory tests in `tests/test_cli_toolbox_inventory.py`.
+
+**Acceptance:** the CLI can inspect installed packages, declared component dependencies, configured Integration instances, and persisted Toolbox settings without changing preferences or starting runtimes. Live runtime/readiness must be either obtained from the active application runtime through an established shared interface or explicitly shown as unknown; it must never be guessed from a second runtime service.
 
 ### P9.2 — Package build, inspection, and Manage lifecycle
 <badge color="warning">NOT STARTED</badge>
