@@ -30,6 +30,7 @@
 - CLI message submission and streaming through Manager are already verified. Extend the CLI interaction layer without rewriting the shared Worker-turn lifecycle.
 - Keep the P3 CLI baseline closed. This item covers using Toolbox Tools from the CLI, not general parity with every WebUI feature.
 - Chat-history browsing, selection, and management remain WebUI-only. No CLI History feature is planned.
+- Keep `/tools` in `vramd chat` limited to the active chat's Tool availability/selection. Global Tool availability/settings, installed package lifecycle, and Integration administration belong to the separate P9 CLI parity audit and should be exposed under `vramd toolbox` where supported; they are not C3 work.
 - Do not fold unrelated WebUI Toolbox administration surfaces into C3. The broader post-P3 CLI parity audit remains tracked separately as P9 in `ROADMAP.md`.
 
 ### 1.7 VRAM-intensive Tool coordination
