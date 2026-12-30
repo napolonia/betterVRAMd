@@ -7,6 +7,8 @@ import pytest
 from vramd.plugins.runtime_service import PluginRuntimeServiceError, PluginRuntimeService
 from vramd.plugins.host import PluginProcessState
 from vramd.plugins.sandbox_policy import FilesystemAccess
+from vramd.plugins.sandbox_policy import SandboxPolicyOverrides
+from vramd.plugins.sandbox_policy_store import SandboxPolicyStore
 
 
 class FakeConnection:
@@ -138,6 +140,54 @@ def test_start_builds_restrictive_policy_and_reports_only_safe_process_state(lau
     assert policy.process_execution is False
     assert policy.environment_variables == ()
     assert "plugin_package" not in str(service.snapshot())
+
+
+def test_runtime_applies_persisted_global_defaults_and_plugin_overrides(launch_context, tmp_path):
+    store = SandboxPolicyStore(tmp_path / "sandbox-policy.json")
+    store.set_global_defaults(
+        SandboxPolicyOverrides(network_access=True, process_execution=True)
+    )
+    store.set_plugin_overrides(
+        "example.plugin", SandboxPolicyOverrides(network_access=False)
+    )
+    launcher = FakeLauncher()
+    service = PluginRuntimeService(
+        enabled=True,
+        resolver=lambda plugin_id: launch_context,
+        launcher=launcher,
+        policy_store=store,
+    )
+
+    service.start("example.plugin")
+
+    _, policy = launcher.launches[0]
+    assert policy.network_access is False
+    assert policy.process_execution is True
+    assert [(grant.path, grant.access) for grant in policy.filesystem] == [
+        (launch_context.plugin_package, FilesystemAccess.READ_ONLY),
+        (launch_context.plugin_data, FilesystemAccess.READ_WRITE),
+        (launch_context.plugin_workspace, FilesystemAccess.READ_WRITE),
+    ]
+
+
+def test_runtime_policy_store_failure_blocks_launch(launch_context, tmp_path):
+    path = tmp_path / "sandbox-policy.json"
+    path.write_text("{broken", encoding="utf-8")
+    store = SandboxPolicyStore(path)
+    launcher = FakeLauncher()
+    service = PluginRuntimeService(
+        enabled=True,
+        resolver=lambda plugin_id: launch_context,
+        launcher=launcher,
+        policy_store=store,
+    )
+
+    with pytest.raises(PluginRuntimeServiceError) as error:
+        service.start("example.plugin")
+
+    assert error.value.code == "plugin_start_failed"
+    assert launcher.launches == []
+    assert service.status("example.plugin")["state"] == "stopped"
 
 
 def test_update_mutation_guard_stops_running_plugin_before_package_change(launch_context):
