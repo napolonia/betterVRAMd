@@ -211,9 +211,9 @@ The live tests identified future refinement opportunities in summary quality and
 Implementation details and reconciliation evidence:
 Maintained subsystem documentation now lives in [docs/Context/](Context/README.md): design, architecture, native ↔ Worker IPC, implementation map, and validation evidence. Superseded P8 TEMP investigation/slice documents have been retired after their relevant implementation facts were reconciled. The earlier Tool-continuation test report is retained under [Context history](Context/history/P8_6_TOOL_CONTINUATION_TEST_RESULTS.md) with an explicit historical-status warning.
 
-## Priority 9 — CLI functionality update (planned after P6)
+## Priority 9 — CLI parity for capabilities added after P3 (planned after P6)
 
-P9 is a later phase, not the next phase. P3's original CLI parity and terminal acceptance scope is already closed. P9 will review the current CLI against capabilities added since that work, including the newer WebUI/backend functionality delivered during P6 and P8, and implement the appropriate CLI updates. Its exact scope must be established by auditing current CLI commands, backend APIs, and actual WebUI capabilities; no feature list or implementation commitment is assumed yet. P6-specific CLI Tool interaction needed to complete Toolbox remains tracked under P6 and is not deferred to P9.
+P3 covered the original CLI parity baseline: model and resource management, configuration, chat/run workflows, output modes, shell interaction, and terminal acceptance. That work is complete and remains closed. P9 is the follow-up parity phase, not a reopening of P3: it audits the CLI against capabilities added after the original CLI work, with particular attention to the newer Toolbox functionality and related backend/WebUI updates delivered through P6 and P8, then implements the CLI-facing parts that are appropriate. The audit must establish the concrete scope from current CLI commands, backend APIs, and WebUI capabilities rather than assuming every WebUI feature belongs in the CLI. The P6 Toolbox-use interaction is a specific delivery item tracked in P6 Slice C3 and `TOOLBOX_NEXT_TASKS_TEMP.md` §1.6; it is not chat-history parity. Browsing or managing chat history remains WebUI-only and is explicitly outside CLI scope.
 
 ## Deferred / out of current scope
 
