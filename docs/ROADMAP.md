@@ -169,13 +169,13 @@ Implementation and acceptance evidence have been consolidated into the permanent
 - Non-MCP Integration execution: the generic `builtin` and `http.api` adapter registry choices are implemented, but bounded operation mappings and executable handlers remain deferred until a concrete Tool capability requires them. HTTP execution additionally requires explicit SSRF/network-target restrictions. Native MCP STDIO connection management, Integration instance/configuration/selection/overlay UX, authorized Tool dispatch, and the installed Web Search chat path are implemented and accepted for their tested paths.
 - Workspace-restricted read-only Files Tool.
 - Persistent global sandbox defaults and per-plugin overrides; Windows sandbox enforcement and real delegated-cgroup v2 enforcement acceptance on WSL.
-- User-facing operation cancellation, Force Quit, and dependent-component shutdown safeguards.
+- Dependent-component Force Shutdown safeguards and cleanup; operation-level Cancel and Force Quit are implemented and user-accepted in P6 Slice C1.
 - Full CLI Tool activity/approval interaction parity.
 - Application-managed VRAM resource coordination for VRAM-intensive Tools.
-- Integrated acceptance for the Files Tool, cancellation, and VRAM-intensive Tool flows.
+- Integrated acceptance for the Files Tool and VRAM-intensive Tool flows.
 - Model-specific native Tool-call compatibility remains a compatibility caveat; see [Toolbox Architecture](TOOLBOX/TOOLBOX_ARCHITECTURE.md#11-worker-owned-model-turn) and [Toolbox Implementation](TOOLBOX/TOOLBOX_IMPLEMENTATION.md#9-tests-and-acceptance-evidence).
 
-**Current sequence:** P6 is active. Integration configuration and generic adapter foundation slices A1–A6 are closed; the current active slice is B1, Dependency and effective-policy explanation. Continue in bounded implementation slices, reconcile each accepted slice into permanent Toolbox documentation, and remove completed items from the active backlog. P6-specific CLI Tool interaction parity remains part of the Toolbox backlog and must not be confused with the broader later CLI update planned as P9.
+**Current sequence:** P6 is active. Integration configuration and generic adapter foundation slices A1–A6, dependency/effective-policy slices B1–B2, and operation-control Slice C1 are closed and user-accepted. The next ordered slice is C2, Dependent-component Force Shutdown. C3 covers interactive CLI Tool use. Continue in bounded implementation slices, reconcile each accepted slice into permanent Toolbox documentation, and remove completed items from the active backlog. P6-specific CLI Tool interaction parity remains part of the Toolbox backlog and must not be confused with the broader later CLI update planned as P9.
 
 ## Priority 7 — Library document capabilities
 
