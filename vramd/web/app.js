@@ -2638,8 +2638,8 @@
       const limitDescription = [
         limits.open_files ? "open files " + limits.open_files : null,
         limits.cpu_seconds ? "CPU time " + limits.cpu_seconds + "s" : null,
-        limits.memory_bytes ? "memory " + Math.round(limits.memory_bytes / (1024 * 1024)) + " MiB" : null,
-        limits.process_count ? "process count " + limits.process_count : null,
+        limits.memory_bytes ? "memory " + Math.round(limits.memory_bytes / (1024 * 1024)) + " MiB (requires delegated cgroup v2)" : null,
+        limits.process_count ? "process count " + limits.process_count + " (requires delegated cgroup v2)" : null,
       ].filter(Boolean).join(", ") || "no configured limits";
       details.append(toolboxElement(
         "p",
