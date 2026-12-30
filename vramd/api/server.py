@@ -3480,6 +3480,10 @@ class BetterVRAMdAPI:
                 or active.get("plugin_id") != event.get("plugin_id")
                 or active.get("component_id") != event.get("component_id")
                 or active.get("action_id") != event.get("action_id")
+                or active.get("request_id") != (
+                    str(event.get("request_id")) if event.get("request_id") is not None else None
+                )
+                or active.get("tool_call_id") != event.get("tool_call_id")
                 or not callable(active.get("force_quit"))
             ):
                 raise ActionAuthorizationError(
