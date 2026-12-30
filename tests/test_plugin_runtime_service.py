@@ -6,8 +6,7 @@ import pytest
 
 from vramd.plugins.runtime_service import PluginRuntimeServiceError, PluginRuntimeService
 from vramd.plugins.host import PluginProcessState
-from vramd.plugins.sandbox_policy import FilesystemAccess
-from vramd.plugins.sandbox_policy import SandboxPolicyOverrides
+from vramd.plugins.sandbox_policy import FilesystemAccess, SandboxPolicyOverrides
 from vramd.plugins.sandbox_policy_store import SandboxPolicyStore
 
 
