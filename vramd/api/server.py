@@ -2745,103 +2745,118 @@ class BetterVRAMdAPI:
 
         lock = getattr(self, "_tool_operations_lock", None)
         if lock is None:
-            active_snapshot = {}
-        else:
-            with lock:
-                active_snapshot = {
-                    operation_id: dict(active)
-                    for operation_id, active in self._active_tool_operations.items()
-                    if ComponentRef(active.get("plugin_id", ""), active.get("component_id", "")) in affected
-                }
-                all_active = {
-                    operation_id: dict(active)
-                    for operation_id, active in self._active_tool_operations.items()
-                }
+            self._tool_operations_lock = threading.RLock()
+            self._active_tool_operations = {}
+            self._force_quit_requested_tool_events = set()
+            self._cancel_requested_tool_events = set()
+            lock = self._tool_operations_lock
+        with lock:
+            barriers = getattr(self, "_force_shutdown_components", None)
+            if not isinstance(barriers, set):
+                barriers = set()
+                self._force_shutdown_components = barriers
+            overlap = barriers.intersection(affected)
+            if overlap:
+                raise RuntimeError("A Force Shutdown is already in progress for a dependent component.")
+            barriers.update(affected)
+            active_snapshot = {
+                operation_id: dict(active)
+                for operation_id, active in self._active_tool_operations.items()
+                if ComponentRef(active.get("plugin_id", ""), active.get("component_id", "")) in affected
+            }
+            all_active = {
+                operation_id: dict(active)
+                for operation_id, active in self._active_tool_operations.items()
+            }
 
-        affected_ids = set(active_snapshot)
-        for operation_id, active in active_snapshot.items():
-            if not callable(active.get("force_quit")):
-                raise RuntimeError(
-                    f"Dependent Tool operation {operation_id} cannot be force-quit safely."
-                )
-            if active.get("process_scope") == "plugin":
-                unrelated = [
-                    other_id for other_id, other in all_active.items()
-                    if other.get("plugin_id") == active.get("plugin_id")
-                    and other_id not in affected_ids
-                    and other.get("process_scope") == "plugin"
-                ]
-                if unrelated:
+        try:
+                affected_ids = set(active_snapshot)
+            for operation_id, active in active_snapshot.items():
+                if not callable(active.get("force_quit")):
                     raise RuntimeError(
-                        "Force Shutdown would interrupt unrelated active Tool operations "
-                        f"in shared package runtime {active.get('plugin_id')}: "
-                        + ", ".join(sorted(unrelated))
+                        f"Dependent Tool operation {operation_id} cannot be force-quit safely."
+                    )
+                if active.get("process_scope") == "plugin":
+                    unrelated = [
+                        other_id for other_id, other in all_active.items()
+                        if other.get("plugin_id") == active.get("plugin_id")
+                        and other_id not in affected_ids
+                        and other.get("process_scope") == "plugin"
+                    ]
+                    if unrelated:
+                        raise RuntimeError(
+                            "Force Shutdown would interrupt unrelated active Tool operations "
+                            f"in shared package runtime {active.get('plugin_id')}: "
+                            + ", ".join(sorted(unrelated))
+                        )
+
+            interrupted: list[str] = []
+            deadline = time.monotonic() + 15.0
+            for operation_id, active in active_snapshot.items():
+                ready = active.get("ready")
+                completed = active.get("completed")
+                if not isinstance(ready, threading.Event) or not isinstance(completed, threading.Event):
+                    raise RuntimeError(
+                        f"Dependent Tool operation {operation_id} has no lifecycle signals; cleanup is uncertain."
+                    )
+                remaining = max(0.0, deadline - time.monotonic())
+                if not ready.wait(timeout=remaining):
+                    raise RuntimeError(
+                        f"Dependent Tool operation {operation_id} did not reach dispatch or completion; shutdown was not continued."
+                    )
+                if completed.is_set():
+                    continue
+                try:
+                    self.force_quit_plugin_action(
+                        active.get("conversation_id", ""), operation_id
+                    )
+                    interrupted.append(operation_id)
+                except ActionAuthorizationError as exc:
+                    if exc.code == "tool_operation_force_quit_pending":
+                        interrupted.append(operation_id)
+                    elif exc.code == "tool_operation_not_active":
+                        if isinstance(completed, threading.Event) and completed.is_set():
+                            continue
+                        raise RuntimeError(
+                            f"Dependent Tool operation {operation_id} changed during Force Shutdown."
+                        ) from exc
+                    else:
+                        raise RuntimeError(
+                            f"Dependent Tool operation {operation_id} could not be interrupted: {exc}"
+                        ) from exc
+
+            for operation_id, active in active_snapshot.items():
+                completed = active.get("completed")
+                if not isinstance(completed, threading.Event):
+                    raise RuntimeError(
+                        f"Dependent Tool operation {operation_id} has no completion signal; cleanup is uncertain."
+                    )
+                remaining = max(0.0, deadline - time.monotonic())
+                if not completed.wait(timeout=remaining):
+                    raise RuntimeError(
+                        f"Dependent Tool operation {operation_id} did not finish cleanup; shutdown was not continued."
                     )
 
-        interrupted: list[str] = []
-        deadline = time.monotonic() + 15.0
-        for operation_id, active in active_snapshot.items():
-            ready = active.get("ready")
-            completed = active.get("completed")
-            if not isinstance(ready, threading.Event) or not isinstance(completed, threading.Event):
-                raise RuntimeError(
-                    f"Dependent Tool operation {operation_id} has no lifecycle signals; cleanup is uncertain."
+            stopped_dependents: list[str] = []
+            for ref in sorted(affected - targets):
+                resolution = catalog.get(ref)
+                if resolution is None or resolution.component.component_type != "integration":
+                    continue
+                self.integration_connections.stop(ref.plugin_id, ref.component_id)
+                self.stop_integration_service_dependencies(ref.plugin_id, ref.component_id)
+                getattr(self, "_component_service_consumers_started", set()).discard(
+                    (ref.plugin_id, ref.component_id)
                 )
-            remaining = max(0.0, deadline - time.monotonic())
-            if not ready.wait(timeout=remaining):
-                raise RuntimeError(
-                    f"Dependent Tool operation {operation_id} did not reach dispatch or completion; shutdown was not continued."
-                )
-            if completed.is_set():
-                continue
-            try:
-                self.force_quit_plugin_action(
-                    active.get("conversation_id", ""), operation_id
-                )
-                interrupted.append(operation_id)
-            except ActionAuthorizationError as exc:
-                if exc.code == "tool_operation_force_quit_pending":
-                    interrupted.append(operation_id)
-                elif exc.code == "tool_operation_not_active":
-                    if isinstance(completed, threading.Event) and completed.is_set():
-                        continue
-                    raise RuntimeError(
-                        f"Dependent Tool operation {operation_id} changed during Force Shutdown."
-                    ) from exc
-                else:
-                    raise RuntimeError(
-                        f"Dependent Tool operation {operation_id} could not be interrupted: {exc}"
-                    ) from exc
+                stopped_dependents.append(f"{ref.plugin_id}/{ref.component_id}")
 
-        for operation_id, active in active_snapshot.items():
-            completed = active.get("completed")
-            if not isinstance(completed, threading.Event):
-                raise RuntimeError(
-                    f"Dependent Tool operation {operation_id} has no completion signal; cleanup is uncertain."
-                )
-            remaining = max(0.0, deadline - time.monotonic())
-            if not completed.wait(timeout=remaining):
-                raise RuntimeError(
-                    f"Dependent Tool operation {operation_id} did not finish cleanup; shutdown was not continued."
-                )
-
-        stopped_dependents: list[str] = []
-        for ref in sorted(affected - targets):
-            resolution = catalog.get(ref)
-            if resolution is None or resolution.component.component_type != "integration":
-                continue
-            self.integration_connections.stop(ref.plugin_id, ref.component_id)
-            self.stop_integration_service_dependencies(ref.plugin_id, ref.component_id)
-            getattr(self, "_component_service_consumers_started", set()).discard(
-                (ref.plugin_id, ref.component_id)
-            )
-            stopped_dependents.append(f"{ref.plugin_id}/{ref.component_id}")
-
-        result = self.stop_plugin_components(plugin_id)
-        result["force_shutdown"] = True
-        result["interrupted_operations"] = interrupted
-        result["stopped_dependent_integrations"] = stopped_dependents
-        return result
+            result = self.stop_plugin_components(plugin_id)
+            result["force_shutdown"] = True
+            result["interrupted_operations"] = interrupted
+            result["stopped_dependent_integrations"] = stopped_dependents
+            return result
+        finally:
+            with lock:
+                getattr(self, "_force_shutdown_components", set()).difference_update(affected)
 
     def stop_plugin_components(self, plugin_id: str) -> dict[str, Any]:
         """Stop the executable runtimes owned by a component package."""
@@ -3602,6 +3617,11 @@ class BetterVRAMdAPI:
             self._cancel_requested_tool_events = set()
             self._force_quit_requested_tool_events = set()
         with lock:
+            if ComponentRef(plugin_id, component_id) in getattr(self, "_force_shutdown_components", set()):
+                raise ActionAuthorizationError(
+                    "This Tool component is being force-shut down.",
+                    code="component_force_shutdown_in_progress",
+                )
             if operation_id in self._active_tool_operations:
                 raise ActionAuthorizationError(
                     "Tool operation identity is already active.",
