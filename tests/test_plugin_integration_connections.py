@@ -273,3 +273,34 @@ def test_connection_manager_keeps_instances_and_configurations_concurrently():
     assert processes[(secondary.instance_id, starts[1][0][1])].poll() is None
     manager.stop("web.search", "searxng-mcp")
     assert all(process.poll() == 0 for process in processes.values())
+
+
+def test_manager_routes_cancel_to_exact_active_operation():
+    processes = []
+
+    def start(_plugin_id, _component_id, _instance_ref, _config, _fingerprint):
+        process = spawn_bubblewrap_integration((sys.executable, "-u", "-c", _SERVER))
+        processes.append(process)
+        return process
+
+    def stop(_plugin_id, _component_id, _instance_ref, _fingerprint):
+        process = processes[-1]
+        if process.poll() is None:
+            process.wait(timeout=2)
+        process.close()
+
+    manager = IntegrationConnectionManager(start_process=start, stop_process=stop)
+    connection = manager.connect("web.search", "searxng-mcp")
+    connection.client.call_tool = lambda *args, **kwargs: {"content": []}
+    operation_id = "b" * 32
+    with manager._lock:
+        manager._active_operations[operation_id] = connection
+    connection._active_operation_id = operation_id
+    connection.client.cancel_request = lambda supplied: (
+        17 if supplied == operation_id else (_ for _ in ()).throw(AssertionError())
+    )
+
+    assert manager.cancel_tool(operation_id) == 17
+    with manager._lock:
+        manager._active_operations.pop(operation_id, None)
+    manager.stop("web.search", "searxng-mcp")
