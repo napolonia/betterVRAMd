@@ -20,11 +20,12 @@ from .installation_manager_api import (
 from .installation_manager_plans import build_uninstall_preview_plan
 from .installation_manager_resolver import ProviderResolutionError, compare_versions
 from .installation_manager_execution import (
+    InstallationExecutionError,
     execute_package_install_operation,
     execute_package_update_operation,
     recover_installation_manager_operations,
 )
-from .installation_manager_errors import InstallationExecutionError, InstallationPlanError
+from .installation_manager_plans import InstallationPlanError
 from .installation_manager_state import InstallationManagerStateError
 from .service_archive_environment import ServiceArchiveEnvironmentManager
 from .installation_manager_lock import installation_manager_operation_lock
