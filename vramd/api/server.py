@@ -12078,74 +12078,34 @@ class BetterVRAMdAPI:
                                     except ProviderResolutionError as exc:
                                         raise ApiRequestError(400, str(exc), exc.code) from exc
 
-                                    discovery = discover_installed_plugins(
-                                        owner.plugin_registry, owner.plugin_root
-                                    )
-                                    installed_manifests = [
-                                        (item.entry.plugin_id, item.manifest, item.status)
-                                        for item in discovery.plugins
-                                        if item.status == "installed" and isinstance(item.manifest, dict)
-                                    ]
                                     expected_state_path = owner.plugin_registry.path.parent / "installation_manager.json"
                                     if owner.installation_manager_state_store.path != expected_state_path:
                                         owner.installation_manager_state_store = InstallationManagerStateStore(
                                             expected_state_path
                                         )
-                                    state_store = owner.installation_manager_state_store
-                                    state_snapshot = state_store.read_state()
-                                    graph_snapshot = {
-                                        key: state_snapshot[key]
-                                        for key in ("providers", "consumers", "resources", "user_intents")
-                                    }
                                     active_references = (
                                         owner.managed_service_runtime.active_references()
                                         if owner.managed_service_runtime is not None else []
                                     )
-                                    removal_plan = build_uninstall_preview_plan(
-                                        package_id=plugin_id,
-                                        state_snapshot=graph_snapshot,
-                                        active_references=active_references,
-                                        provider_ownership=owner._provider_ownership_snapshot(
-                                            state_snapshot, target_plugin_id=plugin_id
-                                        ),
-                                    )
-                                    if not removal_plan["executable"]:
-                                        codes = ", ".join(
-                                            item["code"] for item in removal_plan["blocking_issues"]
-                                        )
-                                        raise ApiRequestError(
-                                            409,
-                                            f"Package update is blocked by dependency ownership or active use: {codes}",
-                                            "dependency_removal_blocked",
-                                        )
-                                    plan = build_inspected_package_update_plan(
-                                        package_path=temporary_path,
-                                        package_manifest=package_manifest,
-                                        package_sha256=hashlib.sha256(package_bytes).hexdigest(),
-                                        installed_manifests=installed_manifests,
-                                        state_snapshot=graph_snapshot,
-                                        removal_plan=removal_plan,
-                                    )
-                                    if not plan["executable"]:
-                                        raise ApiRequestError(
-                                            409,
-                                            "The replacement package has dependencies that cannot currently be installed.",
-                                            "installation_plan_blocked",
-                                        )
-                                    state_store.create_operation_from_plan(plan)
-                                    transaction_result = execute_package_update_operation(
-                                        state_store,
-                                        plan,
-                                        temporary_path,
-                                        owner.plugin_registry,
-                                        PythonProviderEnvironmentManager(interpreter=sys.executable),
-                                        managed_root=owner.plugin_root,
+                                    result = PackageManagementService(
+                                        registry=owner.plugin_registry,
+                                        plugin_root=owner.plugin_root,
+                                        state_store=owner.installation_manager_state_store,
+                                        python_executable=sys.executable,
                                         artifact_cache=PythonArtifactCache(),
-                                        service_archive_manager=ServiceArchiveEnvironmentManager(),
+                                    ).update_package(
+                                        plugin_id,
+                                        temporary_path,
+                                        active_references=active_references,
                                     )
-                                    result = transaction_result["registry_entry"]
                             except ApiRequestError:
                                 raise
+                            except PackageManagementServiceError as exc:
+                                status = 409 if exc.code in {
+                                    "version_not_newer", "dependency_removal_blocked",
+                                    "installation_plan_blocked", "registry_changed",
+                                } else 400
+                                raise ApiRequestError(status, str(exc), exc.code) from exc
                             except PackageInspectionError as exc:
                                 raise ApiRequestError(400, str(exc), f"package_{exc.code}") from exc
                             except ProviderResolutionError as exc:
