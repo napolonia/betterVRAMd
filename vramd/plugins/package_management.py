@@ -15,17 +15,24 @@ from .discovery import discover_installed_plugins
 from .installation_manager_api import (
     bootstrap_registered_provider_graph,
     build_inspected_package_install_plan,
+    build_inspected_package_update_plan,
 )
+from .installation_manager_plans import build_uninstall_preview_plan
+from .installation_manager_resolver import ProviderResolutionError, compare_versions
 from .installation_manager_execution import (
     execute_package_install_operation,
+    execute_package_update_operation,
     recover_installation_manager_operations,
 )
+from .installation_manager_errors import InstallationExecutionError, InstallationPlanError
+from .installation_manager_state import InstallationManagerStateError
+from .service_archive_environment import ServiceArchiveEnvironmentManager
 from .installation_manager_lock import installation_manager_operation_lock
 from .installation_manager_state import InstallationManagerStateStore
-from .package import inspect_package
+from .package import PackageInspectionError, inspect_package
 from .python_artifact_cache import PythonArtifactCache
 from .python_provider_environment import PythonProviderEnvironmentManager
-from .registry import PluginRegistry
+from .registry import PluginRegistry, PluginRegistryError
 from .installation import default_plugin_root
 
 
@@ -143,6 +150,199 @@ class PackageManagementService:
                 "installed_at": entry.installed_at,
                 "status": "installed",
             }
+
+    def update_package(
+        self,
+        plugin_id: str,
+        package_path: str | os.PathLike[str],
+        *,
+        active_references: list[dict] | None = None,
+    ):
+        """Plan and execute a package update using the shared journaled manager."""
+        source = Path(package_path).expanduser()
+        try:
+            info = source.lstat()
+            if not source.is_file() or source.is_symlink():
+                raise PackageManagementServiceError(
+                    "invalid_package_source",
+                    "Plugin package source must be a regular, non-linked file.",
+                )
+            if info.st_size < 1:
+                raise PackageManagementServiceError(
+                    "empty_package", "Plugin package file is empty."
+                )
+            if info.st_size > MAX_PLUGIN_PACKAGE_BYTES:
+                raise PackageManagementServiceError(
+                    "package_too_large", "Plugin package exceeds the 16 MiB upload limit."
+                )
+            package_bytes = source.read_bytes()
+        except PackageManagementServiceError:
+            raise
+        except OSError as exc:
+            raise PackageManagementServiceError(
+                "package_source_unavailable",
+                f"Unable to read plugin package file '{source}': {exc}",
+            ) from exc
+        if len(package_bytes) != info.st_size:
+            raise PackageManagementServiceError(
+                "package_source_changed",
+                "Plugin package changed while it was being read.",
+            )
+        package_digest = hashlib.sha256(package_bytes).hexdigest()
+
+        with installation_manager_operation_lock(self.state_store.path):
+            self._recover_and_bootstrap()
+            initial_entry = self.registry.get_entry(plugin_id)
+            if initial_entry is None:
+                raise PluginRegistryError(
+                    "not_registered", "Plugin is not registered as installed."
+                )
+            inspection = inspect_package(source)
+            package_plugin = inspection.manifest.get("plugin", {})
+            if package_plugin.get("id") != plugin_id:
+                raise PackageManagementServiceError(
+                    "plugin_id_mismatch",
+                    "Update package plugin id does not match the requested plugin.",
+                )
+            try:
+                if compare_versions(package_plugin.get("version"), initial_entry.plugin_version) <= 0:
+                    raise PackageManagementServiceError(
+                        "version_not_newer",
+                        "Update package version must be strictly newer than the installed version.",
+                    )
+            except ProviderResolutionError:
+                raise
+
+            discovery = discover_installed_plugins(self.registry, self.plugin_root)
+            installed_manifests = [
+                (item.entry.plugin_id, item.manifest, item.status)
+                for item in discovery.plugins
+                if item.status == "installed" and isinstance(item.manifest, dict)
+            ]
+            state = self.state_store.read_state()
+            graph_snapshot = {
+                key: state[key]
+                for key in ("providers", "consumers", "resources", "user_intents")
+            }
+            removal_plan = build_uninstall_preview_plan(
+                package_id=plugin_id,
+                state_snapshot=graph_snapshot,
+                active_references=active_references or [],
+                provider_ownership=self._provider_ownership_snapshot(
+                    state, target_plugin_id=plugin_id
+                ),
+            )
+            if not removal_plan.get("executable"):
+                codes = ", ".join(
+                    item["code"] for item in removal_plan.get("blocking_issues", [])
+                )
+                raise PackageManagementServiceError(
+                    "dependency_removal_blocked",
+                    f"Package update is blocked by dependency ownership or active use: {codes}",
+                )
+            plan = build_inspected_package_update_plan(
+                package_path=source,
+                package_manifest=inspection.manifest,
+                package_sha256=package_digest,
+                installed_manifests=installed_manifests,
+                state_snapshot=graph_snapshot,
+                removal_plan=removal_plan,
+            )
+            if not plan.get("executable"):
+                raise PackageManagementServiceError(
+                    "installation_plan_blocked",
+                    "The replacement package has dependencies that cannot currently be installed.",
+                )
+            self.state_store.create_operation_from_plan(plan)
+            transaction_result = execute_package_update_operation(
+                self.state_store,
+                plan,
+                source,
+                self.registry,
+                PythonProviderEnvironmentManager(interpreter=self.python_executable),
+                managed_root=self.plugin_root,
+                artifact_cache=self.artifact_cache,
+                service_archive_manager=ServiceArchiveEnvironmentManager(),
+            )
+            return transaction_result["registry_entry"]
+
+    def _provider_ownership_snapshot(
+        self, state: dict, *, target_plugin_id: str | None = None
+    ) -> list[dict[str, str]]:
+        """Resolve dependency-provider payload ownership from installed manifests."""
+        discovery = discover_installed_plugins(self.registry, self.plugin_root)
+        manifests = [
+            (item.entry.plugin_id, item.manifest)
+            for item in discovery.plugins
+            if item.status == "installed"
+            and isinstance(item.manifest, dict)
+            and getattr(item, "entry", None) is not None
+        ]
+        ownership: list[dict[str, str]] = []
+        for provider in state["providers"]:
+            installation_id = provider["installation_id"]
+            supplier_plugin_id = "unknown"
+            supplier_component_id = "unknown"
+            status = "unknown"
+            if provider["kind"] == "python-runtime":
+                supplier_plugin_id = "bettervramd"
+                supplier_component_id = "runtime"
+                status = "manager-owned"
+            elif provider["kind"] == "integration":
+                location = provider["location_id"]
+                if location.startswith("packages/"):
+                    candidate_id = location[len("packages/"):]
+                    matches = [
+                        (plugin_id, component)
+                        for plugin_id, manifest in manifests
+                        if plugin_id == candidate_id
+                        for component in manifest.get("components", [])
+                        if isinstance(component, dict)
+                        and any(
+                            declaration.get("id") == provider["provider_id"]
+                            and declaration.get("version") == provider["provider_version"]
+                            for declaration in component.get("provides", [])
+                            if isinstance(declaration, dict)
+                        )
+                    ]
+                    if candidate_id:
+                        supplier_plugin_id = candidate_id
+                        if len(matches) == 1:
+                            supplier_component_id = matches[0][1]["id"]
+                            status = "package-owned"
+            elif provider["kind"] == "service":
+                matches = [
+                    (plugin_id, component)
+                    for plugin_id, manifest in manifests
+                    for component in manifest.get("components", [])
+                    if isinstance(component, dict) and component.get("type") == "service"
+                    and any(
+                        declaration.get("id") == provider["provider_id"]
+                        and declaration.get("version") == provider["provider_version"]
+                        for declaration in component.get("provides", [])
+                        if isinstance(declaration, dict)
+                    )
+                ]
+                target_matches = [
+                    item for item in matches
+                    if target_plugin_id is not None and item[0] == target_plugin_id
+                ]
+                if len(matches) == 1:
+                    supplier_plugin_id = matches[0][0]
+                    supplier_component_id = matches[0][1]["id"]
+                    status = "package-owned"
+                elif target_matches:
+                    supplier_plugin_id = target_plugin_id
+                    supplier_component_id = (
+                        target_matches[0][1]["id"] if len(target_matches) == 1 else "unknown"
+                    )
+            ownership.append({
+                "provider_installation_id": installation_id,
+                "supplier_plugin_id": supplier_plugin_id,
+                "supplier_component_id": supplier_component_id,
+                "ownership": status,
+            })
+        return ownership
 
     def _recover_and_bootstrap(self) -> None:
         provider_environment = PythonProviderEnvironmentManager(
