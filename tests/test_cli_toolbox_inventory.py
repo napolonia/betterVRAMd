@@ -99,7 +99,7 @@ def test_toolbox_manage_list_and_components_are_read_only(tmp_path, monkeypatch,
     components = capsys.readouterr().out
     assert "Search (sample.search/search) [tool]" in components
     assert "Depends on: none" in components
-    assert "Readiness: unknown (the HTTP API is disabled" in components
+    assert "Readiness: unknown (component readiness is owned by the active runtime service" in components
 
 
 def test_toolbox_manage_show_reports_package_metadata(tmp_path, monkeypatch, capsys):
@@ -165,39 +165,35 @@ def test_toolbox_integrations_requires_plugin_and_component_filters(tmp_path, mo
 
 
 
-def test_toolbox_manage_components_uses_active_api_readiness(tmp_path, monkeypatch, capsys):
+def test_toolbox_manage_components_do_not_query_webui_runtime(tmp_path, monkeypatch, capsys):
     _install_toolbox_fixture(tmp_path, monkeypatch)
     monkeypatch.setattr(
-        "vramd.cli.toolbox.ToolboxReadOnlyService.live_component_statuses",
-        lambda self: ({
-            ("sample.search", "search"): {
-                "plugin_id": "sample.search",
-                "component_id": "search",
-                "status": "ready",
-                "error": None,
-            }
-        }, None),
+        ToolboxRuntimeStatusClient,
+        "get",
+        lambda *_args, **_kwargs: (_ for _ in ()).throw(
+            AssertionError("Standalone inventory must not query the WebUI API")
+        ),
     )
 
     assert main(["toolbox", "manage", "components", "sample.search"]) == 0
     output = capsys.readouterr().out
-    assert "Readiness: ready" in output
-    assert "Readiness: unknown" not in output
+    assert "Readiness: unknown (component readiness is owned by the active runtime service)" in output
 
 
-def test_toolbox_manage_list_uses_active_api_runtime_snapshot(tmp_path, monkeypatch, capsys):
+def test_toolbox_manage_list_does_not_query_webui_runtime(tmp_path, monkeypatch, capsys):
     _install_toolbox_fixture(tmp_path, monkeypatch)
     monkeypatch.setattr(
-        "vramd.cli.toolbox.ToolboxReadOnlyService.live_data",
-        lambda self, path: ({
-            "plugins": {"sample.search": {"state": "running"}}
-        }, None) if path == "/v1/plugins/runtime" else (None, "unexpected endpoint"),
+        ToolboxRuntimeStatusClient,
+        "get",
+        lambda *_args, **_kwargs: (_ for _ in ()).throw(
+            AssertionError("Standalone inventory must not query the WebUI API")
+        ),
     )
 
     assert main(["toolbox", "manage", "list"]) == 0
     output = capsys.readouterr().out
-    assert "Live runtime state (active application API):" in output
-    assert "sample.search: running" in output
+    assert "Live runtime state: not queried" in output
+    assert "sample.search: running" not in output
 
 
 def test_runtime_status_client_uses_configured_api_and_bearer_token(tmp_path, monkeypatch):
@@ -368,24 +364,39 @@ def test_toolbox_api_client_does_not_report_incomplete_install_as_success(tmp_pa
         ToolboxAPIClient(config).install_package(package)
 
 
-def test_toolbox_manage_install_command_reports_success(tmp_path, monkeypatch, capsys):
+def test_toolbox_manage_install_command_uses_local_package_service(tmp_path, monkeypatch, capsys):
     package = tmp_path / "sample.bvrplugin"
     package.write_bytes(b"sample")
+    observed = {}
+
+    class LocalPackageService:
+        def install_package(self, path, *, progress_callback=None):
+            observed["path"] = path
+            observed["progress_callback"] = progress_callback
+            if progress_callback is not None:
+                progress_callback("Preparing local transaction")
+            return {
+                "id": "sample.search",
+                "version": "1.0.0",
+                "status": "installed",
+            }
+
     monkeypatch.setattr(
-        "vramd.cli.toolbox.load_config",
-        lambda: SimpleNamespace(api_enabled=True),
+        "vramd.cli.toolbox.PackageManagementService",
+        LocalPackageService,
     )
     monkeypatch.setattr(
-        "vramd.cli.toolbox.ToolboxAPIClient.install_package",
-        lambda self, path, progress_callback=None: {
-            "id": "sample.search",
-            "version": "1.0.0",
-            "status": "installed",
-        },
+        ToolboxRuntimeStatusClient,
+        "get",
+        lambda *_args, **_kwargs: (_ for _ in ()).throw(
+            AssertionError("CLI installation must not call the WebUI API")
+        ),
     )
 
     assert main(["toolbox", "manage", "install", str(package), "--quiet"]) == 0
     output = capsys.readouterr()
+    assert observed["path"] == package
+    assert observed["progress_callback"] is not None
     assert "Plugin sample.search v1.0.0: installed." in output.out
     assert output.err == ""
 
