@@ -314,6 +314,51 @@ class PluginProcessHost:
                 raise PluginHostError("Plugin process exited during action invocation.")
             return response
 
+    def force_quit(self) -> None:
+        """Immediately kill and reap this plugin process without protocol shutdown.
+
+        This is an operation-control escalation, not the normal component Stop
+        path. The sandbox process-tree cleanup must succeed before the host is
+        reported stopped; uncertain cleanup remains active and blocks reuse.
+        """
+        connection = self._connection
+        if connection is None:
+            if self._process_may_be_alive:
+                raise PluginShutdownError(
+                    "Plugin process cleanup is still uncertain; it cannot be force-quit safely."
+                )
+            return
+        exit_code = connection.poll()
+        if exit_code is not None:
+            self._exit_code = exit_code
+            self._process_may_be_alive = False
+            self._state = (
+                PluginProcessState.STOPPED
+                if self._state == PluginProcessState.STOPPING
+                else PluginProcessState.EXITED if exit_code == 0 else PluginProcessState.FAILED
+            )
+            self._close_connection()
+            return
+
+        self._state = PluginProcessState.STOPPING
+        try:
+            # kill() also tears down the sandbox resource scope/process tree.
+            # Do not send the normal protocol shutdown or wait for cooperation.
+            connection.kill()
+            self._exit_code = connection.wait(timeout=self.force_timeout)
+            self._process_may_be_alive = False
+            self._state = PluginProcessState.STOPPED
+            self._failure = None
+            self._close_connection()
+        except Exception as exc:
+            # A failed tree kill/reap is deliberately fail-closed, even if the
+            # direct child happens to have exited: descendants may be uncertain.
+            self._process_may_be_alive = True
+            self._state = PluginProcessState.FAILED
+            self._failure = f"Plugin process tree could not be force-quit and reaped: {exc}"
+            self._close_connection()
+            raise PluginShutdownError(self._failure) from exc
+
     def stop(self) -> None:
         """Request protocol shutdown, then escalate terminate -> kill if needed."""
         connection = self._connection
