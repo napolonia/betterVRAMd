@@ -85,21 +85,11 @@ class PluginRuntimeService:
         if policy_store is not None and not isinstance(policy_store, SandboxPolicyStore):
             raise TypeError("policy_store must be a SandboxPolicyStore.")
         if policy_factory is None:
-            def policy_factory(context: Any) -> SandboxPolicy:
-                baseline = default_sandbox_policy(
-                    plugin_package=context.plugin_package,
-                    plugin_data=context.plugin_data,
-                    plugin_workspace=context.plugin_workspace,
-                )
-                if policy_store is None:
-                    return baseline
-                manifest = getattr(context, "manifest", None)
-                plugin_id = (
-                    manifest.get("plugin", {}).get("id")
-                    if isinstance(manifest, dict)
-                    else None
-                )
-                return policy_store.resolve(baseline, plugin_id)
+            policy_factory = lambda context: default_sandbox_policy(
+                plugin_package=context.plugin_package,
+                plugin_data=context.plugin_data,
+                plugin_workspace=context.plugin_workspace,
+            )
         self._enabled = enabled
         self._resolver = resolver
         self._launcher = launcher
@@ -321,6 +311,8 @@ class PluginRuntimeService:
                 policy = self._policy_factory(context)
                 if not isinstance(policy, SandboxPolicy):
                     raise TypeError("Policy factory returned an invalid sandbox policy.")
+                if self._policy_store is not None:
+                    policy = self._policy_store.resolve(policy, plugin_id)
                 if host is None:
                     host = PluginProcessHost(plugin_id, self._launcher, sandbox_policy=policy)
                     self._hosts[plugin_id] = host
