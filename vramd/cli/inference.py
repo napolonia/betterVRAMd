@@ -77,6 +77,54 @@ def _parse_tools_command(message):
     return parts[1].lower(), (plugin_id, component_id)
 
 
+def _tool_readiness_label(value):
+    labels = {
+        "dependencies_not_ready": "dependencies not ready",
+        "integration_selection_not_ready": "Integration connection selection not ready",
+        "runtime_not_ready": "plugin runtime not ready",
+        "disabled_in_chat": "disabled in this chat",
+        "globally_disabled": "globally disabled",
+        "service_not_running": "service is not running",
+        "component_catalog_unavailable": "component catalog unavailable",
+        "dependency_missing": "dependency is missing",
+        "dependency_cycle": "dependency cycle detected",
+        "dependency_depth_exceeded": "dependency depth limit exceeded",
+    }
+    text = str(value or "unknown").strip()
+    return labels.get(text, text.replace("_", " "))
+
+
+def _format_tool_dependency_detail(item, depth=0):
+    if not isinstance(item, dict):
+        return []
+    component_type = str(item.get("type") or "dependency").capitalize()
+    name = item.get("name") or item.get("component_id") or "unknown"
+    plugin_id = item.get("plugin_id")
+    component_id = item.get("component_id")
+    identity = f" [{plugin_id}/{component_id}]" if plugin_id and component_id else ""
+    status = _tool_readiness_label(item.get("status", "unknown"))
+    error = item.get("error")
+    detail = f"{'  ' * depth}{component_type} {name}{identity}: {status}"
+    if error:
+        detail += f" ({_tool_readiness_label(error)})"
+    selection = item.get("selection")
+    if isinstance(selection, dict):
+        selection_status = _tool_readiness_label(selection.get("status", "unknown"))
+        detail += f"; connection selection: {selection_status}"
+        source = selection.get("source")
+        if source:
+            detail += f" via {str(source).replace('_', ' ')}"
+        selection_error = selection.get("error")
+        if selection_error:
+            detail += f" ({selection_error})"
+    lines = [detail]
+    blockers = item.get("blockers")
+    if isinstance(blockers, list):
+        for blocker in blockers:
+            lines.extend(_format_tool_dependency_detail(blocker, depth + 1))
+    return lines
+
+
 def _format_tool_inventory(tools):
     if not tools:
         return "No installed Tools were found."
@@ -84,13 +132,26 @@ def _format_tool_inventory(tools):
     for tool in tools:
         identity = f"{tool.get('plugin_id', '?')}/{tool.get('component_id', '?')}"
         global_state = "globally enabled" if tool.get("global_enabled") else "globally disabled"
-        chat_state = "disabled in this chat" if tool.get("chat_override") is False else "enabled in this chat"
+        override = tool.get("chat_override")
+        chat_state = (
+            "disabled in this chat" if override is False
+            else ("inherits global setting" if override is None else "enabled in this chat")
+        )
         readiness = "ready" if tool.get("available") else "not currently available"
         name = tool.get("name") or tool.get("component_id") or identity
-        lines.append(f"  {identity}  {name}: {global_state}, {chat_state}, {readiness}")
+        plugin_name = tool.get("plugin_name")
+        display_name = f"{plugin_name} / {name}" if plugin_name and plugin_name != name else name
+        lines.append(f"  {identity}  {display_name}: {global_state}, {chat_state}, {readiness}")
         reasons = tool.get("availability_reasons")
         if isinstance(reasons, list) and reasons:
-            lines.append("    " + ", ".join(str(reason).replace("_", " ") for reason in reasons))
+            lines.append("    " + "; ".join(_tool_readiness_label(reason) for reason in reasons))
+        if tool.get("runtime_required") and tool.get("runtime_ready") is False:
+            lines.append("    Plugin runtime is required but is not running.")
+        dependencies = tool.get("dependency_details")
+        if isinstance(dependencies, list) and dependencies:
+            lines.append("    Dependency details:")
+            for dependency in dependencies:
+                lines.extend(_format_tool_dependency_detail(dependency, 3))
     return "\n".join(lines)
 
 
