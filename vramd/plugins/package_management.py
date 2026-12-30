@@ -16,7 +16,7 @@ from typing import Callable
 from .discovery import discover_installed_plugins
 from .configuration import PluginConfigStore
 from .credentials import PluginCredentialError, PluginCredentialStore
-from .uninstallation import PluginUninstallError, recover_committed_uninstall
+from .uninstallation import PluginUninstallError, recover_committed_uninstall, uninstall_plugin
 from .installation_manager_api import (
     bootstrap_registered_provider_graph,
     build_inspected_package_install_plan,
@@ -318,6 +318,155 @@ class PackageManagementService:
         operation = self.state_store.create_operation_from_plan(plan)
         self.state_store.transition_operation(operation["operation_id"], "applying")
         return state, plan, operation["operation_id"], manager_graph_snapshot_digest(state)
+
+    def uninstall_package(
+        self,
+        plugin_id: str,
+        *,
+        data_policy: str = "retain",
+        active_references: list[dict] | None = None,
+        release_service_dependencies: Callable[[str, str], None] | None = None,
+    ) -> dict:
+        """Execute the complete journaled uninstall and data-cleanup transaction.
+
+        Runtime mutation exclusion and Integration mutation barriers are supplied
+        by the calling application adapter. Package filesystem exclusion,
+        dependency graph journaling, quarantine, registry mutation, and data
+        cleanup are owned here and shared by every adapter.
+        """
+        if data_policy not in {"retain", "delete"}:
+            raise PackageManagementServiceError(
+                "invalid_data_policy", "Data policy must be 'retain' or 'delete'."
+            )
+        with installation_manager_operation_lock(self.state_store.path):
+            removal_state = None
+            operation_id = None
+            try:
+                self._recover_and_bootstrap()
+                (
+                    removal_state,
+                    removal_plan,
+                    operation_id,
+                    graph_digest,
+                ) = self.prepare_package_removal(
+                    plugin_id,
+                    data_policy=data_policy,
+                    active_references=active_references,
+                )
+
+                def commit_dependency_graph(quarantine_path: Path | None) -> None:
+                    self.commit_package_removal_graph(
+                        plan=removal_plan,
+                        operation_id=operation_id,
+                        expected_graph_digest=graph_digest,
+                        quarantine_path=quarantine_path,
+                    )
+
+                if data_policy == "delete" and self.credential_store is None:
+                    try:
+                        self.credential_store = PluginCredentialStore(registry=self.registry)
+                    except Exception:
+                        self.credential_store = None
+
+                result = uninstall_plugin(
+                    plugin_id,
+                    self.plugin_root,
+                    self.registry,
+                    data_policy=data_policy,
+                    config_store=self.config_store,
+                    credential_store=self.credential_store,
+                    before_registry_commit=commit_dependency_graph,
+                )
+
+                service_cleanup_failed = False
+                if release_service_dependencies is not None:
+                    service_consumers = {
+                        edge["consumer"]["component_id"]
+                        for edge in removal_state["consumers"]
+                        if edge["consumer"]["plugin_id"] == plugin_id
+                        and any(
+                            provider["installation_id"] == edge["provider_installation_id"]
+                            and provider["kind"] == "service"
+                            for provider in removal_state["providers"]
+                        )
+                    }
+                    for component_id in sorted(service_consumers):
+                        try:
+                            release_service_dependencies(plugin_id, component_id)
+                        except Exception:
+                            service_cleanup_failed = True
+                            logger.exception(
+                                "Managed Service release failed for removed Integration %s/%s",
+                                plugin_id,
+                                component_id,
+                            )
+
+                cleanup_pending = (
+                    result.status == "removed_cleanup_pending"
+                    or result.configuration_cleanup in {"pending", "failed"}
+                    or result.credentials_cleanup in {"pending", "failed"}
+                    or service_cleanup_failed
+                )
+                if cleanup_pending:
+                    self.state_store.transition_operation(
+                        operation_id,
+                        "cleanup_pending",
+                        pending_work=[{
+                            "kind": "cleanup",
+                            "resource_id": "pkg_" + plugin_id.replace(".", "_").replace("-", "_"),
+                            "step_id": "manager_graph_remove_commit",
+                        }],
+                        outcome="package_removed_cleanup_pending",
+                    )
+                else:
+                    self.state_store.transition_operation(
+                        operation_id, "complete", outcome="package_removed"
+                    )
+                return {
+                    "result": result,
+                    "cleanup_pending": cleanup_pending,
+                    "service_cleanup_failed": service_cleanup_failed,
+                    "operation_id": operation_id,
+                }
+            except PluginUninstallError:
+                if operation_id is not None:
+                    try:
+                        operation = next(
+                            item for item in self.state_store.read_state()["operations"]
+                            if item["operation_id"] == operation_id
+                        )
+                        if operation["phase"] == "committed":
+                            self.state_store.transition_operation(
+                                operation_id,
+                                "cleanup_pending",
+                                pending_work=[{
+                                    "kind": "cleanup",
+                                    "resource_id": "pkg_" + plugin_id.replace(".", "_").replace("-", "_"),
+                                    "step_id": "manager_graph_remove_commit",
+                                }],
+                                outcome="registry_or_package_cleanup_pending",
+                            )
+                        elif operation["phase"] == "applying":
+                            self.state_store.transition_operation(
+                                operation_id, "failed", outcome="package_removal_failed"
+                            )
+                    except Exception:
+                        logger.exception("Could not reconcile failed package removal journal")
+                raise
+            except Exception:
+                if operation_id is not None:
+                    try:
+                        operation = next(
+                            item for item in self.state_store.read_state()["operations"]
+                            if item["operation_id"] == operation_id
+                        )
+                        if operation["phase"] == "applying":
+                            self.state_store.transition_operation(
+                                operation_id, "failed", outcome="package_removal_failed"
+                            )
+                    except Exception:
+                        logger.exception("Could not reconcile failed package removal journal")
+                raise
 
     def commit_package_removal_graph(
         self,
