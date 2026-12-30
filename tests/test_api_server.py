@@ -6502,6 +6502,23 @@ def test_api_startup_defers_credential_cleanup_when_secret_service_is_unavailabl
     assert api.plugin_registry.get_entry("sample.plugin") is None
     assert not quarantine.exists()
 
+    # A subsequent install may reuse the same plugin id while credential
+    # cleanup for the old uninstall remains pending. Replaying that old
+    # operation must not unregister the replacement.
+    replacement = api.plugin_root / "sample.plugin"
+    replacement.mkdir()
+    (replacement / "payload.txt").write_text("replacement package", encoding="utf-8")
+    api.plugin_registry.register_installation("sample.plugin", "2.0.0")
+    with caplog.at_level("WARNING", logger="vramd.api.server"):
+        api._recover_committed_plugin_removals()
+    assert api.plugin_registry.get_entry("sample.plugin").plugin_version == "2.0.0"
+    assert (replacement / "payload.txt").read_text(encoding="utf-8") == "replacement package"
+    recovered = next(
+        item for item in api.installation_manager_state_store.read_state()["operations"]
+        if item["operation_id"] == operation["operation_id"]
+    )
+    assert recovered["phase"] == "cleanup_pending"
+
 
 def test_api_launches_integration_after_service_and_injects_provider_endpoint(
     api_server, tmp_path, monkeypatch
