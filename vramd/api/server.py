@@ -2770,7 +2770,7 @@ class BetterVRAMdAPI:
             }
 
         try:
-                affected_ids = set(active_snapshot)
+            affected_ids = set(active_snapshot)
             for operation_id, active in active_snapshot.items():
                 if not callable(active.get("force_quit")):
                     raise RuntimeError(
