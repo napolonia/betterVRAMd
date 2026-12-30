@@ -23,8 +23,7 @@
 - The persistent policy controls apply to package-level plugin runtimes only. Integration and Managed Service processes retain their independent policies and launch paths.
 
 ### 1.5 Operation controls
-- Complete user-facing operation cancellation and Force Quit, including operation-level cancellation, cleanup, and durable event outcomes.
-- Complete the distinct dependent-component Force Shutdown flow, confirmation, interruption behavior, and cleanup/error contract. Normal shutdown must continue to be blocked while active-use leases exist.
+- Complete the distinct dependent-component Force Shutdown flow (P6 Slice C2), confirmation, interruption behavior, and cleanup/error contract. Normal shutdown must continue to be blocked while active-use leases exist. Operation-level Cancel and Force Quit are implemented and user-accepted in P6 Slice C1.
 
 ### 1.6 CLI Tool interaction parity (P6 Slice C3; P9)
 - Complete the interactive CLI experience for using Toolbox Tools: Tool selection, approval or denial, activity and result presentation, cancellation, and Force Quit.
