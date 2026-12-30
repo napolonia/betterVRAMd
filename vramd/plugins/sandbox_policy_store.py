@@ -88,7 +88,7 @@ def _serialize_overrides(value: SandboxPolicyOverrides) -> dict[str, Any]:
                 "invalid_policy", "Environment variable names are invalid."
             ) from exc
     result: dict[str, Any] = {}
-    for name in _ALLOWED_FIELDS:
+    for name in sorted(_ALLOWED_FIELDS):
         item = getattr(value, name)
         if item is None:
             continue
