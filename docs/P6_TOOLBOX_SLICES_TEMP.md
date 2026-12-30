@@ -59,12 +59,32 @@ node --test tests/test_toolbox_navigation.js
 ## Workstream C: Operations and CLI parity
 
 ### Slice C1: Operation cancellation and Force Quit
-<badge>NOT STARTED</badge>
+<badge>IN PROGRESS</badge>
 
-- Complete user-facing operation cancellation and Force Quit.
-- Define operation-level cancellation, cleanup and durable terminal event outcomes.
-- Preserve cleanup ordering and report partial/failed cleanup accurately.
-- Add lifecycle, API and UI regression coverage.
+**Scope and ownership**
+- Controls target one durable Tool operation, identified by its application-generated `tool_event_id`. They do not cancel the entire inference request or logical Worker turn.
+- The API/orchestration layer owns operation registration, identity checks, event transitions and the user-facing control endpoints. The execution host owns the actual cancellation/termination mechanics.
+- Cover both package-runtime Tool actions and Tool actions dispatched through an MCP Integration. Do not silently substitute component Stop or C2 Force Shutdown.
+- A cancellation request is cooperative and must not be recorded as terminal `cancelled` until execution has actually stopped. If the operation finishes before cancellation takes effect, its real completion outcome wins.
+- Force Quit is the explicit escalation for the exact active operation's execution process. Confirm process exit/reaping before reporting that it stopped; retain cleanup-pending/error information if reaping fails.
+- Release Integration active-use leases and dependent Service references only after the corresponding Integration process has actually exited. Do not interrupt unrelated component instances or sibling operations.
+- No cancellation, timeout, transport failure or Force Quit path may retry or replay the action. The existing Worker turn receives one correlated terminal Tool outcome and remains responsible for continuation.
+
+**Implementation checkpoints**
+1. Define a bounded in-memory active-operation registry keyed by `tool_event_id`, with conversation/request/Tool-call correlation, race-safe state transitions and control callbacks bound only by the trusted dispatch path.
+2. Define and implement cooperative cancellation for both the native plugin JSON-RPC action protocol and MCP `notifications/cancelled`. The current transports serialize request reads and do not yet expose an operation-cancellation contract; notification writes must not block behind the outstanding action request.
+3. Refactor runtime/connection locking so an operation can be cancelled or force-quit while its invocation is waiting, without allowing concurrent action dispatch or racing package mutation.
+4. Implement exact-process Force Quit with process-tree cleanup, bounded wait/reap, dependency/lease release ordering and truthful partial-failure reporting.
+5. Add application-owned API routes that accept the exact conversation and Tool-event identity, reject stale/terminal/foreign operations, and distinguish cancel-requested from confirmed terminal outcomes.
+6. Add WebUI operation controls and live activity updates; preserve the existing chat-generation Cancel and approval flow as separate controls.
+7. Add deterministic concurrency/lifecycle, Integration lease, API authorization/race, durable event and UI regressions; update permanent Toolbox architecture/implementation docs after acceptance.
+
+**Initial audit**
+- Durable Tool events already support `pending`, `awaiting_approval`, `running`, `completed`, `failed`, `cancelled` and `interrupted`; the database rejects invalid terminal-state replay.
+- Native package actions currently hold `PluginRuntimeService`'s lock while waiting in `PluginProcessHost.call_action`; the host serializes actions and the process connection serializes request/response reads. Those boundaries currently prevent an independent cancellation request from reaching the in-flight action.
+- MCP Integration calls likewise hold the connection/client locks across the blocking request. The MCP transport has no exposed active-request cancellation method yet.
+- Existing plugin Stop already implements graceful shutdown → terminate → kill/reap. C1 Force Quit must remain an operation-specific immediate escalation, not reuse the component/package Stop route.
+- Existing Integration active-use leases and managed-process ownership are authoritative; operation interruption must preserve their release ordering.
 
 ### Slice C2: Dependent-component Force Shutdown
 <badge>NOT STARTED</badge>
