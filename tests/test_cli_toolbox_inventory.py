@@ -55,6 +55,27 @@ def _install_toolbox_fixture(tmp_path, monkeypatch):
     return plugin_data
 
 
+def _mock_package_runtime_status(
+    monkeypatch, plugin_id, *, state="stopped", cleanup_pending=False,
+    package_runtime=True, include_runtime=True,
+):
+    def get(_self, path):
+        if path == "/v1/plugins":
+            manifest = {"runtime": {}} if package_runtime else {"components": []}
+            return {"data": [{"id": plugin_id, "status": "installed", "manifest": manifest}]}
+        if path == "/v1/plugins/runtime":
+            plugins = {}
+            if include_runtime:
+                plugins[plugin_id] = {
+                    "state": state,
+                    "cleanup_pending": cleanup_pending,
+                }
+            return {"plugins": plugins}
+        raise AssertionError(f"Unexpected runtime status path: {path}")
+
+    monkeypatch.setattr(ToolboxRuntimeStatusClient, "get", get)
+
+
 def test_toolbox_help_lists_read_only_administration_groups(capsys):
     assert main(["toolbox", "--help"]) == 0
     output = capsys.readouterr().out
@@ -457,6 +478,9 @@ def test_toolbox_manage_update_requires_confirmation_and_reports_result(monkeypa
         "vramd.cli.toolbox.load_config",
         lambda: SimpleNamespace(api_enabled=True),
     )
+    _mock_package_runtime_status(
+        monkeypatch, "sample.search", state="running", package_runtime=True
+    )
     observed = {}
     monkeypatch.setattr(
         "vramd.cli.toolbox.ToolboxAPIClient.update_package",
@@ -486,6 +510,7 @@ def test_toolbox_manage_uninstall_requires_typed_confirmation_for_delete_data(
         "vramd.cli.toolbox.load_config",
         lambda: SimpleNamespace(api_enabled=True),
     )
+    _mock_package_runtime_status(monkeypatch, "mock.integration.tool", state="stopped")
     observed = {}
     monkeypatch.setattr(
         "vramd.cli.toolbox.ToolboxAPIClient.uninstall_package",
@@ -551,3 +576,116 @@ def test_toolbox_manage_uninstall_fails_closed_without_terminal_or_yes(
         "toolbox", "manage", "uninstall", "sample.search", "--delete-data"
     ]) == 1
     assert "requires confirmation" in capsys.readouterr().err
+
+
+
+def test_toolbox_manage_update_refuses_transitioning_or_cleanup_pending_runtime(
+    monkeypatch, capsys, tmp_path
+):
+    package = tmp_path / "replacement.bvrplugin"
+    package.write_bytes(b"replacement")
+    monkeypatch.setattr(
+        "vramd.cli.toolbox.load_config",
+        lambda: SimpleNamespace(api_enabled=True),
+    )
+    monkeypatch.setattr(
+        "vramd.cli.toolbox.ToolboxAPIClient.update_package",
+        lambda *args, **kwargs: (_ for _ in ()).throw(
+            AssertionError("Update API must not be called when preflight blocks")
+        ),
+    )
+
+    for state, cleanup_pending, expected in (
+        ("starting", False, "runtime is starting"),
+        ("stopping", False, "runtime is stopping"),
+        ("running", True, "runtime cleanup is pending"),
+    ):
+        _mock_package_runtime_status(
+            monkeypatch, "sample.search", state=state,
+            cleanup_pending=cleanup_pending,
+        )
+        assert main([
+            "toolbox", "manage", "update", "sample.search", str(package), "--yes"
+        ]) == 1
+        assert expected in capsys.readouterr().err
+
+
+def test_toolbox_manage_uninstall_requires_stopped_runtime_and_no_pending_cleanup(
+    monkeypatch, capsys
+):
+    monkeypatch.setattr(
+        "vramd.cli.toolbox.load_config",
+        lambda: SimpleNamespace(api_enabled=True),
+    )
+    monkeypatch.setattr(
+        "vramd.cli.toolbox.ToolboxAPIClient.uninstall_package",
+        lambda *args, **kwargs: (_ for _ in ()).throw(
+            AssertionError("Uninstall API must not be called when preflight blocks")
+        ),
+    )
+
+    for state, cleanup_pending, expected in (
+        ("running", False, "runtime is running"),
+        ("starting", False, "runtime is starting"),
+        ("stopping", False, "runtime is stopping"),
+        ("failed", False, "runtime is failed"),
+        ("stopped", True, "runtime cleanup is pending"),
+    ):
+        _mock_package_runtime_status(
+            monkeypatch, "sample.search", state=state,
+            cleanup_pending=cleanup_pending,
+        )
+        assert main([
+            "toolbox", "manage", "uninstall", "sample.search", "--yes"
+        ]) == 1
+        assert expected in capsys.readouterr().err
+
+
+def test_toolbox_package_preflight_fails_closed_when_component_runtime_is_missing(
+    monkeypatch, capsys
+):
+    monkeypatch.setattr(
+        "vramd.cli.toolbox.load_config",
+        lambda: SimpleNamespace(api_enabled=True),
+    )
+    _mock_package_runtime_status(
+        monkeypatch, "sample.integration", package_runtime=False, include_runtime=False
+    )
+    monkeypatch.setattr(
+        "vramd.cli.toolbox.ToolboxAPIClient.uninstall_package",
+        lambda *args, **kwargs: (_ for _ in ()).throw(
+            AssertionError("Uninstall API must not be called without authoritative state")
+        ),
+    )
+
+    assert main([
+        "toolbox", "manage", "uninstall", "sample.integration", "--yes"
+    ]) == 1
+    assert "could not determine the live runtime state" in capsys.readouterr().err
+
+
+def test_toolbox_package_preflight_fails_closed_when_api_is_unavailable(
+    monkeypatch, capsys
+):
+    monkeypatch.setattr(
+        "vramd.cli.toolbox.load_config",
+        lambda: SimpleNamespace(api_enabled=True),
+    )
+    monkeypatch.setattr(
+        ToolboxRuntimeStatusClient,
+        "get",
+        lambda *_args, **_kwargs: (_ for _ in ()).throw(
+            RuntimeError("API unavailable")
+        ),
+    )
+    monkeypatch.setattr(
+        "vramd.cli.toolbox.ToolboxAPIClient.update_package",
+        lambda *args, **kwargs: (_ for _ in ()).throw(
+            AssertionError("Update API must not be called without live state")
+        ),
+    )
+
+    assert main([
+        "toolbox", "manage", "update", "sample.search", "package.bvrplugin", "--yes"
+    ]) == 1
+    assert "API unavailable" in capsys.readouterr().err
