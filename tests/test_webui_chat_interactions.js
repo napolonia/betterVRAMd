@@ -1491,3 +1491,24 @@ test("chat Configure exposes isolated Integration config overlays with field and
   assert.match(app, /Changes here do not affect global defaults or other chats/);
   assert.match(css, /\.chat-integration-config-editor/);
 });
+
+
+test("live Tool operations expose exact-event Cancel and confirmed Force Quit controls", () => {
+  const rendererStart = app.indexOf("function renderToolEventNode(");
+  const rendererEnd = app.indexOf("\n  function updateChatFollowState", rendererStart);
+  const renderer = app.slice(rendererStart, rendererEnd);
+  assert.match(renderer, /event\.status === "running"/);
+  assert.match(renderer, /onCancel\(\)/);
+  assert.match(renderer, /onForceQuit\(\)/);
+  assert.match(renderer, /window\.confirm\(/);
+  assert.match(renderer, /Cancellation requested/);
+  assert.match(renderer, /Process stopped/);
+
+  const liveStart = app.indexOf("function renderLiveToolActivity(");
+  const liveEnd = app.indexOf("\n  async function refreshLiveToolEventFromConversation", liveStart);
+  const live = app.slice(liveStart, liveEnd);
+  assert.match(live, /\/v1\/plugins\/operations\/cancel/);
+  assert.match(live, /\/v1\/plugins\/operations\/force-quit/);
+  assert.match(live, /tool_event_id: activity\.tool_event_id/);
+  assert.match(live, /readOnly: false/);
+});
