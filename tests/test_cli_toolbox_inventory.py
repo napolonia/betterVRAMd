@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import sys
 import urllib.request
 from types import SimpleNamespace
 
@@ -450,7 +451,7 @@ def test_toolbox_api_client_uninstalls_with_explicit_data_policy(monkeypatch):
 def test_toolbox_manage_update_requires_confirmation_and_reports_result(monkeypatch, tmp_path, capsys):
     package = tmp_path / "replacement.bvrplugin"
     package.write_bytes(b"replacement")
-    monkeypatch.setattr("sys", "stdin", SimpleNamespace(isatty=lambda: True))
+    monkeypatch.setattr(sys, "stdin", SimpleNamespace(isatty=lambda: True))
     monkeypatch.setattr("builtins.input", lambda _prompt: "yes")
     monkeypatch.setattr(
         "vramd.cli.toolbox.load_config",
@@ -477,7 +478,7 @@ def test_toolbox_manage_update_requires_confirmation_and_reports_result(monkeypa
 def test_toolbox_manage_uninstall_requires_typed_confirmation_for_delete_data(
     monkeypatch, capsys
 ):
-    monkeypatch.setattr("sys.stdin.isatty", lambda: True)
+    monkeypatch.setattr(sys, "stdin", SimpleNamespace(isatty=lambda: True))
     monkeypatch.setattr(
         "builtins.input", lambda prompt: "mock.integration.tool"
     )
@@ -509,7 +510,7 @@ def test_toolbox_manage_uninstall_requires_typed_confirmation_for_delete_data(
 
 
 def test_toolbox_manage_uninstall_cancel_does_not_call_api(monkeypatch, capsys):
-    monkeypatch.setattr("sys.stdin.isatty", lambda: True)
+    monkeypatch.setattr(sys, "stdin", SimpleNamespace(isatty=lambda: True))
     monkeypatch.setattr("builtins.input", lambda _prompt: "no")
     monkeypatch.setattr(
         "vramd.cli.toolbox.ToolboxAPIClient.uninstall_package",
