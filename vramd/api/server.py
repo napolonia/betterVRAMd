@@ -1199,6 +1199,7 @@ class BetterVRAMdAPI:
             start_process=self.start_integration_process,
             stop_process=self.stop_integration_process,
             usage_tracker=self.integration_config_store.usage_tracker,
+            force_quit_process=self.force_quit_integration_process,
         )
         self.integration_adapters = IntegrationAdapterRegistry(
             mcp_adapter=MCPStdioIntegrationAdapter(self.integration_connections)
@@ -1919,6 +1920,24 @@ class BetterVRAMdAPI:
                     plugin_id, component_id, instance_ref, config_fingerprint
                 )
                 raise
+
+    def force_quit_integration_process(
+        self, plugin_id: str, component_id: str,
+        instance_ref: IntegrationInstanceRef | None = None,
+        config_fingerprint: str | None = None,
+    ) -> None:
+        """Force-quit one exact Integration process and reap it before lease release."""
+        consumer_id = self._integration_service_consumer_id(
+            plugin_id, component_id, instance_ref, config_fingerprint
+        )
+        with self._managed_integration_processes_lock:
+            host = self._managed_integration_processes.get(consumer_id)
+            if host is None:
+                raise RuntimeError("The active Integration process host was not found.")
+            host.force_quit()
+            if host.process_may_be_alive:
+                raise RuntimeError("Integration process cleanup remains uncertain.")
+            self._managed_integration_processes.pop(consumer_id, None)
 
     def stop_integration_process(
         self, plugin_id: str, component_id: str,
