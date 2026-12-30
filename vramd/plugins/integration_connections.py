@@ -33,6 +33,7 @@ class IntegrationConnection:
         process: IntegrationProcess,
         *,
         stop_process: Callable[[], None],
+        force_quit_process: Callable[[], None] | None = None,
     ) -> None:
         if not isinstance(process, IntegrationProcess):
             raise TypeError("process must be an IntegrationProcess")
@@ -41,6 +42,9 @@ class IntegrationConnection:
         self.process = process
         self.client = MCPStdioClient(process)
         self._stop_process = stop_process
+        if force_quit_process is not None and not callable(force_quit_process):
+            raise TypeError("force_quit_process must be callable")
+        self._force_quit_process = force_quit_process
         self._lock = threading.RLock()
         self._call_lock = threading.Lock()
         self._active_operation_id: str | None = None
@@ -135,6 +139,28 @@ class IntegrationConnection:
         except MCPStdioError as exc:
             raise IntegrationConnectionError(str(exc)) from exc
 
+    def force_quit_tool(self, operation_id: str) -> int:
+        """Force-quit only the managed process hosting this active Tool operation."""
+        with self._lock:
+            if self._active_operation_id != operation_id:
+                raise IntegrationConnectionError("The requested Tool operation is no longer active.")
+            force_quit = self._force_quit_process
+        if force_quit is None:
+            raise IntegrationConnectionError(
+                "Operation-specific Integration Force Quit is unavailable."
+            )
+        force_quit()
+        exit_code = self.process.poll()
+        if exit_code is None:
+            raise IntegrationConnectionError(
+                "Integration process cleanup remains uncertain.",
+                code="integration_force_quit_failed",
+            )
+        self.client.mark_process_terminated()
+        with self._lock:
+            self._closed = True
+        return exit_code
+
     def _require_open(self) -> None:
         if self._closed or self.process.poll() is not None:
             raise IntegrationConnectionError("Integration connection is not running.")
@@ -163,11 +189,15 @@ class IntegrationConnectionManager:
         start_process: Callable[[str, str, IntegrationInstanceRef | None, dict[str, Any], str], IntegrationProcess],
         stop_process: Callable[[str, str, IntegrationInstanceRef | None, str], None],
         usage_tracker: IntegrationUsageTracker | None = None,
+        force_quit_process: Callable[[str, str, IntegrationInstanceRef | None, str], None] | None = None,
     ) -> None:
         if not callable(start_process) or not callable(stop_process):
             raise TypeError("Integration process lifecycle callbacks are required.")
         self._start_process = start_process
         self._stop_process = stop_process
+        if force_quit_process is not None and not callable(force_quit_process):
+            raise TypeError("force_quit_process must be callable")
+        self._force_quit_process = force_quit_process
         if usage_tracker is not None and not isinstance(usage_tracker, IntegrationUsageTracker):
             raise TypeError("usage_tracker must be an IntegrationUsageTracker")
         self._usage_tracker = usage_tracker
@@ -273,6 +303,13 @@ class IntegrationConnectionManager:
                 stop_process=lambda: self._stop_process(
                     plugin_id, component_id, instance_ref, fingerprint
                 ),
+                force_quit_process=(
+                    lambda: self._force_quit_process(
+                        plugin_id, component_id, instance_ref, fingerprint
+                    )
+                    if self._force_quit_process is not None
+                    else None
+                ),
             )
             self._connections[key] = connection
             return connection, True
@@ -310,6 +347,19 @@ class IntegrationConnectionManager:
         if connection is None:
             raise IntegrationConnectionError("The requested Tool operation is no longer active.")
         return connection.cancel_tool(operation_id)
+
+    def force_quit_tool(self, operation_id: str) -> int:
+        with self._lock:
+            connection = self._active_operations.get(operation_id)
+            keys = [key for key, value in self._connections.items() if value is connection]
+        if connection is None:
+            raise IntegrationConnectionError("The requested Tool operation is no longer active.")
+        exit_code = connection.force_quit_tool(operation_id)
+        with self._lock:
+            for key in keys:
+                if self._connections.get(key) is connection:
+                    self._connections.pop(key, None)
+        return exit_code
 
     def _stop_key(self, key) -> None:
         plugin_id, component_id, instance_id, fingerprint = key
