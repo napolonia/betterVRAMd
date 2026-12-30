@@ -62,6 +62,14 @@ class IntegrationProcess:
         stream.seek(max(0, size - limit))
         return stream.read(limit).decode("utf-8", errors="replace").strip()
 
+    def kill(self) -> None:
+        """Immediately kill the Integration process; the owner must reap it."""
+        try:
+            self.process.kill()
+        except ProcessLookupError:
+            # The owner still calls wait() to collect the exit status.
+            pass
+
     def terminate(self, *, timeout: float = 2.0) -> int:
         """Request graceful exit, then kill and reap if the child stays alive."""
         _validate_timeout(timeout)
