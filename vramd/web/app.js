@@ -6953,7 +6953,13 @@
     identityNode.hidden = parts.length === 0;
   }
 
-  function renderToolEventNode(event, {approvalRequest = null, onDecision = null, readOnly = true} = {}) {
+  function renderToolEventNode(event, {
+    approvalRequest = null,
+    onDecision = null,
+    onCancel = null,
+    onForceQuit = null,
+    readOnly = true,
+  } = {}) {
     if (!event || typeof event !== "object" || typeof event.id !== "string") return null;
     const node = document.createElement("section");
     node.className = "chat-tool-event";
@@ -7043,6 +7049,64 @@
           }
         });
       }
+    }
+    if (
+      !readOnly
+      && event.status === "running"
+      && typeof onCancel === "function"
+      && typeof onForceQuit === "function"
+    ) {
+      const controls = addText(node, "div", "", "chat-tool-operation-controls");
+      const actions = addText(controls, "div", "", "chat-tool-approval-actions");
+      const cancelButton = addText(actions, "button", "Cancel", "chat-tool-approval-button remember");
+      cancelButton.type = "button";
+      cancelButton.addEventListener("click", async () => {
+        if (actions.dataset.busy === "true") return;
+        actions.dataset.busy = "true";
+        actions.querySelectorAll("button").forEach((item) => { item.disabled = true; });
+        cancelButton.textContent = "Requesting…";
+        try {
+          await onCancel();
+          cancelButton.textContent = "Cancellation requested";
+          addText(
+            controls,
+            "p",
+            "Waiting for the Tool to stop. Its status will update when execution has ended.",
+            "chat-tool-continuation-unavailable",
+          );
+        } catch (error) {
+          actions.dataset.busy = "false";
+          actions.querySelectorAll("button").forEach((item) => { item.disabled = false; });
+          cancelButton.textContent = "Cancel";
+          notice("Could not request Tool cancellation: " + formatError(error));
+        }
+      });
+      const forceButton = addText(actions, "button", "Force Quit", "chat-tool-approval-button danger");
+      forceButton.type = "button";
+      forceButton.addEventListener("click", async () => {
+        if (actions.dataset.busy === "true") return;
+        if (!window.confirm(
+          "Force-quit this Tool operation's execution process? The Tool may not finish its work, and the operation will be recorded as interrupted."
+        )) return;
+        actions.dataset.busy = "true";
+        actions.querySelectorAll("button").forEach((item) => { item.disabled = true; });
+        forceButton.textContent = "Stopping…";
+        try {
+          await onForceQuit();
+          forceButton.textContent = "Process stopped";
+          addText(
+            controls,
+            "p",
+            "The execution process was stopped. Waiting for the Tool outcome to be recorded.",
+            "chat-tool-continuation-unavailable",
+          );
+        } catch (error) {
+          actions.dataset.busy = "false";
+          actions.querySelectorAll("button").forEach((item) => { item.disabled = false; });
+          forceButton.textContent = "Force Quit";
+          notice("Could not force-quit the Tool operation: " + formatError(error));
+        }
+      });
     }
     return node;
   }
@@ -7139,6 +7203,12 @@
       && typeof activity.tool_event_id === "string"
       && typeof approvalRequest?.request_id === "string"
     );
+    const canControlOperation = Boolean(
+      conversationId
+      && state === "running"
+      && typeof activity.tool_event_id === "string"
+      && /^[0-9a-f]{32}$/.test(activity.tool_event_id)
+    );
     const node = renderToolEventNode(event, {
       approvalRequest: canDecide ? {
         request_id: approvalRequest.request_id,
@@ -7147,7 +7217,25 @@
       onDecision: canDecide
         ? (approval) => handleToolApprovalDecision(conversationId, approval)
         : null,
-      readOnly: !canDecide,
+      onCancel: canControlOperation
+        ? () => api("/v1/plugins/operations/cancel", {
+          method: "POST",
+          body: JSON.stringify({
+            conversation_id: conversationId,
+            tool_event_id: activity.tool_event_id,
+          }),
+        })
+        : null,
+      onForceQuit: canControlOperation
+        ? () => api("/v1/plugins/operations/force-quit", {
+          method: "POST",
+          body: JSON.stringify({
+            conversation_id: conversationId,
+            tool_event_id: activity.tool_event_id,
+          }),
+        })
+        : null,
+      readOnly: false,
     });
     if (!node) return;
     node.classList.add("chat-tool-activity");
