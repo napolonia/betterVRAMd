@@ -622,6 +622,14 @@ class PluginRuntimeService:
                     code="plugin_force_quit_failed",
                 ) from exc
             except PluginHostError as exc:
+                if not host.process_may_be_alive:
+                    try:
+                        self._release_services_once(plugin_id)
+                    except Exception as release_exc:
+                        raise PluginRuntimeServiceError(
+                            "Plugin process exited, but its Service dependency could not be released.",
+                            code="plugin_service_stop_failed",
+                        ) from release_exc
                 raise PluginRuntimeServiceError(
                     str(exc), code="tool_operation_not_active"
                 ) from exc
