@@ -72,6 +72,11 @@ class PluginProcessConnection(Protocol):
         ...
 
     @property
+    def active_request_id(self) -> int | str | None:
+        """Request ID for the currently outstanding request, if any."""
+        ...
+
+    @property
     def process_may_be_alive(self) -> bool:
         """Whether the OS process may still exist, including failed cleanup."""
         return self._process_may_be_alive
@@ -333,6 +338,27 @@ class PluginProcessHost:
                     with self._operation_lock:
                         if self._active_operation_id == operation_id:
                             self._active_operation_id = None
+
+    def cancel_action(self, operation_id: str) -> None:
+        """Request cooperative cancellation for the exact active Tool operation."""
+        if (
+            not isinstance(operation_id, str)
+            or len(operation_id) != 32
+            or any(char not in "0123456789abcdef" for char in operation_id)
+        ):
+            raise ValueError("operation_id must be a durable Tool event ID.")
+        with self._operation_lock:
+            if self._active_operation_id != operation_id:
+                raise PluginHostError("The requested Tool operation is no longer active.")
+            connection = self._connection
+            if connection is None:
+                raise PluginHostError("The requested Tool operation has no active process.")
+            request_id = getattr(connection, "active_request_id", None)
+            if request_id is None:
+                raise PluginHostError("The requested Tool operation has no outstanding RPC request.")
+            # This notification is written independently of the outstanding
+            # request lock, allowing a cooperative plugin to observe it.
+            connection.notify("$/cancelRequest", {"id": request_id})
 
     def force_quit(self, operation_id: str) -> None:
         """Immediately kill and reap the exact active operation's plugin process."""
