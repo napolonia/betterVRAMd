@@ -474,9 +474,9 @@ def handle_integrations_list(args: argparse.Namespace) -> int:
         if state is not None:
             readiness = state.get("status", "unknown")
             detail = state.get("error")
-            print(f"  Readiness: {readiness}" + (f" ({detail})" if detail else ""))
+            print(f"  Component readiness: {readiness}" + (f" ({detail})" if detail else ""))
         else:
-            print(f"  Readiness: unknown ({error or 'not reported by the active API'})")
+            print(f"  Component readiness: unknown ({error or 'not reported by the active API'})")
     return 0
 
 
