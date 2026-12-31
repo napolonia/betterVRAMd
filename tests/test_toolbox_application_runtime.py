@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from contextlib import nullcontext
+import threading
 from types import SimpleNamespace
 
 import pytest
@@ -279,3 +280,79 @@ def test_auto_start_master_switch_prevents_discovery():
     runtime.get_auto_start_enabled = lambda: False
     runtime.discover_plugins = lambda *_args: pytest.fail("discovery must not run")
     runtime.start_auto_start_tools()
+
+
+
+def test_force_shutdown_coordinator_reserves_barrier_and_delegates_lifecycle_callbacks():
+    runtime, events = _runtime()
+    target = ComponentRef("target.package", "service")
+    dependent = ComponentRef("consumer.package", "integration")
+    catalog = SimpleNamespace(
+        components=[
+            SimpleNamespace(ref=target, dependencies=(), component_type="service"),
+            SimpleNamespace(ref=dependent, dependencies=(target,), component_type="integration"),
+        ],
+        get=lambda ref: SimpleNamespace(component=SimpleNamespace(component_type="integration"))
+        if ref == dependent else None,
+    )
+    installed = SimpleNamespace(
+        status="installed", entry=SimpleNamespace(plugin_id="target.package"),
+        manifest={"components": [{"id": "service"}]},
+    )
+    runtime.discover_plugins = lambda *_args: SimpleNamespace(plugins=[installed])
+    runtime.build_component_catalog = lambda: catalog
+    ready = threading.Event()
+    completed = threading.Event()
+    ready.set()
+    completed.set()
+    runtime.active_tool_operations["op-1"] = {
+        "plugin_id": "consumer.package", "component_id": "integration",
+        "conversation_id": "chat", "ready": ready, "completed": completed,
+        "process_identity": "proc-1", "force_quit": lambda: None,
+    }
+    runtime.force_quit_tool_operation = lambda *_args: events.append("force-quit")
+    runtime.read_tool_event = lambda _operation_id: {"status": "interrupted"}
+    runtime.stop_integration_connection = lambda *_args: events.append("integration-stop")
+    runtime.stop_service_dependencies = lambda *_args: events.append("service-stop")
+    runtime.component_service_consumers_started.add(("consumer.package", "integration"))
+    runtime.stop_package_components = lambda _plugin_id: {"state": "stopped"}
+    result = runtime.force_shutdown_plugin_components("target.package")
+    assert result["force_shutdown"] is True
+    assert result["interrupted_operations"] == ["op-1"]
+    assert result["stopped_dependent_integrations"] == ["consumer.package/integration"]
+    assert events == ["integration-stop", "service-stop"]
+    assert runtime.force_shutdown_components == set()
+    assert ("consumer.package", "integration") not in runtime.component_service_consumers_started
+
+
+def test_force_shutdown_coordinator_fails_closed_for_shared_process_scope():
+    runtime, _events = _runtime()
+    target = ComponentRef("target.package", "service")
+    dependent = ComponentRef("consumer.package", "tool")
+    catalog = SimpleNamespace(
+        components=[
+            SimpleNamespace(ref=target, dependencies=(), component_type="service"),
+            SimpleNamespace(ref=dependent, dependencies=(target,), component_type="tool"),
+        ],
+        get=lambda _ref: None,
+    )
+    installed = SimpleNamespace(
+        status="installed", entry=SimpleNamespace(plugin_id="target.package"),
+        manifest={"components": [{"id": "service"}]},
+    )
+    runtime.discover_plugins = lambda *_args: SimpleNamespace(plugins=[installed])
+    runtime.build_component_catalog = lambda: catalog
+    runtime.active_tool_operations.update({
+        "affected": {
+            "plugin_id": "consumer.package", "component_id": "tool",
+            "process_scope": "plugin", "process_identity": "p1",
+            "force_quit": lambda: None,
+        },
+        "unrelated": {
+            "plugin_id": "consumer.package", "component_id": "other",
+            "process_scope": "plugin",
+        },
+    })
+    with pytest.raises(RuntimeError, match="unrelated active Tool operations"):
+        runtime.force_shutdown_plugin_components("target.package")
+    assert runtime.force_shutdown_components == set()
