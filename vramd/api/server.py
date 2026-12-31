@@ -1801,7 +1801,11 @@ class BetterVRAMdAPI:
                     host.stop()
                     self._managed_integration_processes.pop(consumer_id, None)
                 except Exception as exc:
-                    errors.append(f"{consumer_id}: {ex    def _create_managed_service_host(self, provider: dict[str, Any]) -> ManagedServiceHost:
+                    errors.append(f"{consumer_id}: {exc}")
+            if errors:
+                raise RuntimeError("; ".join(errors))
+
+    def _create_managed_service_host(self, provider: dict[str, Any]) -> ManagedServiceHost:
         """Resolve one committed Service provider into its application-owned host."""
         return create_managed_service_host(
             provider,
@@ -1811,9 +1815,6 @@ class BetterVRAMdAPI:
             plugin_root=self.plugin_root,
             config=self.config,
             python_executable=sys.executable,
-        )
-     launch_spec_factory=launch_spec_factory,
-            policy=policy,
         )
 
     def prepare_plugin_tool_inventory(self) -> None:
