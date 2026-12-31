@@ -125,6 +125,7 @@ from vramd.plugins.integration_process_runtime import (
 from vramd.plugins.toolbox_application_runtime import ToolboxApplicationRuntime
 from vramd.plugins.toolbox_runtime_graph import create_toolbox_runtime_graph
 from vramd.plugins.toolbox_application_context import ToolboxApplicationContext
+from vramd.plugins.toolbox_tool_operation_control import ToolboxToolOperationControl
 from vramd.plugins.linux_integration_launcher import LinuxBubblewrapIntegrationLauncher
 from vramd.plugins.managed_service_runtime import ManagedServiceRuntime
 from vramd.plugins.integration_adapters import (
@@ -1209,6 +1210,10 @@ class BetterVRAMdAPI:
         self._cancel_requested_tool_events = self._tool_operation_state.cancel_requested
         self._force_quit_requested_tool_events = self._tool_operation_state.force_quit_requested
         self._force_shutdown_components = self._tool_operation_state.force_shutdown_components
+        self._tool_operation_control = ToolboxToolOperationControl(
+            database=getattr(self.manager, "conversation_database", None),
+            state=self._tool_operation_state,
+        )
         self._integration_runtime_graph = create_toolbox_runtime_graph(
             config=self.config,
             registry=self.plugin_registry,
@@ -1238,12 +1243,7 @@ class BetterVRAMdAPI:
             tool_operations_lock=self._tool_operations_lock,
             active_tool_operations=self._active_tool_operations,
             force_shutdown_components=self._force_shutdown_components,
-            force_quit_tool_operation=lambda conversation_id, operation_id: self.force_quit_plugin_action(
-                conversation_id, operation_id
-            ),
-            read_tool_event=lambda operation_id: self.manager.conversation_database.get_tool_event(
-                operation_id
-            ),
+            tool_operation_control=self._tool_operation_control,
             stop_integration_connection=lambda plugin_id, component_id: self.integration_connections.stop(
                 plugin_id, component_id
             ),
@@ -2525,86 +2525,18 @@ class BetterVRAMdAPI:
             return True
 
     def force_quit_plugin_action(self, conversation_id: str, tool_event_id: str) -> dict[str, Any]:
-        """Force-quit the execution process for one exact active Tool event."""
-        if (
-            not isinstance(conversation_id, str) or not conversation_id.strip()
-            or not isinstance(tool_event_id, str) or len(tool_event_id) != 32
-            or any(char not in "0123456789abcdef" for char in tool_event_id)
-        ):
+        """Compatibility adapter to the application-owned Tool operation control."""
+        control = getattr(self, "_tool_operation_control", None)
+        if control is None:
             raise ActionAuthorizationError(
-                "Tool operation identity is invalid.", code="tool_event_identity_invalid"
+                "Tool operation control is unavailable.",
+                code="tool_operation_force_quit_unavailable",
             )
-        database = getattr(self.manager, "conversation_database", None)
-        if database is None:
-            raise ActionAuthorizationError(
-                "Persistent conversation history is required.",
-                code="tool_event_storage_unavailable",
-            )
-        try:
-            event = database.get_tool_event(tool_event_id)
-        except (ConversationNotFoundError, ValueError) as exc:
-            raise ActionAuthorizationError(
-                "Tool event was not found.", code="tool_event_not_found"
-            ) from exc
-        if event.get("conversation_id") != conversation_id or event.get("status") != "running":
-            raise ActionAuthorizationError(
-                "Tool event is not an active operation in this conversation.",
-                code="tool_operation_not_active",
-            )
-        lock = getattr(self, "_tool_operations_lock", None)
-        if lock is None:
-            raise ActionAuthorizationError(
-                "Tool operation is no longer active.", code="tool_operation_not_active"
-            )
-        with lock:
-            active = self._active_tool_operations.get(tool_event_id)
-            if (
-                active is None
-                or active.get("conversation_id") != conversation_id
-                or active.get("plugin_id") != event.get("plugin_id")
-                or active.get("component_id") != event.get("component_id")
-                or active.get("action_id") != event.get("action_id")
-                or active.get("request_id") != (
-                    str(event.get("request_id")) if event.get("request_id") is not None else None
-                )
-                or active.get("tool_call_id") != event.get("tool_call_id")
-                or not callable(active.get("force_quit"))
-            ):
-                raise ActionAuthorizationError(
-                    "Operation-specific Force Quit is unavailable for this Tool operation.",
-                    code="tool_operation_force_quit_unavailable",
-                )
-            force_quit = active["force_quit"]
-            if tool_event_id in self._force_quit_requested_tool_events:
-                raise ActionAuthorizationError(
-                    "Force Quit has already been requested for this Tool operation.",
-                    code="tool_operation_force_quit_pending",
-                )
-            self._force_quit_requested_tool_events.add(tool_event_id)
-        try:
-            force_quit()
-        except Exception as exc:
-            with lock:
-                self._force_quit_requested_tool_events.discard(tool_event_id)
-            raise ActionAuthorizationError(
-                "The Tool operation process could not be force-quit and reaped.",
-                code=getattr(exc, "code", "tool_force_quit_failed"),
-            ) from exc
-        return {
-            "tool_event_id": tool_event_id,
-            "conversation_id": conversation_id,
-            "force_quit": True,
-        }
+        return control.force_quit_plugin_action(conversation_id, tool_event_id)
 
     def _consume_tool_force_quit_request(self, tool_event_id: str) -> bool:
-        lock = getattr(self, "_tool_operations_lock", None)
-        if lock is None:
-            return False
-        with lock:
-            if tool_event_id not in self._force_quit_requested_tool_events:
-                return False
-            self._force_quit_requested_tool_events.discard(tool_event_id)
-            return True
+        control = getattr(self, "_tool_operation_control", None)
+        return control.consume_force_quit_request(tool_event_id) if control is not None else False
 
     def _invoke_declared_tool_action(
         self,
