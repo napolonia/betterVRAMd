@@ -1262,3 +1262,11 @@ The runtime graph construction boundary is now user-validated (348 combined runt
     tests/test_api_server.py::test_api_launches_integration_after_service_and_injects_provider_endpoint
   ```
 - This is a composition boundary, not the Runtime Owner itself. Owner identity/liveness, persistent process lifecycle, authenticated IPC server/client, API attachment, CLI attachment and Windows named-pipe transport remain outstanding.
+
+
+#### Composition-root test fixture correction
+
+- User's first post-pull run of the focused composition/API suite reported **58 passed, 1 failed in 3.98s**. The sole failure was in the new composition test fixture: its fake context assigned ordinary instance lambdas to `resolve_installed_plugin_manifest` and `discover_installed_plugins`, while the assertions correctly require the graph to receive bound context methods (matching the real `ToolboxApplicationContext`).
+- Corrected the fake context to define those two capabilities as class methods. No production code change was needed; the application composition already passes the real context's bound methods.
+- Test correction commit: `300e5e22c0d0c7ba9aa021e3a9eb039625221d89`.
+- **Validation of the corrected test is pending.** Rerun the same focused composition/context/runtime/API suite before proceeding to Runtime Owner startup work.
