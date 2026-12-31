@@ -1886,6 +1886,29 @@ class BetterVRAMdAPI:
         """Delegate component Integration discovery to the application runtime."""
         return self._get_toolbox_application_runtime().plugin_component_integrations(plugin_id, manifest)
 
+    def update_plugin_package(
+        self, plugin_id: str, package_path: str | os.PathLike[str]
+    ) -> dict[str, Any]:
+        """Run the journaled package update inside the persistent Runtime Owner."""
+        package_source = str(Path(package_path).expanduser())
+        injected_owner = getattr(self, "_toolbox_runtime_owner", None)
+        if injected_owner is not None:
+            return injected_owner.update_package(plugin_id, package_source)
+        if getattr(self, "_toolbox_lifecycle_owner", None) is not None:
+            # API tests explicitly opt into the in-process application graph.
+            self._get_toolbox_application_runtime()
+            graph = self._integration_runtime_graph
+            graph.plugin_runtime_service = self.plugin_runtime_service
+            graph.integration_process_runtime = self._integration_process_runtime
+            graph.managed_component_runtime = self._managed_component_runtime
+            return self._toolbox_application.dispatch(
+                "toolbox.package.update",
+                {"plugin_id": plugin_id, "package_path": package_source},
+            )
+        return self._get_toolbox_runtime_owner().update_package(
+            plugin_id, package_source
+        )
+
     def uninstall_plugin_package(
         self, plugin_id: str, *, data_policy: str = "retain"
     ) -> dict[str, Any]:
