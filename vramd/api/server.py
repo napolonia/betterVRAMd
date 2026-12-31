@@ -1847,9 +1847,9 @@ class BetterVRAMdAPI:
         runtime.review_tool_availability = lambda plugin_id, component_id: self.plugin_tool_availability.review(
             plugin_id, component_id
         )
-        runtime.start_tool_components = lambda plugin_id, **kwargs: self.start_plugin_components(
-            plugin_id, **kwargs
-        )
+        # Canonical graph runtimes own Tool component startup. Only the
+        # partial-fixture fallback above routes through the API compatibility
+        # adapter; never overwrite the graph-owned bound method here.
         operation_lock = getattr(self, "_tool_operations_lock", None)
         if operation_lock is None:
             self._tool_operations_lock = runtime.tool_operations_lock
