@@ -172,6 +172,19 @@ class ToolboxRuntimeOwnerClient:
             raise RuntimeError("Runtime Owner returned an invalid package update result.")
         return result
 
+    def get_toolbox_settings(self) -> dict[str, Any]:
+        result = self._client.call("toolbox.settings.get")
+        if not isinstance(result, dict):
+            raise RuntimeError("Runtime Owner returned invalid Toolbox settings.")
+        return result
+
+    def set_auto_start_enabled(self, enabled: bool) -> dict[str, Any]:
+        result = self._client.call(
+            "toolbox.settings.set", {"auto_start_enabled": enabled}
+        )
+        if not isinstance(result, dict):
+            raise RuntimeError("Runtime Owner returned invalid Toolbox settings.")
+        return result
     def runtime_snapshot(self) -> dict[str, Any]:
         result = self._client.call("toolbox.runtime.snapshot")
         if not isinstance(result, dict):
