@@ -285,4 +285,41 @@ class ToolboxRuntimeOwnerClient:
         )
 
 
+    def get_sandbox_policy(self) -> dict[str, Any]:
+        result = self._client.call("toolbox.sandbox-policy.get")
+        if not isinstance(result, dict):
+            raise RuntimeError("Runtime Owner returned an invalid sandbox policy snapshot.")
+        return result
+
+    def set_global_sandbox_policy_defaults(
+        self, global_defaults: Mapping[str, Any]
+    ) -> dict[str, Any]:
+        result = self._client.call(
+            "toolbox.sandbox-policy.global.set",
+            {"global_defaults": dict(global_defaults)},
+        )
+        if not isinstance(result, dict):
+            raise RuntimeError("Runtime Owner returned an invalid global sandbox policy result.")
+        return result
+
+    def set_plugin_sandbox_policy_overrides(
+        self, plugin_id: str, overrides: Mapping[str, Any]
+    ) -> dict[str, Any]:
+        result = self._client.call(
+            "toolbox.sandbox-policy.plugin.set",
+            {"plugin_id": plugin_id, "overrides": dict(overrides)},
+        )
+        if not isinstance(result, dict):
+            raise RuntimeError("Runtime Owner returned an invalid plugin sandbox policy result.")
+        return result
+
+    def clear_plugin_sandbox_policy_overrides(self, plugin_id: str) -> dict[str, Any]:
+        result = self._client.call(
+            "toolbox.sandbox-policy.plugin.clear", {"plugin_id": plugin_id}
+        )
+        if not isinstance(result, dict):
+            raise RuntimeError("Runtime Owner returned an invalid sandbox policy clear result.")
+        return result
+
+
 __all__ = ["ToolboxRuntimeOwnerClient"]
