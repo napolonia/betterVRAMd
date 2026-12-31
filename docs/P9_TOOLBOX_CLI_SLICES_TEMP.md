@@ -587,3 +587,14 @@ The source audit confirms the owner boundary must include all of the following, 
 - The focused state tests and existing API server suite pass with the shared registry/barrier wiring.
 - This validates the extraction against the current API test coverage. It does not yet validate a separate Runtime Owner process, IPC dispatch/reattachment, or standalone CLI update/uninstall.
 - Next bounded implementation: extract the Integration/Managed Service lifecycle host and its complete dependency set from `BetterVRAMdAPI`, keeping API behavior unchanged until the host boundary has dedicated tests.
+
+
+### P9.0.3 — API-independent Managed Service host factory (implementation checkpoint)
+
+- Extracted Service provider resolution and sandboxed `ManagedServiceHost` construction into `vramd/plugins/managed_service_host_factory.py`.
+- The factory receives the canonical state store, plugin registry/root, configuration, interpreter, and launcher explicitly. It has no `BetterVRAMdAPI` dependency and can be called by either the API adapter or a future Runtime Owner.
+- `BetterVRAMdAPI._create_managed_service_host()` is now a thin adapter passing its existing dependencies to the factory. `ManagedServiceRuntime` still receives this adapter callback, preserving the existing API-owned lifecycle at this checkpoint.
+- Added a focused fail-closed test for a missing sandbox launcher. Existing API lifecycle tests exercise the normal provider resolution and Managed Service behavior.
+- This does not yet move ManagedServiceRuntime ownership, Integration process lifecycle callbacks, or the shared runtime graph. No standalone CLI update/uninstall support is claimed.
+- Commits: `408dccb` (factory extraction), `52ef507` (API adapter), `ce2119a` (factory implementation correction), `pending` (factory test).
+- **User validation pending.** Next: run the focused factory test and API server suite; after that, extract the runtime host/launcher and its Integration lifecycle callbacks as one coherent unit.
