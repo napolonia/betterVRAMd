@@ -8928,6 +8928,47 @@ class BetterVRAMdAPI:
                         } else 409
                         raise ApiRequestError(status, str(exc), exc.code) from exc
                     return {"data": result}
+                if path == "/v1/plugins/tools/auto-start":
+                    required = {"plugin_id", "component_id", "enabled"}
+                    if set(payload) != required:
+                        raise ApiRequestError(
+                            400,
+                            "Tool Auto-start preference requires plugin_id, component_id, and enabled.",
+                        )
+                    plugin_id, component_id = payload["plugin_id"], payload["component_id"]
+                    if not isinstance(plugin_id, str) or not plugin_id.strip():
+                        raise ApiRequestError(400, "'plugin_id' must be non-empty text.")
+                    if not isinstance(component_id, str) or not component_id.strip():
+                        raise ApiRequestError(400, "'component_id' must be non-empty text.")
+                    if type(payload["enabled"]) is not bool:
+                        raise ApiRequestError(400, "'enabled' must be a boolean.")
+                    try:
+                        result = owner.set_tool_auto_start_preference(
+                            plugin_id, component_id, payload["enabled"]
+                        )
+                    except ActionAuthorizationError as exc:
+                        status = 404 if exc.code in {
+                            "plugin_manifest_unavailable", "unknown_plugin_component"
+                        } else 409
+                        raise ApiRequestError(status, str(exc), exc.code) from exc
+                    except PluginConfigError as exc:
+                        if exc.code == "not_registered":
+                            status = 404
+                        elif exc.code == "invalid_plugin_id":
+                            status = 400
+                        elif exc.code == "config_too_large":
+                            status = 413
+                        elif exc.code in {
+                            "invalid_config", "config_too_deep", "config_corrupt",
+                            "unsafe_config_directory", "unsafe_config_file",
+                        }:
+                            status = 409
+                        else:
+                            status = 500
+                        raise ApiRequestError(status, str(exc), exc.code) from exc
+                    except ValueError as exc:
+                        raise ApiRequestError(400, str(exc)) from exc
+                    return {"data": result}
                 if path == "/v1/plugins/tools/availability":
                     allowed = {"plugin_id", "component_id", "enabled", "conversation_id", "active"}
                     if set(payload) - allowed or not {"plugin_id", "component_id"}.issubset(payload):
