@@ -58,6 +58,22 @@ class ToolboxRuntimeOwnerClient:
             raise RuntimeError("Runtime Owner returned an invalid Tool invocation result.")
         return result
 
+    def resolve_tool_approval(
+        self, request_id: str, tool_event_id: str, decision: str
+    ) -> dict[str, Any]:
+        """Resolve a pending Tool approval inside the Runtime Owner."""
+        result = self._client.call(
+            "toolbox.tool.approval.resolve",
+            {
+                "request_id": request_id,
+                "tool_event_id": tool_event_id,
+                "decision": decision,
+            },
+        )
+        if not isinstance(result, dict):
+            raise RuntimeError("Runtime Owner returned an invalid approval result.")
+        return result
+
     def runtime_snapshot(self) -> dict[str, Any]:
         result = self._client.call("toolbox.runtime.snapshot")
         if not isinstance(result, dict):
