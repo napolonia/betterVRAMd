@@ -25,6 +25,7 @@ from .tool_summary_preferences import ToolSummaryPreferenceStore
 from .installation import default_plugin_root
 from .discovery import PluginDiscoveryError, discover_installed_plugins
 from .toolbox_tool_operation_state import ToolboxToolOperationState
+from .toolbox_tool_operation_control import ToolboxToolOperationControl
 from .components import ComponentRef
 from .integrations import IntegrationInstanceRef
 
@@ -279,6 +280,7 @@ class ToolboxApplicationContext:
             [str, str, Mapping[str, Any], Mapping[str, Any]], bool
         ] | None = None,
         discover_plugins: Callable[[Any, Path], Any] | None = None,
+        conversation_database_provider: Callable[[], Any] | None = None,
     ) -> None:
         self.config = config
         self.discover_plugins = discover_plugins
@@ -291,6 +293,10 @@ class ToolboxApplicationContext:
         self.credential_store_state = IntegrationCredentialStoreState(self.registry)
         self.integration_config_store = IntegrationConfigStore()
         self.tool_operation_state = ToolboxToolOperationState()
+        self.tool_operation_control = ToolboxToolOperationControl(
+            database_provider=conversation_database_provider,
+            state=self.tool_operation_state,
+        )
 
         approval_root = Path(
             getattr(
