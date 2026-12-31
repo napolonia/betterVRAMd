@@ -693,3 +693,35 @@ The source audit confirms the owner boundary must include all of the following, 
 - These operations depend on API-owned PluginRuntimeService, IntegrationAdapterRegistry, ToolAvailability/Authorization services, IntegrationConfigStore, chat scope, durable conversation Tool events, active operation registries and cancellation/Force Quit signals. Moving isolated methods without transferring those shared dependencies would merely relocate API callbacks and risk splitting lifecycle state.
 - The next extraction should establish a coherent API-independent **Toolbox Application Runtime** boundary that owns component activation/stop and the state required to coordinate it, while accepting narrow host callbacks for durable chat Tool-operation interruption/verification where those remain application concerns. It must preserve current Service-before-Integration startup, reverse rollback, package-runtime ordering, uncertain-child fail-closed behavior, Force Shutdown's dependency closure and operation-scope guarantees.
 - Do not wire Runtime Owner or CLI clients yet. First define the complete constructor/dependency contract and focused tests, then move one lifecycle path at a time. API remains the only top-level runtime graph constructor until this boundary is validated.
+
+
+## P9 Toolbox Application Runtime: component lifecycle extraction
+
+- Added `vramd/plugins/toolbox_application_runtime.py` with an API-independent `ToolboxApplicationRuntime`.
+- Moved component-package Integration target discovery, Tool component activation, package component stop, and component runtime snapshot aggregation into the shared coordinator.
+- The coordinator owns the component lifecycle bookkeeping sets:
+  - logically started component packages
+  - component startup failures
+  - Service consumers started for component Integration chains.
+- API methods are now adapters. They lazily obtain the shared coordinator and synchronize replaceable API dependencies before dispatch, preserving existing test/application seams where API adapters are replaced after construction.
+- The coordinator receives narrow callbacks for Service dependency start/stop, Integration instance selection, installed manifest resolution, and installed-package discovery. It does not import or reference API classes.
+- Preserved lifecycle ordering:
+  - start provider Services before resolving/connecting Integrations
+  - validate declared Integration operations before package runtime startup
+  - start the package runtime only after its Integration chain is ready
+  - on startup failure, stop only newly created Integration connections in reverse order, then release newly started Service dependencies
+  - stop package runtime before Integration children, then release Service dependencies.
+- Force Shutdown remains API-owned for now. Its durable conversation Tool-event verification, operation cancellation/Force Quit signals, dependency-closure barrier and uncertain-process safeguards are not moved or weakened in this slice.
+- Auto-start preference evaluation and Tool dependency readiness review also remain API-owned. They now call the API lifecycle adapter, which dispatches through the shared coordinator. This keeps this extraction bounded while the broader application-runtime boundary is established.
+- Added focused lifecycle tests in `tests/test_toolbox_application_runtime.py` for start ordering, rollback, stop ordering, and runtime snapshot aggregation.
+- Validation is pending user execution. Suggested focused command:
+  ```bash
+  .venv/bin/python -m pytest \
+    tests/test_toolbox_application_runtime.py \
+    tests/test_integration_process_runtime.py \
+    tests/test_managed_component_runtime.py \
+    tests/test_managed_service_host_factory.py \
+    tests/test_integration_process_state.py \
+    tests/test_api_server.py
+  ```
+- This extraction does not start a Runtime Owner process, does not wire CLI clients, and does not make standalone CLI update/uninstall ready.
