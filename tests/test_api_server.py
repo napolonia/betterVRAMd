@@ -8589,3 +8589,49 @@ def test_tool_auto_start_api_rejects_non_tool_component(api_server, tmp_path, mo
 
     assert status == 404
     assert error["error"]["code"] == "unknown_plugin_component"
+
+
+def test_api_sandbox_policy_adapters_delegate_to_injected_runtime_owner():
+    calls = []
+    owner = SimpleNamespace(
+        get_sandbox_policy=lambda: (
+            calls.append(("get",))
+            or {"global_defaults": {}, "plugin_overrides": {}}
+        ),
+        set_global_sandbox_policy_defaults=lambda value: (
+            calls.append(("global", value)) or {"global_defaults": value}
+        ),
+        set_plugin_sandbox_policy_overrides=lambda plugin_id, value: (
+            calls.append(("plugin", plugin_id, value))
+            or {"plugin_id": plugin_id, "overrides": value}
+        ),
+        clear_plugin_sandbox_policy_overrides=lambda plugin_id: (
+            calls.append(("clear", plugin_id))
+            or {"plugin_id": plugin_id, "cleared": True}
+        ),
+    )
+    api = object.__new__(BetterVRAMdAPI)
+    api._toolbox_runtime_owner = owner
+    api._toolbox_lifecycle_owner = None
+
+    assert api.get_sandbox_policy() == {
+        "global_defaults": {}, "plugin_overrides": {}
+    }
+    assert api.set_global_sandbox_policy_defaults(
+        {"network_access": True}
+    ) == {"global_defaults": {"network_access": True}}
+    assert api.set_plugin_sandbox_policy_overrides(
+        "sample.plugin", {"process_execution": False}
+    ) == {
+        "plugin_id": "sample.plugin",
+        "overrides": {"process_execution": False},
+    }
+    assert api.clear_plugin_sandbox_policy_overrides("sample.plugin") == {
+        "plugin_id": "sample.plugin", "cleared": True
+    }
+    assert calls == [
+        ("get",),
+        ("global", {"network_access": True}),
+        ("plugin", "sample.plugin", {"process_execution": False}),
+        ("clear", "sample.plugin"),
+    ]
