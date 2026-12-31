@@ -1179,7 +1179,7 @@ class BetterVRAMdAPI:
         self.config = config or manager.config
         self._toolbox_context = ToolboxApplicationContext(
             self.config,
-            discover_plugins=discover_installed_plugins,
+            discover_plugins=lambda registry, root: discover_installed_plugins(registry, root),
             conversation_database_provider=lambda: getattr(
                 self.manager, "conversation_database", None
             ),
