@@ -491,6 +491,59 @@ class ToolboxApplication:
                 return control.cancel_plugin_action(conversation_id, tool_event_id)
             return control.force_quit_plugin_action(conversation_id, tool_event_id)
 
+        if operation == "toolbox.package.update":
+            data = self._validate_payload(
+                payload,
+                allowed={"plugin_id", "package_path"},
+                required={"plugin_id", "package_path"},
+            )
+            plugin_id = self._plugin_id(data)
+            package_path = data["package_path"]
+            if (
+                not isinstance(package_path, str) or not package_path
+                or len(package_path) > 4096
+            ):
+                raise ValueError("package_path must be non-empty text of at most 4096 characters.")
+
+            context = self.context
+            graph = self.runtime_graph
+            plugin_runtime = graph.plugin_runtime_service
+            integration_runtime = graph.integration_process_runtime
+            # Match the API's previous ordering: reserve Plugin lifecycle first,
+            # then block Integration mutation while the package graph changes.
+            with plugin_runtime.mutation_guard(plugin_id, stop_if_active=True):
+                integration_runtime.begin_package_mutation(plugin_id)
+                try:
+                    service_runtime = graph.managed_component_runtime.service_runtime
+                    active_references = (
+                        service_runtime.active_references()
+                        if service_runtime is not None else []
+                    )
+                    service = PackageManagementService(
+                        registry=context.registry,
+                        plugin_root=context.plugin_root,
+                        state_store=context.installation_state_store,
+                        python_executable=sys.executable,
+                        artifact_cache=PythonArtifactCache(),
+                        config_store=context.plugin_config_store,
+                    )
+                    result = service.update_package(
+                        plugin_id,
+                        package_path,
+                        active_references=active_references,
+                    )
+                finally:
+                    integration_runtime.end_package_mutation(plugin_id)
+
+            return {
+                "plugin_id": result.plugin_id,
+                "version": result.plugin_version,
+                "installed_at": result.installed_at,
+                "status": "updated",
+                "cleanup_pending": False,
+                "cleanup_name": None,
+            }
+
         if operation == "toolbox.package.uninstall":
             data = self._validate_payload(
                 payload,
