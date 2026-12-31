@@ -2399,9 +2399,11 @@ class BetterVRAMdAPI:
                 integration_adapters=IntegrationAdapterRegistry(
                     mcp_adapter=MCPStdioIntegrationAdapter(connections)
                 ),
-                integration_component_catalog=SimpleNamespace(
-                    build=getattr(self, "_build_integration_component_catalog", lambda: None)
-                ),
+                # Isolated adapter tests provide their own
+                # _resolve_tool_integration_instance and do not construct the
+                # application catalog. The normal context-bound dispatcher
+                # always receives the canonical graph catalog.
+                integration_component_catalog=SimpleNamespace(build=lambda: None),
                 plugin_runtime_service=getattr(self, "plugin_runtime_service", None),
             )
             context = SimpleNamespace(
