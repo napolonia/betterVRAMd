@@ -844,3 +844,28 @@ This is a focused extraction checkpoint, not full Runtime Owner validation. Forc
     tests/test_api_server.py
   ```
 - The graph factory is a construction boundary only. It does not create/start the persistent Runtime Owner, implement Windows named pipes, attach API/CLI as authenticated IPC clients, or make standalone CLI update/uninstall ready.
+
+
+### Runtime graph compatibility regression fixes
+
+- User's broader validation exposed three regressions outside the graph-focused suite:
+  1. MCP adapter forwarded the operation-start callback even when no Tool operation ID existed, changing the legacy call_tool() call signature for ordinary synchronous dispatch.
+  2. Replacing api.integration_connections in an application/test adapter seam left the graph's MCP adapter bound to the previous manager.
+  3. Partially constructed API harnesses using object.__new__ could set _managed_service_launcher / managed_service_runtime before a graph existed, but the new compatibility properties assumed the graph was already present.
+- Fixed MCP callback forwarding so on_started is supplied only for an active operation ID.
+- Added an integration_connections compatibility property whose setter updates the canonical Integration Process Runtime, MCP adapter connection reference, and Toolbox Application Runtime when the graph exists; lightweight API harnesses retain a local fallback.
+- Restored the partial-construction compatibility path for managed Service launcher/runtime properties and lazy initialization. Fully initialized applications continue to use the graph-owned ManagedComponentRuntime; the fallback is only for incomplete API harnesses.
+- Commits: 1b82774 (API compatibility seams), 9ad49b6 (MCP optional callback).
+- User validation pending. Rerun the three previously failing tests first, then the combined suite:
+  ```bash
+  .venv/bin/python -m pytest \
+    tests/test_plugin_integration_dispatch.py \
+    tests/test_plugin_managed_service_runtime.py \
+    tests/test_toolbox_runtime_graph.py \
+    tests/test_toolbox_application_runtime.py \
+    tests/test_integration_process_runtime.py \
+    tests/test_managed_component_runtime.py \
+    tests/test_managed_service_host_factory.py \
+    tests/test_integration_process_state.py \
+    tests/test_api_server.py
+  ```
