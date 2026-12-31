@@ -11,6 +11,8 @@ class _Client:
         self.calls.append((operation, payload))
         if operation == "toolbox.runtime.snapshot":
             return {"plugins": {}}
+        if operation == "toolbox.tool.approval.resolve":
+            return {"status": "completed"}
         return {"ok": True}
 
 
