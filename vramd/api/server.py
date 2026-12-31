@@ -125,6 +125,7 @@ from vramd.plugins.integration_process_runtime import (
 from vramd.plugins.toolbox_application_runtime import ToolboxApplicationRuntime
 from vramd.plugins.toolbox_application import create_toolbox_application
 from vramd.plugins.toolbox_application_context import ToolboxApplicationContext
+from vramd.plugins.toolbox_tool_invocation import ToolboxToolInvocationService
 from vramd.plugins.linux_integration_launcher import LinuxBubblewrapIntegrationLauncher
 from vramd.plugins.managed_service_runtime import ManagedServiceRuntime
 from vramd.plugins.integration_adapters import (
@@ -1224,6 +1225,19 @@ class BetterVRAMdAPI:
         self.plugin_tool_availability_store = self._toolbox_context.tool_availability_store
         self.plugin_tool_summary_preferences = self._toolbox_context.tool_summary_preferences
         self.plugin_tool_availability = self._toolbox_context.tool_availability
+        self._toolbox_context.bind_tool_invocation_service(
+            ToolboxToolInvocationService(
+                database_provider=lambda manager=self.manager: getattr(
+                    manager, "conversation_database", None
+                ),
+                availability=self.plugin_tool_availability,
+                authorization=self.plugin_action_authorization,
+                dispatch=self._invoke_declared_tool_action,
+                consume_cancel_request=self._tool_operation_control.consume_cancel_request,
+                consume_force_quit_request=self._tool_operation_control.consume_force_quit_request,
+            )
+        )
+        self._tool_invocation_service = self._toolbox_context.tool_invocation_service
         # Executable continuation state is intentionally ephemeral and never
         # persisted alongside conversation or approval records.
         self._chat_continuations = ChatContinuationStore()
@@ -2625,248 +2639,22 @@ class BetterVRAMdAPI:
         tool_name: str | None = None,
         timeout: float = 30.0,
     ) -> dict[str, Any]:
-        """Trusted action entrypoint with durable Tool-event lifecycle recording.
-
-        Tool availability is enforced for every invocation before authorization and dispatch.
-        """
-        if not isinstance(context, ActionExecutionContext) or context.scope_type != "chat":
+        """Compatibility adapter to the application-owned invocation service."""
+        service = getattr(self, "_tool_invocation_service", None)
+        if service is None:
             raise ActionAuthorizationError(
-                "A trusted chat execution context is required for Tool invocation.",
-                code="action_context_required",
+                "Tool invocation service is unavailable.",
+                code="tool_invocation_unavailable",
             )
-
-        self.plugin_tool_availability.require_available(
-            plugin_id, component_id, context.scope_id
+        return service.invoke(
+            plugin_id, component_id, action_id, arguments, context,
+            approval_token=approval_token,
+            tool_event_id=tool_event_id,
+            request_id=request_id,
+            tool_call_id=tool_call_id,
+            tool_name=tool_name,
+            timeout=timeout,
         )
-
-        database = getattr(self.manager, "conversation_database", None)
-        if database is None:
-            raise ActionAuthorizationError(
-                "Persistent conversation history is required for Tool invocation.",
-                code="tool_event_storage_unavailable",
-            )
-        try:
-            conversation = database.get_conversation(context.scope_id)
-        except ConversationNotFoundError as exc:
-            raise ActionAuthorizationError(
-                "Conversation not found.", code="action_context_not_found"
-            ) from exc
-
-        if tool_event_id is None:
-            event = database.create_tool_event(
-                context.scope_id,
-                plugin_id,
-                component_id,
-                action_id,
-                request_id=request_id,
-                arguments=arguments,
-                status="pending",
-                tool_call_id=tool_call_id,
-                tool_name=tool_name,
-            )
-            event_id = event["id"]
-            event_status = "pending"
-        else:
-            if (
-                not isinstance(tool_event_id, str)
-                or len(tool_event_id) != 32
-                or any(char not in "0123456789abcdef" for char in tool_event_id)
-            ):
-                raise ActionAuthorizationError(
-                    "Tool event identity is invalid.", code="tool_event_identity_invalid"
-                )
-            event = next(
-                (
-                    item for item in conversation.get("tool_events", [])
-                    if item.get("id") == tool_event_id
-                ),
-                None,
-            )
-            if (
-                event is None
-                or event.get("plugin_id") != plugin_id
-                or event.get("component_id") != component_id
-                or event.get("action_id") != action_id
-                or event.get("arguments") != arguments
-                or event.get("status") != "awaiting_approval"
-            ):
-                raise ActionAuthorizationError(
-                    "Tool event cannot be continued with this action, arguments, or conversation.",
-                    code="tool_event_continuation_invalid",
-                )
-            event_id = tool_event_id
-            event_status = "awaiting_approval"
-
-        event_context = ActionExecutionContext(
-            context.scope_type,
-            context.scope_id,
-            context.tools_enabled,
-            context.tool_active,
-            event_id,
-        )
-        runtime_service = self.plugin_runtime_service
-        dispatch_started = False
-
-        class _EventRecordingRuntime:
-            def invoke_action(_self, *args, **kwargs):
-                nonlocal dispatch_started
-                # The durable transition must succeed before the plugin can run.
-                database.update_tool_event(
-                    context.scope_id, event_id, "running"
-                )
-                dispatch_started = True
-                try:
-                    # The authorization layer carries a legacy timeout option; the runtime contract
-                    # deliberately has no action timeout and waits for the Tool result.
-                    response = self._invoke_declared_tool_action(
-                        plugin_id, component_id, action_id, arguments,
-                        conversation_id=context.scope_id,
-                        operation_id=event_id,
-                        request_id=request_id,
-                        tool_call_id=tool_call_id,
-                        tool_name=tool_name,
-                    )
-                except Exception as exc:
-                    code = getattr(exc, "code", None)
-                    force_quit_requested = self._consume_tool_force_quit_request(event_id)
-                    cancel_requested = self._consume_tool_cancel_request(event_id)
-                    if force_quit_requested:
-                        database.update_tool_event(
-                            context.scope_id,
-                            event_id,
-                            "interrupted",
-                            error={
-                                "code": "user_force_quit",
-                                "message": "The user force-quit this Tool operation.",
-                            },
-                        )
-                        raise
-                    if code == "tool_operation_cancelled" or cancel_requested:
-                        database.update_tool_event(
-                            context.scope_id,
-                            event_id,
-                            "cancelled",
-                            error={
-                                "code": "user_cancelled",
-                                "message": "The user cancelled this Tool operation.",
-                            },
-                        )
-                        raise
-                    if not isinstance(code, str) or not code:
-                        code = "tool_invocation_failed"
-                    try:
-                        database.update_tool_event(
-                            context.scope_id,
-                            event_id,
-                            "failed",
-                            error={
-                                "code": code[:128],
-                                "message": "Tool action failed during execution.",
-                            },
-                        )
-                    except Exception:
-                        logger.exception(
-                            "Could not persist failed Tool event %s", event_id
-                        )
-                    raise
-
-                # A completed result wins if the Tool returned normally,
-                # even when a cancellation notification was sent meanwhile.
-                self._consume_tool_cancel_request(event_id)
-                self._consume_tool_force_quit_request(event_id)
-                if response.get("ok") is True:
-                    database.update_tool_event(
-                        context.scope_id,
-                        event_id,
-                        "completed",
-                        result=response.get("result"),
-                    )
-                else:
-                    plugin_error = response.get("error")
-                    code = (
-                        plugin_error.get("code")
-                        if isinstance(plugin_error, dict) else None
-                    )
-                    if not isinstance(code, str) or not code:
-                        code = "tool_action_failed"
-                    safe_error = {
-                        "code": code[:128],
-                        "message": "Tool action reported failure.",
-                    }
-                    database.update_tool_event(
-                        context.scope_id,
-                        event_id,
-                        "failed",
-                        error=safe_error,
-                    )
-                    # Plugin-declared error text is untrusted. Do not expose it
-                    # to the model, caller, or durable conversation event.
-                    return {"ok": False, "error": safe_error}
-                return response
-
-        try:
-            response = self.plugin_action_authorization.invoke(
-                _EventRecordingRuntime(),
-                plugin_id,
-                component_id,
-                action_id,
-                arguments,
-                event_context,
-                approval_token=approval_token,
-                timeout=timeout,
-            )
-        except ActionAuthorizationError as exc:
-            # Preserve the durable event identity when execution fails after
-            # dispatch so the originating Worker activity remains correlated.
-            try:
-                exc.tool_event_id = event_id
-            except Exception:
-                pass
-            if exc.approval_request is not None:
-                if event_status == "pending":
-                    database.update_tool_event(
-                        context.scope_id, event_id, "awaiting_approval"
-                    )
-                return {
-                    "ok": False,
-                    "error": {"code": exc.code, "message": str(exc)},
-                    "approval_request": asdict(exc.approval_request),
-                    "tool_event_id": event_id,
-                }
-            if event_status in {"pending", "awaiting_approval"} and not dispatch_started:
-                database.update_tool_event(
-                    context.scope_id,
-                    event_id,
-                    "failed",
-                    error={
-                        "code": exc.code[:128],
-                        "message": "Tool action was not authorized.",
-                    },
-                )
-            raise
-        except Exception as exc:
-            try:
-                exc.tool_event_id = event_id
-            except Exception:
-                pass
-            if event_status in {"pending", "awaiting_approval"} and not dispatch_started:
-                try:
-                    database.update_tool_event(
-                        context.scope_id,
-                        event_id,
-                        "failed",
-                        error={
-                            "code": "tool_invocation_failed",
-                            "message": "Tool action could not be invoked.",
-                        },
-                    )
-                except Exception:
-                    logger.exception(
-                        "Could not persist rejected Tool event %s", event_id
-                    )
-            raise
-
-        return {**response, "tool_event_id": event_id}
 
     def resolve_plugin_approval(
         self,
