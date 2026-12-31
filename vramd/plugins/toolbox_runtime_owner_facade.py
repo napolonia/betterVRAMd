@@ -130,6 +130,7 @@ class ToolboxRuntimeOwnerFacade:
         return self._client.set_tool_global_availability(
             plugin_id, component_id, enabled
         )
+
     def runtime_snapshot(self) -> dict[str, Any]:
         return self._client.runtime_snapshot()
 
