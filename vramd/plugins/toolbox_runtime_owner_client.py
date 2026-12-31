@@ -27,6 +27,37 @@ class ToolboxRuntimeOwnerClient:
     def ping(self) -> dict[str, Any]:
         return self._client.call("owner.ping")
 
+    def invoke_tool_action(
+        self,
+        plugin_id: str,
+        component_id: str,
+        action_id: str,
+        arguments: Mapping[str, Any],
+        conversation_id: str,
+        *,
+        request_id: str | int | None = None,
+        tool_call_id: str | None = None,
+        tool_name: str | None = None,
+    ) -> dict[str, Any]:
+        """Invoke a new chat Tool action while keeping authorization owner-side."""
+        payload: dict[str, Any] = {
+            "plugin_id": plugin_id,
+            "component_id": component_id,
+            "action_id": action_id,
+            "arguments": dict(arguments),
+            "conversation_id": conversation_id,
+        }
+        if request_id is not None:
+            payload["request_id"] = request_id
+        if tool_call_id is not None:
+            payload["tool_call_id"] = tool_call_id
+        if tool_name is not None:
+            payload["tool_name"] = tool_name
+        result = self._client.call("toolbox.tool.invoke", payload)
+        if not isinstance(result, dict):
+            raise RuntimeError("Runtime Owner returned an invalid Tool invocation result.")
+        return result
+
     def runtime_snapshot(self) -> dict[str, Any]:
         result = self._client.call("toolbox.runtime.snapshot")
         if not isinstance(result, dict):
