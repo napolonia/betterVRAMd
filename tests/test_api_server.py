@@ -8369,6 +8369,38 @@ def test_api_global_tool_availability_delegates_to_injected_runtime_owner():
     assert calls == [("sample.plugin", "sample_tool", True)]
 
 
+def test_api_any_chat_authorization_delegates_to_injected_runtime_owner():
+    calls = []
+    owner = SimpleNamespace(
+        set_tool_any_chat_authorization=lambda plugin_id, component_id, enabled: (
+            calls.append((plugin_id, component_id, enabled))
+            or {
+                "plugin_id": plugin_id,
+                "component_id": component_id,
+                "any_chat_authorized": enabled,
+            }
+        )
+    )
+    api = object.__new__(BetterVRAMdAPI)
+    api._toolbox_runtime_owner = owner
+    api._toolbox_lifecycle_owner = None
+
+    assert api.set_tool_any_chat_authorization(
+        "sample.plugin", "sample_tool", True
+    ) == {
+        "plugin_id": "sample.plugin",
+        "component_id": "sample_tool",
+        "any_chat_authorized": True,
+    }
+    assert calls == [("sample.plugin", "sample_tool", True)]
+
+    import pytest
+    with pytest.raises(ValueError, match="must be a boolean"):
+        api.set_tool_any_chat_authorization(
+            "sample.plugin", "sample_tool", 1
+        )
+
+
 def test_api_tool_auto_start_preference_delegates_to_injected_runtime_owner():
     calls = []
     owner = SimpleNamespace(
