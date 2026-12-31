@@ -2153,6 +2153,84 @@ class BetterVRAMdAPI:
                 raise ActionAuthorizationError(str(exc), code=exc.code) from exc
             raise
 
+    def get_sandbox_policy(self) -> dict[str, Any]:
+        if getattr(self, "_toolbox_lifecycle_owner", None) is not None:
+            self._get_toolbox_application_runtime()
+            context = self._toolbox_context
+            context.registry = self.plugin_registry
+            context.sandbox_policy_store = self.plugin_sandbox_policy_store
+            return self._toolbox_application.dispatch("toolbox.sandbox-policy.get", {})
+        try:
+            return self._get_toolbox_runtime_owner().get_sandbox_policy()
+        except Exception as exc:
+            from vramd.plugins.runtime_owner import RuntimeOwnerRemoteError
+            if not isinstance(exc, RuntimeOwnerRemoteError):
+                raise
+            raise SandboxPolicyStoreError(exc.code, str(exc)) from exc
+
+    def set_global_sandbox_policy_defaults(
+        self, global_defaults: Mapping[str, Any]
+    ) -> dict[str, Any]:
+        if getattr(self, "_toolbox_lifecycle_owner", None) is not None:
+            self._get_toolbox_application_runtime()
+            context = self._toolbox_context
+            context.registry = self.plugin_registry
+            context.sandbox_policy_store = self.plugin_sandbox_policy_store
+            return self._toolbox_application.dispatch(
+                "toolbox.sandbox-policy.global.set",
+                {"global_defaults": dict(global_defaults)},
+            )
+        try:
+            return self._get_toolbox_runtime_owner().set_global_sandbox_policy_defaults(
+                global_defaults
+            )
+        except Exception as exc:
+            from vramd.plugins.runtime_owner import RuntimeOwnerRemoteError
+            if not isinstance(exc, RuntimeOwnerRemoteError):
+                raise
+            raise SandboxPolicyStoreError(exc.code, str(exc)) from exc
+
+    def set_plugin_sandbox_policy_overrides(
+        self, plugin_id: str, overrides: Mapping[str, Any]
+    ) -> dict[str, Any]:
+        if getattr(self, "_toolbox_lifecycle_owner", None) is not None:
+            self._get_toolbox_application_runtime()
+            context = self._toolbox_context
+            context.registry = self.plugin_registry
+            context.sandbox_policy_store = self.plugin_sandbox_policy_store
+            return self._toolbox_application.dispatch(
+                "toolbox.sandbox-policy.plugin.set",
+                {"plugin_id": plugin_id, "overrides": dict(overrides)},
+            )
+        try:
+            return self._get_toolbox_runtime_owner().set_plugin_sandbox_policy_overrides(
+                plugin_id, overrides
+            )
+        except Exception as exc:
+            from vramd.plugins.runtime_owner import RuntimeOwnerRemoteError
+            if not isinstance(exc, RuntimeOwnerRemoteError):
+                raise
+            raise SandboxPolicyStoreError(exc.code, str(exc)) from exc
+
+    def clear_plugin_sandbox_policy_overrides(self, plugin_id: str) -> dict[str, Any]:
+        if getattr(self, "_toolbox_lifecycle_owner", None) is not None:
+            self._get_toolbox_application_runtime()
+            context = self._toolbox_context
+            context.registry = self.plugin_registry
+            context.sandbox_policy_store = self.plugin_sandbox_policy_store
+            return self._toolbox_application.dispatch(
+                "toolbox.sandbox-policy.plugin.clear", {"plugin_id": plugin_id}
+            )
+        try:
+            return self._get_toolbox_runtime_owner().clear_plugin_sandbox_policy_overrides(
+                plugin_id
+            )
+        except Exception as exc:
+            from vramd.plugins.runtime_owner import RuntimeOwnerRemoteError
+            if not isinstance(exc, RuntimeOwnerRemoteError):
+                raise
+            raise SandboxPolicyStoreError(exc.code, str(exc)) from exc
+
     def start_plugin_components(
         self, plugin_id: str, *, tool_component_ids: list[str] | None = None,
         conversation_id: str | None = None,
