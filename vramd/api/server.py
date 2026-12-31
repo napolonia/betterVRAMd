@@ -9148,7 +9148,11 @@ class BetterVRAMdAPI:
                             code = getattr(exc, "code", None)
                             if not isinstance(code, str) or not code:
                                 raise
-                            if code in {
+                            api_error_code = code
+                            if code.startswith("inspection_"):
+                                status = 400
+                                api_error_code = code[len("inspection_"):]
+                            elif code in {
                                 "installation_plan_blocked", "already_registered",
                                 "cleanup_pending", "package_already_installed",
                                 "package_target_exists", "stale_graph_snapshot",
@@ -10789,7 +10793,7 @@ class BetterVRAMdAPI:
                             else:
                                 status = 500
                                 logger.exception("Owner-backed plugin package update failed")
-                            raise ApiRequestError(status, str(exc), code) from exc
+                            raise ApiRequestError(status, str(exc), api_error_code) from exc
                     finally:
                         if temporary_path is not None:
                             try:
