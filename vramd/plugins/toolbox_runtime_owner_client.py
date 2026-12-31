@@ -185,6 +185,21 @@ class ToolboxRuntimeOwnerClient:
         if not isinstance(result, dict):
             raise RuntimeError("Runtime Owner returned invalid Toolbox settings.")
         return result
+
+    def set_tool_global_availability(
+        self, plugin_id: str, component_id: str, enabled: bool
+    ) -> dict[str, Any]:
+        result = self._client.call(
+            "toolbox.tools.availability.set",
+            {
+                "plugin_id": plugin_id,
+                "component_id": component_id,
+                "enabled": enabled,
+            },
+        )
+        if not isinstance(result, dict):
+            raise RuntimeError("Runtime Owner returned invalid Tool availability.")
+        return result
     def runtime_snapshot(self) -> dict[str, Any]:
         result = self._client.call("toolbox.runtime.snapshot")
         if not isinstance(result, dict):
