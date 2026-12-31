@@ -1689,3 +1689,27 @@ Validation pending:
 
 
 Final compatibility validation: user reran `tests/test_plugin_invocation_events.py` after the persisted plugin-failure wording correction: **5 passed in 0.64s** (Python 3.14.4, pytest 9.2.0). Together with the immediately preceding user results, the focused Tool approval/dispatch/invocation suite passed 39/39 and the API operation-registry selection passed 4/4. The compatibility correction checkpoint is validated.
+
+
+### Canonical durable Tool invocation service composition
+
+The durable Tool invocation service is now constructed by the canonical Toolbox application context rather than assembled directly inside `BetterVRamdAPI.__init__`. `ToolboxApplicationContext` retains the canonical conversation-database provider, availability and authorization services, declared-action dispatcher, and the shared operation-control callbacks. After the runtime graph binds the declared-action dispatcher, the context constructs exactly one `ToolboxToolInvocationService`.
+
+`create_toolbox_application()` now binds this service as part of application composition. The API obtains the context-owned service and no longer constructs or binds a second invocation service. A narrow optional dispatch adapter remains available during the transitional API-host phase so existing API tests and Worker-facing behavior continue to use the established compatibility seam; a standalone owner application defaults to the context-owned declared-action dispatcher directly. The adapter does not cross the owner IPC boundary.
+
+Added context tests for exact canonical capability wiring, single binding, and database/dispatch/cancel/Force Quit delegation. Extended the application composition test to verify invocation-service binding occurs as part of factory construction.
+
+Commits: context construction `b5b14c0e6cdd5b4ec0e0ddc4bb041a7b7999a009`; application factory `35ada75f89f63b68903f8cd3a3bee5c293b5f558`; API adapter `878ee510c1ff9643720cfd7eb70353ef9b6992f9`; application test `780c0f45766fd18ec90609fc259c2b813826cee9`; context test `3e7668c6c15f4c089697da16a6eb6acc242793ca`.
+
+**Validation pending.** Run:
+```bash
+.venv/bin/python -m pytest \
+  tests/test_toolbox_application_context.py \
+  tests/test_toolbox_application.py \
+  tests/test_toolbox_tool_invocation.py \
+  tests/test_plugin_approval_resolution.py \
+  tests/test_plugin_invocation_events.py \
+  tests/test_api_server.py
+```
+
+This moves service construction into the application composition root, but it does not yet complete API attachment to a separate Runtime Owner. The API still supplies its transitional dispatch adapter, owns Worker turn/approval continuation routing, and currently constructs the application in its own process. The owner-side durable invocation RPC and cross-process event/continuation contract remain outstanding.
