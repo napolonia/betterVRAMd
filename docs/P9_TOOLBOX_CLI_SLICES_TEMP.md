@@ -1894,3 +1894,11 @@ Validation pending. Run:
 ```
 
 This establishes the durable event identity and retrieval contract plus a reusable host-side polling adapter. It does not yet wire that adapter into BetterVRamdAPI, move Worker-turn continuation registries, or attach the API to the separate owner. The next step after this validation is to integrate the delivery adapter with the API's native Worker Tool-call path and approval continuation, preserving the existing Worker-thread callback/turn ownership in the API process. API attachment remains blocked until that integration is tested end-to-end.
+
+
+### Tool event delivery validation follow-up
+
+- User ran the new event-delivery focused suite. The delivery adapter's six tests passed, but the wider application/owner suite exposed a missing local binding in `toolbox.tool.invoke`: the host-supplied `new_tool_event_id` was accepted by payload validation but was not extracted in that operation branch before forwarding it to the invocation service.
+- Fixed the invocation branch to validate the 32-character lowercase hexadecimal event identity locally and pass it to the owner-side invocation service. The same validation already exists on the dispatch branch; this keeps invocation and dispatch contracts consistent.
+- Fix commit: `76b7b2ce723d2458627b109b661f1e601e58ecad`.
+- Validation is pending. Re-run the focused application and owner tests before wiring event delivery into the API Worker path.
