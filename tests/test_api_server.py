@@ -8342,3 +8342,28 @@ def test_api_toolbox_settings_delegate_to_injected_runtime_owner():
         "auto_start_enabled": True
     }
     assert calls == [True]
+
+def test_api_global_tool_availability_delegates_to_injected_runtime_owner():
+    calls = []
+    owner = SimpleNamespace(
+        set_tool_global_availability=lambda plugin_id, component_id, enabled: (
+            calls.append((plugin_id, component_id, enabled))
+            or {
+                "plugin_id": plugin_id,
+                "component_id": component_id,
+                "global_enabled": enabled,
+            }
+        )
+    )
+    api = object.__new__(BetterVRAMdAPI)
+    api._toolbox_runtime_owner = owner
+    api._toolbox_lifecycle_owner = None
+
+    assert api.set_tool_global_availability(
+        "sample.plugin", "sample_tool", True
+    ) == {
+        "plugin_id": "sample.plugin",
+        "component_id": "sample_tool",
+        "global_enabled": True,
+    }
+    assert calls == [("sample.plugin", "sample_tool", True)]
