@@ -28,8 +28,9 @@ from .managed_integration_process import (
     ManagedIntegrationProcessHost,
     ManagedIntegrationProcessState,
 )
-from .config_schema import SandboxPolicy
-from . import discover_installed_plugins, PythonProviderEnvironmentManager
+from .sandbox_policy import SandboxPolicy
+from .discovery import discover_installed_plugins
+from .python_provider_environment import PythonProviderEnvironmentManager
 
 
 class IntegrationCredentialStoreState:
