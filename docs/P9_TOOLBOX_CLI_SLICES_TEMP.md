@@ -891,3 +891,24 @@ The runtime graph construction boundary is now user-validated (348 combined runt
 - Force Shutdown has a particularly important host dependency: the durable conversation database and active Tool-operation registry/Force Quit callback. Its safety barrier and exact event verification must remain shared with the process that owns active Tool operations.
 - Therefore the next bounded extraction is an API-independent **Toolbox runtime application context** that owns the canonical Toolbox stores/services and the host-side lifecycle callbacks needed by the graph. The API should become an adapter over that context. Only after the context can be constructed without an HTTP API instance should the persistent Runtime Owner wrap it and publish the authenticated endpoint.
 - Do not add a generic owner server and call it production-ready while the graph still requires API-bound callbacks. Do not construct a second `BetterVRAMdAPI` inside the owner. The current owner identity/lock/protocol/Unix transport primitives remain validated foundations; no persistent owner process or API/CLI attachment is claimed yet.
+
+
+### API-independent Toolbox application context: first extraction slice
+
+- Added `vramd/plugins/toolbox_application_context.py` with `ToolboxApplicationContext`. It owns the canonical PluginRegistry, plugin root, Installation Manager state store, PluginConfigStore, SandboxPolicyStore, Integration credential-store state, IntegrationConfigStore, action approval store/service, Tool availability store/service, and Tool summary preference store.
+- The context is independent of `vramd.api`. Its policy/service dependencies are supplied as narrow callbacks for manifest resolution, chat authorization, Tool dependency review and runtime readiness. It does not create an API instance or a second runtime graph.
+- `BetterVRAMdAPI.__init__` now constructs one context and aliases its existing compatibility attributes to those exact objects. The runtime graph is built from the context-owned canonical stores. Existing API callback methods remain the callback implementations for now; extracting their application-facing implementations is the next slice, especially Tool Integration selection, manifest resolution, Tool lifecycle, Force Quit and durable Tool-event access.
+- Added `tests/test_toolbox_application_context.py` covering canonical store/service wiring, callback injection and shared Tool policy data root.
+- **User validation pending.** Suggested focused command:
+  ```bash
+  .venv/bin/python -m pytest \
+    tests/test_toolbox_application_context.py \
+    tests/test_toolbox_runtime_graph.py \
+    tests/test_toolbox_application_runtime.py \
+    tests/test_integration_process_runtime.py \
+    tests/test_managed_component_runtime.py \
+    tests/test_managed_service_host_factory.py \
+    tests/test_integration_process_state.py \
+    tests/test_api_server.py
+  ```
+- This is a store/service ownership extraction, not yet a complete API-independent runtime host. Do not start a persistent owner or attach API/CLI until the remaining host callbacks and durable Tool operation/event dependencies have been moved behind an API-independent application context and validated.
