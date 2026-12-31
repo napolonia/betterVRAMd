@@ -2310,7 +2310,7 @@ node --test tests/test_toolbox_navigation.js
 
 ### Per-Tool result-summarisation preference through the Runtime Owner
 
-<badge color="info">IMPLEMENTED · USER VALIDATION PENDING</badge>
+<badge color="success">COMPLETE · USER-VALIDATED</badge>
 
 - Added the owner application operation `toolbox.tools.summary-preference.set`. It accepts exactly `plugin_id`, `component_id`, and `summary_enabled`; the latter must be an exact boolean or `null`. Extra fields and malformed values are rejected.
 - The canonical `ToolboxApplicationContext` resolves the installed manifest, requires the target component to be a Tool, and writes the preference through its `ToolSummaryPreferenceStore`.
@@ -2324,7 +2324,7 @@ node --test tests/test_toolbox_navigation.js
   - `5fb28bc6a93953696d7bcfdd34480ef28a7ab6b3` — owner facade.
   - `34e2a8b3d43e761e4f809f556f4c390740d6b8c5` — API adapter and route delegation.
   - `f72812b07e7432c42eefe0c5e2567e36d928f454`, `69a143582153a8ac333c1ca85ae00ec73012df1d`, `ca55d8f57e0176f8eca1075192bcbe779a7f8de5`, `a8b520ae58ba67cd9f45bd94626248226e719a50`, `5db68181dc67eb4ee4560652922620aa8690c3ba`, `ab77365013fe98d94c8055ba4572899eec613e5c` — context, application, client, facade, API, and WebUI source regression coverage.
-- Focused user validation is pending. Do not run the full `tests/test_api_server.py` module.
+- **User validation passed:** the bounded Python selection completed with **98 passed in 17.57s** on Python 3.14.4 / pytest 9.2.0. `node --test tests/test_toolbox_navigation.js` completed with **27 passed, 0 failed** in 641.92ms. The Python selection included the application context, owner application, typed client, facade, Runtime Owner, and the two selected API tests; the full `tests/test_api_server.py` module was not run.
 - Bounded validation:
 ```bash
 .venv/bin/python -m pytest \\
