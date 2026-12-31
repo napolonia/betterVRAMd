@@ -14,7 +14,7 @@ from .action_authorization import (
     ActionAuthorizationError,
     ActionAuthorizationService,
 )
-from .configuration import PluginConfigStore
+from .configuration import PluginConfigError, PluginConfigStore
 from .integration_config import IntegrationConfigError, IntegrationConfigStore
 from .integration_process_runtime import IntegrationCredentialStoreState
 from .installation_manager_state import InstallationManagerStateStore
@@ -144,6 +144,48 @@ class ToolboxApplicationContext:
         self, plugin_id: str, component_id: str
     ) -> Mapping[str, Any]:
         return self.tool_availability.review(plugin_id, component_id)
+
+    def set_tool_auto_start_preference(
+        self, plugin_id: str, component_id: str, enabled: bool
+    ) -> dict[str, Any]:
+        """Update one installed Tool's reserved Auto-start preference."""
+        ToolAvailabilityStore._validate(plugin_id, component_id)
+        if type(enabled) is not bool:
+            raise ValueError("enabled must be a boolean.")
+
+        manifest = self.resolve_installed_plugin_manifest(plugin_id)
+        component = next(
+            (
+                item for item in manifest.get("components", [])
+                if isinstance(item, dict)
+                and item.get("id") == component_id
+                and item.get("type") == "tool"
+            ),
+            None,
+        )
+        if component is None:
+            raise ActionAuthorizationError(
+                "Installed Tool component was not found.",
+                code="unknown_plugin_component",
+            )
+
+        config = self.plugin_config_store.get_config(plugin_id)
+        key = "bettervramd_auto_start_tools"
+        preferences = config.get(key, {})
+        if not isinstance(preferences, dict):
+            raise PluginConfigError(
+                "invalid_config",
+                "Stored Tool Auto-start preferences must be an object.",
+            )
+        updated_preferences = dict(preferences)
+        updated_preferences[component_id] = enabled
+        config[key] = updated_preferences
+        self.plugin_config_store.set_config(plugin_id, config)
+        return {
+            "plugin_id": plugin_id,
+            "component_id": component_id,
+            "auto_start": enabled,
+        }
 
     def start_service_dependencies(self, plugin_id: str, component_id: str):
         graph = getattr(self, "runtime_graph", None)
