@@ -4,7 +4,10 @@ import threading
 
 import pytest
 
-from vramd.plugins.toolbox_tool_event_delivery import ToolboxToolEventDeliveryService
+from vramd.plugins.toolbox_tool_event_delivery import (
+    ToolboxToolEventDeliveryError,
+    ToolboxToolEventDeliveryService,
+)
 
 
 class _Owner:
@@ -136,8 +139,8 @@ def test_delivery_rejects_mismatched_event_snapshot():
             return {"id": "0" * 32, "status": "completed"}
 
     service = ToolboxToolEventDeliveryService(MismatchedOwner())
-    result = service.invoke("sample.plugin", "tool", "read", {}, "chat-1")
-    assert result["ok"] is True
+    with pytest.raises(ToolboxToolEventDeliveryError, match="mismatched"):
+        service.invoke("sample.plugin", "tool", "read", {}, "chat-1")
 
 
 def test_delivery_validates_owner_and_poll_interval():
