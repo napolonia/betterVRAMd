@@ -1972,3 +1972,11 @@ It does not yet mean the whole API is attached to the owner: existing Toolbox Ma
 ```
 
 This targeted run should avoid persistent Runtime Owner startup while still exercising the direct API startup cases that previously bypassed the shared fixture. Do not request the complete `test_api_server.py` suite until this targeted run confirms the isolation works.
+
+### API lifecycle adapter test-double contract correction
+
+- The focused API test-isolation validation passed: 10 selected `test_api_server.py` tests passed in 57.41s, confirming representative direct API startup paths no longer start or attach to the persistent Runtime Owner unexpectedly.
+- The adjacent owner/event suite reported one failure in `test_api_toolbox_lifecycle_adapters_delegate_only_to_persistent_owner`. The fake owner exposed `runtime_snapshot()`, but the API adapter correctly calls the facade contract `plugin_runtime_snapshot()`. The production facade implements that method; the failure was a stale test-double interface.
+- Updated the fake to implement `plugin_runtime_snapshot()`. No production behavior changed.
+- Fix commit: `62a59d50d400b1799f74ebacd95ca39ad4d81b72`.
+- **Validation pending:** rerun the focused owner/event suite. Do not request the full `test_api_server.py` suite; the targeted 10-test run is sufficient for the isolation checkpoint.
