@@ -49,6 +49,65 @@ class ToolboxApplication:
 
     def dispatch(self, operation: str, payload: dict[str, Any]) -> dict[str, Any]:
         """Dispatch the deliberately small, versioned Toolbox owner operation set."""
+        if operation == "toolbox.tool.dispatch":
+            data = self._validate_payload(
+                payload,
+                allowed={
+                    "plugin_id", "component_id", "action_id", "arguments",
+                    "conversation_id", "operation_id", "request_id",
+                    "tool_call_id", "tool_name",
+                },
+                required={"plugin_id", "component_id", "action_id", "arguments"},
+            )
+            plugin_id = self._plugin_id(data)
+            for field in ("component_id", "action_id"):
+                value = data.get(field)
+                if not isinstance(value, str) or not value or len(value) > 128:
+                    raise ValueError(f"{field} must be non-empty text of at most 128 characters.")
+            arguments = data.get("arguments")
+            if not isinstance(arguments, dict):
+                raise ValueError("arguments must be an object.")
+            conversation_id = data.get("conversation_id")
+            if conversation_id is not None and (
+                not isinstance(conversation_id, str) or not conversation_id
+                or len(conversation_id) > 256
+            ):
+                raise ValueError("conversation_id must be null or non-empty text of at most 256 characters.")
+            operation_id = data.get("operation_id")
+            if operation_id is not None and (
+                not isinstance(operation_id, str) or not operation_id
+                or len(operation_id) > 128
+            ):
+                raise ValueError("operation_id must be null or non-empty text of at most 128 characters.")
+            request_id = data.get("request_id")
+            if request_id is not None and (
+                isinstance(request_id, bool)
+                or not isinstance(request_id, (str, int))
+                or not str(request_id)
+                or len(str(request_id)) > 128
+            ):
+                raise ValueError("request_id must be null or bounded string/integer identity.")
+            for field in ("tool_call_id", "tool_name"):
+                value = data.get(field)
+                if value is not None and (
+                    not isinstance(value, str) or not value or len(value) > 256
+                ):
+                    raise ValueError(f"{field} must be null or non-empty text of at most 256 characters.")
+            service = getattr(self.context, "tool_dispatch_service", None)
+            if service is None:
+                raise RuntimeError("Tool dispatch service is unavailable.")
+            return service.dispatch(
+                plugin_id,
+                data["component_id"],
+                data["action_id"],
+                arguments,
+                conversation_id=conversation_id,
+                operation_id=operation_id,
+                request_id=request_id,
+                tool_call_id=data.get("tool_call_id"),
+                tool_name=data.get("tool_name"),
+            )
+
         if operation == "toolbox.runtime.snapshot":
             self._validate_payload(payload, allowed=set(), required=set())
             return self.runtime_graph.toolbox_application_runtime.plugin_runtime_snapshot()
