@@ -128,6 +128,11 @@ from vramd.plugins.managed_integration_process import ManagedIntegrationProcessH
 from vramd.plugins.integration_connections import IntegrationConnectionManager
 from vramd.plugins.integration_process_state import IntegrationProcessState
 from vramd.plugins.managed_component_runtime import ManagedComponentRuntime
+from vramd.plugins.integration_process_runtime import (
+    IntegrationComponentCatalog,
+    IntegrationCredentialStoreState,
+    IntegrationProcessRuntime,
+)
 from vramd.plugins.integration_adapters import (
     IntegrationAdapterError,
     IntegrationAdapterRegistry,
@@ -1183,6 +1188,7 @@ class BetterVRAMdAPI:
         self.installation_manager_state_store = InstallationManagerStateStore()
         self.plugin_config_store = PluginConfigStore(registry=self.plugin_registry)
         self.plugin_sandbox_policy_store = SandboxPolicyStore()
+        self._integration_credential_store_state = IntegrationCredentialStoreState(self.plugin_registry)
         self.plugin_credential_store = None
         plugin_runtime_enabled = bool(getattr(self.config, "plugin_runtime_enabled", False))
         self._integration_process_state = IntegrationProcessState()
@@ -1195,13 +1201,30 @@ class BetterVRAMdAPI:
             registry=self.plugin_registry,
             plugin_root=self.plugin_root,
             process_lock=self._managed_integration_processes_lock,
-            consumer_id_factory=self._integration_service_consumer_id,
+            consumer_id_factory=IntegrationProcessRuntime.consumer_id,
             python_executable=sys.executable,
             application_package=Path(__file__).resolve().parents[1],
             runtime_roots=tuple(dict.fromkeys((Path(sys.prefix), Path(sys.base_prefix)))),
         )
         self._component_plugins_started: set[str] = set()
         self.integration_config_store = IntegrationConfigStore()
+        self._integration_component_catalog = IntegrationComponentCatalog(
+            registry=self.plugin_registry,
+            plugin_root=self.plugin_root,
+            state_store=self.installation_manager_state_store,
+            managed_component_runtime=self._managed_component_runtime,
+        )
+        self._integration_process_runtime = IntegrationProcessRuntime(
+            process_state=self._integration_process_state,
+            managed_component_runtime=self._managed_component_runtime,
+            config_store=self.integration_config_store,
+            registry=self.plugin_registry,
+            plugin_root=self.plugin_root,
+            state_store=self.installation_manager_state_store,
+            catalog=self._integration_component_catalog,
+            credential_store_state=self._integration_credential_store_state,
+            python_executable=sys.executable,
+        )
         self.integration_connections = IntegrationConnectionManager(
             start_process=self.start_integration_process,
             stop_process=self.stop_integration_process,
@@ -1417,18 +1440,25 @@ class BetterVRAMdAPI:
         instance_ref: IntegrationInstanceRef | None = None,
         config_fingerprint: str | None = None,
     ) -> str:
-        """Return a component or immutable instance/configuration consumer key."""
-        if instance_ref is not None and (
-            not isinstance(instance_ref, IntegrationInstanceRef)
-            or instance_ref.component != ComponentRef(plugin_id, component_id)
-        ):
-            raise ValueError("Integration instance does not match the process component.")
-        if instance_ref is None and config_fingerprint is None:
-            return f"{plugin_id}/{component_id}"
-        instance_id = instance_ref.instance_id if instance_ref is not None else "__unbound__"
-        if not isinstance(config_fingerprint, str) or not re.fullmatch(r"[a-f0-9]{64}", config_fingerprint):
-            raise ValueError("Integration configuration fingerprint is invalid.")
-        return f"{plugin_id}/{component_id}/{instance_id}/{config_fingerprint}"
+        """Return the immutable process key through the shared runtime contract."""
+        return IntegrationProcessRuntime.consumer_id(
+            plugin_id, component_id, instance_ref, config_fingerprint
+        )
+
+    @property
+    def plugin_credential_store(self):
+        state = getattr(self, "_integration_credential_store_state", None)
+        if state is not None:
+            return state.value
+        return getattr(self, "_plugin_credential_store", None)
+
+    @plugin_credential_store.setter
+    def plugin_credential_store(self, value):
+        state = getattr(self, "_integration_credential_store_state", None)
+        if state is not None:
+            state.value = value
+        else:
+            self._plugin_credential_store = value
 
     @property
     def _managed_service_launcher(self):
@@ -1492,237 +1522,30 @@ class BetterVRAMdAPI:
         effective_config: dict[str, Any] | None = None,
         config_fingerprint: str | None = None,
     ):
-        """Start one immutable Integration instance/configuration process.
-
-        The application injects the effective non-secret configuration and a
-        generic provider-ID-to-endpoint map. Package entrypoints translate
-        only provider IDs they declare; no provider-specific behavior lives
-        in Toolbox.
-        """
-        self._ensure_managed_component_runtime()
-        launcher = self._managed_service_launcher
-        if launcher is None:
-            raise RuntimeError("Managed Integration sandbox launcher is unavailable.")
-        if not isinstance(plugin_id, str) or not plugin_id or not isinstance(component_id, str) or not component_id:
-            raise ValueError("Integration component identity is invalid.")
-        if effective_config is not None and not isinstance(effective_config, dict):
-            raise ValueError("Effective Integration configuration must be an object.")
-        effective_config = {} if effective_config is None else dict(effective_config)
-        computed_fingerprint = self.integration_config_store.effective_config_fingerprint(
-            effective_config
+        """Start one immutable Integration instance through the shared runtime."""
+        return self._integration_process_runtime.start(
+            plugin_id, component_id, instance_ref, effective_config, config_fingerprint
         )
-        if config_fingerprint is not None and config_fingerprint != computed_fingerprint:
-            raise ValueError("Integration configuration fingerprint does not match its values.")
-        config_fingerprint = computed_fingerprint
-        consumer_id = self._integration_service_consumer_id(
-            plugin_id, component_id, instance_ref, config_fingerprint
-        )
-        with self._managed_integration_processes_lock:
-            if plugin_id in self._integration_mutating_plugins:
-                raise RuntimeError("Integration package is being updated or removed.")
-            existing = self._managed_integration_processes.get(consumer_id)
-            if existing is not None:
-                existing_state = existing.state
-                process = existing.process
-                if process is not None and process.poll() is None:
-                    if existing_state == ManagedIntegrationProcessState.RUNNING:
-                        return process
-                    raise RuntimeError(
-                        "The previous Integration process is still active and could not be stopped."
-                    )
-                self._managed_integration_processes.pop(consumer_id, None)
-
-            discovery = discover_installed_plugins(self.plugin_registry, self.plugin_root)
-            installed = next(
-                (item for item in discovery.plugins
-                 if item.status == "installed" and item.entry.plugin_id == plugin_id),
-                None,
-            )
-            if installed is None or not isinstance(installed.manifest, dict):
-                raise RuntimeError("Installed Integration package is unavailable.")
-            components = [
-                item for item in installed.manifest.get("components", [])
-                if isinstance(item, dict)
-                and item.get("id") == component_id
-                and item.get("type") == "integration"
-            ]
-            if len(components) != 1:
-                raise RuntimeError("Installed Integration component is missing or ambiguous.")
-            component = components[0]
-            runtime_declaration = component.get("runtime")
-            if not isinstance(runtime_declaration, dict):
-                raise RuntimeError("Integration component has no validated Python runtime declaration.")
-
-            service_endpoints = self.start_integration_service_dependencies(
-                plugin_id, component_id, instance_ref, config_fingerprint
-            )
-            credentials = None
-            try:
-                if not isinstance(instance_ref, IntegrationInstanceRef):
-                    raise RuntimeError("An instance-bound Integration is required for managed startup.")
-                credential_catalog = self._build_integration_component_catalog()
-                instance_records = self.integration_config_store.list_instances_for_component(
-                    credential_catalog, instance_ref.component
-                )
-                selected_record = next(
-                    (item for item in instance_records if item.instance.ref == instance_ref),
-                    None,
-                )
-                if selected_record is None:
-                    raise RuntimeError("Selected Integration instance is unavailable.")
-                credential_store = self.plugin_credential_store
-                if selected_record.credential_bindings and credential_store is None:
-                    credential_store = PluginCredentialStore(registry=self.plugin_registry)
-                    self.plugin_credential_store = credential_store
-                credentials = self.integration_config_store.resolve_credentials(
-                    credential_catalog, instance_ref, credential_store
-                )
-                state = self.installation_manager_state_store.read_state()
-                providers_by_installation = {
-                    item["installation_id"]: item
-                    for item in state["providers"]
-                    if item.get("kind") == "service"
-                }
-                endpoint_map: dict[str, str] = {}
-                service_requirements = [
-                    item for item in component.get("requires", [])
-                    if isinstance(item, dict) and item.get("kind") == "service"
-                ]
-                for requirement in service_requirements:
-                    matches = [
-                        providers_by_installation[installation_id]
-                        for installation_id in service_endpoints
-                        if installation_id in providers_by_installation
-                        and providers_by_installation[installation_id].get("provider_id") == requirement.get("provider")
-                        and providers_by_installation[installation_id].get("lifecycle_state") == "installed"
-                        and providers_by_installation[installation_id].get("verification_status") == "verified"
-                    ]
-                    if not matches and requirement.get("optional") is True:
-                        continue
-                    if len(matches) != 1:
-                        raise RuntimeError(
-                            f"Required Service provider {requirement.get('provider')!r} is missing or ambiguous."
-                        )
-                    installation_id = matches[0]["installation_id"]
-                    endpoint = service_endpoints.get(installation_id)
-                    if not isinstance(endpoint, str) or not endpoint:
-                        raise RuntimeError(
-                            f"Required Service provider {requirement.get('provider')!r} did not publish an endpoint."
-                        )
-                    endpoint_map[requirement["provider"]] = endpoint
-
-                package_root = self.plugin_root / installed.entry.install_dir
-                python_requirements = [
-                    item for item in component.get("requires", [])
-                    if isinstance(item, dict) and item.get("kind") == "python-runtime"
-                ]
-                provider_environment = None
-                if python_requirements:
-                    if len(python_requirements) != 1:
-                        raise RuntimeError(
-                            "Integration component must declare exactly one Python runtime provider."
-                        )
-                    resolved = resolve_integration_python_provider(
-                        plugin_id=plugin_id,
-                        component=component,
-                        state_snapshot=state,
-                        environment_manager=PythonProviderEnvironmentManager(interpreter=sys.executable),
-                    )
-                    provider_environment = resolved.environment
-                    launch_spec = resolve_provider_backed_integration_launch_spec(
-                        provider_environment=provider_environment,
-                        package_root=package_root,
-                        runtime=runtime_declaration,
-                    )
-                else:
-                    launch_spec = resolve_integration_launch_spec(
-                        executable=sys.executable,
-                        package_root=package_root,
-                        runtime=runtime_declaration,
-                    )
-
-                environment = {
-                    "BETTER_VRAMD_INTEGRATION_CONFIG": json.dumps(
-                        effective_config, ensure_ascii=False, sort_keys=True,
-                        separators=(",", ":"), allow_nan=False,
-                    )
-                }
-                policy_environment = ["BETTER_VRAMD_INTEGRATION_CONFIG"]
-                if endpoint_map:
-                    environment["BETTER_VRAMD_SERVICE_ENDPOINTS"] = json.dumps(
-                        endpoint_map, sort_keys=True, separators=(",", ":")
-                    )
-                    policy_environment.append("BETTER_VRAMD_SERVICE_ENDPOINTS")
-
-                # The Integration launcher mounts the installed package and
-                # selected provider environment read-only by contract. Only
-                # additional paths belong in explicit filesystem grants.
-                policy = SandboxPolicy(
-                    network_access=bool(endpoint_map),
-                    process_execution=False,
-                    environment_variables=tuple(policy_environment),
-                )
-                host = ManagedIntegrationProcessHost(
-                    launcher=launcher,
-                    launch_spec=launch_spec,
-                    policy=policy,
-                    environment=environment,
-                    credentials=credentials,
-                    release_dependencies=lambda: self.stop_integration_service_dependencies(
-                        plugin_id, component_id, instance_ref, config_fingerprint
-                    ),
-                )
-                process = host.start()
-                credentials = None
-                self._managed_integration_processes[consumer_id] = host
-                return process
-            except Exception:
-                if credentials is not None:
-                    try:
-                        credentials.close()
-                    except Exception:
-                        pass
-                self.stop_integration_service_dependencies(
-                    plugin_id, component_id, instance_ref, config_fingerprint
-                )
-                raise
 
     def force_quit_integration_process(
         self, plugin_id: str, component_id: str,
         instance_ref: IntegrationInstanceRef | None = None,
         config_fingerprint: str | None = None,
     ) -> None:
-        """Force-quit one exact Integration process and reap it before lease release."""
-        consumer_id = self._integration_service_consumer_id(
+        """Force-quit and reap one exact Integration process."""
+        self._integration_process_runtime.force_quit(
             plugin_id, component_id, instance_ref, config_fingerprint
         )
-        with self._managed_integration_processes_lock:
-            host = self._managed_integration_processes.get(consumer_id)
-            if host is None:
-                raise RuntimeError("The active Integration process host was not found.")
-            host.force_quit()
-            if host.process is not None:
-                raise RuntimeError("Integration process cleanup remains uncertain.")
-            self._managed_integration_processes.pop(consumer_id, None)
 
     def stop_integration_process(
         self, plugin_id: str, component_id: str,
         instance_ref: IntegrationInstanceRef | None = None,
         config_fingerprint: str | None = None,
     ) -> None:
-        """Stop one immutable Integration process before releasing its Service dependencies."""
-        consumer_id = self._integration_service_consumer_id(
+        """Stop one immutable Integration process before releasing dependencies."""
+        self._integration_process_runtime.stop(
             plugin_id, component_id, instance_ref, config_fingerprint
         )
-        with self._managed_integration_processes_lock:
-            host = self._managed_integration_processes.get(consumer_id)
-            if host is not None:
-                host.stop()
-                self._managed_integration_processes.pop(consumer_id, None)
-            else:
-                self.stop_integration_service_dependencies(
-                    plugin_id, component_id, instance_ref, config_fingerprint
-                )
 
     def begin_plugin_integration_mutation(self, plugin_id: str) -> None:
         """Block Integration activation and stop current children before mutation."""
@@ -1749,32 +1572,11 @@ class BetterVRAMdAPI:
     def stop_plugin_integration_processes(self, plugin_id: str) -> None:
         """Stop every active Integration supplied by one package before mutation."""
         self.integration_connections.stop_plugin(plugin_id)
-        prefix = f"{plugin_id}/"
-        with self._managed_integration_processes_lock:
-            component_ids = [
-                key[len(prefix):]
-                for key in self._managed_integration_processes
-                if key.startswith(prefix)
-            ]
-            for consumer_id in component_ids:
-                host = self._managed_integration_processes.get(f"{prefix}{consumer_id}")
-                if host is not None:
-                    host.stop()
-                    self._managed_integration_processes.pop(f"{prefix}{consumer_id}", None)
+        self._integration_process_runtime.stop_plugin_processes(plugin_id)
 
     def stop_all_integration_processes(self) -> None:
         """Stop all Integration children before the shared Service runtime."""
-        with self._managed_integration_processes_lock:
-            hosts = list(self._managed_integration_processes.items())
-            errors = []
-            for consumer_id, host in hosts:
-                try:
-                    host.stop()
-                    self._managed_integration_processes.pop(consumer_id, None)
-                except Exception as exc:
-                    errors.append(f"{consumer_id}: {exc}")
-            if errors:
-                raise RuntimeError("; ".join(errors))
+        self._integration_process_runtime.stop_all()
 
     def _create_managed_service_host(self, provider: dict[str, Any]) -> ManagedServiceHost:
         """Resolve one committed Service provider into its application-owned host."""
@@ -2823,53 +2625,8 @@ class BetterVRAMdAPI:
             return ModelToolCatalog(definitions=(), _bindings={})
 
     def _build_integration_component_catalog(self):
-        """Build the current installed component view for Integration selection.
-
-        Tool/component enablement is currently represented by the existing
-        Toolbox availability path. Installed Integration dependencies are
-        included here, while Service readiness comes from the live managed
-        Service runtime rather than package installation state alone.
-        """
-        discovery = discover_installed_plugins(self.plugin_registry, self.plugin_root)
-        enabled_components: list[ComponentRef] = []
-        service_provider_components: dict[str, ComponentRef] = {}
-        for installed in discovery.plugins:
-            if installed.status != "installed" or not isinstance(installed.manifest, dict):
-                continue
-            plugin_id = installed.entry.plugin_id
-            for component in installed.manifest.get("components", []):
-                if not isinstance(component, dict) or not isinstance(component.get("id"), str):
-                    continue
-                ref = ComponentRef(plugin_id, component["id"])
-                enabled_components.append(ref)
-                if component.get("type") == "service":
-                    for provided in component.get("provides", []):
-                        if isinstance(provided, dict) and provided.get("kind") == "service":
-                            provider_id = provided.get("id")
-                            if isinstance(provider_id, str) and provider_id:
-                                service_provider_components[provider_id] = ref
-
-        ready_services: set[ComponentRef] = set()
-        runtime = self.managed_service_runtime
-        if runtime is not None and service_provider_components:
-            state = self.installation_manager_state_store.read_state()
-            for provider in state.get("providers", []):
-                if not isinstance(provider, dict) or provider.get("kind") != "service":
-                    continue
-                component_ref = service_provider_components.get(provider.get("provider_id"))
-                installation_id = provider.get("installation_id")
-                if (
-                    component_ref is not None
-                    and isinstance(installation_id, str)
-                    and runtime.endpoint(installation_id)
-                ):
-                    ready_services.add(component_ref)
-
-        return resolve_components(
-            discovery,
-            enabled_components=enabled_components,
-            ready_services=ready_services,
-        )
+        """Build the current installed component view through the shared catalog."""
+        return self._integration_component_catalog.build()
 
     @staticmethod
     def _integration_instance_cardinality(component: Mapping[str, Any]) -> str | None:
