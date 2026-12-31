@@ -10,6 +10,7 @@ from typing import Any, Callable, Mapping
 
 from .action_authorization import (
     ActionApprovalStore,
+    ActionAuthorizationError,
     ActionAuthorizationService,
 )
 from .configuration import PluginConfigStore
@@ -21,17 +22,38 @@ from .sandbox_policy_store import SandboxPolicyStore
 from .tool_availability import ToolAvailabilityService, ToolAvailabilityStore
 from .tool_summary_preferences import ToolSummaryPreferenceStore
 from .installation import default_plugin_root
+from .discovery import PluginDiscoveryError, discover_installed_plugins
+from .registry import PluginRegistryError
 from .toolbox_tool_operation_state import ToolboxToolOperationState
 
 
 class ToolboxApplicationContext:
     """Own canonical Toolbox stores and policy services for one application."""
 
+    def resolve_installed_plugin_manifest(self, plugin_id: str) -> dict[str, Any]:
+        """Resolve a manifest only from a validated registered installation."""
+        try:
+            discovered = discover_installed_plugins(self.registry, self.plugin_root)
+        except (PluginRegistryError, PluginDiscoveryError) as exc:
+            raise ActionAuthorizationError(
+                "Installed plugin manifest is unavailable.",
+                code="plugin_manifest_unavailable",
+            ) from exc
+        installed = next(
+            (item for item in discovered.plugins if item.entry.plugin_id == plugin_id),
+            None,
+        )
+        if installed is None or not isinstance(installed.manifest, dict):
+            raise ActionAuthorizationError(
+                "Installed plugin manifest is unavailable.",
+                code="plugin_manifest_unavailable",
+            )
+        return installed.manifest
+
     def __init__(
         self,
         config: Any,
         *,
-        resolve_plugin_manifest: Callable[[str], dict[str, Any]],
         any_chat_authorized: Callable[[str, str], bool],
         dependency_review: Callable[
             [str, str, Mapping[str, Any], str | None], dict[str, Any]
@@ -68,12 +90,12 @@ class ToolboxApplicationContext:
         )
         self.action_authorization = ActionAuthorizationService(
             approval_store=self.action_approval_store,
-            manifest_resolver=resolve_plugin_manifest,
+            manifest_resolver=self.resolve_installed_plugin_manifest,
             any_chat_authorized=any_chat_authorized,
         )
         self.tool_availability = ToolAvailabilityService(
             self.tool_availability_store,
-            resolve_plugin_manifest,
+            self.resolve_installed_plugin_manifest,
             dependency_review=dependency_review,
             runtime_ready=runtime_ready,
             installation_identity=lambda plugin_id: (
