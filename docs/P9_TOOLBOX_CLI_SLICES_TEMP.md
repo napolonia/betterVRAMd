@@ -668,3 +668,12 @@ The source audit confirms the owner boundary must include all of the following, 
 - All four failures were in Integration instance API tests. Their fixture replaced `api.plugin_registry` with a sentinel object and patched `discover_installed_plugins` only in the extracted runtime module. The API's separate installed-manifest resolver still calls the discovery function imported by `vramd.api.server`, so it reached the sentinel registry and raised `AttributeError: 'object' object has no attribute 'list_entries'`.
 - This was a test-fixture seam mismatch introduced when the discovery monkeypatch moved with the extracted runtime. It did not indicate a child-process lifecycle failure. Updated the shared fixture to patch both the runtime catalogue discovery seam and the API authorization/configuration manifest-resolution seam to the same installed-plugin fixture.
 - Correction commit: `pending`. Rerun the same focused command before proceeding. No validation is claimed until all tests pass.
+
+
+#### Integration Process Runtime validation result (2026-12-31)
+
+- User reran the extracted-runtime suites plus the four previously failing Integration instance API tests after fixture correction.
+- Result: **28 passed in 7.91s** (Python 3.14.4, pytest 9.2.0).
+- This validates the Integration Process Runtime lifecycle tests, Managed Component Runtime, Managed Service host factory, shared Integration process state, and the four API instance/configuration/mutation regressions.
+- Validation was targeted: the full `tests/test_api_server.py` suite was not rerun after the fixture-only correction. The earlier full focused run had 309 passes and the four fixture-related failures.
+- With these targeted regressions cleared, the next boundary audit can proceed. Keep API as the only top-level runtime graph constructor until the remaining Tool execution and Integration application context is explicitly extracted and validated.
