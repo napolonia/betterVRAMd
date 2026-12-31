@@ -1544,6 +1544,7 @@ class BetterVRAMdAPI:
         config_fingerprint: str | None = None,
     ):
         """Start one immutable Integration instance through the shared runtime."""
+        self._ensure_managed_component_runtime()
         return self._integration_process_runtime.start(
             plugin_id, component_id, instance_ref, effective_config, config_fingerprint
         )
