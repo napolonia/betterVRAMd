@@ -387,3 +387,45 @@ def test_facade_forwards_tool_auto_start_preference_to_owner_client():
         "auto_start": False,
     }
     assert client.calls == [("sample.plugin", "sample_tool", False)]
+
+
+def test_facade_forwards_sandbox_policy_operations():
+    class Client:
+        def __init__(self):
+            self.calls = []
+        def get_sandbox_policy(self):
+            self.calls.append(("get",))
+            return {"global_defaults": {}, "plugin_overrides": {}}
+        def set_global_sandbox_policy_defaults(self, value):
+            self.calls.append(("global", value))
+            return {"global_defaults": value}
+        def set_plugin_sandbox_policy_overrides(self, plugin_id, value):
+            self.calls.append(("plugin", plugin_id, value))
+            return {"plugin_id": plugin_id, "overrides": value}
+        def clear_plugin_sandbox_policy_overrides(self, plugin_id):
+            self.calls.append(("clear", plugin_id))
+            return {"plugin_id": plugin_id, "cleared": True}
+
+    client = Client()
+    facade = ToolboxRuntimeOwnerFacade(client)
+    assert facade.get_sandbox_policy() == {
+        "global_defaults": {}, "plugin_overrides": {}
+    }
+    assert facade.set_global_sandbox_policy_defaults(
+        {"network_access": True}
+    ) == {"global_defaults": {"network_access": True}}
+    assert facade.set_plugin_sandbox_policy_overrides(
+        "sample.plugin", {"process_execution": False}
+    ) == {
+        "plugin_id": "sample.plugin",
+        "overrides": {"process_execution": False},
+    }
+    assert facade.clear_plugin_sandbox_policy_overrides("sample.plugin") == {
+        "plugin_id": "sample.plugin", "cleared": True
+    }
+    assert client.calls == [
+        ("get",),
+        ("global", {"network_access": True}),
+        ("plugin", "sample.plugin", {"process_execution": False}),
+        ("clear", "sample.plugin"),
+    ]
