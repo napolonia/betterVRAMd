@@ -1236,3 +1236,29 @@ The runtime graph construction boundary is now user-validated (348 combined runt
     tests/test_api_server.py::test_toolbox_runtime_accessor_preserves_application_context_capabilities
   ```
 - Keep `test_api_launches_integration_after_service_and_injects_provider_endpoint` isolated for the unresolved duplicate-release investigation. Once the five corrected regressions pass, run the broader focused context/runtime/control/API suite once. Do not start another broad test run before these checks are verified.
+
+
+### API-independent Toolbox application composition root
+
+- Added `vramd/plugins/toolbox_application.py` with `ToolboxApplication` and `create_toolbox_application()`. This is now the owner-neutral composition root for the canonical Toolbox application: it creates one `ToolboxApplicationContext`, constructs the runtime graph from that context's canonical stores and bound capabilities, binds the graph back to the context, and returns both as one application object.
+- Composition does not start package, Integration or Managed Service child processes. External host capabilities are explicit inputs: the durable conversation-database provider and package-discovery adapter. Python executable, application package and runtime roots can also be supplied by a host; current API defaults preserve the previous launch environment.
+- `BetterVRamdAPI` now consumes the application object and keeps compatibility attributes as aliases to its context and graph. The API no longer independently constructs either the context or runtime graph. This gives a future Runtime Owner a direct construction path without creating or importing an HTTP API facade.
+- Added a composition-root test covering shared object identity, graph binding, host capability injection and runtime environment inputs. Extended the API accessor test to assert the application/context/graph identity chain.
+- Commits: composition root `e28c3bd12afd654264182b49248a5bbc1006ff10`; composition test `00d7f21a7aa6e5b09e38e3ff05c6507fbd2b2d8d`; API adapter `742c792035ab9a815658ce4a445571e3a08dc157`; API identity assertion `775ad57406082538c886ac119fd0af189c2527d3`.
+- **Validation pending.** Start with the focused composition and ownership tests, then run the wider context/runtime/API suite once after the new root is verified:
+  ```bash
+  .venv/bin/python -m pytest \
+    tests/test_toolbox_application.py \
+    tests/test_toolbox_application_context.py \
+    tests/test_toolbox_runtime_graph.py \
+    tests/test_toolbox_tool_operation_control.py \
+    tests/test_toolbox_tool_operation_state.py \
+    tests/test_toolbox_application_runtime.py \
+    tests/test_integration_process_runtime.py \
+    tests/test_managed_component_runtime.py \
+    tests/test_managed_service_host_factory.py \
+    tests/test_integration_process_state.py \
+    tests/test_api_server.py::test_toolbox_runtime_accessor_preserves_application_context_capabilities \
+    tests/test_api_server.py::test_api_launches_integration_after_service_and_injects_provider_endpoint
+  ```
+- This is a composition boundary, not the Runtime Owner itself. Owner identity/liveness, persistent process lifecycle, authenticated IPC server/client, API attachment, CLI attachment and Windows named-pipe transport remain outstanding.
