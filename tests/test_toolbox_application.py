@@ -986,7 +986,7 @@ def test_application_reads_and_updates_global_toolbox_auto_start_setting():
         set_auto_start_enabled=lambda enabled: values.update(enabled=enabled) or enabled,
     )
     application = application_module.ToolboxApplication(
-        context=SimpleNamespace(plugin_tool_availability_store=store),
+        context=SimpleNamespace(tool_availability_store=store),
         runtime_graph=SimpleNamespace(),
     )
 
