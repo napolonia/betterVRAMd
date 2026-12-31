@@ -8223,9 +8223,15 @@ def test_api_exposes_the_single_runtime_graph_and_its_shared_state(tmp_path):
 
 def test_toolbox_runtime_accessor_preserves_application_context_capabilities(api_server):
     manager, api, _base = api_server
+    application = api._toolbox_application
     context = api._toolbox_context
+    runtime_graph = api._integration_runtime_graph
     runtime = api._toolbox_application_runtime
     control = context.tool_operation_control
+
+    assert application.context is context
+    assert application.runtime_graph is runtime_graph
+    assert context.runtime_graph is runtime_graph
 
     assert control.database_provider.__closure__ is None
     assert control._database() is manager.conversation_database
