@@ -626,6 +626,90 @@ def test_application_returns_bounded_durable_tool_event_projection():
     assert "result" not in snapshot
 
 
+def test_application_updates_package_inside_owner_runtime_mutation_guards(monkeypatch):
+    from contextlib import contextmanager
+
+    calls = []
+
+    class PluginRuntime:
+        @contextmanager
+        def mutation_guard(self, plugin_id, *, stop_if_active=False):
+            calls.append(("plugin-enter", plugin_id, stop_if_active))
+            try:
+                yield
+            finally:
+                calls.append(("plugin-exit", plugin_id))
+
+    class IntegrationRuntime:
+        def begin_package_mutation(self, plugin_id):
+            calls.append(("integration-begin", plugin_id))
+
+        def end_package_mutation(self, plugin_id):
+            calls.append(("integration-end", plugin_id))
+
+    class ServiceRuntime:
+        def active_references(self):
+            calls.append(("active-references",))
+            return [{"provider_installation_id": "service-1"}]
+
+    class PackageService:
+        def __init__(self, **kwargs):
+            calls.append(("service-init", kwargs))
+
+        def update_package(self, plugin_id, package_path, **kwargs):
+            calls.append(("update", plugin_id, package_path, kwargs))
+            return SimpleNamespace(
+                plugin_id=plugin_id,
+                plugin_version="2.0.0",
+                installed_at="2026-12-31T00:00:00Z",
+            )
+
+    monkeypatch.setattr(application_module, "PackageManagementService", PackageService)
+    monkeypatch.setattr(application_module, "PythonArtifactCache", lambda: "artifact-cache")
+    context = SimpleNamespace(
+        registry="registry",
+        plugin_root=Path("/plugins"),
+        installation_state_store=SimpleNamespace(path=Path("/state/installation_manager.json")),
+        plugin_config_store="config-store",
+    )
+    graph = SimpleNamespace(
+        plugin_runtime_service=PluginRuntime(),
+        integration_process_runtime=IntegrationRuntime(),
+        managed_component_runtime=SimpleNamespace(service_runtime=ServiceRuntime()),
+    )
+    application = application_module.ToolboxApplication(context=context, runtime_graph=graph)
+
+    result = application.dispatch(
+        "toolbox.package.update",
+        {"plugin_id": "sample.plugin", "package_path": "/tmp/update.bvrplugin"},
+    )
+
+    assert result == {
+        "plugin_id": "sample.plugin",
+        "version": "2.0.0",
+        "installed_at": "2026-12-31T00:00:00Z",
+        "status": "updated",
+        "cleanup_pending": False,
+        "cleanup_name": None,
+    }
+    assert [item[0] for item in calls] == [
+        "plugin-enter", "integration-begin", "active-references",
+        "service-init", "update", "integration-end", "plugin-exit",
+    ]
+    assert calls[0] == ("plugin-enter", "sample.plugin", True)
+    update = next(item for item in calls if item[0] == "update")
+    assert update[1:3] == ("sample.plugin", "/tmp/update.bvrplugin")
+    assert update[3]["active_references"] == [
+        {"provider_installation_id": "service-1"}
+    ]
+
+    with pytest.raises(ValueError, match="package_path"):
+        application.dispatch(
+            "toolbox.package.update",
+            {"plugin_id": "sample.plugin", "package_path": ""},
+        )
+
+
 def test_application_uninstalls_package_inside_owner_runtime_mutation_guards(monkeypatch):
     from contextlib import contextmanager
     import pytest
