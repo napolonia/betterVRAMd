@@ -6318,7 +6318,8 @@ def test_application_startup_autostarts_each_eligible_tool_and_continues_after_f
     # Auto-start is owned by ToolboxApplicationRuntime. Replace its narrow
     # startup capability directly rather than patching the API compatibility
     # adapter, which must not regain ownership of the callback.
-    api._get_toolbox_application_runtime().start_tool_components = runtime.start
+    application_runtime = api._get_toolbox_application_runtime()
+    application_runtime.start_plugin_components = runtime.start
 
     api.start_auto_start_tools()
 
