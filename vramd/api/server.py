@@ -1807,6 +1807,14 @@ class BetterVRAMdAPI:
             # the canonical context before its bound callbacks are used.
             context.registry = getattr(self, "plugin_registry", context.registry)
             context.plugin_root = getattr(self, "plugin_root", context.plugin_root)
+            context.installation_state_store = getattr(
+                self, "installation_manager_state_store",
+                context.installation_state_store,
+            )
+            context.credential_store_state = getattr(
+                self, "_integration_credential_store_state",
+                context.credential_store_state,
+            )
             context.integration_config_store = getattr(
                 self, "integration_config_store", context.integration_config_store
             )
@@ -1890,6 +1898,7 @@ class BetterVRAMdAPI:
         if getattr(self, "_toolbox_lifecycle_owner", None) is not None:
             # API tests explicitly opt into the in-process application graph.
             # Production has no lifecycle override and always attaches to owner.
+            self._get_toolbox_application_runtime()
             return self._toolbox_application.dispatch(
                 "toolbox.package.uninstall",
                 {"plugin_id": plugin_id, "data_policy": data_policy},
