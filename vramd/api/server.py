@@ -1187,6 +1187,7 @@ class BetterVRAMdAPI:
             python_executable=sys.executable,
             application_package=Path(__file__).resolve().parents[1],
             runtime_roots=tuple(dict.fromkeys((Path(sys.prefix), Path(sys.base_prefix)))),
+            dispatch_tool_action=self._invoke_declared_tool_action,
         )
         self._toolbox_context = self._toolbox_application.context
         self._integration_runtime_graph = self._toolbox_application.runtime_graph
@@ -1229,18 +1230,6 @@ class BetterVRAMdAPI:
             lambda request_id, event: self._publish_stream_event(request_id, event)
         )
         self._tool_dispatch_service = self._toolbox_context.tool_dispatch_service
-        self._toolbox_context.bind_tool_invocation_service(
-            ToolboxToolInvocationService(
-                database_provider=lambda manager=self.manager: getattr(
-                    manager, "conversation_database", None
-                ),
-                availability=self.plugin_tool_availability,
-                authorization=self.plugin_action_authorization,
-                dispatch=self._invoke_declared_tool_action,
-                consume_cancel_request=self._tool_operation_control.consume_cancel_request,
-                consume_force_quit_request=self._tool_operation_control.consume_force_quit_request,
-            )
-        )
         self._tool_invocation_service = self._toolbox_context.tool_invocation_service
         # Executable continuation state is intentionally ephemeral and never
         # persisted alongside conversation or approval records.
