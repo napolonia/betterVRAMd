@@ -1180,20 +1180,7 @@ class BetterVRAMdAPI:
         self.config = config or manager.config
         self._toolbox_context = ToolboxApplicationContext(
             self.config,
-            any_chat_authorized=lambda plugin_id, component_id: (
-                self.plugin_tool_availability.any_chat_authorized(
-                    plugin_id, component_id
-                )
-            ),
-            dependency_review=lambda plugin_id, component_id, tool, conversation_id: (
-                self._tool_dependency_review(
-                    plugin_id, component_id, tool, conversation_id
-                )
-            ),
-            runtime_ready=lambda plugin_id, component_id, manifest, tool: (
-                self._tool_runtime_ready(plugin_id, component_id, manifest, tool)
-            ),
-            discover_plugins=lambda registry, root: discover_installed_plugins(registry, root),
+            discover_plugins=discover_installed_plugins,
         )
         self.plugin_registry = self._toolbox_context.registry
         self.plugin_root = self._toolbox_context.plugin_root
@@ -1263,6 +1250,7 @@ class BetterVRAMdAPI:
         self._component_plugins_started = self._toolbox_application_runtime.component_plugins_started
         self._component_plugin_start_failures = self._toolbox_application_runtime.component_plugin_start_failures
         self._component_service_consumers_started = self._toolbox_application_runtime.component_service_consumers_started
+        self._toolbox_context.bind_runtime_graph(self._integration_runtime_graph)
         self.plugin_action_approval_store = self._toolbox_context.action_approval_store
         self.plugin_action_authorization = self._toolbox_context.action_authorization
         self.plugin_tool_availability_store = self._toolbox_context.tool_availability_store
@@ -1754,18 +1742,10 @@ class BetterVRAMdAPI:
         tool: Mapping[str, Any],
     ) -> bool:
         """Require a declared plugin process to be running before exposing its Tools."""
-        if not isinstance(manifest.get("runtime"), Mapping):
-            return True
-        try:
-            return self.plugin_runtime_service.status(plugin_id).get("state") == "running"
-        except Exception:
-            logger.warning(
-                "Could not verify runtime readiness for Tool %s/%s",
-                plugin_id,
-                component_id,
-                exc_info=True,
-            )
+        context = getattr(self, "_toolbox_context", None)
+        if context is None:
             return False
+        return context.runtime_ready(plugin_id, component_id, manifest, tool)
 
     def _tool_dependency_review(
         self,
@@ -1775,7 +1755,10 @@ class BetterVRAMdAPI:
         conversation_id: str | None,
     ) -> dict[str, Any]:
         """Delegate dependency readiness and selection review to Toolbox runtime."""
-        return self._get_toolbox_application_runtime().tool_dependency_review(
+        context = getattr(self, "_toolbox_context", None)
+        if context is None:
+            return {"ready": False, "reason": "runtime_unavailable"}
+        return context.dependency_review(
             plugin_id, component_id, tool, conversation_id
         )
 
