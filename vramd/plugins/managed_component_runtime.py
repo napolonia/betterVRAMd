@@ -12,7 +12,6 @@ import threading
 from pathlib import Path
 from typing import Any, Callable
 
-from .integration_process_state import IntegrationProcessState
 from .linux_integration_launcher import LinuxBubblewrapIntegrationLauncher
 from .managed_service_runtime import ManagedServiceRuntime
 from .managed_service_host_factory import create_managed_service_host
