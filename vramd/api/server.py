@@ -1226,10 +1226,13 @@ class BetterVRAMdAPI:
         self.plugin_tool_availability_store = self._toolbox_context.tool_availability_store
         self.plugin_tool_summary_preferences = self._toolbox_context.tool_summary_preferences
         self.plugin_tool_availability = self._toolbox_context.tool_availability
+        self._toolbox_context.tool_activity.bind_stream_publisher(
+            lambda request_id, event: self._publish_stream_event(request_id, event)
+        )
         self._toolbox_context.bind_tool_dispatch_service(
             ToolboxToolDispatchService(
                 context=self._toolbox_context,
-                activity_publisher=self._publish_tool_operation_started,
+                activity_publisher=self._toolbox_context.tool_activity.publish_started,
             )
         )
         self._toolbox_context.bind_tool_invocation_service(
@@ -2261,6 +2264,11 @@ class BetterVRAMdAPI:
     def _register_tool_activity_callback(
         self, request_id: str | int, tool_call_id: str, callback: Any
     ) -> None:
+        """Compatibility adapter to application-owned live activity correlation."""
+        activity = getattr(getattr(self, "_toolbox_context", None), "tool_activity", None)
+        if activity is not None:
+            activity.register(request_id, tool_call_id, callback)
+            return
         key = (str(request_id), tool_call_id)
         with self._tool_activity_callbacks_lock:
             if key in self._tool_activity_callbacks:
@@ -2272,6 +2280,11 @@ class BetterVRAMdAPI:
     def _unregister_tool_activity_callback(
         self, request_id: str | int, tool_call_id: str
     ) -> None:
+        """Compatibility adapter to application-owned live activity correlation."""
+        activity = getattr(getattr(self, "_toolbox_context", None), "tool_activity", None)
+        if activity is not None:
+            activity.unregister(request_id, tool_call_id)
+            return
         key = (str(request_id), tool_call_id)
         with self._tool_activity_callbacks_lock:
             self._tool_activity_callbacks.pop(key, None)
@@ -2288,48 +2301,20 @@ class BetterVRAMdAPI:
         arguments: dict[str, Any],
         tool_event_id: str,
     ) -> None:
-        if request_id is None:
+        """Compatibility adapter to application-owned Tool activity publication."""
+        activity = getattr(getattr(self, "_toolbox_context", None), "tool_activity", None)
+        if activity is None:
             return
-        request_key = str(request_id)
-        callback = None
-        if isinstance(tool_call_id, str) and tool_call_id:
-            with self._tool_activity_callbacks_lock:
-                callback = self._tool_activity_callbacks.get((request_key, tool_call_id))
-        activity = {
-            "activity_id": (
-                f"{request_key}:{tool_call_id}"
-                if isinstance(tool_call_id, str) and tool_call_id
-                else f"{request_key}:{tool_event_id}"
-            ),
-            "tool_call_id": tool_call_id,
-            "request_id": request_key,
-            "name": tool_name if isinstance(tool_name, str) and tool_name else component_id,
-            "plugin_id": plugin_id,
-            "action_id": action_id,
-            "arguments": arguments,
-            "status": "running",
-            "tool_event_id": tool_event_id,
-        }
-        if callable(callback):
-            try:
-                callback(activity)
-            except Exception:
-                logger.exception(
-                    "Could not publish running Tool activity for event %s",
-                    tool_event_id,
-                )
-            return
-        if request_key.isdigit():
-            try:
-                self._publish_stream_event(
-                    int(request_key),
-                    {"type": "delta", "channel": "tool_activity", "token": activity},
-                )
-            except Exception:
-                logger.exception(
-                    "Could not publish resumed Tool activity for event %s",
-                    tool_event_id,
-                )
+        activity.publish_started(
+            request_id=request_id,
+            tool_call_id=tool_call_id,
+            tool_name=tool_name,
+            plugin_id=plugin_id,
+            component_id=component_id,
+            action_id=action_id,
+            arguments=arguments,
+            tool_event_id=tool_event_id,
+        )
 
     def cancel_plugin_action(self, conversation_id: str, tool_event_id: str) -> dict[str, Any]:
         """Compatibility adapter to the application-owned Tool operation control."""
