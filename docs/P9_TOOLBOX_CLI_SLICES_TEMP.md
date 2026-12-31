@@ -2367,7 +2367,7 @@ node --test tests/test_toolbox_navigation.js
 - Bounded validation commands:
 ```bash
 .venv/bin/python -m pytest \
-  tests/test_sandbox_policy_store.py \
+  tests/test_plugin_sandbox_policy.py \
   tests/test_toolbox_application_context.py \
   tests/test_toolbox_application.py \
   tests/test_toolbox_runtime_owner_client.py \
