@@ -31,8 +31,10 @@ def _graph_args():
         "tool_operations_lock": operations_lock,
         "active_tool_operations": active_operations,
         "force_shutdown_components": shutdown_components,
-        "force_quit_tool_operation": lambda *_args: None,
-        "read_tool_event": lambda _operation_id: None,
+        "tool_operation_control": SimpleNamespace(
+            force_quit_plugin_action=lambda *_args: None,
+            read_tool_event=lambda _operation_id: None,
+        ),
         "stop_integration_connection": lambda *_args: None,
         "stop_package_components": lambda _plugin_id: {},
     }
