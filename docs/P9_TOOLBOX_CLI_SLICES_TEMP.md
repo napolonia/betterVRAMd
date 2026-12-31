@@ -1582,3 +1582,20 @@ Next boundary: move `_invoke_declared_tool_action`, active-operation registratio
 The first focused API validation exposed stale constructor-time references in the transitional API adapter: API-level replacements of Tool availability, authorization, and the trusted dispatch method were not reaching the application-owned invocation service. This caused three existing API tests to fail before reaching their intended availability/cancellation/Force Quit paths. The adapter now refreshes those trusted capabilities immediately before delegating, preserving the application-owned durable invocation transaction while keeping the legacy API integration seam live. Commit: `edff3b1fc289c2347740d0d5f7d7025ac6917a7d`.
 
 Validation pending: rerun the focused command from the preceding section. The earlier attempt had 5 passed and 3 failed; it is not a passing checkpoint.
+
+
+#### Durable Tool invocation validation
+
+User validation on Python 3.14.4 / pytest 9.2.0: the focused API selection completed with **8 passed, 286 deselected in 8.86s**. This confirms the invocation adapter capability refresh correction restores availability enforcement, confirmed cancellation persistence, Force Quit interruption and related Tool dispatch paths.
+
+### Application-owned declared Tool dispatch extraction
+
+Added `ToolboxToolDispatchService` in `vramd/plugins/toolbox_tool_dispatch.py`. The application-owned service now resolves declared Tool actions from the canonical installed manifest, applies validated Tool settings/defaults, dispatches native plugin actions or Integration adapter operations, resolves selected Integration instances, computes effective config fingerprints, holds Integration instance leases, and registers/unregisters exact active operation callbacks in the shared `ToolboxToolOperationState`. Force Shutdown barriers, duplicate operation IDs and the 128-operation capacity guard are enforced by the application-owned registry path. Operation readiness is signalled by the dispatcher, and the API's narrow activity publisher remains a temporary host callback for live Worker activity delivery.
+
+`BetterVRAMdAPI._invoke_declared_tool_action()` is now a compatibility adapter to the context-bound dispatcher. Removed the API's duplicate active-operation register/unregister implementation. Legacy writable API aliases are synchronized into the canonical context/graph at the adapter boundary during this transitional host phase. The dispatcher itself does not import or instantiate the API.
+
+Added `tests/test_toolbox_tool_dispatch.py` for native dispatch registration/activity publication, manifest action rejection, and Force Shutdown barrier enforcement.
+
+Commits: dispatcher `03b5cf82a974b1736fca3304eb7b97a86a29c994`; context binding `d2674710d7065588654135d4eb6b7e839d9321e1`; API delegation `2b09f15d8d3f83b2c8a389865d89f920655900a1`; API registry cleanup `9a885f7a14eea69cd62ab5128805db22d3426e9f`; API compatibility sync `fd9e62c4e1b6ccc98d5ad0149f83e99110841854`; focused tests `3d83bc75b864a17c19295bd79b6f76f37ac634fe`.
+
+Validation pending. Run the new dispatch tests plus the API tests for native action dispatch, Integration-backed dispatch/leases, cancellation and Force Quit. The activity publisher is still a narrow API callback, so full owner independence is not yet complete; the next slice must define owner-side event/activity delivery and move any remaining live Worker correlation out of the API.
