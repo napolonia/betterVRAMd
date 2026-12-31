@@ -1886,6 +1886,54 @@ class BetterVRAMdAPI:
         """Delegate component Integration discovery to the application runtime."""
         return self._get_toolbox_application_runtime().plugin_component_integrations(plugin_id, manifest)
 
+    def install_plugin_package(
+        self, package_path: str | os.PathLike[str], operation_id: str
+    ) -> dict[str, Any]:
+        """Run package installation in the persistent Runtime Owner."""
+        package_source = str(Path(package_path).expanduser())
+        injected_owner = getattr(self, "_toolbox_runtime_owner", None)
+        if injected_owner is not None:
+            return injected_owner.install_package(package_source, operation_id)
+        if getattr(self, "_toolbox_lifecycle_owner", None) is not None:
+            # Explicit in-process application seam for API tests only.
+            self._get_toolbox_application_runtime()
+            context = self._toolbox_context
+            context.registry = self.plugin_registry
+            context.plugin_root = self.plugin_root
+            context.installation_state_store = self.installation_manager_state_store
+            context.plugin_config_store = self.plugin_config_store
+            return self._toolbox_application.dispatch(
+                "toolbox.package.install",
+                {"package_path": package_source, "operation_id": operation_id},
+            )
+        return self._get_toolbox_runtime_owner().install_package(
+            package_source, operation_id
+        )
+
+    def get_package_install_progress(
+        self, operation_id: str, *, after_sequence: int = 0
+    ) -> dict[str, Any]:
+        if getattr(self, "_toolbox_lifecycle_owner", None) is not None:
+            self._get_toolbox_application_runtime()
+            return self._toolbox_application.dispatch(
+                "toolbox.package.install.progress",
+                {"operation_id": operation_id, "after_sequence": after_sequence},
+            )
+        return self._get_toolbox_runtime_owner().get_package_install_progress(
+            operation_id, after_sequence=after_sequence
+        )
+
+    def close_package_install_progress(self, operation_id: str) -> dict[str, Any]:
+        if getattr(self, "_toolbox_lifecycle_owner", None) is not None:
+            self._get_toolbox_application_runtime()
+            return self._toolbox_application.dispatch(
+                "toolbox.package.install.progress.close",
+                {"operation_id": operation_id},
+            )
+        return self._get_toolbox_runtime_owner().close_package_install_progress(
+            operation_id
+        )
+
     def update_plugin_package(
         self, plugin_id: str, package_path: str | os.PathLike[str]
     ) -> dict[str, Any]:
