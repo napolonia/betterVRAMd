@@ -100,6 +100,21 @@ def test_force_quit_keeps_registry_entry_when_process_cleanup_is_uncertain():
     assert state.processes["sample.plugin/search"] is host
 
 
+def test_active_process_status_is_scoped_to_component_and_live_child():
+    runtime, state = make_runtime()
+    alive = SimpleNamespace(process=SimpleNamespace(poll=lambda: None))
+    exited = SimpleNamespace(process=SimpleNamespace(poll=lambda: 0))
+    state.processes.update({
+        "sample.plugin/search/primary/" + "a" * 64: alive,
+        "sample.plugin/search/secondary/" + "b" * 64: exited,
+        "sample.plugin/fetch/primary/" + "c" * 64: alive,
+    })
+
+    assert runtime.has_active_process("sample.plugin", "search") is True
+    assert runtime.has_active_process("sample.plugin", "fetch") is True
+    assert runtime.has_active_process("sample.plugin", "other") is False
+
+
 def test_stop_plugin_only_stops_that_plugins_children():
     runtime, state = make_runtime()
     first = FakeHost(process=object())
