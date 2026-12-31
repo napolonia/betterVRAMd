@@ -1780,7 +1780,7 @@ Added the owner-side `toolbox.tool.approval.resolve` operation:
 
 Commits: application operation `3c86b09fd4c1e8ea2aab02a8a528370eebfe44d5`; typed client `62bee15aee43375ba2933d65173ab33917a64c76`; facade `66336f03d82ac42a08bca56844827f6ddd5c8190`; application tests `558cda84dad14d5fbbee49b38d9e066a0eb5e0ae` and `ce52bb2cd1aa4c69c0949a2a7848dbef6f94a9ec`; client/facade tests `49d3135a8e9e767af098a92c97ab887532d8ee8b`, `cc05f53858918a08c1323d8ad07a1c4f49351599`; authenticated IPC test `108df54cc0e037399b95c95cc9320fa6ed1626a0`.
 
-**Validation pending.** Run:
+**Validation passed:** user ran the exact focused suite on Python 3.14.4 / pytest 9.2.0:
 ```bash
 .venv/bin/python -m pytest \
   tests/test_toolbox_application.py \
@@ -1791,5 +1791,6 @@ Commits: application operation `3c86b09fd4c1e8ea2aab02a8a528370eebfe44d5`; typed
   tests/test_plugin_approval_resolution.py \
   tests/test_plugin_invocation_events.py
 ```
+Result: **52 passed in 9.30s**. This validates the approval-continuation application operation, typed client/facade forwarding, and authenticated Runtime Owner IPC round-trip alongside existing approval and invocation behavior. It still does not validate API attachment or Worker-turn result delivery.
 
 This RPC returns the owner-resolved durable event/outcome but does not yet deliver the result into the API process's live Worker-turn/native Tool-protocol continuation registries. That callback handoff remains an explicit API adapter concern. Active operation cancellation and Force Quit are the next owner RPC slice; API attachment remains blocked until both control paths and Worker-turn delivery are safely represented.
