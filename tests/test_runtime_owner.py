@@ -246,6 +246,9 @@ def test_runtime_owner_keeps_lock_and_endpoint_when_shutdown_is_uncertain(tmp_pa
     assert error.value.code == "shutdown_failed"
     assert owner.started is True
     assert client.call("owner.ping")["application_ready"] is True
+    with pytest.raises(RuntimeOwnerRemoteError) as blocked:
+        client.call("test.operation")
+    assert blocked.value.code == "owner_stopping"
 
     state["fail"] = False
     assert client.call("owner.shutdown") == {"stopping": True}
