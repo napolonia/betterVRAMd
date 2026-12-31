@@ -2051,3 +2051,44 @@ Implementation commits:
 ```
 
 This checks direct application orchestration, typed client/facade forwarding, authenticated IPC, the API adapter, existing uninstall behavior, and the shared journaled service. It does not validate the full API server suite or standalone CLI update/uninstall.
+
+
+### Owner-side package update operation
+
+The next package-mutation adapter in the API-to-owner migration moves **package update** into the persistent Runtime Owner:
+
+- Added the allowlisted `toolbox.package.update` operation. Its payload contains only the target `plugin_id` and the API-created temporary package-file path. The package bytes are not sent over the bounded 1 MiB IPC frame; the owner opens and validates the regular, non-symlink file through the existing `PackageManagementService`.
+- The owner acquires the Plugin runtime mutation guard with `stop_if_active=True`, then the Integration package-mutation barrier, and only then calls the shared journaled `update_package()` transaction. Active Managed Service references are obtained from the owner-held runtime graph and supplied to the transaction.
+- Added typed client and facade methods. The API update adapter now delegates to the owner in production and retains the explicit in-process application seam for tests. The HTTP handler is limited to request validation, bounded Base64 decoding, temporary-file staging/cleanup, and existing HTTP error mapping.
+- The owner returns only the bounded updated package identity/status fields.
+- Package install is deliberately not included in this slice: its existing Server-Sent Events progress callback is host-local. Moving it without an owner-to-host progress channel would silently remove live installation progress. Install remains the next package-mutation adapter after a progress-preserving bridge is designed.
+
+Implementation commits:
+- Owner update operation: `2129b43f1ef5abb38ccc5221c22b7948b39ff203`
+- Typed client: `19a1b3feb0b6835d5ff2beb8a4ce6a2428831c1e`
+- Facade: `50b486cd55b5e11b6f9af1ce45e62c5d950be8e3`
+- API method: `9cb1523f6e4fe89f603c79dd979f2c96df6f19a4`
+- HTTP adapter: `f14ea56c0309c7469811282d230d39033355334d`
+- Application guard tests: `5c2923f17a3a46eafb3131b1fa042949e9070b32`
+- Client/facade tests: `219aec50599277d9ec50b40221cf0263e8d76479`, `af57822828be2b0ded1e47ad47a0760333843b39`, `49cf5bc330b5d0ebb887662d277366959cfbf5a0`
+- Authenticated IPC test: `a1261d0d11bc06fbeca680f0e6831b8d9e00e306`
+- API adapter test: `85a8ac3a532e3f793dc9b62c5ef8c2d7d4a14367`
+- Test import correction: `6d1a0ac1bd5c0a67d20db7b28e35d65582d22a19`
+
+**Validation pending.** Run this bounded suite; it selects only the two API update tests rather than the full `test_api_server.py` module:
+
+```bash
+.venv/bin/python -m pytest \
+  tests/test_toolbox_application.py \
+  tests/test_toolbox_runtime_owner_client.py \
+  tests/test_toolbox_runtime_owner_facade.py \
+  tests/test_toolbox_runtime_owner.py \
+  tests/test_runtime_owner.py \
+  tests/test_api_tool_event_delivery.py \
+  tests/test_api_server.py::test_plugin_api_updates_installed_package_and_preserves_install_timestamp \
+  tests/test_api_server.py::test_plugin_api_update_rejects_mismatched_and_non_newer_packages \
+  tests/test_package_management_service.py \
+  tests/test_plugin_updates.py
+```
+
+This validates the owner operation, mutation guard ordering, typed transport/facade, API delegation, and the shared update transaction. It does not validate standalone CLI update, package install owner migration, or full API server behavior.
