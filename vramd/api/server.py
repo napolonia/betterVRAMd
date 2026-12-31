@@ -2376,10 +2376,43 @@ class BetterVRAMdAPI:
         context = getattr(self, "_toolbox_context", None)
         dispatcher = getattr(context, "tool_dispatch_service", None)
         if dispatcher is None:
-            raise ActionAuthorizationError(
-                "Tool dispatch service is unavailable.",
-                code="tool_dispatch_unavailable",
+            # Compatibility for isolated API adapters and lightweight fixtures
+            # that deliberately construct BetterVRamdAPI without __init__.
+            # The normal application path always uses the canonical context
+            # and dispatcher bound during Toolbox application construction.
+            from types import SimpleNamespace
+            from vramd.plugins.integration_adapters import (
+                IntegrationAdapterRegistry,
+                MCPStdioIntegrationAdapter,
             )
+            from vramd.plugins.toolbox_tool_dispatch import ToolboxToolDispatchService
+            from vramd.plugins.toolbox_tool_operation_state import ToolboxToolOperationState
+
+            connections = getattr(self, "integration_connections", None)
+            if connections is None:
+                raise ActionAuthorizationError(
+                    "Tool dispatch service is unavailable.",
+                    code="tool_dispatch_unavailable",
+                )
+            graph = SimpleNamespace(
+                integration_connections=connections,
+                integration_adapters=IntegrationAdapterRegistry(
+                    mcp_adapter=MCPStdioIntegrationAdapter(connections)
+                ),
+                integration_component_catalog=SimpleNamespace(
+                    build=getattr(self, "_build_integration_component_catalog", lambda: None)
+                ),
+                plugin_runtime_service=getattr(self, "plugin_runtime_service", None),
+            )
+            context = SimpleNamespace(
+                runtime_graph=graph,
+                plugin_config_store=getattr(self, "plugin_config_store", None),
+                integration_config_store=getattr(self, "integration_config_store", None),
+                tool_operation_state=ToolboxToolOperationState(),
+                resolve_installed_plugin_manifest=self._resolve_installed_plugin_manifest,
+                resolve_tool_integration_instance=self._resolve_tool_integration_instance,
+            )
+            dispatcher = ToolboxToolDispatchService(context=context)
         # Transitional compatibility aliases remain writable by existing API
         # integrations. Refresh the canonical context/graph references before
         # entering the application-owned dispatcher.
