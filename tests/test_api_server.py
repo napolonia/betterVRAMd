@@ -8462,7 +8462,7 @@ def test_tool_auto_start_api_updates_only_reserved_preference_through_owner(
     }
 
 
-def test_tool_auto_start_api_rejects_non_tool_and_extra_fields(api_server):
+def test_tool_auto_start_api_rejects_extra_fields(api_server):
     _manager, _api, base = api_server
 
     status, error = request_json(
