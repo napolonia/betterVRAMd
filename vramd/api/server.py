@@ -1784,12 +1784,12 @@ class BetterVRAMdAPI:
                     self._resolve_installed_plugin_manifest(plugin_id)
                 ),
                 discover_plugins=lambda registry, root: discover_installed_plugins(registry, root),
-            build_component_catalog=lambda: self._build_integration_component_catalog(),
-            get_auto_start_enabled=lambda: self.plugin_tool_availability_store.get_auto_start_enabled(),
-            get_plugin_config=lambda plugin_id: self.plugin_config_store.get_config(plugin_id),
-            review_tool_availability=lambda plugin_id, component_id: self.plugin_tool_availability.review(
-                plugin_id, component_id
-            ),
+                build_component_catalog=lambda: self._build_integration_component_catalog(),
+                get_auto_start_enabled=lambda: self.plugin_tool_availability_store.get_auto_start_enabled(),
+                get_plugin_config=lambda plugin_id: self.plugin_config_store.get_config(plugin_id),
+                review_tool_availability=lambda plugin_id, component_id: self.plugin_tool_availability.review(
+                    plugin_id, component_id
+                ),
             )
             for attribute, runtime_attribute in (
                 ("_component_plugins_started", "component_plugins_started"),
