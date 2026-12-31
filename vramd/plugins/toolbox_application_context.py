@@ -50,8 +50,17 @@ class ToolboxApplicationContext:
         self.tool_dispatch_service = service
 
     def bind_runtime_graph(self, runtime_graph: Any) -> None:
-        """Attach the canonical runtime graph after its construction."""
+        """Attach the graph and construct its one application-owned dispatcher."""
         self.runtime_graph = runtime_graph
+        if getattr(self, "tool_dispatch_service", None) is None:
+            from .toolbox_tool_dispatch import ToolboxToolDispatchService
+
+            self.bind_tool_dispatch_service(
+                ToolboxToolDispatchService(
+                    context=self,
+                    activity_publisher=self.tool_activity.publish_started,
+                )
+            )
 
     def any_chat_authorized(self, plugin_id: str, component_id: str) -> bool:
         """Read chat authorization from this context's canonical policy service."""
