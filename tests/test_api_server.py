@@ -6307,14 +6307,18 @@ def test_application_startup_autostarts_each_eligible_tool_and_continues_after_f
             ):
                 raise RuntimeError("fixture startup failure")
 
+        def stop_all(self):
+            return None
+
     runtime = Runtime()
     api.plugin_tool_availability_store = SettingsStore()
     api.plugin_tool_availability = AvailabilityService()
     api.plugin_config_store = ConfigStore()
     api.plugin_runtime_service = runtime
-    # Auto-start delegates to the component lifecycle; keep this test focused
-    # on per-Tool eligibility, scope and failure isolation.
-    api.start_plugin_components = runtime.start
+    # Auto-start is owned by ToolboxApplicationRuntime. Replace its narrow
+    # startup capability directly rather than patching the API compatibility
+    # adapter, which must not regain ownership of the callback.
+    api._get_toolbox_application_runtime().start_tool_components = runtime.start
 
     api.start_auto_start_tools()
 
