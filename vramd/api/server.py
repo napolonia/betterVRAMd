@@ -2046,6 +2046,38 @@ class BetterVRAMdAPI:
                 raise ActionAuthorizationError(str(exc), code=exc.code) from exc
             raise
 
+    def set_tool_any_chat_authorization(
+        self, plugin_id: str, component_id: str, enabled: bool
+    ) -> dict[str, Any]:
+        """Persist the per-Tool any-chat authorization inside the Runtime Owner."""
+        if type(enabled) is not bool:
+            raise ValueError("enabled must be a boolean.")
+        ToolAvailabilityStore._validate(plugin_id, component_id)
+        if getattr(self, "_toolbox_lifecycle_owner", None) is not None:
+            self._get_toolbox_application_runtime()
+            context = self._toolbox_context
+            context.tool_availability_store = self.plugin_tool_availability_store
+            context.tool_availability = self.plugin_tool_availability
+            return self._toolbox_application.dispatch(
+                "toolbox.tools.any-chat-authorization.set",
+                {
+                    "plugin_id": plugin_id,
+                    "component_id": component_id,
+                    "enabled": enabled,
+                },
+            )
+        try:
+            return self._get_toolbox_runtime_owner().set_tool_any_chat_authorization(
+                plugin_id, component_id, enabled
+            )
+        except Exception as exc:
+            from vramd.plugins.runtime_owner import RuntimeOwnerRemoteError
+            if not isinstance(exc, RuntimeOwnerRemoteError):
+                raise
+            if exc.code in {"plugin_manifest_unavailable", "unknown_plugin_component"}:
+                raise ActionAuthorizationError(str(exc), code=exc.code) from exc
+            raise
+
     def set_tool_auto_start_preference(
         self, plugin_id: str, component_id: str, enabled: bool
     ) -> dict[str, Any]:
