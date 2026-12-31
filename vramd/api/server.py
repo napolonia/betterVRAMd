@@ -1878,6 +1878,26 @@ class BetterVRAMdAPI:
         """Delegate component Integration discovery to the application runtime."""
         return self._get_toolbox_application_runtime().plugin_component_integrations(plugin_id, manifest)
 
+    def uninstall_plugin_package(
+        self, plugin_id: str, *, data_policy: str = "retain"
+    ) -> dict[str, Any]:
+        """Run uninstall in the persistent owner, with an explicit local test seam."""
+        injected_owner = getattr(self, "_toolbox_runtime_owner", None)
+        if injected_owner is not None:
+            return injected_owner.uninstall_package(
+                plugin_id, data_policy=data_policy
+            )
+        if getattr(self, "_toolbox_lifecycle_owner", None) is not None:
+            # API tests explicitly opt into the in-process application graph.
+            # Production has no lifecycle override and always attaches to owner.
+            return self._toolbox_application.dispatch(
+                "toolbox.package.uninstall",
+                {"plugin_id": plugin_id, "data_policy": data_policy},
+            )
+        return self._get_toolbox_runtime_owner().uninstall_package(
+            plugin_id, data_policy=data_policy
+        )
+
     def start_plugin_components(
         self, plugin_id: str, *, tool_component_ids: list[str] | None = None,
         conversation_id: str | None = None,
@@ -10826,7 +10846,7 @@ class BetterVRAMdAPI:
                     if not isinstance(data_policy, str) or data_policy not in {"retain", "delete"}:
                         raise ApiRequestError(400, "'data_policy' must be 'retain' or 'delete'.")
                     try:
-                        result = owner._get_toolbox_runtime_owner().uninstall_package(
+                        result = owner.uninstall_plugin_package(
                             plugin_id, data_policy=data_policy
                         )
                     except Exception as exc:
