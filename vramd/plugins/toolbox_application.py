@@ -179,6 +179,7 @@ def create_toolbox_application(
     python_executable: str = sys.executable,
     application_package: str | Path | None = None,
     runtime_roots: tuple[str | Path, ...] | None = None,
+    dispatch_tool_action: Callable[..., dict[str, Any]] | None = None,
 ) -> ToolboxApplication:
     """Create the owner-neutral Toolbox application without starting children.
 
@@ -229,6 +230,7 @@ def create_toolbox_application(
         stop_package_components=context.stop_package_components,
     )
     context.bind_runtime_graph(runtime_graph)
+    context.bind_tool_invocation_service(dispatch=dispatch_tool_action)
     return ToolboxApplication(context=context, runtime_graph=runtime_graph)
 
 
