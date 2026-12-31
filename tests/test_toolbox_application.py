@@ -1007,3 +1007,57 @@ def test_application_reads_and_updates_global_toolbox_auto_start_setting():
         application.dispatch("toolbox.settings.set", {
             "auto_start_enabled": False, "extra": True
         })
+
+def test_application_sets_global_tool_availability_through_owner_service():
+    calls = []
+    service = SimpleNamespace(
+        set_global=lambda plugin_id, component_id, enabled: (
+            calls.append((plugin_id, component_id, enabled))
+            or {
+                "plugin_id": plugin_id,
+                "component_id": component_id,
+                "global_enabled": enabled,
+            }
+        )
+    )
+    application = application_module.ToolboxApplication(
+        context=SimpleNamespace(tool_availability=service),
+        runtime_graph=SimpleNamespace(),
+    )
+
+    result = application.dispatch(
+        "toolbox.tools.availability.set",
+        {
+            "plugin_id": "sample.plugin",
+            "component_id": "sample_tool",
+            "enabled": True,
+        },
+    )
+
+    assert result == {
+        "plugin_id": "sample.plugin",
+        "component_id": "sample_tool",
+        "global_enabled": True,
+    }
+    assert calls == [("sample.plugin", "sample_tool", True)]
+
+    import pytest
+    with pytest.raises(ValueError, match="must be a boolean"):
+        application.dispatch(
+            "toolbox.tools.availability.set",
+            {
+                "plugin_id": "sample.plugin",
+                "component_id": "sample_tool",
+                "enabled": 1,
+            },
+        )
+    with pytest.raises(ValueError, match="unsupported fields"):
+        application.dispatch(
+            "toolbox.tools.availability.set",
+            {
+                "plugin_id": "sample.plugin",
+                "component_id": "sample_tool",
+                "enabled": True,
+                "conversation_id": "chat-1",
+            },
+        )
