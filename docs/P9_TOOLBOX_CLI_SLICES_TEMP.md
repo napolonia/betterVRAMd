@@ -1124,3 +1124,11 @@ The runtime graph construction boundary is now user-validated (348 combined runt
 - User ran the complete focused operation-control/runtime-graph/application-runtime/context/Integration/Managed Service/API suite after the extraction. Result: **340 passed in 246.09s (4:06)** (Linux, Python 3.14.4, pytest 9.2.0).
 - This validates the extracted durable Tool-event reader and trusted Force Quit capability together with the existing Force Shutdown coordinator and API compatibility paths.
 - The API no longer supplies Force Quit or durable Tool-event reader callbacks to the runtime graph. The remaining Runtime Owner blockers are the other API-bound application-context callbacks and any host capabilities still required by Force Shutdown/Tool invocation. Audit these explicitly before implementing owner startup; do not construct a second API facade in the owner.
+
+
+#### Follow-up correction: preserve graph-owned Tool startup through API accessors
+
+- A post-validation audit found that although the canonical graph no longer received an API startup callback, `BetterVRamdAPI._get_toolbox_application_runtime()` unconditionally reassigned `runtime.start_tool_components` to an API lambda after its graph/fallback branch. That meant the graph-owned method was still replaced on access. The earlier extraction description overstated the effective runtime ownership.
+- Removed the unconditional reassignment. The API lambda remains only in the partial-construction fallback branch; a canonical graph retains the runtime's own bound `start_plugin_components` method.
+- Extended the API runtime-graph identity test to call the accessor and assert `start_tool_components.__self__` is the canonical `ToolboxApplicationRuntime`.
+- The previously reported **340 passed in 246.09s** validates the Tool operation control extraction, but predates this follow-up correction. **Validation of this correction is pending.**
