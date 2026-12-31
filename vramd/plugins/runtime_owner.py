@@ -218,7 +218,16 @@ class RuntimeOwner:
                     if payload:
                         raise RuntimeOwnerError("owner.shutdown does not accept a payload.")
                     self._begin_draining()
-                    self._shutdown_application()
+                    try:
+                        self._shutdown_application()
+                    except Exception:
+                        # Keep the owner alive after uncertain cleanup, but
+                        # permit an explicit retry once the host has resolved
+                        # the child-process uncertainty.
+                        with self._request_condition:
+                            self._draining = False
+                            self._request_condition.notify_all()
+                        raise
                     result = {"stopping": True}
                     stopping = True
                 else:
