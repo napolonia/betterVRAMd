@@ -1897,6 +1897,11 @@ class BetterVRAMdAPI:
         if getattr(self, "_toolbox_lifecycle_owner", None) is not None:
             # API tests explicitly opt into the in-process application graph.
             self._get_toolbox_application_runtime()
+            context = self._toolbox_context
+            context.registry = self.plugin_registry
+            context.plugin_root = self.plugin_root
+            context.installation_state_store = self.installation_manager_state_store
+            context.plugin_config_store = self.plugin_config_store
             graph = self._integration_runtime_graph
             graph.plugin_runtime_service = self.plugin_runtime_service
             graph.integration_process_runtime = self._integration_process_runtime
