@@ -1205,11 +1205,12 @@ class BetterVRAMdAPI:
         self.plugin_credential_store = None
         self.integration_config_store = self._toolbox_context.integration_config_store
         plugin_runtime_enabled = bool(getattr(self.config, "plugin_runtime_enabled", False))
-        self._tool_operations_lock = threading.RLock()
-        self._active_tool_operations: dict[str, dict[str, Any]] = {}
-        self._cancel_requested_tool_events: set[str] = set()
-        self._force_quit_requested_tool_events: set[str] = set()
-        self._force_shutdown_components: set[ComponentRef] = set()
+        self._tool_operation_state = self._toolbox_context.tool_operation_state
+        self._tool_operations_lock = self._tool_operation_state.lock
+        self._active_tool_operations = self._tool_operation_state.active_operations
+        self._cancel_requested_tool_events = self._tool_operation_state.cancel_requested
+        self._force_quit_requested_tool_events = self._tool_operation_state.force_quit_requested
+        self._force_shutdown_components = self._tool_operation_state.force_shutdown_components
         self._integration_runtime_graph = create_toolbox_runtime_graph(
             config=self.config,
             registry=self.plugin_registry,
@@ -1283,8 +1284,8 @@ class BetterVRAMdAPI:
         # Approval outcomes for native Worker turns are routed back to the
         # original pending turn, never through a new inference submission.
         self._live_worker_turns = LiveWorkerTurnRegistry()
-        self._tool_activity_callbacks_lock = threading.RLock()
-        self._tool_activity_callbacks: dict[tuple[str, str], Any] = {}
+        self._tool_activity_callbacks_lock = self._tool_operation_state.activity_callbacks_lock
+        self._tool_activity_callbacks = self._tool_operation_state.activity_callbacks
         self._chat_continuation_bindings: dict[tuple[str, str], str] = {}
         self._chat_continuation_bindings_lock = threading.RLock()
         self._lifecycle_lock = threading.RLock()
