@@ -804,3 +804,22 @@ This is a focused extraction checkpoint, not full Runtime Owner validation. Forc
     tests/test_api_server.py
   ```
 - The Runtime Owner still does not exist as a running process and standalone CLI update/uninstall remain unavailable.
+
+
+#### Force Shutdown extraction validation
+
+- User ran the focused P9 lifecycle suite on Linux with Python 3.14.4 and pytest 9.2.0:
+  ```text
+  .venv/bin/python -m pytest \
+    tests/test_toolbox_application_runtime.py \
+    tests/test_integration_process_runtime.py \
+    tests/test_managed_component_runtime.py \
+    tests/test_managed_service_host_factory.py \
+    tests/test_integration_process_state.py \
+    tests/test_api_server.py
+
+  321 passed in 202.37s (3:22)
+  ```
+- The complete focused suite is green, including the API Force Shutdown regression tests and the extracted Toolbox Application Runtime tests.
+- This validates the Force Shutdown orchestration extraction alongside the Integration Process Runtime, Managed Component Runtime, Managed Service host factory, shared Integration process state, and API coverage.
+- It does not validate a running persistent Runtime Owner, CLI attachment, or standalone CLI update/uninstall.
