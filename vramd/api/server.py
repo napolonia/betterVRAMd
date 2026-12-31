@@ -1967,63 +1967,16 @@ class BetterVRAMdAPI:
     def _integration_instance_component(
         self, plugin_id: str, component_id: str, *, allow_unready: bool = False
     ):
-        """Resolve an installed Integration component for configuration management.
-
-        Execution readiness is enforced by Tool dispatch. Configuration may be
-        managed while an enabled component's dependency graph is temporarily
-        blocked, but disabled components remain unavailable.
-        """
-        try:
-            manifest = self._resolve_installed_plugin_manifest(plugin_id)
-        except ActionAuthorizationError as exc:
+        """Compatibility adapter to application-owned Integration resolution."""
+        context = getattr(self, "_toolbox_context", None)
+        if context is None:
             raise IntegrationConfigError(
-                "plugin_not_found", "Installed Integration plugin was not found."
-            ) from exc
-        component = next(
-            (
-                item for item in manifest.get("components", [])
-                if isinstance(item, dict)
-                and item.get("id") == component_id
-                and item.get("type") == "integration"
-            ),
-            None,
+                "integration_unavailable",
+                "Toolbox application context is unavailable.",
+            )
+        return context.resolve_integration_instance_component(
+            plugin_id, component_id, allow_unready=allow_unready
         )
-        if component is None:
-            raise IntegrationConfigError(
-                "integration_component_not_found",
-                "Installed Integration component was not found.",
-            )
-        integration_type = component.get("integration_type")
-        if not isinstance(integration_type, str) or not integration_type.strip():
-            raise IntegrationConfigError(
-                "integration_type_invalid",
-                "Integration component does not declare a valid integration_type.",
-            )
-        cardinality = self._integration_instance_cardinality(component)
-        if cardinality not in {"single", "multiple"}:
-            raise IntegrationConfigError(
-                "integration_instance_cardinality_invalid",
-                "Integration component must declare single or multiple instance cardinality.",
-            )
-        component_ref = ComponentRef(plugin_id, component_id)
-        catalog = self._build_integration_component_catalog()
-        resolution = catalog.get(component_ref)
-        if resolution is None or resolution.component.component_type != "integration":
-            raise IntegrationConfigError(
-                "integration_unavailable",
-                "Integration component is not available in the installed component catalog.",
-            )
-        if not resolution.enabled or (resolution.status != "ready" and not allow_unready):
-            raise IntegrationConfigError(
-                "integration_unavailable",
-                "Integration component must be enabled and dependency-ready before its instances can be managed.",
-            )
-        if resolution.component.integration_type != integration_type:
-            raise IntegrationConfigError(
-                "integration_type_mismatch",
-                "Installed Integration type does not match the component catalog.",
-            )
-        return catalog, component, component_ref, integration_type, cardinality
 
     @staticmethod
     def _integration_instance_api_data(
