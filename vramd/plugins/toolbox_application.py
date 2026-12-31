@@ -792,6 +792,20 @@ class ToolboxApplication:
                 "operation_id": outcome["operation_id"],
             }
 
+        if operation == "toolbox.settings.get":
+            self._validate_payload(payload, allowed=set(), required=set())
+            store = self.context.plugin_tool_availability_store
+            return {"auto_start_enabled": store.get_auto_start_enabled()}
+
+        if operation == "toolbox.settings.set":
+            data = self._validate_payload(
+                payload, allowed={"auto_start_enabled"}, required={"auto_start_enabled"}
+            )
+            enabled = data["auto_start_enabled"]
+            if type(enabled) is not bool:
+                raise ValueError("auto_start_enabled must be a boolean.")
+            store = self.context.plugin_tool_availability_store
+            return {"auto_start_enabled": store.set_auto_start_enabled(enabled)}
         if operation == "toolbox.runtime.snapshot":
             self._validate_payload(payload, allowed=set(), required=set())
             return self.runtime_graph.toolbox_application_runtime.plugin_runtime_snapshot()
