@@ -45,10 +45,11 @@ def test_invocation_service_persists_running_then_completed_event(tmp_path):
     response = service.invoke(
         "sample.plugin", "sample-tool", "search", {"query": "hello"}, context,
         request_id="17", tool_call_id="call-17", tool_name="search",
+        new_tool_event_id="c" * 32,
     )
 
     assert response["ok"] is True
-    assert response["tool_event_id"]
+    assert response["tool_event_id"] == "c" * 32
     event = database.get_tool_event(response["tool_event_id"])
     assert event["conversation_id"] == conversation["id"]
     assert event["status"] == "completed"
