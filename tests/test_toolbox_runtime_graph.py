@@ -125,12 +125,12 @@ def test_runtime_graph_builds_one_shared_process_and_dependency_graph(monkeypatc
     assert graph.integration_config_store is constructed["integration"]["config_store"]
     assert graph.integration_connections is graph.integration_process_runtime.connection_manager
     assert graph.integration_adapters.mcp_adapter.connection_manager is graph.integration_connections
-    assert graph.toolbox_application_runtime.integration_process_runtime is graph.integration_process_runtime
-    assert graph.toolbox_application_runtime.integration_connections is graph.integration_connections
-    assert graph.toolbox_application_runtime.plugin_runtime is graph.plugin_runtime_service
-    assert graph.toolbox_application_runtime.tool_operations_lock is args["tool_operations_lock"]
-    assert graph.toolbox_application_runtime.active_tool_operations is args["active_tool_operations"]
-    assert graph.toolbox_application_runtime.force_shutdown_components is args["force_shutdown_components"]
+    assert graph.toolbox_application_runtime.kwargs["integration_process_runtime"] is graph.integration_process_runtime
+    assert graph.toolbox_application_runtime.kwargs["integration_connections"] is graph.integration_connections
+    assert graph.toolbox_application_runtime.kwargs["plugin_runtime"] is graph.plugin_runtime_service
+    assert graph.toolbox_application_runtime.kwargs["tool_operations_lock"] is args["tool_operations_lock"]
+    assert graph.toolbox_application_runtime.kwargs["active_tool_operations"] is args["active_tool_operations"]
+    assert graph.toolbox_application_runtime.kwargs["force_shutdown_components"] is args["force_shutdown_components"]
     assert constructed["plugin_runtime"]["registry"] is args["registry"]
     assert constructed["plugin_runtime"]["policy_store"] is args["sandbox_policy_store"]
     assert graph.managed_component_runtime.launcher is None
