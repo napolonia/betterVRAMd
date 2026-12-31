@@ -120,6 +120,21 @@ def test_force_quit_is_idempotently_blocked_while_request_is_pending():
     assert calls == []
 
 
+
+def test_database_provider_is_resolved_for_each_operation():
+    first = FakeDatabase(_event())
+    current = {"database": first}
+    state = ToolboxToolOperationState()
+    control = ToolboxToolOperationControl(
+        database_provider=lambda: current["database"],
+        state=state,
+    )
+    assert control.read_tool_event(EVENT_ID) == first.event
+
+    second = FakeDatabase(_event(action_id="updated"))
+    current["database"] = second
+    assert control.read_tool_event(EVENT_ID) == second.event
+
 def test_read_tool_event_uses_canonical_database():
     control, _state, database = _control(_event())
     assert control.read_tool_event(EVENT_ID) == database.event
