@@ -2252,7 +2252,10 @@ This checks owner dispatch, bounded progress lifecycle, concurrent authenticated
 - Test-only corrections:
   - `a8e698e457697f1ebfafbc51cd14c3652eb7139b` — correct API class reference.
   - `b15a7cdb73bc80e0f7ef7017ca5b971f44b3f394` — update Toolbox navigation assertions to follow Runtime Owner ownership boundaries and remove obsolete whole-config serialization expectation.
-- **Revalidation pending.** Run the same bounded selection below. Do not run the full `tests/test_api_server.py` module:
+- **Latest user-run Python validation passed:** **110 passed in 26.25s** on Python 3.14.4 / pytest 9.2.0 across the exact focused selection below. No Python failures remain.
+- The accompanying Node run reported **25 passed, 2 failed**. Both failures were stale source-location assertions in `tests/test_toolbox_navigation.js`: the any-chat policy callback now belongs to `ToolboxApplicationContext` and its API mutation route delegates to the owner; Force Shutdown uses the runtime's `stop_integration_connection` callback rather than directly calling the Integration registry from the API.
+- Test-only correction commit `6ad7cf059f568e1c2b1e5675391390d9937cdf82` updates those assertions to follow the current ownership boundaries. **Node revalidation pending.**
+- Do not run the full `tests/test_api_server.py` module:
 ```bash
 .venv/bin/python -m pytest \\
   tests/test_plugin_configuration.py \\
