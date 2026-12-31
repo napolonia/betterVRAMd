@@ -1980,3 +1980,31 @@ This targeted run should avoid persistent Runtime Owner startup while still exer
 - Updated the fake to implement `plugin_runtime_snapshot()`. No production behavior changed.
 - Fix commit: `62a59d50d400b1799f74ebacd95ca39ad4d81b72`.
 - **Validation pending:** rerun the focused owner/event suite. Do not request the full `test_api_server.py` suite; the targeted 10-test run is sufficient for the isolation checkpoint.
+
+
+### API lifecycle delegation validation checkpoint
+
+The user reran the focused owner/event suite after correcting the API lifecycle test double:
+
+```bash
+.venv/bin/python -m pytest \
+  tests/test_api_tool_event_delivery.py \
+  tests/test_toolbox_tool_activity.py \
+  tests/test_toolbox_tool_event_delivery.py \
+  tests/test_toolbox_application.py \
+  tests/test_toolbox_runtime_owner_client.py \
+  tests/test_toolbox_runtime_owner_facade.py \
+  tests/test_toolbox_runtime_owner.py \
+  tests/test_runtime_owner.py \
+  tests/test_toolbox_tool_operation_control.py \
+  tests/test_toolbox_tool_dispatch.py \
+  tests/test_toolbox_tool_invocation.py \
+  tests/test_plugin_approval_resolution.py \
+  tests/test_plugin_invocation_events.py
+```
+
+Result: **101 passed in 6.23s**. The user also reran the nine-test API lifecycle-isolation selection plus the newly added adapter assertion: **10 passed in 57.41s**. This confirms the API lifecycle adapter delegates to the persistent owner, its default test path remains local, explicit owner injection is preserved, and Worker Tool-event/approval/cancellation/Force Quit delivery remains green.
+
+Do not run the full `tests/test_api_server.py` suite for this checkpoint. The user has explicitly asked to avoid it because it takes more than 30 minutes. Use focused API selections and the owner/event suite.
+
+**Remaining in this migration:** the API constructor still eagerly creates a caller-side Toolbox application/runtime graph and exposes transitional local graph adapters. Do not remove that graph until the remaining API Toolbox routes that still depend on its Integration, Managed Service, package mutation, and settings/runtime services have been moved behind the owner or a deliberately shared API-independent service. The next slice must stay on this API-to-owner migration, not add unrelated CLI features.
