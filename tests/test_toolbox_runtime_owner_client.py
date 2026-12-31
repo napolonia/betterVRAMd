@@ -191,3 +191,26 @@ def test_typed_owner_client_reads_exact_durable_tool_event():
     assert transport.calls == [(
         "toolbox.tool.event.get", {"tool_event_id": "d" * 32},
     )]
+
+
+def test_typed_owner_client_uninstalls_package_with_explicit_data_policy():
+    transport = _Client()
+    client = ToolboxRuntimeOwnerClient("installation_manager.json", client=transport)
+
+    assert client.uninstall_package("sample.plugin", data_policy="delete") == {"ok": True}
+    assert transport.calls == [(
+        "toolbox.package.uninstall",
+        {"plugin_id": "sample.plugin", "data_policy": "delete"},
+    )]
+
+
+def test_typed_owner_client_rejects_non_object_package_uninstall_result():
+    import pytest
+
+    class InvalidClient:
+        def call(self, *_args, **_kwargs):
+            return []
+
+    client = ToolboxRuntimeOwnerClient("installation_manager.json", client=InvalidClient())
+    with pytest.raises(RuntimeError, match="invalid package uninstall result"):
+        client.uninstall_package("sample.plugin")
