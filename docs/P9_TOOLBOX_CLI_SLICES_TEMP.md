@@ -1397,3 +1397,30 @@ The runtime graph construction boundary is now user-validated (348 combined runt
 
 - User reran the focused bootstrap/owner/transport/lock/identity/protocol suite after the deadline correction: **49 passed in 1.26s** (Python 3.14.4, pytest 9.2.0).
 - The timeout regression is closed. POSIX detached startup and authenticated attachment primitives are validated; Windows named-pipe transport and API/CLI attachment remain outstanding.
+
+
+### Runtime Owner application operation dispatcher
+
+- Added an explicit allowlisted dispatcher to `ToolboxApplication`. It exposes the first owner-managed lifecycle operations:
+  - `toolbox.runtime.snapshot`
+  - `toolbox.runtime.auto-start`
+  - `toolbox.runtime.start`
+  - `toolbox.runtime.stop`
+  - `toolbox.runtime.force-shutdown`
+- Payload validation rejects unknown fields, missing/invalid package identifiers, duplicate or malformed Tool IDs, invalid conversation IDs, and malformed Integration selection records. No arbitrary attribute or method dispatch is permitted.
+- `create_toolbox_runtime_owner()` now wires the canonical application's dispatcher by default while retaining explicit dispatcher injection for tests/hosts.
+- Added application dispatcher tests and an authenticated Unix IPC round-trip through the concrete Toolbox Runtime Owner.
+- Commits: application dispatcher `c0d9e7ad2aec9d29ef378d6ec41098a1d2a1652b`; owner wiring `e1722831c2cb620bd1b51b05f436cd8bb7862639`; application tests `3b9253b8c13a5d60b9d1471aa56a2e04fa9e5fc6`; authenticated owner dispatch test `69ef55d3a9d2c6c272904c3097526e9b5960658b`.
+- **Validation pending.** Run:
+  ```bash
+  .venv/bin/python -m pytest \
+    tests/test_toolbox_application.py \
+    tests/test_toolbox_runtime_owner.py \
+    tests/test_runtime_owner_process.py \
+    tests/test_runtime_owner.py \
+    tests/test_runtime_owner_transport.py \
+    tests/test_runtime_owner_lock.py \
+    tests/test_runtime_owner_identity.py \
+    tests/test_runtime_owner_protocol.py
+  ```
+- This is an owner-side RPC boundary only. The WebUI API does not yet attach to the owner; existing API construction still creates a local Toolbox application. CLI attachment and the broader Toolbox store/configuration RPC surface are also outstanding.
