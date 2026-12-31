@@ -416,3 +416,46 @@ def test_typed_owner_client_rejects_non_object_tool_auto_start_result():
     )
     with pytest.raises(RuntimeError, match="invalid Tool Auto-start preference"):
         client.set_tool_auto_start_preference("sample.plugin", "sample_tool", True)
+
+
+def test_typed_owner_client_maps_sandbox_policy_operations_to_rpc():
+    transport = _Client()
+    client = ToolboxRuntimeOwnerClient("installation_manager.json", client=transport)
+
+    assert client.get_sandbox_policy() == {"ok": True}
+    assert client.set_global_sandbox_policy_defaults(
+        {"network_access": True}
+    ) == {"ok": True}
+    assert client.set_plugin_sandbox_policy_overrides(
+        "sample.plugin", {"process_execution": False}
+    ) == {"ok": True}
+    assert client.clear_plugin_sandbox_policy_overrides("sample.plugin") == {
+        "ok": True
+    }
+    assert transport.calls == [
+        ("toolbox.sandbox-policy.get", None),
+        ("toolbox.sandbox-policy.global.set", {
+            "global_defaults": {"network_access": True},
+        }),
+        ("toolbox.sandbox-policy.plugin.set", {
+            "plugin_id": "sample.plugin",
+            "overrides": {"process_execution": False},
+        }),
+        ("toolbox.sandbox-policy.plugin.clear", {
+            "plugin_id": "sample.plugin",
+        }),
+    ]
+
+
+def test_typed_owner_client_rejects_non_object_sandbox_policy_result():
+    import pytest
+
+    class InvalidClient:
+        def call(self, *_args, **_kwargs):
+            return []
+
+    client = ToolboxRuntimeOwnerClient(
+        "installation_manager.json", client=InvalidClient()
+    )
+    with pytest.raises(RuntimeError, match="invalid sandbox policy snapshot"):
+        client.get_sandbox_policy()
