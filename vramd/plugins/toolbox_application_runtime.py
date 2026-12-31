@@ -322,6 +322,7 @@ class ToolboxApplicationRuntime:
             )
             return {
                 "ready": False,
+                "activation_ready": False,
                 "selection_ready": False,
                 "selection_required": False,
                 "selection_status": "not_required",
@@ -337,6 +338,7 @@ class ToolboxApplicationRuntime:
         if tool_resolution is None:
             return {
                 "ready": False,
+                "activation_ready": False,
                 "selection_ready": False,
                 "selection_required": False,
                 "selection_status": "not_required",
@@ -893,8 +895,11 @@ class ToolboxApplicationRuntime:
         targets = self.plugin_component_integrations(plugin_id, installed.manifest)
         for target_plugin, target_component in targets:
             self.integration_connections.stop(target_plugin, target_component)
+        # Stopping the managed Integration connection already releases
+        # its exact Service dependency lease through IntegrationProcessRuntime.
+        # Do not release it a second time here; only reconcile the logical
+        # component-start bookkeeping after every connection has stopped.
         for target_plugin, target_component in targets:
-            self.stop_service_dependencies(target_plugin, target_component)
             self.component_service_consumers_started.discard(
                 (target_plugin, target_component)
             )
