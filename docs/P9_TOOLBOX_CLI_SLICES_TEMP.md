@@ -568,3 +568,14 @@ The source audit confirms the owner boundary must include all of the following, 
 - Immediate workaround for testing the current transitional path: run the configured API process, then retry the CLI uninstall. Standalone CLI update/uninstall are **not ready** and must not be represented as ready.
 - This manual failure also confirms the earlier assistant guidance that the user could test CLI uninstall with the API stopped was incorrect. Correct the readiness statement: CLI install is standalone; CLI update/uninstall still require the API until owner attachment is implemented. The separate package-journal cleanup/recovery requirement remains to be validated independently without API startup.
 - Next implementation remains the complete runtime graph construction boundary, followed by owner server/client attachment and owner-side package mutation reservation. Only then can CLI update/uninstall safely drop HTTP preflight/client dependencies.
+
+
+### P9.0.3 — Shared Integration process coordination state (implementation checkpoint)
+
+- Added `IntegrationProcessState` in `vramd/plugins/integration_process_state.py`. It groups the authoritative Integration child-process registry, its re-entrant lock, and the set of packages currently behind the Integration mutation barrier.
+- `BetterVRAMdAPI` now creates one state object and retains compatibility aliases to the same dictionary, lock, and set. Existing lifecycle methods therefore continue to operate on the exact same objects; this is a state-boundary extraction, not a second registry.
+- The API's begin/end mutation methods delegate barrier acquisition/release to the shared state object. The API still performs the existing Integration stop sequence while holding the barrier, preserving the current lifecycle order.
+- Added focused tests for registry sharing, duplicate mutation rejection, cross-thread serialization, exception-safe guard release, and unbalanced release.
+- This is deliberately an intermediate extraction: Integration lifecycle callbacks and Managed Service runtime construction are still methods/state on `BetterVRamDAPI`. No persistent owner, owner IPC dispatch, API reattachment, or standalone CLI update/uninstall support is claimed by this checkpoint.
+- Commits: `58e63aa` (shared state), `4a5cbb1` (API wiring), `bb5da04` (API mutation barrier delegation), `47a8a76` (tests).
+- **User validation pending.** Next: verify this focused state extraction and the existing API Integration lifecycle tests before extracting the lifecycle host itself.
