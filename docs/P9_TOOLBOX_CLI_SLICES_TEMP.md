@@ -505,6 +505,12 @@ The source audit confirms the owner boundary must include all of the following, 
 - `.venv/bin/python -m pytest tests/test_runtime_owner_identity.py tests/test_runtime_owner_protocol.py tests/test_package_management_service.py tests/test_api_server.py` → **323 passed in 327.83s (5:27)** (Python 3.14.4, pytest 9.2.0).
 - This validates the identity and protocol primitives plus package-management/API regression coverage. It does not validate singleton locking, IPC transport, owner startup, or API/CLI attachment.
 
+**User validation (2026-12-31):**
+- Focused validation of lock/identity/protocol plus package-management/API suites collected 328 tests: **327 passed, 1 failed in 254.52s**.
+- The only failure was the symlink-target rejection test. The symlink was safely rejected by `O_NOFOLLOW`, but the resulting `ELOOP` was wrapped in the generic lock-unavailable error, so the test's expected regular-file diagnostic did not match.
+- Follow-up fix: map `ELOOP` to the explicit “lock target must be a regular file” error while retaining `O_NOFOLLOW`. Commit: `2e344cb`.
+- **Retest pending.** This is a diagnostic-path correction; the lock/identity/protocol suites and package-management/API suites still need a clean rerun before the private IPC endpoint slice.
+
 **Implementation checkpoint 3 — owner singleton lock (2026-12-30):**
 - Added `vramd/plugins/runtime_owner_lock.py`. The owner acquires a per-installation kernel lock at `.runtime-owner/owner.lock`, using non-blocking `flock(LOCK_EX|LOCK_NB)` on POSIX and non-blocking `msvcrt.locking` on Windows.
 - Lock-file existence is deliberately not treated as ownership. The file persists after release; the OS lock alone represents a live owner. A competing process receives `RuntimeOwnerAlreadyRunning` immediately.
