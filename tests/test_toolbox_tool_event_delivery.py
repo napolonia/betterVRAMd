@@ -148,3 +148,29 @@ def test_delivery_validates_owner_and_poll_interval():
         ToolboxToolEventDeliveryService(object())
     with pytest.raises(ValueError, match="poll_interval"):
         ToolboxToolEventDeliveryService(_Owner(), poll_interval=3)
+
+
+def test_delivery_uses_injected_local_database_reader():
+    owner = _Owner()
+
+    def unused_owner_reader(_event_id):
+        raise AssertionError("local database reader should be used")
+
+    owner.get_tool_event = unused_owner_reader
+    seen = []
+
+    def on_event(event):
+        seen.append(event["status"])
+        if event["status"] == "running":
+            owner.finish.set()
+
+    result = ToolboxToolEventDeliveryService(
+        owner,
+        event_reader=lambda event_id: dict(owner.events[event_id]),
+        poll_interval=0.001,
+    ).invoke(
+        "sample.plugin", "tool", "read", {}, "chat-1", on_event=on_event
+    )
+
+    assert result["ok"] is True
+    assert seen == ["running", "completed"]
