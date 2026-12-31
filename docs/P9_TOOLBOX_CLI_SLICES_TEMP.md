@@ -1606,3 +1606,8 @@ Validation pending. Run the new dispatch tests plus the API tests for native act
 The first focused run after extraction found two legacy API adapter tests that intentionally construct `BetterVRamdAPI` without running its application-context constructor. The normal application path was unaffected, but these isolated adapters had no bound context dispatcher. Added a narrow fallback that assembles a short-lived dispatcher context from the fixture/API's explicitly supplied manifest resolver, Integration connection manager, Integration configuration store, and catalog resolver. It still uses `ToolboxToolDispatchService` for action validation and dispatch; it does not restore the deleted API-owned dispatch implementation or affect the canonical long-lived application path.
 
 Fix commit: `82e71a1eed933b5f2e69f1277c46c9b0b4ce2f01`. The two previously failing tests are the MCP declared-action dispatch and invalid-argument-before-MCP-dispatch cases. Rerun the same bounded command before marking this correction validated.
+
+
+Follow-up to the isolated declared Tool dispatch compatibility fix: the first fallback still delegated catalog construction to the API's normal `_build_integration_component_catalog()` method. That method is intentionally unavailable on an object created with `object.__new__`, and the focused test explicitly replaces the subsequent Integration-instance resolver so it does not need a catalog. The fallback graph now supplies a no-op catalog builder returning `None`; this is confined to the short-lived uninitialized-API compatibility path. The canonical application graph continues to use its real shared catalog.
+
+Fix commit: `0b21206ddee2f7e39f89c26745c3665246e8ee1c`. Validation pending.
