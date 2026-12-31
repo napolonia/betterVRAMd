@@ -612,12 +612,19 @@ class ToolboxApplication:
                     artifact_cache=PythonArtifactCache(),
                     config_store=context.plugin_config_store,
                 )
-                result = service.install_package(
-                    package_path,
-                    progress_callback=lambda message: self._record_package_install_progress(
-                        operation_id, message
-                    ),
-                )
+                try:
+                    result = service.install_package(
+                        package_path,
+                        progress_callback=lambda message: self._record_package_install_progress(
+                            operation_id, message
+                        ),
+                    )
+                except PackageInspectionError as exc:
+                    # Keep inspection failures distinguishable from package
+                    # management errors across the owner RPC boundary.
+                    raise PackageManagementServiceError(
+                        f"inspection_{exc.code}", str(exc)
+                    ) from exc
                 return result
             finally:
                 self._finish_package_install_progress(operation_id)
