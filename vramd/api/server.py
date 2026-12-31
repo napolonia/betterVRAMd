@@ -2154,6 +2154,9 @@ class BetterVRAMdAPI:
         shim = SimpleNamespace(
             resolve_installed_plugin_manifest=self._resolve_installed_plugin_manifest,
             integration_config_store=self.integration_config_store,
+            _integration_instance_cardinality=(
+                ToolboxApplicationContext._integration_instance_cardinality
+            ),
         )
         return ToolboxApplicationContext.resolve_tool_integration_instance(
             shim,
