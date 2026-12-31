@@ -133,6 +133,41 @@ def test_stop_all_attempts_every_child_and_retains_uncertain_child():
     assert state.processes == {"a.plugin/search": failed}
 
 
+
+def test_package_mutation_marks_barrier_before_stopping_sessions_and_children():
+    runtime, state = make_runtime()
+    events = []
+    host = FakeHost(process=object())
+    state.processes["sample.plugin/search"] = host
+    runtime.connection_manager = SimpleNamespace(
+        stop_plugin=lambda plugin_id: events.append(
+            ("connections", plugin_id, plugin_id in state.mutating_plugins)
+        )
+    )
+
+    runtime.begin_package_mutation("sample.plugin")
+
+    assert events == [("connections", "sample.plugin", True)]
+    assert host.events == ["stop"]
+    assert state.processes == {}
+    assert "sample.plugin" in state.mutating_plugins
+    runtime.end_package_mutation("sample.plugin")
+    assert "sample.plugin" not in state.mutating_plugins
+
+
+def test_failed_package_mutation_cleanup_releases_barrier_but_retains_child():
+    runtime, state = make_runtime()
+    host = FakeHost(process=object(), stop_error=RuntimeError("cannot reap"))
+    state.processes["sample.plugin/search"] = host
+    runtime.connection_manager = SimpleNamespace(stop_plugin=lambda _plugin: None)
+
+    with pytest.raises(RuntimeError, match="cannot reap"):
+        runtime.begin_package_mutation("sample.plugin")
+
+    assert "sample.plugin" not in state.mutating_plugins
+    assert state.processes["sample.plugin/search"] is host
+
+
 def test_credential_store_is_created_lazily_and_reused(monkeypatch):
     registry = object()
     created = []
