@@ -90,3 +90,84 @@ def test_application_composes_one_context_and_graph_without_starting_children(mo
     assert kwargs["tool_operation_control"] is context.tool_operation_control
     assert kwargs["resolve_plugin_manifest"].__self__ is context
     assert kwargs["discover_plugins"].__self__ is context
+
+
+def test_application_dispatches_allowlisted_runtime_operations_and_rejects_unknown_fields():
+    calls = []
+    runtime = SimpleNamespace(
+        plugin_runtime_snapshot=lambda: {"plugins": {"sample.plugin": {"state": "stopped"}}},
+        start_auto_start_tools=lambda: calls.append(("auto-start",)),
+        start_plugin_components=lambda plugin_id, **kwargs: (
+            calls.append(("start", plugin_id, kwargs)) or {"plugin_id": plugin_id, "state": "running"}
+        ),
+        stop_plugin_components=lambda plugin_id: (
+            calls.append(("stop", plugin_id)) or {"plugin_id": plugin_id, "state": "stopped"}
+        ),
+        force_shutdown_plugin_components=lambda plugin_id: (
+            calls.append(("force", plugin_id)) or {"plugin_id": plugin_id, "state": "stopped"}
+        ),
+    )
+    application = application_module.ToolboxApplication(
+        context=object(),
+        runtime_graph=SimpleNamespace(toolbox_application_runtime=runtime),
+    )
+
+    assert application.dispatch("toolbox.runtime.snapshot", {}) == {
+        "plugins": {"sample.plugin": {"state": "stopped"}}
+    }
+    assert application.dispatch("toolbox.runtime.auto-start", {}) == {"started": True}
+    assert application.dispatch(
+        "toolbox.runtime.start",
+        {"plugin_id": "sample.plugin", "tool_component_ids": ["tool-a"]},
+    ) == {"plugin_id": "sample.plugin", "state": "running"}
+    assert application.dispatch(
+        "toolbox.runtime.stop", {"plugin_id": "sample.plugin"}
+    ) == {"plugin_id": "sample.plugin", "state": "stopped"}
+    assert application.dispatch(
+        "toolbox.runtime.force-shutdown", {"plugin_id": "sample.plugin"}
+    ) == {"plugin_id": "sample.plugin", "state": "stopped"}
+
+    assert calls[0] == ("auto-start",)
+    assert calls[1][0:2] == ("start", "sample.plugin")
+    assert calls[1][2]["tool_component_ids"] == ["tool-a"]
+    assert calls[2] == ("stop", "sample.plugin")
+    assert calls[3] == ("force", "sample.plugin")
+
+    import pytest
+    with pytest.raises(ValueError, match="unsupported fields"):
+        application.dispatch("toolbox.runtime.stop", {
+            "plugin_id": "sample.plugin", "arbitrary_method": "shutdown"
+        })
+    with pytest.raises(ValueError, match="plugin_id"):
+        application.dispatch("toolbox.runtime.stop", {"plugin_id": ""})
+    with pytest.raises(ValueError, match="Unsupported"):
+        application.dispatch("toolbox.runtime.delete-everything", {})
+
+
+def test_application_dispatch_validates_nested_integration_selections():
+    runtime = SimpleNamespace(
+        start_plugin_components=lambda *_args, **kwargs: kwargs
+    )
+    application = application_module.ToolboxApplication(
+        context=object(),
+        runtime_graph=SimpleNamespace(toolbox_application_runtime=runtime),
+    )
+    selection = {
+        "tool_plugin_id": "sample.plugin",
+        "tool_component_id": "tool",
+        "integration_plugin_id": "sample.plugin",
+        "integration_component_id": "integration",
+        "instance_id": "primary",
+    }
+    result = application.dispatch(
+        "toolbox.runtime.start",
+        {"plugin_id": "sample.plugin", "integration_selections": [selection]},
+    )
+    assert result["integration_selections"] == [selection]
+
+    import pytest
+    with pytest.raises(ValueError, match="invalid selection"):
+        application.dispatch(
+            "toolbox.runtime.start",
+            {"plugin_id": "sample.plugin", "integration_selections": [{"instance_id": "primary"}]},
+        )
