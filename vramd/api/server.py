@@ -10557,125 +10557,69 @@ class BetterVRAMdAPI:
                     plugin_id = unquote(path[len("/v1/plugins/"):-len("/package")].rstrip("/"))
                     if not plugin_id or "/" in plugin_id:
                         raise ApiRequestError(400, "Invalid plugin id.")
+                    if set(payload) != {"package_base64"} or not isinstance(payload.get("package_base64"), str):
+                        raise ApiRequestError(400, "Plugin update requires a package_base64 string.")
+                    encoded = payload["package_base64"]
+                    if not encoded or len(encoded) > 22 * 1024 * 1024:
+                        raise ApiRequestError(413, "Encoded plugin package exceeds the upload limit.")
                     try:
-                        with owner.plugin_runtime_service.mutation_guard(plugin_id, stop_if_active=True):
-                            if set(payload) != {"package_base64"} or not isinstance(payload.get("package_base64"), str):
-                                raise ApiRequestError(400, "Plugin update requires a package_base64 string.")
-                            encoded = payload["package_base64"]
-                            if not encoded or len(encoded) > 22 * 1024 * 1024:
-                                raise ApiRequestError(413, "Encoded plugin package exceeds the upload limit.")
-                            try:
-                                package_bytes = base64.b64decode(encoded, validate=True)
-                            except (ValueError, base64.binascii.Error) as exc:
-                                raise ApiRequestError(400, "package_base64 must contain valid standard Base64.") from exc
-                            if not package_bytes or len(package_bytes) > 16 * 1024 * 1024:
-                                raise ApiRequestError(413, "Plugin package exceeds the 16 MiB API upload limit.")
-                            temporary_path = None
-                            try:
-                                with tempfile.NamedTemporaryFile(prefix="bettervramd-plugin-update-", suffix=".bvrplugin", delete=False) as handle:
-                                    temporary_path = Path(handle.name)
-                                    handle.write(package_bytes)
-                                    handle.flush()
-                                    os.fsync(handle.fileno())
-                                with owner.integration_mutation_guard(plugin_id):
-                                    initial_entry = owner.plugin_registry.get_entry(plugin_id)
-                                    if initial_entry is None:
-                                        raise ApiRequestError(404, "Plugin is not registered as installed.", "not_registered")
-                                    inspection = inspect_package(temporary_path)
-                                    package_manifest = inspection.manifest
-                                    package_identity = package_manifest.get("plugin", {})
-                                    if package_identity.get("id") != plugin_id:
-                                        raise ApiRequestError(
-                                            400,
-                                            "Update package plugin id does not match the requested plugin.",
-                                            "plugin_id_mismatch",
-                                        )
-                                    try:
-                                        if compare_versions(package_identity.get("version"), initial_entry.plugin_version) <= 0:
-                                            raise ApiRequestError(
-                                                409,
-                                                "Update package version must be strictly newer than the installed version.",
-                                                "version_not_newer",
-                                            )
-                                    except ProviderResolutionError as exc:
-                                        raise ApiRequestError(400, str(exc), exc.code) from exc
+                        package_bytes = base64.b64decode(encoded, validate=True)
+                    except (ValueError, base64.binascii.Error) as exc:
+                        raise ApiRequestError(400, "package_base64 must contain valid standard Base64.") from exc
+                    if not package_bytes or len(package_bytes) > 16 * 1024 * 1024:
+                        raise ApiRequestError(413, "Plugin package exceeds the 16 MiB API upload limit.")
 
-                                    expected_state_path = owner.plugin_registry.path.parent / "installation_manager.json"
-                                    if owner.installation_manager_state_store.path != expected_state_path:
-                                        owner.installation_manager_state_store = InstallationManagerStateStore(
-                                            expected_state_path
-                                        )
-                                    active_references = (
-                                        owner.managed_service_runtime.active_references()
-                                        if owner.managed_service_runtime is not None else []
-                                    )
-                                    result = PackageManagementService(
-                                        registry=owner.plugin_registry,
-                                        plugin_root=owner.plugin_root,
-                                        state_store=owner.installation_manager_state_store,
-                                        python_executable=sys.executable,
-                                        artifact_cache=PythonArtifactCache(),
-                                    ).update_package(
-                                        plugin_id,
-                                        temporary_path,
-                                        active_references=active_references,
-                                    )
-                            except ApiRequestError:
-                                raise
-                            except PackageManagementServiceError as exc:
-                                status = 409 if exc.code in {
-                                    "version_not_newer", "dependency_removal_blocked",
-                                    "installation_plan_blocked", "registry_changed", "cleanup_pending",
-                                } else 400
-                                raise ApiRequestError(status, str(exc), exc.code) from exc
-                            except PackageInspectionError as exc:
-                                raise ApiRequestError(400, str(exc), f"package_{exc.code}") from exc
-                            except ProviderResolutionError as exc:
-                                raise ApiRequestError(400, str(exc), exc.code) from exc
-                            except InstallationPlanError as exc:
-                                status = 409 if exc.code in {"update_plan_blocked", "operation_plan_blocked"} else 400
-                                raise ApiRequestError(status, str(exc), exc.code) from exc
-                            except InstallationManagerStateError as exc:
-                                logger.exception("Installation Manager state update failed during plugin update")
-                                raise ApiRequestError(500, str(exc), exc.code) from exc
-                            except InstallationExecutionError as exc:
-                                if exc.code in {
-                                    "version_not_newer", "stale_graph_snapshot", "unsupported_provider_strategy",
-                                    "operation_plan_blocked", "operation_not_planned", "package_target_exists",
-                                    "registry_conflict", "registry_entry_missing", "predecessor_identity_mismatch",
-                                    "service_provider_untracked", "service_provider_source_changed",
-                                }:
-                                    status = 409
-                                elif exc.code.startswith("package_") and exc.code != "package_commit_failed":
-                                    status = 400
-                                else:
-                                    status = 500
-                                raise ApiRequestError(status, str(exc), exc.code) from exc
-                            except (PluginRegistryError, OSError) as exc:
-                                logger.exception("Plugin package update failed")
-                                raise ApiRequestError(
-                                    500, "Plugin package update could not be completed.", "plugin_update_failed"
-                                ) from exc
-                            finally:
-                                if temporary_path is not None:
-                                    try:
-                                        temporary_path.unlink()
-                                    except OSError:
-                                        logger.warning("Unable to remove temporary plugin update upload %s", temporary_path)
-                            return {
-                                "data": {
-                                    "id": result.plugin_id,
-                                    "version": result.plugin_version,
-                                    "installed_at": result.installed_at,
-                                    "status": "updated",
-                                    "cleanup_pending": False,
-                                    "cleanup_name": None,
-                                }
-                            }
-
-                    except PluginRuntimeServiceError as exc:
-                        status = 400 if exc.code == "invalid_plugin_id" else 409
-                        raise ApiRequestError(status, str(exc), exc.code) from exc
+                    temporary_path = None
+                    try:
+                        with tempfile.NamedTemporaryFile(
+                            prefix="bettervramd-plugin-update-",
+                            suffix=".bvrplugin",
+                            delete=False,
+                        ) as handle:
+                            temporary_path = Path(handle.name)
+                            handle.write(package_bytes)
+                            handle.flush()
+                            os.fsync(handle.fileno())
+                        try:
+                            result = owner.update_plugin_package(plugin_id, temporary_path)
+                        except Exception as exc:
+                            code = getattr(exc, "code", "plugin_update_failed")
+                            if code in {
+                                "not_registered", "plugin_not_installed",
+                            }:
+                                status = 404
+                            elif code in {
+                                "version_not_newer", "dependency_removal_blocked",
+                                "installation_plan_blocked", "registry_changed",
+                                "cleanup_pending", "update_plan_blocked",
+                                "operation_plan_blocked", "stale_graph_snapshot",
+                                "unsupported_provider_strategy", "package_target_exists",
+                                "registry_conflict", "registry_entry_missing",
+                                "predecessor_identity_mismatch", "service_provider_untracked",
+                                "service_provider_source_changed", "plugin_active",
+                                "plugin_lifecycle_in_progress", "plugin_runtime_stopping",
+                                "plugin_shutdown_failed", "plugin_process_unreaped",
+                                "plugin_manager_busy",
+                            }:
+                                status = 409
+                            elif code == "plugin_id_mismatch":
+                                status = 400
+                            elif code.startswith("package_") and code != "package_commit_failed":
+                                status = 400
+                            else:
+                                status = 500
+                                logger.exception("Owner-backed plugin package update failed")
+                            raise ApiRequestError(status, str(exc), code) from exc
+                    finally:
+                        if temporary_path is not None:
+                            try:
+                                temporary_path.unlink()
+                            except OSError:
+                                logger.warning(
+                                    "Unable to remove temporary plugin update upload %s",
+                                    temporary_path,
+                                )
+                    return {"data": result}
                 if path.startswith("/v1/plugins/") and path.endswith("/config"):
                     plugin_id = unquote(path[len("/v1/plugins/"):-len("/config")].rstrip("/"))
                     if not plugin_id or "/" in plugin_id:
