@@ -1546,3 +1546,20 @@ Implementation order for the next slices:
 5. Only after these contracts are tested should API attachment replace local graph construction. Then cover the remaining canonical store/configuration and Integration/package-management capabilities before CLI attachment.
 
 Explicit non-goals for this stage: no raw generic database query RPC, no credential material in request/response payloads, no second API-owned process registry, no fallback local runtime after owner attachment, and no weakening of Integration or Managed Service lease semantics.
+
+### Tool cancellation control extraction
+
+The next API-attachment prerequisite is to keep cancellation and Force Quit under the same application-owned control service. Force Quit was already delegated to ToolboxToolOperationControl; cooperative cancellation was still validating durable event identity and invoking callbacks inside BetterVRamdAPI.
+Added ToolboxToolOperationControl.cancel_plugin_action() and consume_cancel_request(). It validates the durable conversation/event identity against the exact active operation metadata, prevents duplicate cancellation and cancellation-vs-Force-Quit races, invokes only the registered cancellation callback, and rolls back its pending marker if the callback fails.
+Replaced the API's duplicate cancellation implementation with a compatibility adapter to the application-owned control service. The existing HTTP route and durable event lifecycle remain unchanged.
+Added focused control tests for successful cancellation, invalid/non-running event rejection, exact active metadata, callback failure rollback, duplicate cancellation and Force Quit conflict.
+Commits: control 5023993c062b654e0e6b99138d572ea527be5f5c; API delegation 4793756a9a8e684e9c17a3cc3803f89e61dfd135; tests c05664ca748a2ed5f2b01bbd5c0e587fade833b6.
+Validation pending. Suggested bounded test command:
+
+```bash
+.venv/bin/python -m pytest \
+  tests/test_toolbox_tool_operation_control.py \
+  tests/test_api_server.py -k 'cancel_plugin_action or plugin_action_cancel'
+```
+
+This slice does not yet move action authorization/invocation or the durable Tool event transaction. Those remain the next extraction boundary before adding an owner-side Tool invocation RPC.
