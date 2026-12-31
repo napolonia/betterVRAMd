@@ -8478,3 +8478,38 @@ def test_tool_auto_start_api_rejects_non_tool_and_extra_fields(api_server):
 
     assert status == 400
     assert "requires plugin_id" in error["error"]["message"]
+
+
+def test_tool_auto_start_api_rejects_non_tool_component(api_server, tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    from vramd.plugins.registry import PluginRegistry
+
+    _manager, api, base = api_server
+    api.plugin_registry = PluginRegistry(tmp_path / "installed_plugins.json")
+    api.plugin_registry.register_installation("sample.plugin", "1.0.0")
+    manifest = {
+        "plugin": {"id": "sample.plugin", "name": "Sample"},
+        "components": [{"id": "sample_service", "type": "service"}],
+    }
+    monkeypatch.setattr(
+        api._toolbox_context,
+        "discover_plugins",
+        lambda *_args: SimpleNamespace(plugins=(SimpleNamespace(
+            status="installed",
+            manifest=manifest,
+            entry=SimpleNamespace(plugin_id="sample.plugin"),
+        ),)),
+    )
+
+    status, error = request_json(
+        base + "/v1/plugins/tools/auto-start",
+        method="POST",
+        payload={
+            "plugin_id": "sample.plugin",
+            "component_id": "sample_service",
+            "enabled": True,
+        },
+    )
+
+    assert status == 404
+    assert error["error"]["code"] == "unknown_plugin_component"
