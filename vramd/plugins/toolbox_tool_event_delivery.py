@@ -26,12 +26,15 @@ class ToolboxToolEventDeliveryService:
         self,
         owner: Any,
         *,
+        event_reader: Callable[[str], dict[str, Any]] | None = None,
         poll_interval: float = 0.1,
     ) -> None:
         if not callable(getattr(owner, "invoke_tool_action", None)):
             raise TypeError("owner must provide invoke_tool_action().")
-        if not callable(getattr(owner, "get_tool_event", None)):
-            raise TypeError("owner must provide get_tool_event().")
+        if event_reader is None and not callable(getattr(owner, "get_tool_event", None)):
+            raise TypeError("owner must provide get_tool_event() when event_reader is not supplied.")
+        if event_reader is not None and not callable(event_reader):
+            raise TypeError("event_reader must be callable when supplied.")
         if (
             isinstance(poll_interval, bool)
             or not isinstance(poll_interval, (int, float))
@@ -39,6 +42,7 @@ class ToolboxToolEventDeliveryService:
         ):
             raise ValueError("poll_interval must be between 0.001 and 2 seconds.")
         self.owner = owner
+        self.event_reader = event_reader or owner.get_tool_event
         self.poll_interval = float(poll_interval)
 
     @staticmethod
