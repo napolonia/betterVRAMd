@@ -1206,3 +1206,6 @@ The runtime graph construction boundary is now user-validated (348 combined runt
 
 
 - Added `test_toolbox_runtime_accessor_preserves_application_context_capabilities` to assert that a canonical runtime accessor call does not replace the context/control-owned callbacks. Test commit: `a9b6d0d62bf7e59cd44dd55f7d91c2e0dc005ba4`.
+
+
+- Tightened the conversation-database provider injection: the API passes the manager as a captured default argument, not the API instance, so the context-owned Tool operation control does not retain an API-host closure. The API test asserts the provider has no closure and resolves the exact manager database. Commits: `776e9d8233d0c0947c1896575b2eae7830dafcad`, `1c865c8dbbd5000dce08f11e41bf390adb517b44`.
