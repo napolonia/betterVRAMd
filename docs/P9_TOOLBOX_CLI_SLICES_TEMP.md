@@ -1794,3 +1794,32 @@ Commits: application operation `3c86b09fd4c1e8ea2aab02a8a528370eebfe44d5`; typed
 Result: **52 passed in 9.30s**. This validates the approval-continuation application operation, typed client/facade forwarding, and authenticated Runtime Owner IPC round-trip alongside existing approval and invocation behavior. It still does not validate API attachment or Worker-turn result delivery.
 
 This RPC returns the owner-resolved durable event/outcome but does not yet deliver the result into the API process's live Worker-turn/native Tool-protocol continuation registries. That callback handoff remains an explicit API adapter concern. Active operation cancellation and Force Quit are the next owner RPC slice; API attachment remains blocked until both control paths and Worker-turn delivery are safely represented.
+
+### Runtime Owner active Tool cancellation and Force Quit RPC
+
+Added two narrowly scoped owner operations backed by the existing canonical `ToolboxToolOperationControl`:
+- `toolbox.tool.cancel` requests cooperative cancellation for one exact running Tool event.
+- `toolbox.tool.force-quit` requests process-specific Force Quit for one exact running Tool event.
+- Both accept only `conversation_id` and the 32-character durable `tool_event_id`. The application validates the complete payload before calling the canonical control service.
+- The existing control service re-reads the durable event, checks conversation/status and exact live operation metadata, then invokes the owner-held cancellation or Force Quit callable. No process callback, PID, plugin identity, or arbitrary method name crosses IPC.
+- Added typed client and host facade methods, payload-validation tests, and an authenticated IPC round-trip that exercises both control paths against the shared live operation registry.
+
+Implementation commits: application dispatch `d4c3e4423bff33f3b89111c64ddc2ec7065cffbf`; typed client `ba8c3650715a3f31dd9fee789421ecb4fd03a35f`; facade `c3832ec43316fa3b7be1262dcc2adec5938f4a30`. Tests: application `f44373e67f252195501e5cb1c07fb58591a72071`; typed client `4fbc0e99c6e7fcc2cd194a83ff9e187e0a0b5e32`; facade `9bc8183d3e7b940f1e1587f81128071e6db2e0d0`; authenticated IPC `2c80278e64a639fc94bade94ca43839604977ed1`.
+
+**Validation pending.** Run:
+```bash
+.venv/bin/python -m pytest \
+  tests/test_toolbox_application.py \
+  tests/test_toolbox_runtime_owner_client.py \
+  tests/test_toolbox_runtime_owner_facade.py \
+  tests/test_toolbox_runtime_owner.py \
+  tests/test_runtime_owner.py \
+  tests/test_toolbox_tool_operation_control.py \
+  tests/test_toolbox_tool_operation_state.py \
+  tests/test_toolbox_tool_dispatch.py \
+  tests/test_toolbox_tool_invocation.py \
+  tests/test_plugin_approval_resolution.py \
+  tests/test_plugin_invocation_events.py
+```
+
+This adds owner-side process control, but does not yet solve API-to-owner attachment or Worker-turn delivery. In particular, a cancellation/Force Quit response only confirms the owner's request was accepted; the API host still needs a safe way to observe the durable terminal Tool event and resume/close the corresponding Worker turn without passing callable callbacks across IPC. Keep API attachment blocked until that result-delivery boundary is designed and tested.
