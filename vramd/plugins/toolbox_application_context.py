@@ -37,11 +37,28 @@ logger = logging.getLogger(__name__)
 class ToolboxApplicationContext:
     """Own canonical Toolbox stores and policy services for one application."""
 
-    def bind_tool_invocation_service(self, service: Any) -> None:
-        """Attach the host's trusted dispatch capability to this application context."""
+    def bind_tool_invocation_service(
+        self, *, dispatch: Callable[..., dict[str, Any]] | None = None
+    ) -> None:
+        """Construct the one durable Tool invocation service for this application."""
         if getattr(self, "tool_invocation_service", None) is not None:
             raise RuntimeError("Tool invocation service is already bound.")
-        self.tool_invocation_service = service
+        from .toolbox_tool_invocation import ToolboxToolInvocationService
+
+        trusted_dispatch = dispatch
+        if trusted_dispatch is None:
+            dispatcher = getattr(self, "tool_dispatch_service", None)
+            trusted_dispatch = getattr(dispatcher, "dispatch", None)
+        if not callable(trusted_dispatch):
+            raise RuntimeError("Tool dispatch service is unavailable.")
+        self.tool_invocation_service = ToolboxToolInvocationService(
+            database_provider=self.conversation_database_provider,
+            availability=self.tool_availability,
+            authorization=self.action_authorization,
+            dispatch=trusted_dispatch,
+            consume_cancel_request=self.tool_operation_control.consume_cancel_request,
+            consume_force_quit_request=self.tool_operation_control.consume_force_quit_request,
+        )
 
     def bind_tool_dispatch_service(self, service: Any) -> None:
         """Attach the canonical application-owned declared-action dispatcher."""
@@ -376,6 +393,11 @@ class ToolboxApplicationContext:
     ) -> None:
         self.config = config
         self.discover_plugins = discover_plugins
+        self.conversation_database_provider = (
+            conversation_database_provider
+            if callable(conversation_database_provider)
+            else lambda: None
+        )
         self.runtime_graph = None
         self.registry = PluginRegistry()
         self.plugin_root = default_plugin_root()
@@ -386,7 +408,7 @@ class ToolboxApplicationContext:
         self.integration_config_store = IntegrationConfigStore()
         self.tool_operation_state = ToolboxToolOperationState()
         self.tool_operation_control = ToolboxToolOperationControl(
-            database_provider=conversation_database_provider,
+            database_provider=self.conversation_database_provider,
             state=self.tool_operation_state,
         )
         self.tool_activity = ToolboxToolActivityService(state=self.tool_operation_state)
