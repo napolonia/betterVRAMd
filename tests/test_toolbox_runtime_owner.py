@@ -117,3 +117,70 @@ def test_toolbox_runtime_owner_uses_application_dispatcher_for_authenticated_req
             owner.close()
         server.join(timeout=2)
     assert not server.is_alive()
+
+
+
+def test_toolbox_runtime_owner_transfers_tool_invocation_over_authenticated_ipc(
+    tmp_path,
+):
+    from types import SimpleNamespace
+    import threading
+
+    from vramd.plugins.action_authorization import ActionExecutionContext
+    from vramd.plugins.runtime_owner import RuntimeOwner
+    from vramd.plugins.toolbox_application import ToolboxApplication
+    from vramd.plugins.toolbox_runtime_owner_client import ToolboxRuntimeOwnerClient
+
+    calls = []
+
+    class Invocation:
+        def invoke(self, *args, **kwargs):
+            calls.append((args, kwargs))
+            assert isinstance(args[4], ActionExecutionContext)
+            return {
+                "ok": False,
+                "approval_request": {
+                    "request_id": "approval-1",
+                    "permissions": ["network"],
+                },
+                "tool_event_id": "c" * 32,
+            }
+
+    application = ToolboxApplication(
+        context=SimpleNamespace(tool_invocation_service=Invocation()),
+        runtime_graph=object(),
+    )
+    state_path = tmp_path / "installation_manager.json"
+    owner = RuntimeOwner(
+        state_path,
+        application_factory=lambda: application,
+        dispatcher=lambda app, operation, payload: app.dispatch(operation, payload),
+        shutdown_callback=lambda app: None,
+    ).start()
+    server = threading.Thread(target=owner.serve_forever, daemon=True)
+    server.start()
+    try:
+        result = ToolboxRuntimeOwnerClient(state_path).invoke_tool_action(
+            "sample.plugin",
+            "web-search",
+            "search",
+            {"query": "hello"},
+            "chat-1",
+            request_id=41,
+            tool_call_id="call-1",
+            tool_name="web_search",
+        )
+        assert result == {
+            "ok": False,
+            "approval_request": {
+                "request_id": "approval-1",
+                "permissions": ["network"],
+            },
+            "tool_event_id": "c" * 32,
+        }
+        assert calls[0][0][4].tools_enabled is True
+        assert calls[0][0][4].tool_active is True
+    finally:
+        ToolboxRuntimeOwnerClient(state_path)._client.call("owner.shutdown")
+        server.join(timeout=3)
+    assert not server.is_alive()
