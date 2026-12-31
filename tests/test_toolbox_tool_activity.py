@@ -1,5 +1,3 @@
-import threading
-
 from vramd.plugins.toolbox_tool_activity import ToolboxToolActivityService
 from vramd.plugins.toolbox_tool_operation_state import ToolboxToolOperationState
 
