@@ -4555,6 +4555,29 @@ def test_plugin_api_installs_registers_lists_and_looks_up_package(api_server, tm
     assert (api.plugin_root / "sample.plugin" / "payload" / "readme.txt").read_bytes() == b"Package payload"
 
 
+def test_plugin_install_sse_relays_owner_progress_and_completion(api_server, tmp_path):
+    _, api, base = api_server
+    api.plugin_root = tmp_path / "plugins"
+    api.plugin_registry = PluginRegistry(tmp_path / "config" / "installed_plugins.json")
+
+    request = urllib.request.Request(
+        base + "/v1/plugins/install/stream",
+        data=json.dumps({
+            "package_base64": base64.b64encode(_plugin_package_bytes()).decode("ascii")
+        }).encode("utf-8"),
+        method="POST",
+        headers={"Content-Type": "application/json"},
+    )
+    with urllib.request.urlopen(request, timeout=10) as response:
+        stream = response.read().decode("utf-8")
+
+    assert "event: progress" in stream
+    assert "Validating the package manifest and contents" in stream
+    assert "event: complete" in stream
+    assert "sample.plugin" in stream
+    assert api.plugin_registry.get_entry("sample.plugin") is not None
+
+
 def test_plugin_api_updates_installed_package_and_preserves_install_timestamp(api_server, tmp_path):
     _, api, base = api_server
     api.plugin_root = tmp_path / "plugins"
