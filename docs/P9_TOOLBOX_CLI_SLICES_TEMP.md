@@ -1327,3 +1327,27 @@ The runtime graph construction boundary is now user-validated (348 combined runt
 
 
 - Initial shutdown checkpoint result: **45 passed, 2 failed**. Both failures came from the shutdown test helper constructing `process_state` without the lock that the real `IntegrationProcessState` provides. Updated the helper to include a real `threading.RLock`; production lock-protected registry inspection remains unchanged. Test-fixture correction commit: `a1544b90cab22b05a2962a77207bb6181239c1a2`. Rerun pending.
+
+
+### Concrete Runtime Owner bootstrap for canonical Toolbox
+
+- Added `vramd/plugins/toolbox_runtime_owner.py` with `create_toolbox_runtime_owner()`. This binds the generic authenticated `RuntimeOwner` lifecycle to `create_toolbox_application()` directly, without importing or constructing `BetterVRAMdAPI`.
+- The owner state path defaults to `default_installation_manager_state_path()`, matching the canonical `InstallationManagerStateStore` path used by `ToolboxApplicationContext`. An explicit state path remains injectable for isolated installations/tests.
+- The owner constructs the Toolbox application only inside RuntimeOwner's post-lock `application_factory`. Its shutdown callback invokes `ToolboxApplication.shutdown()`, preserving the strict child-process cleanup and retryable fail-closed behavior.
+- Added a thread-safe lazy conversation-database provider so the owner creates and shares one durable `ConversationDatabase` instance for Tool-operation control. Discovery and database capabilities remain injectable for embedding/tests.
+- Added tests for post-lock application construction, application shutdown delegation, canonical default state-path selection, and one-instance lazy database creation.
+- Commits: bootstrap `3b953bee0dd088018a4479c370d662709d938efe`; tests `9ef1fb423380785064449f3604b47d8e43c6eaac`; test path assertion correction `e6ccaa9edf7463639357bf6889edf6d8fd38d410`.
+- **Validation pending.** Suggested run:
+  ```bash
+  .venv/bin/python -m pytest \\
+    tests/test_toolbox_runtime_owner.py \\
+    tests/test_toolbox_application.py \\
+    tests/test_toolbox_application_context.py \\
+    tests/test_toolbox_runtime_graph.py \\
+    tests/test_runtime_owner.py \\
+    tests/test_runtime_owner_transport.py \\
+    tests/test_runtime_owner_lock.py \\
+    tests/test_runtime_owner_identity.py \\
+    tests/test_runtime_owner_protocol.py
+  ```
+- This is the concrete in-process Runtime Owner bootstrap. It does not yet provide a detached daemon command, API attachment, CLI attachment, or Windows named-pipe transport. No API or CLI code has been switched over yet.
