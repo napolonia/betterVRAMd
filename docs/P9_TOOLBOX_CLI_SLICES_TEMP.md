@@ -2029,6 +2029,8 @@ Implementation commits:
 - Authenticated IPC test: `41e717da4cb4596593550720973d28a7c116722a`
 - API adapter: `b57dde2124be832527d9378a78404c16ea1092b3`, `42ce6eb9ca32022d9f3350768e1d869461310226`
 - API adapter test: `748c7b86db972ee610eadc16031214a59c0d1598`
+- Preserve credential-cleanup-pending semantics when native credential storage is unavailable: `a888c18b71b1f38496349196b4fa8c0a5320fdda`
+- Synchronize replaceable API stores and runtime guards in the explicit in-process test seam: `8c1c25511d586b7db4b3adf5532625a01307f940`, `e210c2eff5c4e74ebe0da52d708c7a58797a7b0e`
 
 **Validation pending.** Run this bounded suite; it deliberately selects only the affected API uninstall tests rather than the full `test_api_server.py` module:
 
