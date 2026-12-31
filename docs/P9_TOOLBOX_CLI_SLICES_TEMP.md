@@ -912,3 +912,11 @@ The runtime graph construction boundary is now user-validated (348 combined runt
     tests/test_api_server.py
   ```
 - This is a store/service ownership extraction, not yet a complete API-independent runtime host. Do not start a persistent owner or attach API/CLI until the remaining host callbacks and durable Tool operation/event dependencies have been moved behind an API-independent application context and validated.
+
+
+#### Toolbox Application Context first-slice validation
+
+- The first focused run reported **327 passed, 1 failed in 260.96s**. The sole failure was in the new context test: its fake PluginConfigStore recorded constructor arguments but did not expose a `registry` attribute, while the assertion incorrectly expected that attribute. The production context correctly injects the canonical registry through the store constructor's `registry=` argument.
+- Corrected the test to assert the recorded constructor argument rather than an attribute absent from the fake. No production code change was required.
+- User reran `.venv/bin/python -m pytest tests/test_toolbox_application_context.py` on Linux, Python 3.14.4, pytest 9.2.0: **2 passed in 0.30s**.
+- The context extraction is now validated at its focused boundary. The broader run's other 327 tests passed before the test-only correction. The next slice remains extraction of the API-bound host callbacks and durable Tool operation/event dependencies; persistent Runtime Owner startup and CLI attachment remain blocked until that boundary is API-independent and validated.
