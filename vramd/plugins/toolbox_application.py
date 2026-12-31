@@ -13,6 +13,7 @@ from typing import Any, Callable
 
 from .toolbox_application_context import ToolboxApplicationContext
 from .toolbox_runtime_graph import ToolboxRuntimeGraph, create_toolbox_runtime_graph
+from .toolbox_tool_dispatch import ToolboxToolDispatchService
 
 
 @dataclass(slots=True)
@@ -170,6 +171,12 @@ def create_toolbox_application(
         stop_package_components=context.stop_package_components,
     )
     context.bind_runtime_graph(runtime_graph)
+    context.bind_tool_dispatch_service(
+        ToolboxToolDispatchService(
+            context=context,
+            activity_publisher=context.tool_activity.publish_started,
+        )
+    )
     return ToolboxApplication(context=context, runtime_graph=runtime_graph)
 
 
