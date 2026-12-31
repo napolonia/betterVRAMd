@@ -1383,3 +1383,11 @@ The runtime graph construction boundary is now user-validated (348 combined runt
     tests/test_runtime_owner_protocol.py
   ```
 - This slice only provides detached owner startup and authenticated attachment readiness. It does not yet expose application operations to API/CLI clients, add an explicit owner-management CLI, or switch existing API/CLI runtime ownership.
+
+
+#### Bootstrap deadline correction
+
+- First focused user run: **48 passed, 1 failed**. The timeout test showed that after the sleep crossed the deadline, the next loop iteration polled the child once more before checking the deadline.
+- Corrected the readiness loop to check the authenticated ping and deadline before polling the child. Once the deadline has expired, the launcher returns the timeout without another child-process inspection or termination.
+- Fix commit: `8d2991293e5009f09a5292ec8bdd9a7c9717b043`.
+- **Validation pending:** rerun the focused Runtime Owner bootstrap suite above.
