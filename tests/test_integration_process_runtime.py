@@ -8,6 +8,7 @@ from vramd.plugins.integration_process_runtime import (
     IntegrationCredentialStoreState,
     IntegrationProcessRuntime,
 )
+from vramd.plugins import integration_process_runtime as runtime_module
 from vramd.plugins.integration_process_state import IntegrationProcessState
 
 
@@ -36,7 +37,7 @@ def make_runtime(state=None):
     runtime = IntegrationProcessRuntime(
         process_state=state,
         managed_component_runtime=SimpleNamespace(),
-        config_store=SimpleNamespace(),
+        config_store=SimpleNamespace(usage_tracker=object()),
         registry=object(),
         plugin_root=".",
         state_store=object(),
@@ -131,9 +132,28 @@ def test_stop_all_attempts_every_child_and_retains_uncertain_child():
     assert state.processes == {"a.plugin/search": failed}
 
 
-def test_credential_store_is_created_lazily_and_reused():
+def test_credential_store_is_created_lazily_and_reused(monkeypatch):
     registry = object()
+    created = []
+
+    class FakeCredentialStore:
+        def __init__(self, *, registry):
+            created.append(registry)
+
+    monkeypatch.setattr(runtime_module, "PluginCredentialStore", FakeCredentialStore)
     state = IntegrationCredentialStoreState(registry)
+    assert state.value is None
     first = state.get_or_create()
     assert state.get_or_create() is first
     assert state.value is first
+    assert created == [registry]
+
+
+def test_connection_manager_callbacks_are_owned_by_runtime():
+    runtime, _state = make_runtime()
+    manager = runtime.create_connection_manager()
+
+    assert runtime.create_connection_manager() is manager
+    assert manager._start_process.__self__ is runtime
+    assert manager._stop_process.__self__ is runtime
+    assert manager._force_quit_process.__self__ is runtime
