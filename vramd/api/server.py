@@ -1747,10 +1747,23 @@ class BetterVRAMdAPI:
     ) -> dict[str, Any]:
         """Delegate dependency readiness and selection review to Toolbox runtime."""
         context = getattr(self, "_toolbox_context", None)
-        if context is None:
-            return {"ready": False, "reason": "runtime_unavailable"}
-        return context.dependency_review(
-            plugin_id, component_id, tool, conversation_id
+        if context is not None:
+            return context.dependency_review(
+                plugin_id, component_id, tool, conversation_id
+            )
+
+        # Preserve lightweight object.__new__ API fixtures without creating a
+        # second dependency-review implementation. The same application-runtime
+        # algorithm is invoked with the fixture's catalog and config store.
+        return ToolboxApplicationRuntime.tool_dependency_review(
+            SimpleNamespace(
+                build_component_catalog=self._build_integration_component_catalog,
+                integration_config_store=self.integration_config_store,
+            ),
+            plugin_id,
+            component_id,
+            tool,
+            conversation_id,
         )
 
     def _get_toolbox_application_runtime(self) -> ToolboxApplicationRuntime:
@@ -1798,6 +1811,26 @@ class BetterVRAMdAPI:
                     setattr(runtime, runtime_attribute, existing)
                 setattr(self, attribute, getattr(runtime, runtime_attribute))
             self._toolbox_application_runtime = runtime
+        context = getattr(self, "_toolbox_context", None)
+        if context is not None:
+            # API attributes remain compatibility aliases. Keep deliberate
+            # replacements made by embedding hosts/tests synchronized with
+            # the canonical context before its bound callbacks are used.
+            context.registry = getattr(self, "plugin_registry", context.registry)
+            context.plugin_root = getattr(self, "plugin_root", context.plugin_root)
+            context.integration_config_store = getattr(
+                self, "integration_config_store", context.integration_config_store
+            )
+            context.plugin_config_store = getattr(
+                self, "plugin_config_store", context.plugin_config_store
+            )
+            context.tool_availability_store = getattr(
+                self, "plugin_tool_availability_store",
+                context.tool_availability_store,
+            )
+            context.tool_availability = getattr(
+                self, "plugin_tool_availability", context.tool_availability
+            )
         runtime.registry = getattr(self, "plugin_registry", runtime.registry)
         runtime.plugin_root = getattr(self, "plugin_root", runtime.plugin_root)
         runtime.plugin_runtime = getattr(self, "plugin_runtime_service", runtime.plugin_runtime)
@@ -1848,16 +1881,6 @@ class BetterVRAMdAPI:
         if not isinstance(getattr(self, "_force_shutdown_components", None), set):
             self._force_shutdown_components = runtime.force_shutdown_components
         runtime.force_shutdown_components = self._force_shutdown_components
-        runtime.force_quit_tool_operation = lambda conversation_id, operation_id: self.force_quit_plugin_action(
-            conversation_id, operation_id
-        )
-        runtime.read_tool_event = lambda operation_id: self.manager.conversation_database.get_tool_event(
-            operation_id
-        )
-        runtime.stop_integration_connection = lambda plugin_id, component_id: self.integration_connections.stop(
-            plugin_id, component_id
-        )
-        runtime.stop_package_components = lambda plugin_id: self.stop_plugin_components(plugin_id)
         return runtime
 
     def _plugin_component_integrations(
