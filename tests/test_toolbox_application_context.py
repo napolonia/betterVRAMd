@@ -429,3 +429,59 @@ def test_application_context_binds_dispatcher_once_with_runtime_graph():
     first = context.tool_dispatch_service
     context.bind_runtime_graph(graph)
     assert context.tool_dispatch_service is first
+
+
+def test_application_context_constructs_one_invocation_service_from_canonical_capabilities():
+    context = context_module.ToolboxApplicationContext.__new__(
+        context_module.ToolboxApplicationContext
+    )
+    database = object()
+    availability = object()
+    authorization = object()
+    dispatch_calls = []
+    cancel_calls = []
+    force_calls = []
+
+    def dispatch(*args, **kwargs):
+        dispatch_calls.append((args, kwargs))
+        return {"ok": True}
+
+    def consume_cancel(event_id):
+        cancel_calls.append(event_id)
+        return True
+
+    def consume_force_quit(event_id):
+        force_calls.append(event_id)
+        return False
+
+    context.conversation_database_provider = lambda: database
+    context.tool_availability = availability
+    context.action_authorization = authorization
+    context.tool_dispatch_service = SimpleNamespace(dispatch=dispatch)
+    context.tool_operation_control = SimpleNamespace(
+        consume_cancel_request=consume_cancel,
+        consume_force_quit_request=consume_force_quit,
+    )
+
+    context.bind_tool_invocation_service()
+
+    service = context.tool_invocation_service
+    assert service._database_provider() is database
+    assert service.availability is availability
+    assert service.authorization is authorization
+    assert service.dispatch is dispatch
+    assert service.consume_cancel_request is consume_cancel
+    assert service.consume_force_quit_request is consume_force_quit
+
+    service.dispatch("sample.plugin", "tool", "run", {})
+    assert dispatch_calls == [(
+        ("sample.plugin", "tool", "run", {}),
+        {},
+    )]
+    assert service.consume_cancel_request("event-1") is True
+    assert service.consume_force_quit_request("event-1") is False
+    assert cancel_calls == ["event-1"]
+    assert force_calls == ["event-1"]
+
+    with pytest.raises(RuntimeError, match="already bound"):
+        context.bind_tool_invocation_service()
