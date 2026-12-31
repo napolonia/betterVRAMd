@@ -125,7 +125,6 @@ from vramd.plugins.integration_process_runtime import (
 from vramd.plugins.toolbox_application_runtime import ToolboxApplicationRuntime
 from vramd.plugins.toolbox_runtime_graph import create_toolbox_runtime_graph
 from vramd.plugins.toolbox_application_context import ToolboxApplicationContext
-from vramd.plugins.toolbox_tool_operation_control import ToolboxToolOperationControl
 from vramd.plugins.linux_integration_launcher import LinuxBubblewrapIntegrationLauncher
 from vramd.plugins.managed_service_runtime import ManagedServiceRuntime
 from vramd.plugins.integration_adapters import (
