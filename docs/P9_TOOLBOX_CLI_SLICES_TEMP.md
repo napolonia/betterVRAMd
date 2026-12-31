@@ -2079,6 +2079,7 @@ Implementation commits:
 - Preserve package-inspection error codes across owner IPC: `3af876745bdf44bad3b96ef75aa7d38db9291134`
 - Reject NUL and non-absolute package source paths at the owner boundary: `8c63b1dafd8a0919d04ef73e9cf9c858450ee00b`
 - Owner package-path validation tests: `1e0b7a85a64ff46a83eea1c310c3b760d6ad030b`, `b4529fbe70e722a350caa494d2fdb8d6b7d8c51d`
+- Preserve package update HTTP validation statuses across remote errors: `f056b852f5dc60c068355f543da9c84c4151a4c7`
 
 **Validation pending.** Run this bounded suite; it selects only the two API update tests rather than the full `test_api_server.py` module:
 
