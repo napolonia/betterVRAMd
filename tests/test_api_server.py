@@ -8324,3 +8324,21 @@ def test_toolbox_runtime_accessor_preserves_application_context_capabilities(api
     assert runtime.read_tool_event.__self__ is control
     assert runtime.stop_integration_connection.__self__ is context
     assert runtime.stop_package_components.__self__ is context
+
+def test_api_toolbox_settings_delegate_to_injected_runtime_owner():
+    calls = []
+    owner = SimpleNamespace(
+        get_toolbox_settings=lambda: {"auto_start_enabled": False},
+        set_auto_start_enabled=lambda enabled: (
+            calls.append(enabled) or {"auto_start_enabled": enabled}
+        ),
+    )
+    api = object.__new__(BetterVRAMdAPI)
+    api._toolbox_runtime_owner = owner
+    api._toolbox_lifecycle_owner = None
+
+    assert api.get_toolbox_settings() == {"auto_start_enabled": False}
+    assert api.set_toolbox_auto_start_enabled(True) == {
+        "auto_start_enabled": True
+    }
+    assert calls == [True]
