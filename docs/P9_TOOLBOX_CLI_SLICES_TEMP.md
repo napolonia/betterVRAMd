@@ -2128,6 +2128,7 @@ Implementation commits:
 - Preserve package-install validation HTTP statuses for remote owner errors: `aea03d70cddd806c50a1a43a37ab98fe16519663`
 - Authenticated concurrent progress IPC test: `33f44fa16486b5d209ab50183f790f969b68d5de`
 - API SSE progress regression test: `44438c3892f7f0e7929564ca456063197e399081`
+- Preserve PackageInspectionError identity over owner IPC: `1237abb8ff6b47dec54cf5eb691885350de25f10`, `81822c7ce4cc1592d7626dc66eda42a6ed494275`, `e01ddf82c5aaae7f983e65c33b5ccf10e15007a4`
 
 **Validation pending.** Start with this bounded suite. It avoids running the full `test_api_server.py` module:
 
