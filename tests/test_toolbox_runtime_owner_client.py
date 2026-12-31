@@ -151,3 +151,32 @@ def test_typed_owner_client_rejects_non_object_approval_result():
     import pytest
     with pytest.raises(RuntimeError, match="invalid approval result"):
         client.resolve_tool_approval("approval-1", "a" * 32, "deny")
+
+
+def test_typed_owner_client_maps_tool_cancel_and_force_quit_to_allowlisted_rpc():
+    transport = _Client()
+    client = ToolboxRuntimeOwnerClient("installation_manager.json", client=transport)
+    assert client.cancel_tool_action("chat-1", "a" * 32) == {"ok": True}
+    assert client.force_quit_tool_action("chat-1", "b" * 32) == {"ok": True}
+    assert transport.calls == [
+        ("toolbox.tool.cancel", {
+            "conversation_id": "chat-1", "tool_event_id": "a" * 32,
+        }),
+        ("toolbox.tool.force-quit", {
+            "conversation_id": "chat-1", "tool_event_id": "b" * 32,
+        }),
+    ]
+
+
+def test_typed_owner_client_rejects_non_object_tool_control_result():
+    import pytest
+
+    class InvalidClient:
+        def call(self, *_args, **_kwargs):
+            return []
+
+    client = ToolboxRuntimeOwnerClient("installation_manager.json", client=InvalidClient())
+    with pytest.raises(RuntimeError, match="invalid Tool cancellation result"):
+        client.cancel_tool_action("chat-1", "a" * 32)
+    with pytest.raises(RuntimeError, match="invalid Tool Force Quit result"):
+        client.force_quit_tool_action("chat-1", "a" * 32)
