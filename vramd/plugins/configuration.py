@@ -13,7 +13,7 @@ import stat
 import shutil
 import tempfile
 import threading
-from typing import Any
+from typing import Any, Callable
 
 from .registry import PluginRegistry, PluginRegistryError
 
