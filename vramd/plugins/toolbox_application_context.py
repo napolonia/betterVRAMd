@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from pathlib import Path
 from typing import Any, Callable, Mapping
+import logging
 
 from .action_authorization import (
     ActionApprovalStore,
@@ -28,8 +29,62 @@ from .components import ComponentRef
 from .integrations import IntegrationInstanceRef
 
 
+logger = logging.getLogger(__name__)
+
+
 class ToolboxApplicationContext:
     """Own canonical Toolbox stores and policy services for one application."""
+
+    def bind_runtime_graph(self, runtime_graph: Any) -> None:
+        """Attach the canonical runtime graph after its construction."""
+        self.runtime_graph = runtime_graph
+
+    def any_chat_authorized(self, plugin_id: str, component_id: str) -> bool:
+        """Read chat authorization from this context's canonical policy service."""
+        service = getattr(self, "tool_availability", None)
+        checker = getattr(service, "any_chat_authorized", None)
+        return bool(checker(plugin_id, component_id)) if callable(checker) else False
+
+    def runtime_ready(
+        self,
+        plugin_id: str,
+        component_id: str,
+        manifest: Mapping[str, Any],
+        tool: Mapping[str, Any],
+    ) -> bool:
+        """Require the declared plugin process to be running before exposing Tools."""
+        if not isinstance(manifest.get("runtime"), Mapping):
+            return True
+        runtime_graph = getattr(self, "runtime_graph", None)
+        plugin_runtime = getattr(runtime_graph, "plugin_runtime_service", None)
+        if plugin_runtime is None:
+            return False
+        try:
+            return plugin_runtime.status(plugin_id).get("state") == "running"
+        except Exception:
+            logger.warning(
+                "Could not verify runtime readiness for Tool %s/%s",
+                plugin_id,
+                component_id,
+                exc_info=True,
+            )
+            return False
+
+    def dependency_review(
+        self,
+        plugin_id: str,
+        component_id: str,
+        tool: Mapping[str, Any],
+        conversation_id: str | None,
+    ) -> dict[str, Any]:
+        """Review Tool dependency readiness through the canonical application runtime."""
+        runtime_graph = getattr(self, "runtime_graph", None)
+        application_runtime = getattr(runtime_graph, "toolbox_application_runtime", None)
+        if application_runtime is None:
+            return {"ready": False, "reason": "runtime_unavailable"}
+        return application_runtime.tool_dependency_review(
+            plugin_id, component_id, tool, conversation_id
+        )
 
     def resolve_installed_plugin_manifest(self, plugin_id: str) -> dict[str, Any]:
         """Resolve a manifest only from a validated registered installation."""
@@ -169,17 +224,18 @@ class ToolboxApplicationContext:
         self,
         config: Any,
         *,
-        any_chat_authorized: Callable[[str, str], bool],
+        any_chat_authorized: Callable[[str, str], bool] | None = None,
         dependency_review: Callable[
             [str, str, Mapping[str, Any], str | None], dict[str, Any]
-        ],
+        ] | None = None,
         runtime_ready: Callable[
             [str, str, Mapping[str, Any], Mapping[str, Any]], bool
-        ],
+        ] | None = None,
         discover_plugins: Callable[[Any, Path], Any] | None = None,
     ) -> None:
         self.config = config
         self.discover_plugins = discover_plugins
+        self.runtime_graph = None
         self.registry = PluginRegistry()
         self.plugin_root = default_plugin_root()
         self.installation_state_store = InstallationManagerStateStore()
@@ -208,13 +264,13 @@ class ToolboxApplicationContext:
         self.action_authorization = ActionAuthorizationService(
             approval_store=self.action_approval_store,
             manifest_resolver=self.resolve_installed_plugin_manifest,
-            any_chat_authorized=any_chat_authorized,
+            any_chat_authorized=any_chat_authorized or self.any_chat_authorized,
         )
         self.tool_availability = ToolAvailabilityService(
             self.tool_availability_store,
             self.resolve_installed_plugin_manifest,
-            dependency_review=dependency_review,
-            runtime_ready=runtime_ready,
+            dependency_review=dependency_review or self.dependency_review,
+            runtime_ready=runtime_ready or self.runtime_ready,
             installation_identity=lambda plugin_id: (
                 self.registry.get_entry(plugin_id).installed_at
                 if self.registry.get_entry(plugin_id) is not None
