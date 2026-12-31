@@ -677,3 +677,19 @@ The source audit confirms the owner boundary must include all of the following, 
 - This validates the Integration Process Runtime lifecycle tests, Managed Component Runtime, Managed Service host factory, shared Integration process state, and the four API instance/configuration/mutation regressions.
 - Validation was targeted: the full `tests/test_api_server.py` suite was not rerun after the fixture-only correction. The earlier full focused run had 309 passes and the four fixture-related failures.
 - With these targeted regressions cleared, the next boundary audit can proceed. Keep API as the only top-level runtime graph constructor until the remaining Tool execution and Integration application context is explicitly extracted and validated.
+
+
+#### Next Runtime Owner boundary audit: Tool component lifecycle and execution
+
+- The Integration Process Runtime validation checkpoint is complete for the targeted regressions. User result: **28 passed in 7.91s**; recorded above.
+- Audited the remaining component/Tool lifecycle in `vramd/api/server.py`. The API still owns application-level orchestration that sits above the extracted Integration child runtime:
+  - Tool dependency review and recursive readiness/selection reporting (`_tool_dependency_review`).
+  - Tool component activation, including Service dependency startup, Integration instance selection, effective configuration, adapter resolution, MCP connection/operation verification, package runtime startup, and rollback (`start_plugin_components`).
+  - Component stop and package runtime stop ordering (`stop_plugin_components`).
+  - Force Shutdown dependency closure, active Tool operation interruption, durable terminal-event verification, dependent Integration shutdown and barrier management (`force_shutdown_plugin_components`).
+  - Auto-start preference evaluation and activation (`start_auto_start_tools`).
+  - Component runtime snapshot composition (`plugin_runtime_snapshot`).
+  - Chat Tool catalogue construction, installed manifest resolution, Tool availability/readiness callbacks and action authorization remain API-bound.
+- These operations depend on API-owned PluginRuntimeService, IntegrationAdapterRegistry, ToolAvailability/Authorization services, IntegrationConfigStore, chat scope, durable conversation Tool events, active operation registries and cancellation/Force Quit signals. Moving isolated methods without transferring those shared dependencies would merely relocate API callbacks and risk splitting lifecycle state.
+- The next extraction should establish a coherent API-independent **Toolbox Application Runtime** boundary that owns component activation/stop and the state required to coordinate it, while accepting narrow host callbacks for durable chat Tool-operation interruption/verification where those remain application concerns. It must preserve current Service-before-Integration startup, reverse rollback, package-runtime ordering, uncertain-child fail-closed behavior, Force Shutdown's dependency closure and operation-scope guarantees.
+- Do not wire Runtime Owner or CLI clients yet. First define the complete constructor/dependency contract and focused tests, then move one lifecycle path at a time. API remains the only top-level runtime graph constructor until this boundary is validated.
