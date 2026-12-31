@@ -1192,6 +1192,7 @@ class BetterVRAMdAPI:
             runtime_ready=lambda plugin_id, component_id, manifest, tool: (
                 self._tool_runtime_ready(plugin_id, component_id, manifest, tool)
             ),
+            discover_plugins=lambda registry, root: discover_installed_plugins(registry, root),
         )
         self.plugin_registry = self._toolbox_context.registry
         self.plugin_root = self._toolbox_context.plugin_root
@@ -1738,7 +1739,16 @@ class BetterVRAMdAPI:
 
     def _resolve_installed_plugin_manifest(self, plugin_id: str) -> dict[str, Any]:
         """Compatibility adapter to the application-owned manifest resolver."""
-        return self._toolbox_context.resolve_installed_plugin_manifest(plugin_id)
+        context = getattr(self, "_toolbox_context", None)
+        if context is None:
+            raise ActionAuthorizationError(
+                "Installed plugin manifest is unavailable.",
+                code="plugin_manifest_unavailable",
+            )
+        # Keep replaceable API adapters synchronized for tests/embedding hosts.
+        context.registry = getattr(self, "plugin_registry", context.registry)
+        context.plugin_root = getattr(self, "plugin_root", context.plugin_root)
+        return context.resolve_installed_plugin_manifest(plugin_id)
 
     def _tool_runtime_ready(
         self,
@@ -2123,7 +2133,30 @@ class BetterVRAMdAPI:
         instance_override_id: str | None = None,
     ):
         """Compatibility adapter to application-owned Integration selection."""
-        return self._toolbox_context.resolve_tool_integration_instance(
+        context = getattr(self, "_toolbox_context", None)
+        if context is not None:
+            context.registry = getattr(self, "plugin_registry", context.registry)
+            context.plugin_root = getattr(self, "plugin_root", context.plugin_root)
+            context.integration_config_store = getattr(
+                self, "integration_config_store", context.integration_config_store
+            )
+            return context.resolve_tool_integration_instance(
+                catalog=self._build_integration_component_catalog(),
+                tool_plugin_id=tool_plugin_id,
+                tool_component_id=tool_component_id,
+                integration_plugin_id=integration_plugin_id,
+                integration_component_id=integration_component_id,
+                conversation_id=conversation_id,
+                instance_override_id=instance_override_id,
+            )
+
+        # Compatibility for lightweight API fixtures that bypass __init__.
+        shim = SimpleNamespace(
+            resolve_installed_plugin_manifest=self._resolve_installed_plugin_manifest,
+            integration_config_store=self.integration_config_store,
+        )
+        return ToolboxApplicationContext.resolve_tool_integration_instance(
+            shim,
             catalog=self._build_integration_component_catalog(),
             tool_plugin_id=tool_plugin_id,
             tool_component_id=tool_component_id,
