@@ -1057,3 +1057,25 @@ The runtime graph construction boundary is now user-validated (348 combined runt
 - User reran the complete focused context/runtime/API suite after the discovery callback and compatibility corrections. Result: **330 passed in 335.25s (5:35)** (Linux, Python 3.14.4, pytest 9.2.0).
 - This supersedes the earlier failing run and validates the context-owned manifest resolver and Tool Integration instance-selection extraction together with runtime graph wiring and API compatibility.
 - Next bounded slice: extract Tool component startup and catalogue access from API-bound callbacks. Keep durable Tool-event reads and trusted Force Quit/cancel actions separate; do not start the persistent Runtime Owner until the remaining host callbacks are API-independent.
+
+
+### Tool component startup and component-catalogue callback extraction
+
+- The canonical runtime graph now supplies its own `IntegrationComponentCatalog.build` method to `ToolboxApplicationRuntime`. The API no longer supplies a component-catalogue callback when constructing the graph.
+- Removed the API-provided Tool startup callback from graph construction. `ToolboxApplicationRuntime` now uses its own `start_plugin_components` implementation as the Auto-start activation function, rather than routing back through the API facade.
+- The API compatibility/runtime accessor keeps callback wiring only for its lightweight fallback runtime (used by partial API fixtures); when the canonical graph exists it binds directly to the graph catalogue and runtime's own startup method.
+- This is a narrow ownership correction: the actual dependency startup sequence, Integration instance selection, Service dependency leases, connection startup/rollback and package runtime activation remain in `ToolboxApplicationRuntime`; no lifecycle semantics were rewritten.
+- Added graph tests asserting the catalogue builder is bound to the graph-owned catalogue and no API startup callback is passed.
+- **User validation pending.** Suggested command:
+  ```bash
+  .venv/bin/python -m pytest \
+    tests/test_toolbox_runtime_graph.py \
+    tests/test_toolbox_application_runtime.py \
+    tests/test_toolbox_application_context.py \
+    tests/test_toolbox_tool_operation_state.py \
+    tests/test_integration_process_runtime.py \
+    tests/test_managed_component_runtime.py \
+    tests/test_managed_service_host_factory.py \
+    tests/test_integration_process_state.py \
+    tests/test_api_server.py
+  ```
