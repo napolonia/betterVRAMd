@@ -79,6 +79,7 @@ def test_facade_exposes_host_neutral_runtime_operations():
             "request_id": 41,
             "tool_call_id": "call-1",
             "tool_name": "web_search",
+            "new_tool_event_id": "c" * 32,
         }),
         ("snapshot",),
         ("snapshot",),
