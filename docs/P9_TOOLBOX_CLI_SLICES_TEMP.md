@@ -1222,7 +1222,9 @@ The runtime graph construction boundary is now user-validated (348 combined runt
   - Initial runtime correction (activation readiness only after the lease-loop revert): `d8eae56b7ce95d8c3cfad77f63d1629d14829937`.
   - API compatibility/capability corrections: `4197c1fef2a4663d8b6197dc4af61389d9e82e64`.
   - Reverted unrelated component lease change: `d8eae56b7ce95d8c3cfad77f63d1629d14829937`.
-- **Validation pending.** Run the five regressions expected to be corrected separately from the still-unresolved Integration-mutation test:
+- User reran the five corrected regressions: **5 passed in 7.19s**.
+- Follow-up on the duplicate Service-release callback: `IntegrationProcessRuntime.start()` now creates one per-process `release_dependencies_once()` closure and shares it between `ManagedIntegrationProcessHost` shutdown and the outer startup-failure cleanup. This ensures a process lifecycle can release its dependency lease only once even if both cleanup layers run. Commit: `b8c6b4442f7b5e3297b530d937c6c52d234398a`.
+- **Validation pending for the lease-release guard.** Run the isolated Integration-mutation regression:
   ```bash
   .venv/bin/python -m pytest \
     tests/test_api_server.py::test_application_startup_autostarts_each_eligible_tool_and_continues_after_failure \
