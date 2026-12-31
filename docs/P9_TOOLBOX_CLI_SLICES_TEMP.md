@@ -660,3 +660,11 @@ The source audit confirms the owner boundary must include all of the following, 
     tests/test_api_server.py
   ```
 - This is a construction/dependency boundary, not the Runtime Owner itself. API remains the only runtime instantiator. Cross-process owner attachment, mutation reservation, process identity/recovery, and standalone CLI update/uninstall remain outstanding.
+
+
+#### Integration Process Runtime validation correction (2026-12-31)
+
+- User ran the focused Integration Process Runtime/API suite: **309 passed, 4 failed** in 340.58s.
+- All four failures were in Integration instance API tests. Their fixture replaced `api.plugin_registry` with a sentinel object and patched `discover_installed_plugins` only in the extracted runtime module. The API's separate installed-manifest resolver still calls the discovery function imported by `vramd.api.server`, so it reached the sentinel registry and raised `AttributeError: 'object' object has no attribute 'list_entries'`.
+- This was a test-fixture seam mismatch introduced when the discovery monkeypatch moved with the extracted runtime. It did not indicate a child-process lifecycle failure. Updated the shared fixture to patch both the runtime catalogue discovery seam and the API authorization/configuration manifest-resolution seam to the same installed-plugin fixture.
+- Correction commit: `pending`. Rerun the same focused command before proceeding. No validation is claimed until all tests pass.
