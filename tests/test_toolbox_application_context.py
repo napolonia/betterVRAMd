@@ -1,0 +1,135 @@
+from pathlib import Path
+from types import SimpleNamespace
+
+from vramd.plugins import toolbox_application_context as context_module
+
+
+def test_application_context_owns_canonical_stores_and_policy_services(monkeypatch, tmp_path):
+    constructed = {}
+
+    class FakeRegistry:
+        def get_entry(self, _plugin_id):
+            return None
+
+    class FakeStore:
+        def __init__(self, *args, **kwargs):
+            constructed.setdefault(type(self).__name__, []).append((args, kwargs))
+
+    class FakePluginConfigStore(FakeStore):
+        pass
+
+    class FakeInstallationStateStore(FakeStore):
+        pass
+
+    class FakeSandboxPolicyStore(FakeStore):
+        pass
+
+    class FakeIntegrationConfigStore(FakeStore):
+        pass
+
+    class FakeApprovalStore(FakeStore):
+        pass
+
+    class FakeAvailabilityStore(FakeStore):
+        pass
+
+    class FakeSummaryStore(FakeStore):
+        pass
+
+    class FakeCredentialState:
+        def __init__(self, registry):
+            self.registry = registry
+            self.value = None
+
+    class FakeAuthorizationService:
+        def __init__(self, **kwargs):
+            constructed["authorization"] = kwargs
+
+    class FakeAvailabilityService:
+        def __init__(self, *args, **kwargs):
+            constructed["availability"] = (args, kwargs)
+
+    monkeypatch.setattr(context_module, "PluginRegistry", FakeRegistry)
+    monkeypatch.setattr(context_module, "default_plugin_root", lambda: tmp_path / "plugins")
+    monkeypatch.setattr(context_module, "InstallationManagerStateStore", FakeInstallationStateStore)
+    monkeypatch.setattr(context_module, "PluginConfigStore", FakePluginConfigStore)
+    monkeypatch.setattr(context_module, "SandboxPolicyStore", FakeSandboxPolicyStore)
+    monkeypatch.setattr(context_module, "IntegrationCredentialStoreState", FakeCredentialState)
+    monkeypatch.setattr(context_module, "IntegrationConfigStore", FakeIntegrationConfigStore)
+    monkeypatch.setattr(context_module, "ActionApprovalStore", FakeApprovalStore)
+    monkeypatch.setattr(context_module, "ToolAvailabilityStore", FakeAvailabilityStore)
+    monkeypatch.setattr(context_module, "ToolSummaryPreferenceStore", FakeSummaryStore)
+    monkeypatch.setattr(context_module, "ActionAuthorizationService", FakeAuthorizationService)
+    monkeypatch.setattr(context_module, "ToolAvailabilityService", FakeAvailabilityService)
+
+    resolve_manifest = lambda _plugin_id: {}
+    authorized = lambda _plugin_id, _component_id: True
+    dependency_review = lambda *_args: {"ready": True}
+    runtime_ready = lambda *_args: True
+    context = context_module.ToolboxApplicationContext(
+        SimpleNamespace(plugin_data_directory=tmp_path / "data"),
+        resolve_plugin_manifest=resolve_manifest,
+        any_chat_authorized=authorized,
+        dependency_review=dependency_review,
+        runtime_ready=runtime_ready,
+    )
+
+    assert context.credential_store_state.registry is context.registry
+    assert context.plugin_config_store.registry is context.registry
+    assert constructed["authorization"]["manifest_resolver"] is resolve_manifest
+    assert constructed["authorization"]["any_chat_authorized"] is authorized
+    args, kwargs = constructed["availability"]
+    assert args[0] is context.tool_availability_store
+    assert args[1] is resolve_manifest
+    assert kwargs["dependency_review"] is dependency_review
+    assert kwargs["runtime_ready"] is runtime_ready
+    assert kwargs["installation_identity"]("missing") == "unregistered"
+    assert context.plugin_root == tmp_path / "plugins"
+
+
+def test_application_context_uses_one_data_root_for_tool_policy_stores(monkeypatch, tmp_path):
+    paths = []
+
+    class FakeStore:
+        def __init__(self, path):
+            paths.append(Path(path))
+
+    monkeypatch.setattr(context_module, "PluginRegistry", lambda: object())
+    monkeypatch.setattr(context_module, "default_plugin_root", lambda: tmp_path / "plugins")
+    monkeypatch.setattr(context_module, "InstallationManagerStateStore", lambda: object())
+    monkeypatch.setattr(context_module, "PluginConfigStore", lambda **_kwargs: object())
+    monkeypatch.setattr(context_module, "SandboxPolicyStore", lambda: object())
+    monkeypatch.setattr(
+        context_module,
+        "IntegrationCredentialStoreState",
+        lambda _registry: SimpleNamespace(value=None),
+    )
+    monkeypatch.setattr(context_module, "IntegrationConfigStore", lambda: object())
+    monkeypatch.setattr(context_module, "ActionApprovalStore", FakeStore)
+    monkeypatch.setattr(context_module, "ToolAvailabilityStore", FakeStore)
+    monkeypatch.setattr(context_module, "ToolSummaryPreferenceStore", FakeStore)
+    monkeypatch.setattr(
+        context_module,
+        "ActionAuthorizationService",
+        lambda **_kwargs: object(),
+    )
+    monkeypatch.setattr(
+        context_module,
+        "ToolAvailabilityService",
+        lambda *_args, **_kwargs: object(),
+    )
+
+    root = tmp_path / "toolbox-data"
+    context_module.ToolboxApplicationContext(
+        SimpleNamespace(plugin_data_directory=root),
+        resolve_plugin_manifest=lambda _plugin_id: {},
+        any_chat_authorized=lambda *_args: True,
+        dependency_review=lambda *_args: {},
+        runtime_ready=lambda *_args: True,
+    )
+
+    assert paths == [
+        root / "action-approvals.sqlite3",
+        root / "tool-availability.sqlite3",
+        root / "tool-summary-preferences.sqlite3",
+    ]
