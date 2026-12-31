@@ -4,7 +4,6 @@ import os
 from pathlib import Path
 import socket
 import threading
-import time
 
 import pytest
 
@@ -22,6 +21,7 @@ from vramd.plugins.runtime_owner import (
     RuntimeOwnerClient,
     RuntimeOwnerRemoteError,
 )
+from vramd.plugins.runtime_owner_transport import RuntimeOwnerTransportError
 
 
 pytestmark = pytest.mark.skipif(os.name != "posix", reason="Unix-domain Runtime Owner tests")
@@ -122,7 +122,7 @@ def test_runtime_owner_refuses_non_socket_stale_endpoint_and_releases_lock(tmp_p
     endpoint.write_text("sentinel", encoding="utf-8")
 
     owner = RuntimeOwner(state_path, application_factory=object)
-    with pytest.raises(Exception, match="not a removable"):
+    with pytest.raises(RuntimeOwnerTransportError, match="not a removable"):
         owner.start()
     assert endpoint.read_text(encoding="utf-8") == "sentinel"
 
