@@ -1611,3 +1611,6 @@ Fix commit: `82e71a1eed933b5f2e69f1277c46c9b0b4ce2f01`. The two previously faili
 Follow-up to the isolated declared Tool dispatch compatibility fix: the first fallback still delegated catalog construction to the API's normal `_build_integration_component_catalog()` method. That method is intentionally unavailable on an object created with `object.__new__`, and the focused test explicitly replaces the subsequent Integration-instance resolver so it does not need a catalog. The fallback graph now supplies a no-op catalog builder returning `None`; this is confined to the short-lived uninitialized-API compatibility path. The canonical application graph continues to use its real shared catalog.
 
 Fix commit: `0b21206ddee2f7e39f89c26745c3665246e8ee1c`. Validation pending.
+
+
+Validation for isolated declared Tool dispatch compatibility: user reran the bounded Tool dispatch/invocation/operation-control/API selection after commits `82e71a1` and `0b21206`. Result: **12 passed, 303 deselected in 10.21s** (Python 3.14.4, pytest 9.2.0). This confirms both direct declared MCP dispatch and invalid-argument rejection, along with the related cancellation, Force Quit, and availability paths in the selected tests.
