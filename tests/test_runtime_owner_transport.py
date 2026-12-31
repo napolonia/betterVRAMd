@@ -158,3 +158,50 @@ def test_authenticated_unix_transport_requires_existing_capability(tmp_path):
     with RuntimeOwnerUnixListener.bind(paths) as listener:
         with pytest.raises(RuntimeOwnerTransportError, match="capability"):
             listener.accept_authenticated(paths)
+
+
+def test_authenticated_transport_bounds_handshake_but_allows_long_rpc_timeout(
+    tmp_path, monkeypatch
+):
+    paths = _paths(tmp_path)
+    create_owner_capability(paths)
+    connection_timeouts = []
+    socket_timeouts = []
+
+    class FakeSocket:
+        def settimeout(self, value):
+            socket_timeouts.append(value)
+
+    class FakeConnection:
+        def __init__(self):
+            self.socket = FakeSocket()
+            self.messages = [
+                {"type": "challenge", "nonce": "00" * 32},
+                {"type": "authenticated"},
+            ]
+
+        def receive(self):
+            return self.messages.pop(0)
+
+        def send(self, _message):
+            return None
+
+        def close(self):
+            raise AssertionError("successful authentication must not close the connection")
+
+    connection = FakeConnection()
+
+    def connect(_cls, received_paths, *, timeout):
+        assert received_paths == paths
+        connection_timeouts.append(timeout)
+        return connection
+
+    monkeypatch.setattr(
+        RuntimeOwnerUnixConnection, "connect", classmethod(connect)
+    )
+
+    assert RuntimeOwnerUnixConnection.connect_authenticated(
+        paths, timeout=1800.0
+    ) is connection
+    assert connection_timeouts == [30.0]
+    assert socket_timeouts == [30.0, 1800.0]
