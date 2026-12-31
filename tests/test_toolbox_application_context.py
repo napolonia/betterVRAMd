@@ -617,3 +617,55 @@ def test_application_context_rejects_non_tool_auto_start_preference(monkeypatch)
             "sample.plugin", "sample_service", True
         )
     assert error.value.code == "unknown_plugin_component"
+
+
+def test_context_owns_sandbox_policy_snapshot_updates_and_clear(tmp_path):
+    from vramd.plugins.sandbox_policy_store import SandboxPolicyStore
+
+    context = context_module.ToolboxApplicationContext(
+        SimpleNamespace(plugin_data_directory=tmp_path / "data")
+    )
+    context.registry = SimpleNamespace(
+        get_entry=lambda plugin_id: object() if plugin_id == "sample.plugin" else None
+    )
+    context.sandbox_policy_store = SandboxPolicyStore(
+        tmp_path / "config" / "sandbox-policy.json"
+    )
+
+    assert context.sandbox_policy_snapshot() == {
+        "global_defaults": {}, "plugin_overrides": {}
+    }
+    assert context.set_global_sandbox_policy_defaults({
+        "network_access": True,
+        "resource_limits": {"open_files": 128},
+    }) == {
+        "global_defaults": {
+            "network_access": True,
+            "resource_limits": {"open_files": 128},
+        }
+    }
+    assert context.set_plugin_sandbox_policy_overrides(
+        "sample.plugin", {"network_access": False}
+    ) == {
+        "plugin_id": "sample.plugin",
+        "overrides": {"network_access": False},
+    }
+    assert context.sandbox_policy_snapshot()["plugin_overrides"] == {
+        "sample.plugin": {"network_access": False}
+    }
+    assert context.clear_plugin_sandbox_policy_overrides("sample.plugin") == {
+        "plugin_id": "sample.plugin", "cleared": True
+    }
+    assert context.clear_plugin_sandbox_policy_overrides("sample.plugin") == {
+        "plugin_id": "sample.plugin", "cleared": False
+    }
+
+    with pytest.raises(context_module.SandboxPolicyStoreError) as missing:
+        context.set_plugin_sandbox_policy_overrides(
+            "missing.plugin", {"network_access": True}
+        )
+    assert missing.value.code == "not_registered"
+
+    with pytest.raises(context_module.SandboxPolicyStoreError) as invalid:
+        context.set_global_sandbox_policy_defaults({"device_access": True})
+    assert invalid.value.code == "invalid_policy"
