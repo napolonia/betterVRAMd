@@ -1224,7 +1224,9 @@ The runtime graph construction boundary is now user-validated (348 combined runt
   - Reverted unrelated component lease change: `d8eae56b7ce95d8c3cfad77f63d1629d14829937`.
 - User reran the five corrected regressions: **5 passed in 7.19s**.
 - Follow-up on the duplicate Service-release callback: `IntegrationProcessRuntime.start()` now creates one per-process `release_dependencies_once()` closure and shares it between `ManagedIntegrationProcessHost` shutdown and the outer startup-failure cleanup. This ensures a process lifecycle can release its dependency lease only once even if both cleanup layers run. Commit: `b8c6b4442f7b5e3297b530d937c6c52d234398a`.
-- **Validation pending for the lease-release guard.** Run the isolated Integration-mutation regression:
+- User validated the idempotent dependency-release guard with `tests/test_api_server.py::test_api_launches_integration_after_service_and_injects_provider_endpoint`: **1 passed in 1.29s**.
+- The isolated regression checkpoint is green. The preceding broad run had six failures; five were corrected and rerun successfully (5 passed), and the sixth is now independently green. The full 346-test run has not yet been rerun after these corrections.
+- Next: continue extracting the remaining API-bound Toolbox application capabilities into the API-independent context, keeping each seam covered by focused tests before another expensive full API suite.
   ```bash
   .venv/bin/python -m pytest \
     tests/test_api_server.py::test_application_startup_autostarts_each_eligible_tool_and_continues_after_failure \
