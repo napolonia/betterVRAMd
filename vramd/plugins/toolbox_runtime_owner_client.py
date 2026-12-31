@@ -231,6 +231,21 @@ class ToolboxRuntimeOwnerClient:
             raise RuntimeError("Runtime Owner returned invalid Tool Auto-start preference.")
         return result
 
+    def set_tool_summary_preference(
+        self, plugin_id: str, component_id: str, summary_enabled: bool | None
+    ) -> dict[str, Any]:
+        result = self._client.call(
+            "toolbox.tools.summary-preference.set",
+            {
+                "plugin_id": plugin_id,
+                "component_id": component_id,
+                "summary_enabled": summary_enabled,
+            },
+        )
+        if not isinstance(result, dict):
+            raise RuntimeError("Runtime Owner returned invalid Tool summary preference.")
+        return result
+
     def runtime_snapshot(self) -> dict[str, Any]:
         result = self._client.call("toolbox.runtime.snapshot")
         if not isinstance(result, dict):
