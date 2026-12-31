@@ -10607,7 +10607,22 @@ class BetterVRAMdAPI:
                                 "plugin_manager_busy",
                             }:
                                 status = 409
-                            elif code == "plugin_id_mismatch":
+                            elif code == "plugin_id_mismatch" or code in {
+                                "invalid_package_source", "empty_package",
+                                "invalid_version", "invalid_version_range",
+                                "invalid_consumer", "invalid_provider_definitions",
+                                "invalid_state_snapshot", "invalid_requirement",
+                                "invalid_application_capabilities", "invalid_plan_input",
+                                "plan_too_large", "invalid_plan_digest", "invalid_operation_type",
+                                "plan_too_deep", "secret_in_plan", "invalid_source_pin",
+                                "invalid_package_identity", "invalid_component_identity",
+                                "consumer_target_mismatch", "resolution_failed",
+                                "invalid_components", "invalid_active_reference",
+                                "invalid_provider_ownership", "duplicate_provider_ownership",
+                                "invalid_update_inputs", "update_removal_mismatch",
+                                "update_replacement_mismatch", "invalid_update_replacement",
+                                "update_identity_conflict",
+                            }:
                                 status = 400
                             elif code.startswith("package_") and code != "package_commit_failed":
                                 status = 400
