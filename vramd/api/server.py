@@ -91,8 +91,6 @@ from vramd.plugins import (
     install_and_register,
     PluginRuntimeService,
     ManagedServiceHost,
-    ManagedServiceRuntime,
-    LinuxBubblewrapIntegrationLauncher,
     SandboxPolicy,
     SandboxPolicyOverrides,
     SandboxResourceLimits,
@@ -129,7 +127,7 @@ from vramd.plugins.integration_provider_resolution import resolve_integration_py
 from vramd.plugins.managed_integration_process import ManagedIntegrationProcessHost, ManagedIntegrationProcessState
 from vramd.plugins.integration_connections import IntegrationConnectionManager
 from vramd.plugins.integration_process_state import IntegrationProcessState
-from vramd.plugins.managed_service_host_factory import create_managed_service_host
+from vramd.plugins.managed_component_runtime import ManagedComponentRuntime
 from vramd.plugins.integration_adapters import (
     IntegrationAdapterError,
     IntegrationAdapterRegistry,
@@ -1187,12 +1185,21 @@ class BetterVRAMdAPI:
         self.plugin_sandbox_policy_store = SandboxPolicyStore()
         self.plugin_credential_store = None
         plugin_runtime_enabled = bool(getattr(self.config, "plugin_runtime_enabled", False))
-        self._managed_service_launcher = None
-        self.managed_service_runtime = None
         self._integration_process_state = IntegrationProcessState()
         self._managed_integration_processes = self._integration_process_state.processes
         self._managed_integration_processes_lock = self._integration_process_state.lock
         self._integration_mutating_plugins = self._integration_process_state.mutating_plugins
+        self._managed_component_runtime = ManagedComponentRuntime(
+            config=self.config,
+            state_store=self.installation_manager_state_store,
+            registry=self.plugin_registry,
+            plugin_root=self.plugin_root,
+            process_lock=self._managed_integration_processes_lock,
+            consumer_id_factory=self._integration_service_consumer_id,
+            python_executable=sys.executable,
+            application_package=Path(__file__).resolve().parents[1],
+            runtime_roots=tuple(dict.fromkeys((Path(sys.prefix), Path(sys.base_prefix)))),
+        )
         self._component_plugins_started: set[str] = set()
         self.integration_config_store = IntegrationConfigStore()
         self.integration_connections = IntegrationConnectionManager(
@@ -1423,69 +1430,40 @@ class BetterVRAMdAPI:
             raise ValueError("Integration configuration fingerprint is invalid.")
         return f"{plugin_id}/{component_id}/{instance_id}/{config_fingerprint}"
 
-    def _ensure_managed_component_runtime(self) -> None:
-        """Lazily initialize the Linux sandbox used by component Integrations and Services.
+    @property
+    def _managed_service_launcher(self):
+        return self._managed_component_runtime.launcher
 
-        The plugins.runtime_enabled setting controls legacy single-process plugin
-        runtimes. Component Integrations use their own managed sandbox lifecycle.
-        """
-        if not sys.platform.startswith("linux"):
-            raise RuntimeError("Managed Integration sandbox runtime requires Linux.")
-        with self._managed_integration_processes_lock:
-            if self._managed_service_launcher is None:
-                try:
-                    self._managed_service_launcher = LinuxBubblewrapIntegrationLauncher(
-                        application_package=Path(__file__).resolve().parents[1],
-                        runtime_roots=tuple(dict.fromkeys((Path(sys.prefix), Path(sys.base_prefix)))),
-                    )
-                except Exception as exc:
-                    logger.exception("Managed Integration sandbox runtime initialization failed")
-                    raise RuntimeError(
-                        "Managed Integration sandbox launcher is unavailable."
-                    ) from exc
-            if self.managed_service_runtime is None:
-                self.managed_service_runtime = ManagedServiceRuntime(
-                    host_factory=self._create_managed_service_host
-                )
+    @_managed_service_launcher.setter
+    def _managed_service_launcher(self, value):
+        self._managed_component_runtime.launcher = value
+
+    @property
+    def managed_service_runtime(self):
+        return self._managed_component_runtime.service_runtime
+
+    @managed_service_runtime.setter
+    def managed_service_runtime(self, value):
+        self._managed_component_runtime.service_runtime = value
+
+    def _ensure_managed_component_runtime(self) -> None:
+        """Initialize the shared managed Integration and Service runtime."""
+        try:
+            self._managed_component_runtime.ensure()
+        except RuntimeError:
+            if self._managed_component_runtime.platform.startswith("linux"):
+                logger.exception("Managed Integration sandbox runtime initialization failed")
+            raise
 
     def start_integration_service_dependencies(
         self, plugin_id: str, component_id: str,
         instance_ref: IntegrationInstanceRef | None = None,
         config_fingerprint: str | None = None,
     ) -> dict[str, str]:
-        """Start Service references owned by one managed Integration process.
-
-        The consumer identity follows the Integration instance/configuration
-        process, while ManagedServiceRuntime continues sharing provider
-        processes across consumers. The returned map is keyed by provider
-        installation ID and contains loopback endpoints for the child process.
-        """
-        if not isinstance(plugin_id, str) or not plugin_id or not isinstance(component_id, str) or not component_id:
-            raise ValueError("Integration component identity is invalid.")
-        consumer_id = self._integration_service_consumer_id(
+        """Start Service references owned by one managed Integration process."""
+        return self._managed_component_runtime.start_service_dependencies(
             plugin_id, component_id, instance_ref, config_fingerprint
         )
-        state = self.installation_manager_state_store.read_state()
-        provider_ids = {
-            edge["provider_installation_id"]
-            for edge in state["consumers"]
-            if edge["state"] == "committed"
-            and edge["consumer"]["plugin_id"] == plugin_id
-            and edge["consumer"]["component_id"] == component_id
-        }
-        providers = [
-            provider for provider in state["providers"]
-            if provider["installation_id"] in provider_ids and provider["kind"] == "service"
-        ]
-        # Most Integrations do not depend on a package-managed Service. Avoid
-        # initializing the Linux Service runtime for those components.
-        if not providers:
-            return {}
-        self._ensure_managed_component_runtime()
-        runtime = self.managed_service_runtime
-        if runtime is None:
-            raise RuntimeError("Managed Service runtime is unavailable.")
-        return runtime.start_for_consumer(consumer_id, providers)
 
     def stop_integration_service_dependencies(
         self, plugin_id: str, component_id: str,
@@ -1493,13 +1471,9 @@ class BetterVRAMdAPI:
         config_fingerprint: str | None = None,
     ) -> None:
         """Release one Integration component's Service references."""
-        runtime = self.managed_service_runtime
-        if runtime is None:
-            return
-        consumer_id = self._integration_service_consumer_id(
+        self._managed_component_runtime.stop_service_dependencies(
             plugin_id, component_id, instance_ref, config_fingerprint
         )
-        runtime.stop_for_consumer(consumer_id)
 
     def lease_integration_service_dependency(
         self, plugin_id: str, component_id: str, provider_installation_id: str,
@@ -1507,13 +1481,10 @@ class BetterVRAMdAPI:
         config_fingerprint: str | None = None,
     ):
         """Hold a shared Service process while this Integration performs work."""
-        runtime = self.managed_service_runtime
-        if runtime is None:
-            raise RuntimeError("Managed Service runtime is unavailable.")
-        consumer_id = self._integration_service_consumer_id(
-            plugin_id, component_id, instance_ref, config_fingerprint
+        return self._managed_component_runtime.lease_service_dependency(
+            plugin_id, component_id, provider_installation_id,
+            instance_ref, config_fingerprint,
         )
-        return runtime.lease_for_consumer(consumer_id, provider_installation_id)
 
     def start_integration_process(
         self, plugin_id: str, component_id: str,
@@ -1807,15 +1778,7 @@ class BetterVRAMdAPI:
 
     def _create_managed_service_host(self, provider: dict[str, Any]) -> ManagedServiceHost:
         """Resolve one committed Service provider into its application-owned host."""
-        return create_managed_service_host(
-            provider,
-            launcher=self._managed_service_launcher,
-            state_store=self.installation_manager_state_store,
-            registry=self.plugin_registry,
-            plugin_root=self.plugin_root,
-            config=self.config,
-            python_executable=sys.executable,
-        )
+        return self._managed_component_runtime.create_service_host(provider)
 
     def prepare_plugin_tool_inventory(self) -> None:
         """Reconcile installed provider metadata before resolving Tool dependencies.
