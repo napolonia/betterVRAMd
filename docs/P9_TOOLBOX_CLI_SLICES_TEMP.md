@@ -703,7 +703,7 @@ The source audit confirms the owner boundary must include all of the following, 
   - logically started component packages
   - component startup failures
   - Service consumers started for component Integration chains.
-- API methods are now adapters. They lazily obtain the shared coordinator and synchronize replaceable API dependencies before dispatch, preserving existing test/application seams where API adapters are replaced after construction.
+- API methods are now adapters. They obtain the shared coordinator and synchronize replaceable API dependencies before dispatch, preserving existing test/application seams where API adapters are replaced after construction. A lazy construction fallback remains for narrowly constructed API test fixtures.
 - The coordinator receives narrow callbacks for Service dependency start/stop, Integration instance selection, installed manifest resolution, and installed-package discovery. It does not import or reference API classes.
 - Preserved lifecycle ordering:
   - start provider Services before resolving/connecting Integrations
