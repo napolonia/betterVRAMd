@@ -2032,7 +2032,8 @@ Implementation commits:
 - Preserve credential-cleanup-pending semantics when native credential storage is unavailable: `a888c18b71b1f38496349196b4fa8c0a5320fdda`
 - Synchronize replaceable API stores and runtime guards in the explicit in-process test seam: `8c1c25511d586b7db4b3adf5532625a01307f940`, `e210c2eff5c4e74ebe0da52d708c7a58797a7b0e`
 
-**Validation pending.** Run this bounded suite; it deliberately selects only the affected API uninstall tests rather than the full `test_api_server.py` module:
+**Validation passed:** user ran the exact bounded suite on Python 3.14.4 / pytest 9.2.0: **97 passed in 45.70s**. This validates the owner uninstall operation, typed client/facade, authenticated IPC, API uninstall adapter, and shared journaled uninstall service. The full `test_api_server.py` module was not run.
+
 
 ```bash
 .venv/bin/python -m pytest \
@@ -2074,6 +2075,7 @@ Implementation commits:
 - Authenticated IPC test: `a1261d0d11bc06fbeca680f0e6831b8d9e00e306`
 - API adapter test: `85a8ac3a532e3f793dc9b62c5ef8c2d7d4a14367`
 - Test import correction: `6d1a0ac1bd5c0a67d20db7b28e35d65582d22a19`
+- Explicit in-process API test-seam store synchronization: `23da7c4e6be19998c30ab14905ddddf68a68424c`
 
 **Validation pending.** Run this bounded suite; it selects only the two API update tests rather than the full `test_api_server.py` module:
 
