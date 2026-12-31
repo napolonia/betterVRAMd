@@ -2180,7 +2180,7 @@ This checks owner dispatch, bounded progress lifecycle, concurrent authenticated
   - `fa39425cf44d7d0e4f8a85bb8e399fa18fff0b43` — bind owner settings to the canonical `tool_availability_store` field.
   - `e3910de5d7c17d8c3edf27aa9706ee6acd0f6b73` — formatting-only API adapter cleanup.
   - `76904eb9f1c1817d6de8bf1ff6f6f3ccb3e6325c` — formatting-only owner dispatch cleanup.
-- **Validation pending.** Run this bounded selection (do not run the full `test_api_server.py` module):
+- **Validation command used** (bounded selection; the full `test_api_server.py` module was not run):
 
 ```bash
 .venv/bin/python -m pytest \
