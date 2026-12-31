@@ -1884,7 +1884,7 @@ class BetterVRAMdAPI:
         integration_selections: list[dict[str, str]] | None = None,
     ) -> dict[str, Any]:
         """Activate selected Tool components through the persistent Runtime Owner."""
-        return self._get_toolbox_runtime_owner().start_plugin_components(
+        return self._get_toolbox_lifecycle_owner().start_plugin_components(
             plugin_id,
             tool_component_ids=tool_component_ids,
             conversation_id=conversation_id,
@@ -1893,19 +1893,19 @@ class BetterVRAMdAPI:
 
     def plugin_runtime_snapshot(self) -> dict[str, Any]:
         """Read live Toolbox process state from its persistent Runtime Owner."""
-        return self._get_toolbox_runtime_owner().plugin_runtime_snapshot()
+        return self._get_toolbox_lifecycle_owner().plugin_runtime_snapshot()
 
     def force_shutdown_plugin_components(self, plugin_id: str) -> dict[str, Any]:
         """Delegate guarded Tool interruption and package shutdown to the Runtime Owner."""
-        return self._get_toolbox_runtime_owner().force_shutdown_plugin_components(plugin_id)
+        return self._get_toolbox_lifecycle_owner().force_shutdown_plugin_components(plugin_id)
 
     def stop_plugin_components(self, plugin_id: str) -> dict[str, Any]:
         """Stop a component package through the persistent Runtime Owner."""
-        return self._get_toolbox_runtime_owner().stop_plugin_components(plugin_id)
+        return self._get_toolbox_lifecycle_owner().stop_plugin_components(plugin_id)
 
     def start_auto_start_tools(self) -> None:
         """Run persisted Auto-start policy inside the persistent Runtime Owner."""
-        self._get_toolbox_runtime_owner().start_auto_start_tools()
+        self._get_toolbox_lifecycle_owner().start_auto_start_tools()
 
     @staticmethod
     def _persistent_chat_tool_context(
@@ -2555,6 +2555,18 @@ class BetterVRAMdAPI:
                 owner = ToolboxRuntimeOwnerFacade.connect(state_path)
                 self._toolbox_runtime_owner = owner
             return owner
+
+    def _get_toolbox_lifecycle_owner(self):
+        """Use the persistent owner in production, with a narrow partial-fixture fallback."""
+        if getattr(self, "_toolbox_runtime_owner", None) is not None:
+            return self._toolbox_runtime_owner
+        state_store = getattr(self, "installation_manager_state_store", None)
+        state_path = getattr(state_store, "path", None)
+        if state_path is None:
+            # object.__new__ fixtures and embedded partial adapters have no
+            # canonical installation identity and cannot attach to an owner.
+            return self._get_toolbox_application_runtime()
+        return self._get_toolbox_runtime_owner()
 
     def _get_tool_event_delivery_service(self):
         """Return the host-side durable event observer for native Worker Tools."""
