@@ -288,3 +288,14 @@ def test_typed_owner_client_uses_longer_timeout_for_package_install(monkeypatch)
             "package_path": "/tmp/package.bvrplugin", "operation_id": "a" * 32,
         }),
     ]
+
+def test_typed_owner_client_maps_toolbox_settings_to_allowlisted_rpc():
+    transport = _Client()
+    client = ToolboxRuntimeOwnerClient("installation_manager.json", client=transport)
+
+    assert client.get_toolbox_settings() == {"ok": True}
+    assert client.set_auto_start_enabled(True) == {"ok": True}
+    assert transport.calls == [
+        ("toolbox.settings.get", None),
+        ("toolbox.settings.set", {"auto_start_enabled": True}),
+    ]
