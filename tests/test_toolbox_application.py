@@ -628,6 +628,7 @@ def test_application_returns_bounded_durable_tool_event_projection():
 
 def test_application_updates_package_inside_owner_runtime_mutation_guards(monkeypatch):
     from contextlib import contextmanager
+    import pytest
 
     calls = []
 
