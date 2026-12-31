@@ -1141,3 +1141,12 @@ The runtime graph construction boundary is now user-validated (348 combined runt
 - Updated the test to replace the narrow `ToolboxApplicationRuntime.start_tool_components` capability directly. Added `stop_all` to the fake runtime to keep fixture teardown clean.
 - This preserves the intended boundary: API methods are compatibility adapters; application lifecycle orchestration calls its own owned capability. **Focused validation of the updated test is pending.**
 - Test-only commit: `a16ec28f40e18adb3be451df08b83ce3b088d906`.
+
+
+#### Auto-start test seam correction, second attempt
+
+- User reran the single Auto-start test after the first fixture adjustment; it still failed because `_get_toolbox_application_runtime()` intentionally refreshes `start_tool_components` from the canonical runtime's `start_plugin_components` method on every access. Patching the former was therefore overwritten by the next API call.
+- Corrected the test to patch the canonical runtime instance's `start_plugin_components` implementation, which is the owned method the accessor uses to refresh the Auto-start capability.
+- This remains a test-only injection seam. Production startup continues through the canonical graph-owned implementation.
+- Test commit: `bd4e5190f07d78acb0303d7223bd560e48980ea7`.
+- **Single-test validation pending.** Do not treat the previous attempt as validated.
