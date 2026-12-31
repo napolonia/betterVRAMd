@@ -284,3 +284,28 @@ def test_facade_forwards_global_toolbox_settings_to_owner_client():
     assert facade.get_toolbox_settings() == {"auto_start_enabled": False}
     assert facade.set_auto_start_enabled(True) == {"auto_start_enabled": True}
     assert client.calls == [("get",), ("set", True)]
+
+def test_facade_forwards_global_tool_availability_to_owner_client():
+    class Client:
+        def __init__(self):
+            self.calls = []
+
+        def set_tool_global_availability(self, plugin_id, component_id, enabled):
+            self.calls.append((plugin_id, component_id, enabled))
+            return {
+                "plugin_id": plugin_id,
+                "component_id": component_id,
+                "global_enabled": enabled,
+            }
+
+    client = Client()
+    facade = ToolboxRuntimeOwnerFacade(client)
+
+    assert facade.set_tool_global_availability(
+        "sample.plugin", "sample_tool", False
+    ) == {
+        "plugin_id": "sample.plugin",
+        "component_id": "sample_tool",
+        "global_enabled": False,
+    }
+    assert client.calls == [("sample.plugin", "sample_tool", False)]
