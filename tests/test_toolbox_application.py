@@ -228,3 +228,85 @@ def test_application_dispatch_validates_and_routes_declared_tool_actions():
         application.dispatch(
             "toolbox.tool.dispatch", {**payload, "arguments": []}
         )
+
+
+
+def test_application_dispatches_tool_invocation_with_owner_created_trusted_context():
+    from vramd.plugins.action_authorization import ActionExecutionContext
+    import pytest
+
+    calls = []
+
+    class Invocation:
+        def invoke(self, *args, **kwargs):
+            calls.append((args, kwargs))
+            return {
+                "ok": False,
+                "approval_request": {
+                    "request_id": "approval-1",
+                    "permissions": ("network", "read"),
+                },
+                "tool_event_id": "a" * 32,
+            }
+
+    application = application_module.ToolboxApplication(
+        context=SimpleNamespace(tool_invocation_service=Invocation()),
+        runtime_graph=object(),
+    )
+    result = application.dispatch(
+        "toolbox.tool.invoke",
+        {
+            "plugin_id": "sample.plugin",
+            "component_id": "web-search",
+            "action_id": "search",
+            "arguments": {"query": "hello"},
+            "conversation_id": "chat-1",
+            "request_id": 41,
+            "tool_call_id": "call-1",
+            "tool_name": "web_search",
+        },
+    )
+
+    args, kwargs = calls[0]
+    assert args[:4] == (
+        "sample.plugin", "web-search", "search", {"query": "hello"}
+    )
+    trusted_context = args[4]
+    assert isinstance(trusted_context, ActionExecutionContext)
+    assert trusted_context.scope_type == "chat"
+    assert trusted_context.scope_id == "chat-1"
+    assert trusted_context.tools_enabled is True
+    assert trusted_context.tool_active is True
+    assert trusted_context.tool_event_id is None
+    assert kwargs == {
+        "request_id": 41,
+        "tool_call_id": "call-1",
+        "tool_name": "web_search",
+    }
+    assert result["approval_request"]["permissions"] == ["network", "read"]
+    assert result["tool_event_id"] == "a" * 32
+
+    with pytest.raises(ValueError, match="unsupported fields"):
+        application.dispatch(
+            "toolbox.tool.invoke",
+            {
+                "plugin_id": "sample.plugin",
+                "component_id": "web-search",
+                "action_id": "search",
+                "arguments": {},
+                "conversation_id": "chat-1",
+                "tools_enabled": False,
+            },
+        )
+    with pytest.raises(ValueError, match="unsupported fields"):
+        application.dispatch(
+            "toolbox.tool.invoke",
+            {
+                "plugin_id": "sample.plugin",
+                "component_id": "web-search",
+                "action_id": "search",
+                "arguments": {},
+                "conversation_id": "chat-1",
+                "approval_token": "must-not-cross-ipc",
+            },
+        )
