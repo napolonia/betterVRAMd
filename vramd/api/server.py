@@ -1175,8 +1175,13 @@ class BetterVRAMdAPI:
         host: str | None = None,
         port: int | None = None,
         queue_worker: bool = True,
+        toolbox_runtime_owner: Any | None = None,
+        tool_event_delivery_service: Any | None = None,
     ):
         self.manager = manager
+        self._toolbox_runtime_owner = toolbox_runtime_owner
+        self._tool_event_delivery_service = tool_event_delivery_service
+        self._toolbox_owner_lock = threading.RLock()
         self.config = config or manager.config
         self._toolbox_application = create_toolbox_application(
             self.config,
@@ -2508,6 +2513,83 @@ class BetterVRAMdAPI:
             tool_name=tool_name,
         )
 
+    def _get_toolbox_runtime_owner(self):
+        """Attach to the persistent owner without constructing a caller-side graph."""
+        owner = getattr(self, "_toolbox_runtime_owner", None)
+        if owner is not None:
+            return owner
+        lock = getattr(self, "_toolbox_owner_lock", None)
+        if lock is None:
+            lock = threading.RLock()
+            self._toolbox_owner_lock = lock
+        with lock:
+            owner = getattr(self, "_toolbox_runtime_owner", None)
+            if owner is None:
+                from vramd.plugins.toolbox_runtime_owner_facade import (
+                    ToolboxRuntimeOwnerFacade,
+                )
+
+                state_store = getattr(self, "installation_manager_state_store", None)
+                state_path = getattr(state_store, "path", None)
+                owner = ToolboxRuntimeOwnerFacade.connect(state_path)
+                self._toolbox_runtime_owner = owner
+            return owner
+
+    def _get_tool_event_delivery_service(self):
+        """Return the host-side durable event observer for native Worker Tools."""
+        service = getattr(self, "_tool_event_delivery_service", None)
+        if service is not None:
+            return service
+        lock = getattr(self, "_toolbox_owner_lock", None)
+        if lock is None:
+            lock = threading.RLock()
+            self._toolbox_owner_lock = lock
+        with lock:
+            service = getattr(self, "_tool_event_delivery_service", None)
+            if service is None:
+                from vramd.plugins.toolbox_tool_event_delivery import (
+                    ToolboxToolEventDeliveryService,
+                )
+
+                service = ToolboxToolEventDeliveryService(
+                    self._get_toolbox_runtime_owner()
+                )
+                self._tool_event_delivery_service = service
+            return service
+
+    def _publish_owner_tool_event(self, event: dict[str, Any]) -> None:
+        """Bridge owner snapshots into API-owned live Worker activity callbacks."""
+        context = getattr(self, "_toolbox_context", None)
+        activity = getattr(context, "tool_activity", None)
+        publisher = getattr(activity, "publish_event", None)
+        if callable(publisher):
+            publisher(event)
+
+    def _invoke_owner_tool_action(
+        self,
+        plugin_id: str,
+        component_id: str,
+        action_id: str,
+        arguments: dict[str, Any],
+        conversation_id: str,
+        *,
+        request_id: str | int | None,
+        tool_call_id: str,
+        tool_name: str,
+    ) -> dict[str, Any]:
+        """Invoke in the Runtime Owner while keeping Worker callbacks host-local."""
+        return self._get_tool_event_delivery_service().invoke(
+            plugin_id,
+            component_id,
+            action_id,
+            arguments,
+            conversation_id,
+            request_id=request_id,
+            tool_call_id=tool_call_id,
+            tool_name=tool_name,
+            on_event=self._publish_owner_tool_event,
+        )
+
     def invoke_plugin_action(
         self,
         plugin_id: str,
@@ -3339,12 +3421,12 @@ class BetterVRAMdAPI:
                         arguments,
                     )
                 else:
-                    response = self.invoke_plugin_action(
+                    response = self._invoke_owner_tool_action(
                         binding.plugin_id,
                         binding.component_id,
                         binding.action_id,
                         arguments,
-                        execution_context,
+                        conversation_id,
                         request_id=request_id,
                         tool_call_id=call_id,
                         tool_name=tool_name,
