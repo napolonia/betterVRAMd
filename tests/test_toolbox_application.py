@@ -1061,3 +1061,56 @@ def test_application_sets_global_tool_availability_through_owner_service():
                 "conversation_id": "chat-1",
             },
         )
+
+
+def test_application_sets_tool_auto_start_preference_through_context():
+    calls = []
+    context = SimpleNamespace(
+        set_tool_auto_start_preference=lambda plugin_id, component_id, enabled: (
+            calls.append((plugin_id, component_id, enabled))
+            or {
+                "plugin_id": plugin_id,
+                "component_id": component_id,
+                "auto_start": enabled,
+            }
+        )
+    )
+    application = application_module.ToolboxApplication(
+        context=context,
+        runtime_graph=SimpleNamespace(),
+    )
+
+    assert application.dispatch(
+        "toolbox.tools.auto-start.set",
+        {
+            "plugin_id": "sample.plugin",
+            "component_id": "sample_tool",
+            "enabled": True,
+        },
+    ) == {
+        "plugin_id": "sample.plugin",
+        "component_id": "sample_tool",
+        "auto_start": True,
+    }
+    assert calls == [("sample.plugin", "sample_tool", True)]
+
+    import pytest
+    with pytest.raises(ValueError, match="must be a boolean"):
+        application.dispatch(
+            "toolbox.tools.auto-start.set",
+            {
+                "plugin_id": "sample.plugin",
+                "component_id": "sample_tool",
+                "enabled": 1,
+            },
+        )
+    with pytest.raises(ValueError, match="unsupported fields"):
+        application.dispatch(
+            "toolbox.tools.auto-start.set",
+            {
+                "plugin_id": "sample.plugin",
+                "component_id": "sample_tool",
+                "enabled": True,
+                "conversation_id": "chat-1",
+            },
+        )
