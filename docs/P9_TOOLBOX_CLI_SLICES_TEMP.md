@@ -2307,3 +2307,36 @@ node --test tests/test_toolbox_navigation.js
   tests/test_api_server.py::test_api_tool_auto_start_preference_delegates_to_injected_runtime_owner
 node --test tests/test_toolbox_navigation.js
 ```
+
+### Per-Tool result-summarisation preference through the Runtime Owner
+
+<badge color="info">IMPLEMENTED · USER VALIDATION PENDING</badge>
+
+- Added the owner application operation `toolbox.tools.summary-preference.set`. It accepts exactly `plugin_id`, `component_id`, and `summary_enabled`; the latter must be an exact boolean or `null`. Extra fields and malformed values are rejected.
+- The canonical `ToolboxApplicationContext` resolves the installed manifest, requires the target component to be a Tool, and writes the preference through its `ToolSummaryPreferenceStore`.
+- The operation returns the manifest default, stored override, and effective value. Passing `null` deletes the override and restores the manifest default; this preserves the existing endpoint contract.
+- Added typed Runtime Owner client/facade methods. The existing API POST route now delegates to the owner rather than resolving the manifest and mutating an API-local store directly. The in-process API test seam dispatches through the same application operation.
+- The WebUI, endpoint path/payload, Tool-list read path, and runtime summarisation behavior are unchanged. This slice migrates only preference writes.
+- Implementation commits:
+  - `e93bc9daeca8c6d487310065e570f62b3e07ab1a` — canonical context mutation.
+  - `b1992808b6e561b8a2f94ed3e959b588771ed7e2` — owner application dispatch.
+  - `a0243c62868a0f4711229569249f68b758f72f4f` — typed owner client.
+  - `5fb28bc6a93953696d7bcfdd34480ef28a7ab6b3` — owner facade.
+  - `34e2a8b3d43e761e4f809f556f4c390740d6b8c5` — API adapter and route delegation.
+  - `f72812b07e7432c42eefe0c5e2567e36d928f454`, `69a143582153a8ac333c1ca85ae00ec73012df1d`, `ca55d8f57e0176f8eca1075192bcbe779a7f8de5`, `a8b520ae58ba67cd9f45bd94626248226e719a50`, `5db68181dc67eb4ee4560652922620aa8690c3ba`, `ab77365013fe98d94c8055ba4572899eec613e5c` — context, application, client, facade, API, and WebUI source regression coverage.
+- Focused user validation is pending. Do not run the full `tests/test_api_server.py` module.
+- Bounded validation:
+```bash
+.venv/bin/python -m pytest \\
+  tests/test_toolbox_application_context.py \\
+  tests/test_toolbox_application.py \\
+  tests/test_toolbox_runtime_owner_client.py \\
+  tests/test_toolbox_runtime_owner_facade.py \\
+  tests/test_toolbox_runtime_owner.py \\
+  tests/test_runtime_owner.py \\
+  tests/test_api_server.py::test_tool_summary_preference_api_resolves_manifest_default_and_user_override \\
+  tests/test_api_server.py::test_api_tool_summary_preference_delegates_to_injected_runtime_owner
+
+node --test tests/test_toolbox_navigation.js
+```
+
