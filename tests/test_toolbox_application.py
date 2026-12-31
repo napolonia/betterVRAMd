@@ -310,3 +310,40 @@ def test_application_dispatches_tool_invocation_with_owner_created_trusted_conte
                 "approval_token": "must-not-cross-ipc",
             },
         )
+
+
+
+def test_application_invocation_failure_preserves_only_safe_error_and_event_identity():
+    from vramd.plugins.action_authorization import ActionAuthorizationError
+
+    class Invocation:
+        def invoke(self, *_args, **_kwargs):
+            error = ActionAuthorizationError(
+                "Action requires approval in this execution scope.",
+                code="action_approval_required",
+            )
+            error.tool_event_id = "b" * 32
+            raise error
+
+    application = application_module.ToolboxApplication(
+        context=SimpleNamespace(tool_invocation_service=Invocation()),
+        runtime_graph=object(),
+    )
+    result = application.dispatch(
+        "toolbox.tool.invoke",
+        {
+            "plugin_id": "sample.plugin",
+            "component_id": "tool",
+            "action_id": "run",
+            "arguments": {},
+            "conversation_id": "chat-1",
+        },
+    )
+    assert result == {
+        "ok": False,
+        "error": {
+            "code": "action_approval_required",
+            "message": "Action requires approval in this execution scope.",
+        },
+        "tool_event_id": "b" * 32,
+    }
