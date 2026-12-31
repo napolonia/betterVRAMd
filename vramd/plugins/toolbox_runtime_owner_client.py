@@ -38,6 +38,7 @@ class ToolboxRuntimeOwnerClient:
         request_id: str | int | None = None,
         tool_call_id: str | None = None,
         tool_name: str | None = None,
+        new_tool_event_id: str | None = None,
     ) -> dict[str, Any]:
         """Invoke a new chat Tool action while keeping authorization owner-side."""
         payload: dict[str, Any] = {
@@ -53,9 +54,20 @@ class ToolboxRuntimeOwnerClient:
             payload["tool_call_id"] = tool_call_id
         if tool_name is not None:
             payload["tool_name"] = tool_name
+        if new_tool_event_id is not None:
+            payload["new_tool_event_id"] = new_tool_event_id
         result = self._client.call("toolbox.tool.invoke", payload)
         if not isinstance(result, dict):
             raise RuntimeError("Runtime Owner returned an invalid Tool invocation result.")
+        return result
+
+    def get_tool_event(self, tool_event_id: str) -> dict[str, Any]:
+        """Read the bounded durable status projection for one exact Tool event."""
+        result = self._client.call(
+            "toolbox.tool.event.get", {"tool_event_id": tool_event_id}
+        )
+        if not isinstance(result, dict):
+            raise RuntimeError("Runtime Owner returned an invalid Tool event snapshot.")
         return result
 
     def resolve_tool_approval(
