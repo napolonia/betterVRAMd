@@ -8399,3 +8399,79 @@ def test_api_tool_auto_start_preference_delegates_to_injected_runtime_owner():
         api.set_tool_auto_start_preference(
             "sample.plugin", "sample_tool", 1
         )
+
+
+def test_tool_auto_start_api_updates_only_reserved_preference_through_owner(
+    api_server, tmp_path, monkeypatch
+):
+    from types import SimpleNamespace
+    from vramd.plugins.configuration import PluginConfigStore
+
+    _manager, api, base = api_server
+    api.plugin_registry.register_installation("sample.plugin", "1.0.0")
+    api.plugin_config_store = PluginConfigStore(
+        tmp_path / "plugin-config", api.plugin_registry
+    )
+    api.plugin_config_store.set_config("sample.plugin", {
+        "theme": "dark",
+        "bettervramd_auto_start_tools": {"existing_tool": True},
+        "provider_settings": {"endpoint": "https://example.test"},
+    })
+    manifest = {
+        "plugin": {"id": "sample.plugin", "name": "Sample"},
+        "components": [
+            {"id": "sample_tool", "type": "tool"},
+            {"id": "sample_service", "type": "service"},
+        ],
+    }
+    monkeypatch.setattr(
+        "vramd.api.server.discover_installed_plugins",
+        lambda *_args: SimpleNamespace(plugins=(SimpleNamespace(
+            status="installed",
+            manifest=manifest,
+            entry=SimpleNamespace(plugin_id="sample.plugin"),
+        ),)),
+    )
+
+    status, result = request_json(
+        base + "/v1/plugins/tools/auto-start",
+        method="POST",
+        payload={
+            "plugin_id": "sample.plugin",
+            "component_id": "sample_tool",
+            "enabled": False,
+        },
+    )
+
+    assert status == 200
+    assert result["data"] == {
+        "plugin_id": "sample.plugin",
+        "component_id": "sample_tool",
+        "auto_start": False,
+    }
+    assert api.plugin_config_store.get_config("sample.plugin") == {
+        "theme": "dark",
+        "bettervramd_auto_start_tools": {
+            "existing_tool": True,
+            "sample_tool": False,
+        },
+        "provider_settings": {"endpoint": "https://example.test"},
+    }
+
+
+def test_tool_auto_start_api_rejects_non_tool_and_extra_fields(api_server):
+    _manager, _api, base = api_server
+
+    status, error = request_json(
+        base + "/v1/plugins/tools/auto-start",
+        method="POST",
+        payload={
+            "plugin_id": "missing.plugin",
+            "component_id": "tool",
+            "enabled": True,
+            "conversation_id": "chat-1",
+        },
+    )
+
+    assert status == 400
+    assert "requires plugin_id" in error["error"]["message"]
