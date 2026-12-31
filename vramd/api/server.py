@@ -2291,7 +2291,7 @@ class BetterVRAMdAPI:
         component_id: str,
         action_id: str,
         cancel: Any,
-        force_quit: Any,
+        force_quit: Any = None,
         *,
         request_id: str | int | None = None,
         tool_call_id: str | None = None,
@@ -2318,7 +2318,7 @@ class BetterVRAMdAPI:
                 self, "_force_shutdown_components", set()
             ):
                 raise ActionAuthorizationError(
-                    "This Tool component is being force shut down.",
+                    "This Tool component is being force-shut down.",
                     code="component_force_shutdown_in_progress",
                 )
             if operation_id in active_operations:
@@ -2458,10 +2458,15 @@ class BetterVRAMdAPI:
             from vramd.plugins.toolbox_tool_operation_state import ToolboxToolOperationState
 
             connections = getattr(self, "integration_connections", None)
+            mcp_adapter = (
+                MCPStdioIntegrationAdapter(connections)
+                if callable(getattr(connections, "call_tool", None))
+                else None
+            )
             graph = SimpleNamespace(
                 integration_connections=connections,
                 integration_adapters=IntegrationAdapterRegistry(
-                    mcp_adapter=MCPStdioIntegrationAdapter(connections)
+                    mcp_adapter=mcp_adapter
                 ),
                 # Isolated adapter tests provide their own
                 # _resolve_tool_integration_instance and do not construct the
