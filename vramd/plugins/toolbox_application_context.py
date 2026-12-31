@@ -17,13 +17,12 @@ from .configuration import PluginConfigStore
 from .integration_config import IntegrationConfigStore
 from .integration_process_runtime import IntegrationCredentialStoreState
 from .installation_manager_state import InstallationManagerStateStore
-from .registry import PluginRegistry
+from .registry import PluginRegistry, PluginRegistryError
 from .sandbox_policy_store import SandboxPolicyStore
 from .tool_availability import ToolAvailabilityService, ToolAvailabilityStore
 from .tool_summary_preferences import ToolSummaryPreferenceStore
 from .installation import default_plugin_root
 from .discovery import PluginDiscoveryError, discover_installed_plugins
-from .registry import PluginRegistryError
 from .toolbox_tool_operation_state import ToolboxToolOperationState
 
 
