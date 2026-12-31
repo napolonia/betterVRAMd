@@ -485,3 +485,69 @@ def test_application_context_constructs_one_invocation_service_from_canonical_ca
 
     with pytest.raises(RuntimeError, match="already bound"):
         context.bind_tool_invocation_service()
+
+
+def test_application_context_sets_tool_auto_start_without_replacing_other_config(monkeypatch):
+    context = context_module.ToolboxApplicationContext.__new__(
+        context_module.ToolboxApplicationContext
+    )
+    manifest = {
+        "components": [
+            {"id": "sample_tool", "type": "tool"},
+            {"id": "sample_service", "type": "service"},
+        ]
+    }
+    monkeypatch.setattr(
+        context, "resolve_installed_plugin_manifest", lambda plugin_id: manifest
+    )
+
+    class ConfigStore:
+        def __init__(self):
+            self.config = {
+                "theme": "dark",
+                "bettervramd_auto_start_tools": {"existing_tool": True},
+                "provider_settings": {"endpoint": "https://example.test"},
+            }
+
+        def update_config(self, plugin_id, updater):
+            assert plugin_id == "sample.plugin"
+            self.config = updater(dict(self.config))
+            return dict(self.config)
+
+    store = ConfigStore()
+    context.plugin_config_store = store
+
+    result = context.set_tool_auto_start_preference(
+        "sample.plugin", "sample_tool", False
+    )
+
+    assert result == {
+        "plugin_id": "sample.plugin",
+        "component_id": "sample_tool",
+        "auto_start": False,
+    }
+    assert store.config == {
+        "theme": "dark",
+        "bettervramd_auto_start_tools": {
+            "existing_tool": True,
+            "sample_tool": False,
+        },
+        "provider_settings": {"endpoint": "https://example.test"},
+    }
+
+
+def test_application_context_rejects_non_tool_auto_start_preference(monkeypatch):
+    context = context_module.ToolboxApplicationContext.__new__(
+        context_module.ToolboxApplicationContext
+    )
+    monkeypatch.setattr(
+        context,
+        "resolve_installed_plugin_manifest",
+        lambda _plugin_id: {"components": [{"id": "sample_service", "type": "service"}]},
+    )
+
+    with pytest.raises(context_module.ActionAuthorizationError) as error:
+        context.set_tool_auto_start_preference(
+            "sample.plugin", "sample_service", True
+        )
+    assert error.value.code == "unknown_plugin_component"
