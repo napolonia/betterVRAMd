@@ -806,6 +806,7 @@ class ToolboxApplication:
                 raise ValueError("auto_start_enabled must be a boolean.")
             store = self.context.tool_availability_store
             return {"auto_start_enabled": store.set_auto_start_enabled(enabled)}
+
         if operation == "toolbox.runtime.snapshot":
             self._validate_payload(payload, allowed=set(), required=set())
             return self.runtime_graph.toolbox_application_runtime.plugin_runtime_snapshot()
