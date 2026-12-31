@@ -66,6 +66,13 @@ class ToolboxRuntimeOwnerFacade:
             tool_name=tool_name,
         )
 
+    def resolve_tool_approval(
+        self, request_id: str, tool_event_id: str, decision: str
+    ) -> dict[str, Any]:
+        return self._client.resolve_tool_approval(
+            request_id, tool_event_id, decision
+        )
+
     def runtime_snapshot(self) -> dict[str, Any]:
         return self._client.runtime_snapshot()
 
