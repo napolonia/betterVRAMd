@@ -69,7 +69,9 @@ def create_toolbox_runtime_owner(
     return RuntimeOwner(
         resolved_state_path,
         application_factory=application_factory,
-        dispatcher=dispatcher,
+        dispatcher=dispatcher or (
+            lambda application, operation, payload: application.dispatch(operation, payload)
+        ),
         shutdown_callback=lambda application: application.shutdown(),
     )
 
