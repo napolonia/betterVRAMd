@@ -276,6 +276,10 @@ test("Toolbox Settings separates the global auto-start master from per-Tool sett
   assert.match(app, /plugin override/);
   assert.match(app, /global default/);
   assert.match(app, /Changes apply on the next plugin start/);
+  assert.match(toolboxApplication, /toolbox\.sandbox-policy\.get/);
+  assert.match(toolboxApplication, /toolbox\.sandbox-policy\.global\.set/);
+  assert.match(toolboxApplication, /toolbox\.sandbox-policy\.plugin\.set/);
+  assert.match(toolboxApplication, /toolbox\.sandbox-policy\.plugin\.clear/);
   assert.match(server, /def get_sandbox_policy\(/);
   assert.match(server, /def set_global_sandbox_policy_defaults\(/);
   assert.match(server, /def set_plugin_sandbox_policy_overrides\(/);
