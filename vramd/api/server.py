@@ -1883,28 +1883,29 @@ class BetterVRAMdAPI:
         conversation_id: str | None = None,
         integration_selections: list[dict[str, str]] | None = None,
     ) -> dict[str, Any]:
-        """Activate selected Tool components through the shared application runtime."""
-        return self._get_toolbox_application_runtime().start_plugin_components(
-            plugin_id, tool_component_ids=tool_component_ids,
-            conversation_id=conversation_id, integration_selections=integration_selections,
+        """Activate selected Tool components through the persistent Runtime Owner."""
+        return self._get_toolbox_runtime_owner().start_plugin_components(
+            plugin_id,
+            tool_component_ids=tool_component_ids,
+            conversation_id=conversation_id,
+            integration_selections=integration_selections,
         )
 
     def plugin_runtime_snapshot(self) -> dict[str, Any]:
-        """Return the shared Toolbox application runtime snapshot."""
-        return self._get_toolbox_application_runtime().plugin_runtime_snapshot()
+        """Read live Toolbox process state from its persistent Runtime Owner."""
+        return self._get_toolbox_runtime_owner().plugin_runtime_snapshot()
 
     def force_shutdown_plugin_components(self, plugin_id: str) -> dict[str, Any]:
-        """Delegate guarded Tool interruption and package shutdown to Toolbox runtime."""
-        return self._get_toolbox_application_runtime().force_shutdown_plugin_components(plugin_id)
-
+        """Delegate guarded Tool interruption and package shutdown to the Runtime Owner."""
+        return self._get_toolbox_runtime_owner().force_shutdown_plugin_components(plugin_id)
 
     def stop_plugin_components(self, plugin_id: str) -> dict[str, Any]:
-        """Stop a component package through the shared application runtime."""
-        return self._get_toolbox_application_runtime().stop_plugin_components(plugin_id)
+        """Stop a component package through the persistent Runtime Owner."""
+        return self._get_toolbox_runtime_owner().stop_plugin_components(plugin_id)
 
     def start_auto_start_tools(self) -> None:
-        """Delegate startup preference evaluation to the shared Toolbox runtime."""
-        self._get_toolbox_application_runtime().start_auto_start_tools()
+        """Run persisted Auto-start policy inside the persistent Runtime Owner."""
+        self._get_toolbox_runtime_owner().start_auto_start_tools()
 
     @staticmethod
     def _persistent_chat_tool_context(
