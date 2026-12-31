@@ -74,6 +74,16 @@ class ToolboxRuntimeOwnerFacade:
             request_id, tool_event_id, decision
         )
 
+    def cancel_tool_action(
+        self, conversation_id: str, tool_event_id: str
+    ) -> dict[str, Any]:
+        return self._client.cancel_tool_action(conversation_id, tool_event_id)
+
+    def force_quit_tool_action(
+        self, conversation_id: str, tool_event_id: str
+    ) -> dict[str, Any]:
+        return self._client.force_quit_tool_action(conversation_id, tool_event_id)
+
     def runtime_snapshot(self) -> dict[str, Any]:
         return self._client.runtime_snapshot()
 
