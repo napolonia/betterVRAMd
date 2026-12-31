@@ -1168,3 +1168,18 @@ The runtime graph construction boundary is now user-validated (348 combined runt
 - Existing explicit callback injection remains available for isolated tests/embedding compatibility.
 - Commits: context/API extraction `68e8c0ccd3d3d5d5502953826bfba514b579dc82`, API adapter `f1e861dc8d19ad7ee4b98c0de12c579ca8be45d7`, tests `b1b7693b4fe1281f0f06a771d9ecd403b8361a27`.
 - **Validation pending.** This slice must pass the focused context/runtime graph/application runtime/API suite before further Runtime Owner work.
+
+
+#### Runtime graph callback and Tool operation control ownership extraction
+
+- Removed the remaining ordinary runtime graph callbacks that closed over `BetterVRamdAPI`. The graph now receives bound capabilities from `ToolboxApplicationContext` for:
+  - Managed Service dependency start/stop;
+  - installed-package discovery and manifest resolution;
+  - Tool Auto-start preference/configuration and availability review;
+  - Tool Integration instance selection;
+  - Integration connection stop and package component stop.
+- These callbacks resolve through the context's canonical stores or the already-constructed graph. They fail closed when a required runtime graph capability is not yet bound.
+- `ToolboxApplicationContext` now also constructs and owns `ToolboxToolOperationControl` alongside `ToolboxToolOperationState`. The host supplies only a narrow conversation-database provider; the control object and operation state are shared with the runtime graph. API compatibility fields alias these exact context-owned objects.
+- This removes the API-owned control-service construction and its Force Quit/event callback forwarding. Durable conversation database access remains an explicit host capability, not a dependency on an HTTP server.
+- Commits: context callbacks `63abebfaba347736bd04f17b207d2b7e5854e9c4`; API callback adapters `8c180f5f3a5aecbbd8fcc28aec7316159eb66998`; callback tests `d23940b857e55278c5d2cb70e5cc62bfd4ae9c53`; control ownership `acf1f10f08f6bae07765418c955dc4d970927fe4`; API adapter `57d3ad516e8f2db10fe4c1511df65751475b4fc0`; context test `1979c5bc957a096af29f734b6624c263e326dfb7`; obsolete import cleanup `be65f6f4e1a5d3621a1bc63c8516df4fa9506984`.
+- **Validation pending.** The previous context-policy extraction and this callback/control extraction have not yet been locally validated by the user. Run the focused suite covering context, operation control/state, runtime graph/application runtime, Integration/Managed Service runtimes, and API server before treating this boundary as complete.
