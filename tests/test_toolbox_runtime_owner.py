@@ -184,3 +184,75 @@ def test_toolbox_runtime_owner_transfers_tool_invocation_over_authenticated_ipc(
         ToolboxRuntimeOwnerClient(state_path)._client.call("owner.shutdown")
         server.join(timeout=3)
     assert not server.is_alive()
+
+
+def test_authenticated_owner_ipc_resolves_tool_approval_inside_owner(tmp_path):
+    from vramd.plugins.action_authorization import ActionExecutionContext
+    from vramd.plugins.runtime_owner import RuntimeOwner
+    from vramd.plugins.toolbox_application import ToolboxApplication
+    from vramd.plugins.toolbox_runtime_owner_client import ToolboxRuntimeOwnerClient
+
+    event = {
+        "id": "d" * 32,
+        "conversation_id": "chat-1",
+        "plugin_id": "sample.plugin",
+        "component_id": "tool",
+        "action_id": "read",
+        "arguments": {"path": "README.md"},
+        "request_id": 41,
+        "tool_call_id": "call-1",
+        "tool_name": "read",
+        "status": "awaiting_approval",
+    }
+    class Database:
+        def get_tool_event(self, event_id):
+            assert event_id == event["id"]
+            return dict(event)
+        def update_tool_event(self, conversation_id, event_id, status, *, error=None):
+            assert (conversation_id, event_id) == ("chat-1", event["id"])
+            event["status"] = status
+            if error is not None:
+                event["error"] = error
+            return dict(event)
+    class Authorization:
+        def approve_once_for_context(self, request_id, *args):
+            assert request_id == "approval-1"
+            return "owner-secret"
+    class Availability:
+        def require_available(self, *args):
+            assert args == ("sample.plugin", "tool", "chat-1")
+    class Invocation:
+        def invoke(self, *args, **kwargs):
+            assert isinstance(args[4], ActionExecutionContext)
+            assert kwargs["approval_token"] == "owner-secret"
+            assert kwargs["tool_event_id"] == "d" * 32
+            event["status"] = "completed"
+            return {"ok": True, "result": {"text": "finished"}}
+
+    context = SimpleNamespace(
+        conversation_database_provider=lambda: Database(),
+        action_authorization=Authorization(),
+        tool_availability=Availability(),
+        tool_invocation_service=Invocation(),
+    )
+    application = ToolboxApplication(context=context, runtime_graph=object())
+    state_path = tmp_path / "installation_manager.json"
+    owner = RuntimeOwner(
+        state_path,
+        application_factory=lambda: application,
+        dispatcher=lambda app, operation, payload: app.dispatch(operation, payload),
+        shutdown_callback=lambda _app: None,
+    ).start()
+    server = threading.Thread(target=owner.serve_forever, daemon=True)
+    server.start()
+    try:
+        result = ToolboxRuntimeOwnerClient(state_path).resolve_tool_approval(
+            "approval-1", "d" * 32, "allow_once"
+        )
+        assert result["status"] == "completed"
+        assert result["outcome"]["result"] == {"text": "finished"}
+        assert event["status"] == "completed"
+    finally:
+        ToolboxRuntimeOwnerClient(state_path)._client.call("owner.shutdown")
+        server.join(timeout=3)
+    assert not server.is_alive()
