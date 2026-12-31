@@ -89,7 +89,17 @@ def test_application_context_owns_canonical_stores_and_policy_services(monkeypat
     assert kwargs["installation_identity"]("missing") == "unregistered"
     assert context.plugin_root == tmp_path / "plugins"
 
-    manifest = {"plugin": {"id": "sample"}}
+    manifest = {
+        "components": [
+            {
+                "id": "sample-integration",
+                "type": "integration",
+                "provides": [
+                    {"kind": "integration", "instances": {"cardinality": "single"}}
+                ],
+            }
+        ]
+    }
     installed = SimpleNamespace(
         entry=SimpleNamespace(plugin_id="sample"),
         manifest=manifest,
@@ -99,7 +109,48 @@ def test_application_context_owns_canonical_stores_and_policy_services(monkeypat
         "discover_installed_plugins",
         lambda registry, root: SimpleNamespace(plugins=(installed,)),
     )
+
     assert context.resolve_installed_plugin_manifest("sample") is manifest
+
+    from vramd.plugins.components import ComponentRef
+
+    integration_ref = ComponentRef("sample", "sample-integration")
+    catalog_component = SimpleNamespace(ref=integration_ref, integration_type="sample.type")
+    catalog = SimpleNamespace(
+        components=(catalog_component,),
+        get=lambda ref: object() if ref == integration_ref else None,
+    )
+    selected = object()
+    selection_calls = {}
+
+    class FakeIntegrationConfigStore:
+        def list_instances_for_component(self, _catalog, _ref):
+            return []
+
+        def put_instance(self, _catalog, ref, integration_type):
+            selection_calls["created"] = (ref, integration_type)
+
+        def resolve_selection(self, _catalog, **kwargs):
+            selection_calls["selection"] = kwargs
+            return SimpleNamespace(status="selected", selected=selected)
+
+    context.integration_config_store = FakeIntegrationConfigStore()
+    resolved_catalog, resolved = context.resolve_tool_integration_instance(
+        catalog=catalog,
+        tool_plugin_id="tool",
+        tool_component_id="search",
+        integration_plugin_id="sample",
+        integration_component_id="sample-integration",
+        conversation_id="chat-1",
+        instance_override_id="custom",
+    )
+    assert resolved_catalog is catalog
+    assert resolved is selected
+    assert selection_calls["created"][0].instance_id == "default"
+    assert selection_calls["created"][1] == "sample.type"
+    assert selection_calls["selection"]["tool"] == ComponentRef("tool", "search")
+    assert selection_calls["selection"]["chat_id"] == "chat-1"
+    assert selection_calls["selection"]["chat_override"].instance_id == "custom"
 
     def discovery_failure(_registry, _root):
         raise context_module.PluginDiscoveryError("unsafe_root", "unsafe root")
