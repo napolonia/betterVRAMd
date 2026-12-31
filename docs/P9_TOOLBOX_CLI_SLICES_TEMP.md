@@ -1043,3 +1043,10 @@ The runtime graph construction boundary is now user-validated (348 combined runt
 - Fixed the context constructor to accept optional `discover_plugins: Callable[[Any, Path], Any] | None` and store it. Manifest resolution uses that injected callback when present and falls back to the context module's `discover_installed_plugins` otherwise, preserving both API-level and context-level monkeypatch seams.
 - Added an assertion that the default context keeps the optional callback unset, retaining its local discovery fallback.
 - **Validation pending.** Rerun the nine previously failing API tests. If the Integration instance API tests still report plugin-not-found, inspect their fixture registry replacement separately; do not assume the callback signature fix resolves that independent seam.
+
+
+#### Integration selection compatibility validation
+
+- User reran all nine previously failing API tests after the discovery callback constructor correction. Result: **9 passed in 4.63s** (Linux, Python 3.14.4, pytest 9.2.0).
+- This confirms the API manifest/configuration paths, partial-API selection adapter cases, and Integration instance/chat-overlay API routes covered by those regressions now pass.
+- The wider focused context/runtime/API suite has not yet been rerun against the corrected constructor and compatibility seams. Do not proceed to the next extraction until that broader suite passes.
