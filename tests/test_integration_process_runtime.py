@@ -1,0 +1,139 @@
+from __future__ import annotations
+
+from types import SimpleNamespace
+
+import pytest
+
+from vramd.plugins.integration_process_runtime import (
+    IntegrationCredentialStoreState,
+    IntegrationProcessRuntime,
+)
+from vramd.plugins.integration_process_state import IntegrationProcessState
+
+
+class FakeHost:
+    def __init__(self, *, process=None, stop_error=None, force_error=None):
+        self.process = process
+        self.stop_error = stop_error
+        self.force_error = force_error
+        self.events = []
+
+    def stop(self):
+        self.events.append("stop")
+        if self.stop_error:
+            raise self.stop_error
+        self.process = None
+
+    def force_quit(self):
+        self.events.append("force_quit")
+        if self.force_error:
+            raise self.force_error
+        self.process = None
+
+
+def make_runtime(state=None):
+    state = state or IntegrationProcessState()
+    runtime = IntegrationProcessRuntime(
+        process_state=state,
+        managed_component_runtime=SimpleNamespace(),
+        config_store=SimpleNamespace(),
+        registry=object(),
+        plugin_root=".",
+        state_store=object(),
+        catalog=object(),
+        credential_store_state=IntegrationCredentialStoreState(object()),
+    )
+    return runtime, state
+
+
+def test_consumer_id_preserves_component_and_immutable_instance_identity():
+    runtime, _state = make_runtime()
+    assert runtime.consumer_id("sample.plugin", "search") == "sample.plugin/search"
+    assert runtime.consumer_id(
+        "sample.plugin", "search", None, "a" * 64
+    ) == f"sample.plugin/search/__unbound__/{'a' * 64}"
+
+
+def test_consumer_id_rejects_mismatched_instance_component():
+    runtime, _state = make_runtime()
+    from vramd.plugins.components import ComponentRef
+    from vramd.plugins.integrations import IntegrationInstanceRef
+
+    ref = IntegrationInstanceRef(ComponentRef("other.plugin", "search"), "primary")
+    with pytest.raises(ValueError, match="does not match"):
+        runtime.consumer_id("sample.plugin", "search", ref, "a" * 64)
+
+
+def test_stop_reaps_before_removing_registry_entry():
+    runtime, state = make_runtime()
+    host = FakeHost(process=object())
+    state.processes["sample.plugin/search"] = host
+
+    runtime.stop("sample.plugin", "search")
+
+    assert host.events == ["stop"]
+    assert state.processes == {}
+
+
+def test_failed_stop_keeps_registry_entry_for_safe_recovery():
+    runtime, state = make_runtime()
+    host = FakeHost(process=object(), stop_error=RuntimeError("still active"))
+    state.processes["sample.plugin/search"] = host
+
+    with pytest.raises(RuntimeError, match="still active"):
+        runtime.stop("sample.plugin", "search")
+
+    assert state.processes["sample.plugin/search"] is host
+
+
+def test_force_quit_keeps_registry_entry_when_process_cleanup_is_uncertain():
+    runtime, state = make_runtime()
+    host = FakeHost(process=object())
+    state.processes["sample.plugin/search"] = host
+    host.force_quit = lambda: None
+
+    with pytest.raises(RuntimeError, match="uncertain"):
+        runtime.force_quit("sample.plugin", "search")
+
+    assert state.processes["sample.plugin/search"] is host
+
+
+def test_stop_plugin_only_stops_that_plugins_children():
+    runtime, state = make_runtime()
+    first = FakeHost(process=object())
+    second = FakeHost(process=object())
+    other = FakeHost(process=object())
+    state.processes.update({
+        "sample.plugin/search": first,
+        "sample.plugin/fetch/primary/" + "a" * 64: second,
+        "other.plugin/search": other,
+    })
+
+    runtime.stop_plugin_processes("sample.plugin")
+
+    assert first.events == ["stop"]
+    assert second.events == ["stop"]
+    assert other.events == []
+    assert set(state.processes) == {"other.plugin/search"}
+
+
+def test_stop_all_attempts_every_child_and_retains_uncertain_child():
+    runtime, state = make_runtime()
+    failed = FakeHost(process=object(), stop_error=RuntimeError("still active"))
+    stopped = FakeHost(process=object())
+    state.processes.update({"a.plugin/search": failed, "b.plugin/search": stopped})
+
+    with pytest.raises(RuntimeError, match="a.plugin/search: still active"):
+        runtime.stop_all()
+
+    assert failed.events == ["stop"]
+    assert stopped.events == ["stop"]
+    assert state.processes == {"a.plugin/search": failed}
+
+
+def test_credential_store_is_created_lazily_and_reused():
+    registry = object()
+    state = IntegrationCredentialStoreState(registry)
+    first = state.get_or_create()
+    assert state.get_or_create() is first
+    assert state.value is first
