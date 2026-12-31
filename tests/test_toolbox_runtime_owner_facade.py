@@ -11,6 +11,10 @@ class _OwnerClient:
         self.calls.append(("ping",))
         return {"application_ready": True}
 
+    def invoke_tool_action(self, *args, **kwargs):
+        self.calls.append(("invoke_tool", args, kwargs))
+        return {"ok": True, "tool_event_id": "a" * 32}
+
     def runtime_snapshot(self):
         self.calls.append(("snapshot",))
         return {"plugins": {"sample.plugin": {"state": "running"}}}
@@ -37,6 +41,16 @@ def test_facade_exposes_host_neutral_runtime_operations():
     facade = ToolboxRuntimeOwnerFacade(client)
 
     assert facade.ping() == {"application_ready": True}
+    assert facade.invoke_tool_action(
+        "sample.plugin",
+        "web-search",
+        "search",
+        {"query": "hello"},
+        "chat-1",
+        request_id=41,
+        tool_call_id="call-1",
+        tool_name="web_search",
+    ) == {"ok": True, "tool_event_id": "a" * 32}
     assert facade.runtime_snapshot() == {
         "plugins": {"sample.plugin": {"state": "running"}}
     }
@@ -58,6 +72,13 @@ def test_facade_exposes_host_neutral_runtime_operations():
 
     assert client.calls == [
         ("ping",),
+        ("invoke_tool", (
+            "sample.plugin", "web-search", "search", {"query": "hello"}, "chat-1"
+        ), {
+            "request_id": 41,
+            "tool_call_id": "call-1",
+            "tool_name": "web_search",
+        }),
         ("snapshot",),
         ("snapshot",),
         ("auto_start",),
