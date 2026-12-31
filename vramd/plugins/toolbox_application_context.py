@@ -26,6 +26,7 @@ from .installation import default_plugin_root
 from .discovery import PluginDiscoveryError, discover_installed_plugins
 from .toolbox_tool_operation_state import ToolboxToolOperationState
 from .toolbox_tool_operation_control import ToolboxToolOperationControl
+from .toolbox_tool_activity import ToolboxToolActivityService
 from .components import ComponentRef
 from .integrations import IntegrationInstanceRef
 
@@ -379,6 +380,7 @@ class ToolboxApplicationContext:
             database_provider=conversation_database_provider,
             state=self.tool_operation_state,
         )
+        self.tool_activity = ToolboxToolActivityService(state=self.tool_operation_state)
 
         approval_root = Path(
             getattr(
