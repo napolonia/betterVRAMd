@@ -1224,3 +1224,62 @@ def test_application_sets_tool_auto_start_preference_through_context():
                 "conversation_id": "chat-1",
             },
         )
+
+
+def test_application_dispatches_bounded_sandbox_policy_operations():
+    calls = []
+    context = SimpleNamespace(
+        sandbox_policy_snapshot=lambda: {"global_defaults": {}, "plugin_overrides": {}},
+        set_global_sandbox_policy_defaults=lambda value: (
+            calls.append(("global", value)) or {"global_defaults": value}
+        ),
+        set_plugin_sandbox_policy_overrides=lambda plugin_id, value: (
+            calls.append(("plugin", plugin_id, value))
+            or {"plugin_id": plugin_id, "overrides": value}
+        ),
+        clear_plugin_sandbox_policy_overrides=lambda plugin_id: (
+            calls.append(("clear", plugin_id))
+            or {"plugin_id": plugin_id, "cleared": True}
+        ),
+    )
+    application = application_module.ToolboxApplication(
+        context=context, runtime_graph=SimpleNamespace()
+    )
+
+    assert application.dispatch("toolbox.sandbox-policy.get", {}) == {
+        "global_defaults": {}, "plugin_overrides": {}
+    }
+    assert application.dispatch(
+        "toolbox.sandbox-policy.global.set",
+        {"global_defaults": {"network_access": True}},
+    ) == {"global_defaults": {"network_access": True}}
+    assert application.dispatch(
+        "toolbox.sandbox-policy.plugin.set",
+        {"plugin_id": "sample.plugin", "overrides": {"process_execution": False}},
+    ) == {
+        "plugin_id": "sample.plugin", "overrides": {"process_execution": False}
+    }
+    assert application.dispatch(
+        "toolbox.sandbox-policy.plugin.clear", {"plugin_id": "sample.plugin"}
+    ) == {"plugin_id": "sample.plugin", "cleared": True}
+    assert calls == [
+        ("global", {"network_access": True}),
+        ("plugin", "sample.plugin", {"process_execution": False}),
+        ("clear", "sample.plugin"),
+    ]
+
+    import pytest
+    with pytest.raises(ValueError, match="unsupported fields"):
+        application.dispatch(
+            "toolbox.sandbox-policy.global.set",
+            {"global_defaults": {}, "extra": True},
+        )
+    with pytest.raises(ValueError, match="must be an object"):
+        application.dispatch(
+            "toolbox.sandbox-policy.plugin.set",
+            {"plugin_id": "sample.plugin", "overrides": []},
+        )
+    with pytest.raises(ValueError, match="plugin_id"):
+        application.dispatch(
+            "toolbox.sandbox-policy.plugin.clear", {"plugin_id": ""}
+        )
