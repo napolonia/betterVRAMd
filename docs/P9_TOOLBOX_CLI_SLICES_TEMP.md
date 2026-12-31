@@ -1150,3 +1150,10 @@ The runtime graph construction boundary is now user-validated (348 combined runt
 - This remains a test-only injection seam. Production startup continues through the canonical graph-owned implementation.
 - Test commit: `bd4e5190f07d78acb0303d7223bd560e48980ea7`.
 - **Single-test validation pending.** Do not treat the previous attempt as validated.
+
+
+#### Canonical Tool startup ownership correction validated
+
+- User reran the complete focused suite after correcting the Auto-start test seam to patch the canonical runtime's `start_plugin_components` method. Result: **340 passed in 271.96s (4:31)** (Linux, Python 3.14.4, pytest 9.2.0).
+- This validates the graph-owned Tool startup path, Auto-start eligibility/failure isolation, Tool operation control/state, runtime graph/application runtime/context, Integration and Managed Service runtimes, and API compatibility coverage.
+- The previous intermediate test-only attempts are superseded. The canonical graph retains its own startup implementation; API compatibility adapters do not replace it.
