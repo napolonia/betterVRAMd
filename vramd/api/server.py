@@ -1226,9 +1226,7 @@ class BetterVRAMdAPI:
             stop_service_dependencies=lambda plugin_id, component_id: (
                 self.stop_integration_service_dependencies(plugin_id, component_id)
             ),
-            resolve_tool_integration_instance=lambda **kwargs: (
-                self._resolve_tool_integration_instance(**kwargs)
-            ),
+            resolve_tool_integration_instance=self._toolbox_context.resolve_tool_integration_instance,
             resolve_plugin_manifest=self._toolbox_context.resolve_installed_plugin_manifest,
             discover_plugins=lambda registry, root: discover_installed_plugins(registry, root),
             start_tool_components=lambda plugin_id, **kwargs: self.start_plugin_components(
@@ -2124,99 +2122,16 @@ class BetterVRAMdAPI:
         conversation_id: str | None,
         instance_override_id: str | None = None,
     ):
-        """Resolve the selected configured instance for one declared Tool dependency."""
-        catalog = self._build_integration_component_catalog()
-        tool_ref = ComponentRef(tool_plugin_id, tool_component_id)
-        integration_ref = ComponentRef(integration_plugin_id, integration_component_id)
-        integration_resolution = catalog.get(integration_ref)
-        if integration_resolution is None:
-            raise ActionAuthorizationError(
-                "The declared Integration component is not installed.",
-                code="integration_unavailable",
-            )
-        component = next(
-            (
-                item for item in catalog.components
-                if item.ref == integration_ref
-            ),
-            None,
+        """Compatibility adapter to application-owned Integration selection."""
+        return self._toolbox_context.resolve_tool_integration_instance(
+            catalog=self._build_integration_component_catalog(),
+            tool_plugin_id=tool_plugin_id,
+            tool_component_id=tool_component_id,
+            integration_plugin_id=integration_plugin_id,
+            integration_component_id=integration_component_id,
+            conversation_id=conversation_id,
+            instance_override_id=instance_override_id,
         )
-        if component is None:
-            raise ActionAuthorizationError(
-                "The declared Integration component is unavailable.",
-                code="integration_unavailable",
-            )
-
-        try:
-            target_manifest = self._resolve_installed_plugin_manifest(integration_plugin_id)
-            raw_components = target_manifest.get("components", [])
-            raw_component = next(
-                (
-                    item for item in raw_components
-                    if isinstance(item, Mapping)
-                    and item.get("id") == integration_component_id
-                    and item.get("type") == "integration"
-                ),
-                None,
-            )
-            if raw_component is None:
-                raise ActionAuthorizationError(
-                    "The declared Integration component is unavailable.",
-                    code="integration_unavailable",
-                )
-            cardinality = self._integration_instance_cardinality(raw_component)
-            records = self.integration_config_store.list_instances_for_component(
-                catalog, integration_ref
-            )
-            if cardinality not in {"single", "multiple"}:
-                raise ActionAuthorizationError(
-                    "The Integration must declare single or multiple instance cardinality.",
-                    code="integration_instance_cardinality_invalid",
-                )
-            if cardinality == "single":
-                if len(records) > 1:
-                    raise ActionAuthorizationError(
-                        "A single-cardinality Integration has multiple configured instances.",
-                        code="integration_instance_cardinality_invalid",
-                    )
-                if not records:
-                    default_ref = IntegrationInstanceRef(integration_ref, "default")
-                    self.integration_config_store.put_instance(
-                        catalog,
-                        default_ref,
-                        component.integration_type or "",
-                    )
-            chat_override = (
-                IntegrationInstanceRef(integration_ref, instance_override_id)
-                if isinstance(instance_override_id, str) and instance_override_id
-                else None
-            )
-            selection = self.integration_config_store.resolve_selection(
-                catalog,
-                tool=tool_ref,
-                integration=integration_ref,
-                chat_id=conversation_id,
-                chat_override=chat_override,
-            )
-        except (IntegrationConfigError, StopIteration, KeyError, TypeError) as exc:
-            code = getattr(exc, "code", "integration_selection_failed")
-            raise ActionAuthorizationError(
-                "The configured Integration instance could not be resolved.",
-                code=code,
-            ) from exc
-
-        if selection.status != "selected" or selection.selected is None:
-            code = {
-                "selection_required": "integration_selection_required",
-                "invalid_selection": "integration_selection_invalid",
-                "unavailable": "integration_instance_unavailable",
-                "blocked": "integration_unavailable",
-            }.get(selection.status, "integration_selection_failed")
-            raise ActionAuthorizationError(
-                "The Tool's Integration dependency has no usable selected instance.",
-                code=code,
-            )
-        return catalog, selection.selected
 
     def _validate_plugin_component_config(self, plugin_id: str, config: dict[str, Any]) -> None:
         """Validate each declared Tool component's settings within plugin config."""
