@@ -10,6 +10,7 @@ const html = fs.readFileSync(path.join(root, "vramd/web/index.html"), "utf8");
 const app = fs.readFileSync(path.join(root, "vramd/web/app.js"), "utf8");
 const server = fs.readFileSync(path.join(root, "vramd/api/server.py"), "utf8");
 const toolboxApplication = fs.readFileSync(path.join(root, "vramd/plugins/toolbox_application.py"), "utf8");
+const toolboxContext = fs.readFileSync(path.join(root, "vramd/plugins/toolbox_application_context.py"), "utf8");
 const toolboxRuntime = fs.readFileSync(path.join(root, "vramd/plugins/toolbox_application_runtime.py"), "utf8");
 const styles = fs.readFileSync(path.join(root, "vramd/web/style.css"), "utf8");
 const streaming = fs.readFileSync(path.join(root, "vramd/web/streaming.js"), "utf8");
@@ -280,7 +281,8 @@ test("Toolbox Settings separates the global auto-start master from per-Tool sett
   assert.match(app, /Allow this Tool in any chat/);
   assert.match(app, /\/v1\/plugins\/tools\/any-chat-authorization/);
   assert.match(server, /\/v1\/plugins\/tools\/any-chat-authorization/);
-  assert.match(server, /any_chat_authorized=lambda plugin_id, component_id/);
+  assert.match(toolboxContext, /def any_chat_authorized\(self, plugin_id: str, component_id: str\)/);
+  assert.match(server, /owner\.plugin_tool_availability\.set_any_chat_authorized\(/);
   assert.match(html, /whether it can run in any chat without repeated approval/);
 });
 
@@ -519,5 +521,5 @@ test("Toolbox Manage exposes confirmed dependent-component Force Shutdown", () =
   assert.match(server, /def force_shutdown_plugin_components\(/);
   assert.match(server, /path\.endswith\("\/force-shutdown"\)/);
   assert.match(toolboxRuntime, /unrelated active Tool operations/);
-  assert.match(server, /self\.integration_connections\.stop\(ref\.plugin_id, ref\.component_id\)/);
+  assert.match(toolboxRuntime, /self\.stop_integration_connection\(ref\.plugin_id, ref\.component_id\)/);
 });
