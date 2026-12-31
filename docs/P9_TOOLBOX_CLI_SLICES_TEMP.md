@@ -1,10 +1,10 @@
 # P9 — Full Toolbox CLI parity slices
 
-**Branch:** `vmm-sleep-wake`
-**Status:** ARCHITECTURE CORRECTION REQUIRED · STANDALONE CLI IMPLEMENTATION IN PROGRESS
+**Branch:** `vmm-sleep-wake`  
+**Status:** ARCHITECTURE CORRECTION REQUIRED · STANDALONE CLI IMPLEMENTATION IN PROGRESS  
 **Purpose:** Make `vramd toolbox` the terminal administration interface for the existing WebUI Toolbox. P9 must be completed before resuming P6 Slice C3 Tool activation/invocation work.
 
-This is a standalone application surface over shared Toolbox domain services and persistent stores. The CLI and WebUI are independent applications: neither may require the other process, its HTTP API, or its UI to be running. They must reuse the same domain rules and persistence without routing CLI operations through the WebUI API or duplicating business logic. Runtime ownership and cross-process coordination must be explicit and safe.
+This is a standalone CLI application surface over shared Toolbox domain services and persistent stores. The CLI and WebUI are independent applications: neither may require the other process, its HTTP API, or its UI to be running. They must reuse the same domain rules and persistence without routing CLI operations through the WebUI API or duplicating business logic. Runtime ownership and cross-process coordination must be explicit and safe.
 
 ## 0. Standalone application architecture (blocking prerequisite)
 
@@ -12,7 +12,7 @@ The current P9.1/P9.2 implementation violated the required separation: CLI inven
 
 **Required architecture:**
 - `vramd toolbox` must execute locally in the CLI process. It must not send requests to `api_host`, require `api_enabled`, use the WebUI API key, or require the WebUI/API process.
-- Extract Toolbox domain operations from `BetterVRamdAPI` into reusable application services. The API becomes an HTTP adapter over those services; the CLI calls the same services directly. Neither interface calls the other.
+- Extract Toolbox domain operations from `BetterVRAMdAPI` into reusable application services. The API becomes an HTTP adapter over those services; the CLI calls the same services directly. Neither interface calls the other.
 - Both interfaces continue to use the same registries, package roots, Installation Manager journal, Integration configuration, Tool settings, and sandbox-policy stores. No parallel CLI-only configuration or transaction format.
 - Package install/update/uninstall planning, provider resolution, journaled transactions, rollback, recovery, cleanup, runtime mutation guards, Integration leases/barriers, and credential/configuration retention must remain in shared domain services. Do not copy route logic into CLI handlers.
 - Runtime ownership must not be inferred from a missing HTTP response or fabricated from persisted settings. Define an explicit local runtime owner and cross-process coordination so concurrent CLI/WebUI use cannot start duplicate package hosts or mutate a package while another owner is using it. Preserve package-level dependency lifecycle and Force Shutdown guarantees.
@@ -26,36 +26,1701 @@ The current P9.1/P9.2 implementation violated the required separation: CLI inven
 4. P9.0.4: route API and CLI adapters through the shared services; remove Toolbox CLI API clients and API preflights.
 5. Revalidate P9.1 inventory/readiness and all P9.2 lifecycle commands without starting the WebUI.
 
+### P9.0.1 — Shared local package installation service
+<badge color="success">COMPLETE · USER-VALIDATED</badge>
+
+- Added `vramd/plugins/package_management.py` as the shared package-install domain service. It owns package inspection, dependency/provider planning, journal creation, transaction execution, recovery and provider-graph bootstrap.
+- Added `installation_manager_lock.py`, using an OS-level advisory lock beside the canonical Installation Manager state file. API startup recovery/bootstrap and package installation use the same lock, preventing two independent processes from concurrently running the install transaction or its startup recovery.
+- The API install endpoint is now an HTTP adapter over this service. The CLI calls the service directly and does not read API host/auth settings, send HTTP requests, or require the WebUI/API process for installation.
+- The CLI's read-only inventory, `manage list/show/components`, and Integration list/show no longer query the WebUI API. Runtime state and live component readiness are explicitly unknown in this offline inventory view; persisted Integration enabled state remains distinct from process readiness.
+- Removed the CLI's obsolete SSE install client. API SSE remains only the WebUI transport; the shared service reports progress through a callback.
+- Added `tests/test_package_management_service.py` for local transaction orchestration, blocked dependency plans, recovery/bootstrap, and symlink rejection. Updated CLI tests to assert no WebUI API request is made by inventory or install.
+- User validation: `.venv/bin/python -m pytest tests/test_package_management_service.py tests/test_cli_toolbox_inventory.py tests/test_cli_toolbox_package.py tests/test_api_server.py` → **316 passed in 292.49s** (Python 3.14.4, pytest 9.2.0).
+- P9.0.1 acceptance is complete. P9.0.2.1 has moved package update planning and execution into the shared service; CLI update remains API-backed until P9.0.3 provides standalone lifecycle guards. Uninstall extraction is next in P9.0.2.2.
+### P9.0.2.2 — Shared uninstall transaction and dependency-graph removal
+<badge color="success">COMPLETE · USER-VALIDATED</badge>
+
+- Added `PackageManagementService.prepare_package_removal()` to own removal preview planning, provider ownership resolution, dependency/active-reference checks, durable operation creation, and the transition to `applying`.
+- Added `PackageManagementService.commit_package_removal_graph()` to own the atomic graph-removal commit, including consumer-edge release, provider/resource cleanup decisions, retained-resource detachment, user-intent cleanup, expected graph digest validation, and quarantine path/identity journaling.
+- The API's `_prepare_plugin_removal()` and `_commit_plugin_removal_graph()` are now thin adapters over the shared service. Removed the duplicate API-owned provider-ownership resolver.
+- Added `PackageManagementService.uninstall_package()` to own the complete journaled uninstall orchestration: recovery/bootstrap, removal planning, dependency graph commit, quarantine/registry removal through the existing safe uninstaller, configuration/credential cleanup, Managed Service dependency release callback, and complete versus cleanup-pending journal outcomes.
+- The API DELETE route now delegates the transaction to this shared service. It retains the live Plugin `mutation_guard` and Integration mutation barrier around the call, and supplies active Managed Service references plus the dependency-release callback. The CLI is not connected yet because it still needs the P9.0.3 cross-process runtime guard.
+- The service takes the canonical Installation Manager advisory lock across the full uninstall orchestration, in addition to the package-root lock used by the low-level quarantine transaction.
+- Added service tests for successful orchestration, graph commit callback, Managed Service release, and committed-failure cleanup-pending reconciliation. Existing API uninstall integration tests exercise the new service-backed route.
+- **User validation pending.** Next: implement P9.0.3 runtime ownership and cross-process safety before CLI update/uninstall are switched to local execution.
+
+### P9.0.2.1 — Shared package update transaction service
+<badge color="success">COMPLETE · USER-VALIDATED</badge>
+
+- Added `PackageManagementService.update_package()`. It validates the replacement package source, recovers/bootstrap the canonical Installation Manager state, validates the installed package and strictly newer matching replacement, resolves provider ownership, previews removal against active Managed Service references, builds the immutable replacement plan, journals it, and executes the existing journaled update transaction.
+- Moved the provider-ownership snapshot logic from the API facade into the shared package-management service so update planning is not dependent on `BetterVRAMdAPI`.
+- The WebUI API update handler now delegates planning and transaction execution to the shared service. It still owns the active Plugin runtime mutation guard and Integration mutation barrier around the operation; these guards are not bypassed.
+- Added service tests for successful update orchestration, dependency/active-use blocking, and replacement-plan blocking.
+- CLI update remains API-backed for now. It must not be switched to the local service until P9.0.3 provides a standalone runtime/lifecycle guard with cross-process coordination. This avoids silently updating package files while a separate WebUI-owned Plugin/Integration/Service process may still be using them.
+- User validation: `.venv/bin/python -m pytest tests/test_package_management_service.py tests/test_api_server.py` → **294 passed in 277.98s** (Python 3.14.4, pytest 9.2.0). The user also completed a live CLI installation of `mock.integration.tool` v0.1.0 through provider resolution, staging, publishing, and registration.
+- P9.0.2.1 acceptance is complete. P9.0.2.2 is now extracting shared uninstall planning and dependency-graph removal.
+
 ## 1. WebUI and backend audit
 
-The WebUI Toolbox has three administration areas: Manage, Settings, and Integrations. The CLI command map and architecture boundaries are maintained in this document's existing sections.
+The WebUI Toolbox has three administration areas:
+
+- **Manage:** installed package inventory, package runtime state and lifecycle, package installation/update/uninstall, component disclosure, per-Tool Auto-start, and package Force Shutdown.
+- **Settings:** global Auto-start master; per-Tool global availability, per-Tool Auto-start, any-chat authorization, Tool-result summarisation preference, and manifest-declared Tool configuration; plus global and per-plugin package-runtime sandbox policy.
+- **Integrations:** installed Integration component readiness, named connection/instance management, schema-driven non-secret configuration, enabled state, cardinality, and global Tool → Integration connection defaults.
+
+The existing API/domain surface is sufficient for these capabilities. Principal implementation locations:
+
+| Responsibility | Existing owner |
+|---|---|
+| CLI entry point and current package builder | `vramd/cli/toolbox.py` |
+| WebUI Toolbox presentation | `vramd/web/app.js`, page/navigation shells in `vramd/web/index.html` |
+| API integration/facade | `BetterVRAMdAPI` in `vramd/api/server.py` |
+| Package build/inspection | `vramd/plugins/package_builder.py`, `package.py` |
+| Package discovery/registry/lifecycle | `discovery.py`, `registry.py`, `installation.py`, `transaction.py`, `updates.py`, `uninstallation.py` |
+| Package runtime and component readiness | `runtime_service.py`, component catalogue/readiness in `components.py` and API |
+| Tool settings and availability | `tool_availability.py`, `configuration.py`, `config_schema.py`, `tool_summary_preferences.py` |
+| Integration instances, configuration, and selection | `integrations.py`, `integration_config.py`, `integration_connections.py` |
+| Package-runtime sandbox policy | `sandbox_policy.py`, `sandbox_policy_store.py` |
+| Existing regression coverage | `tests/test_toolbox_navigation.js`, `tests/test_cli_toolbox_package.py`, and the focused `tests/test_plugin_*.py` suites |
+
+### 1.1 Existing API contract inventory
+
+**Package and Manage**
+
+| Operation | Existing API |
+|---|---|
+| List registered packages and orphan directories | `GET /v1/plugins` |
+| Inspect installed package | `GET /v1/plugins/{plugin_id}` |
+| Runtime snapshot / one package runtime | `GET /v1/plugins/runtime`, `GET /v1/plugins/{plugin_id}/runtime` |
+| Component dependency/readiness catalogue | `GET /v1/plugins/components` |
+| Install package | `POST /v1/plugins/install` |
+| Update package | `PUT /v1/plugins/{plugin_id}/package` |
+| Uninstall package with retain/delete data policy | `DELETE /v1/plugins/{plugin_id}` |
+| Start / stop package runtime | `POST /v1/plugins/{plugin_id}/start`, `POST /v1/plugins/{plugin_id}/stop` |
+| Dependent-component Force Shutdown | `POST /v1/plugins/{plugin_id}/force-shutdown` |
+
+The current CLI already supports `vramd toolbox package SOURCE_DIR --output FILE [--force]`. Preserve it as a backwards-compatible build alias. The explicit `package build` form may be added for consistency with the nested command tree. Add `package inspect PACKAGE_FILE` using the existing read-only package inspector; inspection must not extract or execute package code. Manage Start/Stop remains package-level: the WebUI does not expose independent component Start/Stop controls. Integration instance enablement is a configuration state, while Integration and Service process startup is owned by the existing dependency/lifecycle services.
+
+**Settings**
+
+| Capability | Existing API / owner |
+|---|---|
+| Read/update global Auto-start master | `GET/POST /v1/plugins/settings` |
+| Read Tool inventory and readiness | `GET /v1/plugins/tools` |
+| Global Tool availability | `POST /v1/plugins/tools/availability` with `enabled` |
+| Per-Tool Auto-start | Full plugin config through `GET/PUT /v1/plugins/{plugin_id}/config`, reserved `bettervramd_auto_start_tools` key |
+| Manifest-declared Tool settings | Same full-object plugin config API, validated against manifest `config_schema` |
+| Any-chat authorization | `POST /v1/plugins/tools/any-chat-authorization` |
+| Tool-result summarisation preference | `POST /v1/plugins/tools/summary-preference` |
+| Global/per-plugin package-runtime sandbox policy | `GET/PUT /v1/plugins/sandbox-policy`, `PUT/DELETE /v1/plugins/{plugin_id}/sandbox-policy` |
+
+Any-chat authorization is a consequential setting: it permits that Tool's actions in any chat without a separate approval prompt. The CLI must explain this effect in help and confirmation/feedback, and must preserve the existing authorization service semantics.
+
+Tool configuration is schema-driven and non-secret. Updates must preserve unrelated plugin configuration fields and use the existing validation contract. Summary preference must support restoring the manifest default, not only forcing enabled/disabled.
+
+Sandbox settings apply to package-level Tool runtimes only. They do not configure Integration or Managed Service process policies. Preserve the existing supported fields, inheritance, effective-policy reporting, and limitations; do not imply that CPU-time limits are CPU quotas or that delegated cgroup limits are enforced where they are not.
+
+**Integrations**
+
+| Capability | Existing API |
+|---|---|
+| List Integration component readiness and configured instances | `GET /v1/plugins/integrations/instances` (optional paired plugin/component filters) |
+| Create named connection/instance | `POST /v1/plugins/integrations/instances` |
+| Inspect / update / delete an instance | `GET/PUT/DELETE /v1/plugins/integrations/instances/{plugin_id}/{component_id}/{instance_id}` |
+| List global Tool → Integration defaults | `GET /v1/plugins/integrations/selections` |
+| Set / clear a global default | `POST/DELETE /v1/plugins/integrations/selections` |
+
+The API derives Integration type, schema, readiness, and cardinality from the installed manifest. Connection configuration is validated against the declared schema. Enable/disable is an instance update, not a separate lifecycle process command. Active-use leases block unsafe update/removal. Global selection accepts only eligible enabled, valid instances; automatic selection is allowed only when exactly one eligible instance exists.
+
+The existing WebUI also has **chat-specific** Integration selection and configuration overlays. Those live in Chat → Configure and are explicitly not part of global Toolbox administration. Do not expose them under P9.
+
+Credential values are not ordinary Integration configuration. The application stores opaque credential bindings and delivers secret values through the native credential channel. The current Toolbox Integrations UI does not expose a general credential CRUD surface. Do not add command-line secret arguments, print credential values/references, or invent credential subcommands as part of this parity pass.
 
 ## 2. CLI command map
 
-The target command tree is maintained in the existing command-map section.
+The following is the target command structure. Names are user-facing; internal plugin/component/instance identifiers may be accepted where needed to disambiguate administrative targets, but should be shown alongside human-readable names in detailed output.
+
+```text
+vramd toolbox
+  package SOURCE_DIR --output FILE [--force]   # existing build syntax, retained
+  package build SOURCE_DIR --output FILE [--force]
+  package inspect PACKAGE_FILE
+
+  manage
+    list
+    show PLUGIN
+    components [PLUGIN]
+    install PACKAGE_FILE
+    update PLUGIN PACKAGE_FILE
+    uninstall PLUGIN [--keep-data | --delete-data]
+    start PLUGIN
+    stop PLUGIN
+    force-shutdown PLUGIN
+
+  integrations
+    list [--plugin PLUGIN] [--component COMPONENT]
+    show PLUGIN/COMPONENT/INSTANCE
+    add PLUGIN/COMPONENT --instance INSTANCE [--config-file FILE]
+    update PLUGIN/COMPONENT/INSTANCE [--config-file FILE] [--enable | --disable]
+    enable PLUGIN/COMPONENT/INSTANCE
+    disable PLUGIN/COMPONENT/INSTANCE
+    remove PLUGIN/COMPONENT/INSTANCE
+    defaults
+      list
+      set TOOL INTEGRATION INSTANCE
+      clear TOOL INTEGRATION
+
+  settings
+    show
+    auto-start enable | disable
+    tools list
+    tools enable TOOL
+    tools disable TOOL
+    tools auto-start enable TOOL
+    tools auto-start disable TOOL
+    tools config show TOOL
+    tools config set TOOL KEY JSON_VALUE
+    tools summary enable TOOL
+    tools summary disable TOOL
+    tools summary default TOOL
+    tools any-chat-authorization enable TOOL
+    tools any-chat-authorization disable TOOL
+    sandbox show
+    sandbox global set [--network allow|deny] [--process allow|deny] [--environment NAME,...] [--open-files N] [--cpu-seconds N]
+    sandbox plugin set PLUGIN [--network inherit|allow|deny] [--process inherit|allow|deny] [--environment inherit|NAME,...] [--open-files inherit|N] [--cpu-seconds inherit|N]
+    sandbox plugin reset PLUGIN
+```
+
+This command map mirrors the WebUI groups rather than reproducing its visual layout. The sandbox flags above map to the currently exposed policy fields; omitted fields retain their existing value, and plugin-level `inherit` removes that override. Tool and Integration selectors should accept a human-readable name where unique and a `PLUGIN/COMPONENT` selector for unambiguous administration. Before implementing mutating subcommands, define exact argument validation, confirmation behavior, JSON/config-file encoding, and human-readable output in each slice. Complex schema-driven configuration should support a JSON file or a safe interactive prompt; do not force users to encode nested configuration in shell syntax. Secret values must never be accepted as ordinary config fields or exposed in shell history.
+
+The existing CLI package-build command remains compatible. Root help should describe `toolbox` as managing and configuring installed Toolbox packages, Tools, and Integrations, not merely building packages.
 
 ## 3. Explicit P9 boundaries
 
-P9 remains incomplete until the Runtime Owner is the sole process owner and API/CLI attach to it. Windows named-pipe transport and standalone CLI update/uninstall are also outstanding.
+Included:
+- All user-facing WebUI Toolbox Manage, Settings, and Integrations capabilities listed above.
+- Readiness and dependency explanations that help users understand why a Tool or connection is blocked.
+- Safe confirmations for destructive or interruptive package operations.
+- Reuse of existing persistent settings and application-owned lifecycle services.
 
-## 4. Validation record
+Excluded:
+- Conversation History browsing/selection/management.
+- Per-chat Tool selection, `-t, --tools` on `run`/ `chat`, and interactive Tool activation. These resume under P6 C3 after P9.
+- Per-chat Integration selections and config overlays.
+- Chat approval review, Tool activity presentation, and operation-level Cancel/Force Quit. These belong to chat interaction/C3; package/component Force Shutdown in Manage is included.
+- New credential CRUD or secret transport surfaces not present in the current WebUI Toolbox.
+- Online package catalogues, publisher verification/signing, and deferred provider distribution features.
+- VRAM-intensive Tool resource coordination.
 
-### Canonical Tool invocation service composition
+## 4. Implementation slices
 
-User validation on Python 3.14.4 / pytest 9.2.0:
-- Full plugin suite: `tests/test_plugin_*.py` selection, **1,223 passed in 62.38s**.
-- Toolbox application/context/invocation/API suite: **322 passed in 264.58s**.
+### P9.1 — Toolbox CLI foundation and read-only inventory
+<badge color="warning">REOPENED · STANDALONE ARCHITECTURE PENDING</badge>
 
-The Toolbox suite included:
-```text
-tests/test_toolbox_application_context.py
-tests/test_toolbox_application.py
-tests/test_toolbox_tool_invocation.py
-tests/test_plugin_approval_resolution.py
-tests/test_plugin_invocation_events.py
-tests/test_api_server.py
+- Expand `vramd toolbox` into a nested command namespace while preserving the existing `package` build command.
+- Establish a local CLI service adapter over shared Toolbox domain services. Do not call the WebUI API. Runtime ownership must follow P9.0.
+- Implement read-only `manage list/show/components`, `integrations list/show`, and `settings show` foundations.
+- Provide consistent human-readable names, IDs where needed, status/readiness, and actionable blocker output. Keep ordinary list views concise; use `show` for detailed dependency trees.
+- Add command parsing, output, error mapping, and service-adapter tests. No mutations in this slice.
+
+**Implementation and validation:**
+- Added read-only `manage list/show/components`, `integrations list/show`, and `settings show` commands while preserving the existing `toolbox package` build syntax.
+- Added a standalone read-only service adapter using the existing PluginRegistry/discovery, component catalog, IntegrationConfigStore, ToolAvailabilityStore, ToolSummaryPreferenceStore, and SandboxPolicyStore.
+- The adapter does not create an API server, Manager, Plugin runtime, Integration connection, or Managed Service runtime. It reads shared persistent state and displays non-secret Integration configuration only.
+- Inventory, package metadata, component declarations, Integration instances, and persisted settings are read locally from the shared stores. These read-only commands do not call the WebUI API.
+- Live Plugin/Integration/Managed Service runtime state and runtime-derived readiness are not currently queried by the standalone inventory adapter. They are reported as unknown rather than being inferred from persisted settings or obtained by contacting another application process.
+- Integration instance enabled/disabled configuration is displayed separately from component runtime readiness.
+- Added focused CLI inventory and active-API adapter tests in `tests/test_cli_toolbox_inventory.py`.
+- User validation: `.venv/bin/python -m pytest tests/test_cli_toolbox_package.py tests/test_cli_toolbox_inventory.py` reported **11 passed**.
+- User interactively validated the commands from `.venv/bin/python -m vramd shell`: `manage list`, `manage show web.search`, `manage components`, and `integrations list`. The active API correctly reported the Web Search package as running, other listed packages as stopped, and all six component readiness entries as ready.
+- Integration list continues to show each saved instance's enabled/disabled configuration separately from its Integration component readiness. Component readiness does not imply that every saved instance is enabled or selected.
+
+**P9.1 remains partially complete.** Offline inventory/settings and package build/inspection are locally available and do not require the WebUI. Live runtime/readiness is intentionally unknown until P9.0.3 establishes a shared runtime-owner/status contract.
+
+### P9.2 — Package build, inspection, and Manage lifecycle
+<badge color="info">IN PROGRESS · SLICED</badge>
+
+P9.2 is split so the read-only package tooling can be validated independently from application-owned mutations.
+
+#### P9.2.1 — Package inspection and build command compatibility
+<badge color="success">COMPLETE · USER VALIDATED</badge>
+
+- Preserve the exact legacy `vramd toolbox package SOURCE_DIR --output FILE [--force]` syntax.
+- Add explicit `vramd toolbox package build SOURCE_DIR --output FILE [--force]` as an equivalent spelling.
+- Add read-only `vramd toolbox package inspect PACKAGE_FILE` using `inspect_package`.
+- Inspection reports validated package identity, version, declared components/dependencies and archive file inventory. It must not extract files or execute package code.
+- Add parser, compatibility, valid-inspection and invalid-package tests.
+
+**Implementation:**
+- Added `vramd toolbox package inspect PACKAGE_FILE` using the existing `inspect_package` validator. Output includes package identity/version, declared components and dependencies, and the validated archive-member inventory.
+- Added explicit `vramd toolbox package build SOURCE_DIR --output FILE [--force]` while preserving the original `vramd toolbox package SOURCE_DIR --output FILE [--force]` form.
+- Inspection reads and validates the archive without extracting files or executing package code.
+- Extended `tests/test_cli_toolbox_package.py` for inspection output, explicit build syntax, and invalid archive rejection. The explicit-build fixture was corrected to include a valid Tool component, and help example line breaks were fixed.
+
+**User validation:**
+- `.venv/bin/python -m pytest tests/test_cli_toolbox_package.py`: **4 passed**.
+- `.venv/bin/python -m vramd toolbox package inspect dist/web-search.bvrplugin`: validated the real Web Search 0.2.3 archive and displayed all three components, dependency edges and nine archive files.
+- `.venv/bin/python -m vramd toolbox package --help`: verified both build forms and inspect example render with proper line breaks.
+
+**Acceptance:** both build spellings remain functional and package inspection is read-only, deterministic and uses the same validator as installation.
+
+#### P9.2.2 — Manage install
+<badge color="info">LOCAL SERVICE IMPLEMENTED · USER VALIDATION PENDING</badge>
+
+- Add `vramd toolbox manage install PACKAGE_FILE`.
+- Invoke the shared local Toolbox package-management service directly. Do not require an active HTTP API or WebUI process.
+- Preserve package validation, dependency planning/provider resolution, journaled transactions, rollback, recovery and cleanup in the shared service.
+- Report local progress and only report success after the transaction and registry publication are confirmed.
+- Keep the 16 MiB package limit and existing transaction semantics; API authentication/SSE are transport concerns and do not belong in the CLI.
+
+**Implementation in progress:**
+- Added shared local `PackageManagementService.install_package()`. Both API and CLI adapters call this same domain service; the CLI does not use HTTP/SSE or API authentication.
+- The service validates a regular non-linked package source, enforces the 16 MiB limit, hashes and pins the source, runs Installation Manager recovery and provider-graph bootstrap, builds the dependency/provider plan, persists the immutable plan, and executes the existing journaled transaction.
+- Added a cross-process Installation Manager advisory lock. API startup recovery/bootstrap and API/CLI install operations use the same lock and canonical state path.
+- WebUI installation retains its SSE progress transport, but SSE is now only the API presentation layer. The underlying transaction and progress callback are shared.
+- CLI offline inventory no longer calls the API for runtime or readiness. Those fields are explicitly unknown until the standalone runtime-owner slice is implemented.
+- Added focused service tests and updated CLI tests to prove local install dispatch and no WebUI API call. User validation is pending.
+
+**Acceptance:** CLI installation runs with the WebUI/API stopped and uses the same package-management domain service and transaction guarantees as WebUI installation.
+
+#### P9.2.3 — Manage update and uninstall
+<badge color="warning">API-DEPENDENT · STANDALONE EXTRACTION PENDING</badge>
+
+- Add `manage update PLUGIN PACKAGE_FILE` and `manage uninstall PLUGIN [--keep-data | --delete-data]` through the shared local package-management service, not HTTP endpoints.
+- Preserve API-side runtime mutation guards, Integration mutation barriers, dependency/provider ownership planning, leases, rollback, credentials/configuration retention/deletion and cleanup-pending outcomes.
+- Require explicit interactive confirmation for uninstall. `--delete-data` is destructive and must never silently default; non-interactive execution must fail closed unless a deliberate confirmation flag is supplied.
+- Show cleanup-pending distinctly; do not claim all cleanup completed when the API reports pending work.
+
+**Implementation:**
+- The current implementation still uses authenticated `PUT /v1/plugins/{plugin_id}/package` and `DELETE /v1/plugins/{plugin_id}` requests against the active application API.
+- This is explicitly temporary and does not satisfy standalone CLI operation. The API handlers still own update/uninstall planning, runtime mutation guards, Integration mutation barriers, leases, rollback, and cleanup.
+- Update asks for confirmation because the API may stop the package runtime during replacement. `--yes` is available for deliberate non-interactive use.
+- Uninstall defaults to retaining configuration and credentials. Interactive retain-data uninstall requires confirmation; `--delete-data` requires typing the exact Plugin ID. Non-interactive uninstall fails closed unless `--yes` is explicitly supplied. `--delete-data --yes` is therefore an explicit destructive choice.
+- Cleanup-pending output distinguishes a committed package removal from unfinished cleanup and includes the cleanup name when provided. The CLI does not implement its own dependency, lease, runtime, configuration or credential cleanup logic.
+- Added focused tests for update request construction, uninstall method/path/data policy, update confirmation/output, typed delete-data confirmation, cleanup-pending reporting, and cancellation before API invocation.
+- Added a read-only preflight against the active API's installed-package inventory and combined runtime snapshot before update/uninstall. It fails closed if the API or authoritative state is unavailable, the package is not installed, or a component-only package has no runtime entry.
+- Update now follows the WebUI gate: allowed while running (the API performs its guarded orderly stop), but blocked during starting/stopping transitions or pending cleanup. Uninstall follows the WebUI gate: only stopped packages with no pending cleanup are allowed. The API mutation guards remain authoritative against races after preflight.
+- Regression found after a standalone CLI reinstall: startup replay of an older delete-data uninstall could unregister a newer package with the same plugin ID, then retry old config/credential deletion against the replacement's shared plugin-ID namespace. Recovery now preserves a canonical package directory as a replacement, skips unregistering its registry entry, and can restore a missing registry entry only when a later committed install journal proves the exact directory identity and registry publication. It never touches replacement configuration or credentials. The old removal journal is finalized as complete with outcome `package_removal_cleanup_superseded_by_reinstall` and empty pending work, explicitly recording that cleanup was superseded and shared data retained. A regression test performs a real shared-service install, simulates the stale registry deletion, and verifies recovery restores the entry, preserves replacement data, and does not retry or warn on a subsequent recovery pass.
+- The shared `PackageManagementService` retries committed uninstall cleanup during package lifecycle recovery, before install/update planning and before uninstall planning. If cleanup remains pending for the same Plugin ID, update and uninstall remain blocked. A fresh install is permitted only when the old package directory and registry entry are both absent and the removal journal confirms package/quarantine removal committed successfully, with only delete-data cleanup pending. Operations for unrelated Plugin IDs can proceed.
+- If a replacement already exists, old delete-data cleanup is superseded rather than replayed against the replacement's shared identity namespace. Both API startup recovery and standalone `PackageManagementService` recovery finalize the old operation as `complete`, with outcome `package_removal_cleanup_superseded_by_reinstall` and no pending work. Configuration and credentials are retained because their generation cannot be distinguished safely. This prevents a permanent cleanup-pending entry and repeated startup warnings without deleting replacement data.
+- The standalone recovery path previously left the superseded operation in `cleanup_pending`, causing its own same-Plugin-ID guard to reject the replacement install. It now mirrors API recovery. The install guard now allows only the safe absent-package/absent-registry replacement case after committed removal; update and uninstall remain blocked while cleanup is pending.
+- Fixed the removal graph unit-test fixture: `user_intents[].resource_id` is the managed resource identity, so the fixture now uses `resource-1` rather than the unrelated `intent-1` value. The implementation continues to remove only intents attached to cleanup-eligible resources.
+- Added tests for cleanup retry, safe replacement installation after committed removal, and same-Plugin-ID update/uninstall blocking, including the Secret Service unavailable case. The user-reported 327-test run predates these latest changes; validation is pending.
+- API adapters now return HTTP 409 for the `cleanup_pending` conflict on install, update, and uninstall, and the uninstall planner receives the same configuration/credential stores as the API's committed-removal recovery path.
+- The user-reported `test_package_management_service_commits_removal_graph_and_quarantine_identity` failure was a malformed test fixture: `user_intents[].resource_id` must reference the managed resource. The fixture now uses `resource-1`, matching the expected removal identity. No production graph-removal semantics were weakened.
+
+**Prior user validation (before runtime-preflight addition):**
+- `.venv/bin/python -m pytest tests/test_cli_toolbox_inventory.py tests/test_cli_toolbox_package.py`: **23 passed**.
+- Verified both `manage update --help` and `manage uninstall --help`, including confirmation and data-retention options.
+- Live uninstall of `mock.integration.tool` with `--delete-data`: two incorrect confirmations were cancelled; typing the exact Plugin ID committed removal and applied the `delete` data policy. A subsequent uninstall correctly reported that the Plugin was no longer registered.
+- The API reported **cleanup pending** after removal. The CLI displayed the warning and advised checking application logs/operation state before reinstalling.
+- A reinstall attempt using `dist/mock-integration-tool.bvrplugin` reached dependency resolution but was rejected because required dependencies could not currently be installed. This does not yet validate the successful reinstall path; diagnose the dependency/cleanup state before retrying. Do not repeat uninstall against this already-removed package.
+- Live update remains untested.
+
+**User validation after runtime-preflight addition:**
+- `.venv/bin/python -m pytest tests/test_cli_toolbox_inventory.py tests/test_cli_toolbox_package.py`: **27 passed in 6.02s** (Python 3.14.4, pytest 9.2.0).
+- This run validates the new update/uninstall runtime-preflight coverage together with package inventory and package build/inspection tests.
+- Live update remains untested; successful reinstall remains outstanding.
+
+**Latest implementation checkpoint (2026-12-30):**
+- Commit `e9289ee`: added the complete `PackageManagementService.uninstall_package()` orchestration.
+- Commit `6b66a4d`: added focused service tests for successful uninstall orchestration and committed-failure journal reconciliation.
+- Commit `1bed8f5`: changed the API DELETE adapter to call the shared service while retaining its Plugin runtime mutation guard and Integration mutation barrier.
+- Commit `1c3b350`: removed the now-obsolete API-owned uninstall planning/graph-commit wrappers; `a715967` removed their unused low-level uninstaller import.
+- Commit `a6f1187`: made the shared service reject non-string data-policy values cleanly.
+- No local tests have been run by the assistant. The user should run the focused service/API/CLI test set before any further extraction or CLI dispatch changes.
+- The CLI still uses the API for update/uninstall. This extraction alone does not satisfy standalone CLI acceptance.
+
+**Latest user validation (2026-12-30):**
+- `.venv/bin/python -m pytest tests/test_package_management_service.py tests/test_api_server.py tests/test_cli_toolbox_inventory.py tests/test_cli_toolbox_package.py` → **327 passed in 242.70s** (Python 3.14.4, pytest 9.2.0).
+- Live CLI checks of `vramd toolbox manage uninstall mock.integration.tool --keep-data` and `--delete-data` both reached confirmation, then failed with `the configured API endpoint is not reachable` because the WebUI/API process was not running.
+- This is the expected, still-open P9.2.3 architecture defect: update/uninstall remain API-backed. The confirmation flow is not the failure. Do not treat these commands as standalone-ready, and do not retry by starting the WebUI as a workaround; the acceptance requirement is that CLI mutation works independently.
+- The 327-test run is regression evidence for the current shared service/API/CLI adapters, not evidence that the standalone runtime guard or local uninstall transaction is complete.
+
+**Next implementation checkpoint:**
+- Finish P9.0.2.2 by moving the complete uninstall transaction and data-cleanup orchestration into `PackageManagementService`; the current extraction covers removal planning and dependency-graph commit only.
+- Then implement P9.0.3 runtime ownership and cross-process coordination before switching CLI update/uninstall from `ToolboxAPIClient` to local service calls. Preserve the API's Plugin runtime mutation guard, Integration mutation barrier/leases, Managed Service dependency release, quarantine/rollback, credential/configuration retention/deletion, and cleanup-pending behavior. Do not bypass these guards to make the CLI appear standalone.
+
+**Previous CLI tests validate request construction and confirmation behavior only.** They do not establish standalone operation. P9.2.3 remains open until update/uninstall use shared local services, preserve runtime/Integration guards across process boundaries, and pass tests with the WebUI/API stopped. Successful live update and reinstall remain outstanding.
+
+#### P9.2.4 — Manage runtime lifecycle
+<badge color="warning">NOT STARTED</badge>
+
+- Add `manage start PLUGIN`, `manage stop PLUGIN`, and `manage force-shutdown PLUGIN` through the standalone runtime owner defined in P9.0.3.
+- Start/Stop remain package-level and preserve full Tool → Integration → Service dependency handling and global Integration selection semantics.
+- Force Shutdown requires explicit danger confirmation and preserves the existing dependent-operation interruption, process-sharing safety and dependent Integration cleanup guarantees.
+- Report API errors and returned operation details; never treat an accepted request as success before a successful response.
+
+**Acceptance:** lifecycle operations work with the WebUI/API stopped, have persistent and truthful CLI semantics, and preserve cross-process exclusion, dependency handling, safe failure and blocker reporting.
+
+#### P9.2.5 — Integrated package lifecycle acceptance
+<badge color="warning">NOT STARTED</badge>
+
+- Add focused CLI tests for command parsing, API request method/path/payload, confirmations, SSE completion/error handling, and cleanup-pending output.
+- Extend API integration tests only where CLI adapter behavior exposes a missing contract; do not fork API lifecycle behavior.
+- User validates package build/inspect and the Manage install/update/uninstall/start/stop/Force Shutdown flows with suitable test packages.
+
+**Acceptance:** all P9.2 commands are covered and user-validated without requiring the WebUI/API process or bypassing shared domain safeguards.
+
+### P9.3 — Integration connection/instance management
+<badge color="warning">NOT STARTED</badge>
+
+- Implement Integration list/show/add/update/enable/disable/remove.
+- Use installed manifest schemas, defaults, readiness and cardinality. Support bounded JSON configuration input/file and display validation/migration issues.
+- Preserve instance identity, active-use lease protection, credential-binding preservation, and secret redaction.
+- Explain when a component is not ready while still allowing only those saved-connection operations the existing API permits.
+
+**Acceptance:** users can perform all Toolbox Integrations instance-management operations from the terminal without bypassing schema, cardinality, readiness, lease, or credential rules.
+
+### P9.4 — Global Integration defaults
+<badge color="warning">NOT STARTED</badge>
+
+- Implement listing, setting, and clearing global Tool → Integration instance defaults.
+- Display whether the effective result is an explicit global default or automatic single-eligible-instance selection.
+- Reject disabled, invalid, stale, undeclared, or ambiguous selections using the existing API/domain contract.
+- Keep per-chat overrides and overlays out of this command group.
+
+**Acceptance:** global Integration selection can be administered from CLI and is immediately reflected in the WebUI because both use the same store.
+
+### P9.5 — Tool and global Toolbox settings
+<badge color="warning">NOT STARTED</badge>
+
+- Implement the global Auto-start master.
+- Implement per-Tool global availability, per-Tool Auto-start, manifest-schema configuration, Tool-result summarisation preference (including manifest-default reset), and any-chat authorization.
+- Preserve the separation between global availability, Auto-start, per-chat selection, dependency readiness, and runtime state.
+- Clearly warn/confirm the any-chat authorization effect; never silently broaden action authorization.
+- Use read-modify-write for full plugin config objects so unrelated values and reserved host-managed fields survive.
+
+**Acceptance:** every Settings control for Tools and the Auto-start master is available in CLI with the same persistence and validation semantics as WebUI.
+
+### P9.6 — Sandbox policy administration
+<badge color="warning">NOT STARTED</badge>
+
+- Implement global sandbox defaults, per-plugin overrides, effective-policy display, and reset-to-global.
+- Preserve inheritance semantics and all supported policy fields.
+- Clearly identify that these settings affect package-level Plugin runtimes only, and state the actual enforcement limitations.
+- Apply changes through the existing policy store; changes take effect on the next package-runtime start as in WebUI.
+
+**Acceptance:** global and per-plugin sandbox settings can be inspected and changed from CLI without weakening defaults or misrepresenting enforcement.
+
+### P9.7 — Integrated parity and acceptance
+<badge color="warning">NOT STARTED</badge>
+
+- Review root and nested help, examples, output consistency, shell completion behavior where supported, non-interactive use, and error guidance.
+- Add cross-surface regression tests proving CLI changes are visible in WebUI and vice versa through shared persistence.
+- Run focused tests per slice; user-run full Python/JavaScript suites and interactive terminal acceptance are the final checkpoint.
+- Reconcile accepted behavior into permanent Toolbox implementation documentation.
+
+**Acceptance:** the user can administer every applicable WebUI Toolbox Manage, Settings, and Integrations capability through `vramd toolbox`; no duplicate configuration or lifecycle path exists. P6 C3 can then resume.
+
+## 5. Validation and workflow
+
+- Work only on `vmm-sleep-wake`; do not create a branch.
+- Use GitHub for implementation edits. The user runs local tests/builds/live validation.
+- Keep each slice bounded and update this document with implementation and user-validation evidence.
+- Do not claim tests, builds, or live behavior were run unless the user reports the results.
+- P9 implementation must not perform model loads, inference, or GPU operations.
+
+
+
+
+### User requirement — standalone CLI cleanup recovery (must preserve)
+<badge color="warning">REQUIRED · NOT YET VALIDATED IN STANDALONE CLI</badge>
+
+The CLI must not rely on API/WebUI startup to complete Installation Manager recovery or committed package-removal cleanup. The CLI can run while the full application is stopped, and a subsequent package install may need to finish cleanup left by an earlier uninstall/update.
+
+- Every standalone `vramd toolbox manage` invocation that can inspect or mutate package-management state must run the shared recovery/bootstrap path before acting. At minimum this is mandatory before `manage install`, `manage update`, and `manage uninstall`; the intended CLI entrypoint should make recovery a consistent preflight for the Manage command group rather than relying on API startup side effects.
+- Reuse `PackageManagementService._recover_and_bootstrap()` (or extract its behavior into a public recovery method) under the Installation Manager operation lock. It must recover journaled operations, bootstrap the registered provider graph, and call `recover_committed_plugin_removals()` so committed/cleanup-pending uninstall cleanup is retried.
+- Cleanup must be idempotent and journal-driven. Preserve quarantine identity checks, configuration/credential cleanup policy, provider/resource ownership, and truthful `cleanup_pending` reporting. Do not delete retained user data or infer completion from a missing API process.
+- If recovery cannot safely complete, the CLI must report the affected operation/plugin and block conflicting install/update/uninstall work. Do not proceed to publish a replacement package while a conflicting cleanup remains unresolved.
+- This is distinct from live-runtime cleanup: runtime-owner process/lease recovery remains governed by P9.0.3. The CLI's package journal and committed-removal cleanup must still work without the owner or WebUI when no live runtime action is required.
+
+**Acceptance tests:** run CLI Manage install with the API/WebUI stopped while a committed removal is in `cleanup_pending`; verify the cleanup is retried and journal state is reconciled before install proceeds. Also test cleanup failure blocks conflicting installation, repeat invocation is idempotent, and retained data remains untouched. Include a CLI-level test proving the recovery path is invoked before package install even when no API endpoint is reachable.
+
+### P9.0.3 — Runtime-owner contract and implementation sequence
+<badge color="info">PROTOCOL PRIMITIVE IMPLEMENTED · OWNER NOT YET WIRED</badge>
+
+**Ownership decision:** one long-lived local Runtime Owner must own the complete process graph for a single betterVRAMd data/configuration root. API and CLI are clients of that owner; neither may construct a second independent set of Plugin, Integration, or Managed Service runtimes for the same root.
+
+The source audit confirms the owner boundary must include all of the following, not only `PluginRuntimeService`:
+- `PluginRuntimeService`: Plugin process hosts, lifecycle control counts, package mutation guards, action invocation, and service-start/stop callbacks.
+- `IntegrationConnectionManager` plus the API's managed Integration process registry: MCP sessions, Integration subprocess lifecycle, active operations, cancellation/Force Quit, and per-Plugin Integration mutation barriers.
+- `ManagedServiceRuntime`: shared Service provider hosts, consumer-to-provider references, operation leases, active-use references, and release-on-confirmed-process-exit behavior.
+- The callbacks and stores that connect these systems, including Integration configuration/usage tracking, Installation Manager graph state, sandbox policies, credentials, and package manifest resolution.
+
+**IPC contract:**
+1. Use a private local Unix-domain socket on supported POSIX systems, with a Windows named-pipe transport behind the same interface. Do not expose a TCP listener or reuse the WebUI HTTP API.
+2. Restrict the socket/pipe to the current OS user. Authenticate each connection using OS peer credentials where available plus a per-owner random capability secret held in a permission-restricted runtime directory. Never place the secret in CLI arguments, logs, or environment variables.
+3. Use a versioned, bounded JSON request/response protocol. Validate message size, nesting, operation names, identifiers, and payload schemas before dispatch. No arbitrary Python/object serialization.
+4. Provide explicit owner handshake/status, runtime snapshot, package lifecycle, Integration lifecycle/operation, and mutation-coordination methods. Return structured error codes and cleanup-pending state; do not flatten uncertain process state into stopped.
+5. The owner remains alive after a one-shot CLI command. It shuts down only after an explicit administrative shutdown or a defined idle policy that first proves there are no running hosts, active operations, Service references, or pending cleanup. Initial implementation should prefer explicit shutdown over an unsafe idle timeout.
+6. API startup must attach to the existing owner or start it and become its client. CLI must attach to the same owner, and must never start a second owner when an owner is already active. A failed/ambiguous handshake is a hard failure for mutations.
+
+**Cross-process mutation contract:**
+- The owner serializes start/stop/Force Shutdown and package mutation against its authoritative in-memory process graph.
+- The existing Installation Manager OS advisory lock continues to serialize journal/package-tree transactions across processes. Lock ordering must be documented and consistent: acquire the runtime owner's package-mutation reservation first, then the Installation Manager lock; release in reverse order.
+- Update may request an orderly Plugin stop while holding a reservation that prevents a concurrent start. Uninstall requires the existing stopped/no-cleanup-pending gate. Both retain Integration mutation barriers and active Managed Service reference checks inside the owner.
+- If the owner is unavailable, its identity is stale, a child may still be alive, or process reaping is uncertain, update/uninstall fail closed. Never infer stopped from a missing socket, dead API, or absent in-memory record in a different process.
+- Owner crash recovery must inspect/reap known child processes where possible and otherwise persist an explicit uncertain/cleanup-pending state that blocks package replacement. PID alone is not sufficient identity; record process start identity (and Linux pidfd where available) to avoid PID-reuse errors.
+
+**Bounded implementation order:**
+1. Add and test the owner identity, private endpoint, capability, lock, and bounded IPC framing primitives without moving lifecycle ownership yet.
+2. Extract API runtime construction into one application factory so the owner can instantiate the existing runtime graph exactly once.
+3. Add the owner server and client, then route API lifecycle/runtime calls through the client while preserving existing HTTP contracts.
+4. Add CLI attach/status and persistent Start/Stop/Force Shutdown through the owner; prove one-shot CLI exit leaves a started runtime alive.
+5. Add an owner-side package mutation reservation and connect shared update/uninstall service calls to it; only then remove the CLI HTTP client/preflight paths.
+
+**Non-goals:** no second CLI runtime, no fallback to WebUI HTTP, no package mutation based only on persisted settings, no automatic killing of unknown processes, and no weakening of Integration/Service dependency or Force Shutdown guarantees.
+
+**Current source observations:** `PluginRuntimeService.mutation_guard()` protects only one service instance's in-memory lock; `IntegrationConnectionManager` and `ManagedServiceRuntime` likewise keep their ownership/reference state in memory. `installation_manager_operation_lock()` is a separate cross-process advisory lock for package transactions and cannot discover those live hosts or leases.
+
+
+**Latest user validation (2026-12-30):**
+- `.venv/bin/python -m pytest tests/test_package_management_service.py tests/test_api_server.py tests/test_cli_toolbox_inventory.py tests/test_cli_toolbox_package.py` → **329 passed in 261.14s** (Python 3.14.4, pytest 9.2.0).
+- This validates the shared uninstall transaction and API adapter extraction. It does not validate standalone runtime ownership or CLI update/uninstall yet.
+
+
+**Implementation checkpoint 1:**
+- Added `vramd/plugins/runtime_owner_protocol.py` with a versioned request/response envelope, four-byte length-prefixed UTF-8 JSON frames, bounded message size (1 MiB), bounded nesting depth, strict JSON value validation, exact stream reads/writes, and strict request/response envelope validation.
+- Added `tests/test_runtime_owner_protocol.py` covering framing round-trips, malformed/truncated/oversized frames, invalid JSON values, nesting limits, and request/response schema rejection.
+- Commits: `03879cd` (protocol), `31f8ed1` (strict version typing), `200fd50` (tests), `5d2ee43` (envelope validation).
+- No local tests have been run by the assistant. The user should run `.venv/bin/python -m pytest tests/test_runtime_owner_protocol.py tests/test_package_management_service.py tests/test_api_server.py` before the next implementation slice.
+- This is only the transport contract primitive. There is not yet an owner process, endpoint, capability authentication, runtime attachment, or CLI/API routing. CLI update/uninstall remain API-backed and are not standalone-ready.
+
+**Latest user validation (2026-12-30):**
+- `.venv/bin/python -m pytest tests/test_runtime_owner_protocol.py tests/test_package_management_service.py tests/test_api_server.py` → **315 passed in 260.85s (4:20)** (Python 3.14.4, pytest 9.2.0).
+- This validates the protocol primitive, shared package-management service, and API regression coverage at this checkpoint. It does not validate a running Runtime Owner, cross-process lifecycle coordination, or standalone CLI update/uninstall.
+- The standalone CLI cleanup-recovery requirement above remains required and not yet implemented/validated; ensure the CLI Manage preflight retries committed-removal cleanup independently of API/WebUI startup before package mutations.
+
+**Implementation checkpoint 2 — secure owner identity primitives (2026-12-30):**
+- Added `vramd/plugins/runtime_owner_identity.py`. It derives a per-installation private runtime directory beside the canonical Installation Manager state file, rejects a linked/non-directory runtime path, and enforces current-user ownership plus mode `0700` on POSIX.
+- Added exclusive creation and validated reads for a 256-bit random owner capability stored as a mode-`0600` regular file. Existing capability material is never overwritten; capability comparisons use constant-time comparison.
+- Added a strict owner identity record with protocol identity version, UUID owner ID, PID, process start identity, creation timestamp, and a typed endpoint descriptor. Identity writes are atomically published and reads reject malformed, oversized, linked, non-regular, or non-private files.
+- Process start identity uses Linux boot ID + `/proc/<pid>/stat` start ticks, or Windows process creation FILETIME, so PID reuse can be detected. Other platforms currently fail closed until a reliable process-identity implementation is added.
+- Added `tests/test_runtime_owner_identity.py` for private directory/capability permissions, symlink rejection, non-overwrite behavior, identity round-trip/schema validation, and unsafe file permissions.
+- Commits: `750b8be` (identity primitives), `7843b86` (tests).
+- **User validation pending.** Next: run the focused protocol/identity/service/API tests. These primitives do not yet create a socket/pipe, acquire an owner singleton lock, authenticate a connection, launch an owner process, or attach API/CLI clients. No runtime lifecycle has been moved.
+
+**User validation (2026-12-30):**
+- `.venv/bin/python -m pytest tests/test_runtime_owner_identity.py tests/test_runtime_owner_protocol.py tests/test_package_management_service.py tests/test_api_server.py` → **323 passed in 327.83s (5:27)** (Python 3.14.4, pytest 9.2.0).
+- This validates the identity and protocol primitives plus package-management/API regression coverage. It does not validate singleton locking, IPC transport, owner startup, or API/CLI attachment.
+
+**User validation (2026-12-31):**
+- Focused validation of lock/identity/protocol plus package-management/API suites collected 328 tests: **327 passed, 1 failed in 254.52s**.
+- The only failure was the symlink-target rejection test. The symlink was safely rejected by `O_NOFOLLOW`, but the resulting `ELOOP` was wrapped in the generic lock-unavailable error, so the test's expected regular-file diagnostic did not match.
+- Follow-up fix: map `ELOOP` to the explicit “lock target must be a regular file” error while retaining `O_NOFOLLOW`. Commit: `2e344cb`.
+- **Retest pending.** This is a diagnostic-path correction; the lock/identity/protocol suites and package-management/API suites still need a clean rerun before the private IPC endpoint slice.
+
+**User validation (2026-12-31):**
+- Reran the focused lock/identity/protocol plus package-management/API regression command: **328 passed in 344.70s** (Python 3.14.4, pytest 9.2.0).
+- The symlink rejection diagnostic fix is validated. Owner identity, bounded protocol, singleton lock, shared package-management service, and API regression coverage are green.
+- This does not yet validate a live owner, IPC, or cross-process runtime lifecycle.
+
+**Implementation checkpoint 5 — per-connection capability authentication:**
+- Extended the POSIX transport with `accept_authenticated()` and `connect_authenticated()`. Every authenticated connection performs a fresh 256-bit server challenge and HMAC-SHA256 proof using the 256-bit owner capability.
+- The capability itself is never sent over the socket. Proof comparison is constant-time; malformed challenges, unavailable capability material, wrong capabilities, and failed handshakes close the connection before application requests can be exchanged.
+- The server loads the capability from the private owner directory; the client loads the same protected material. The optional explicit capability parameter exists for negative-path testing and is validated as exactly 32 bytes.
+- Added tests for successful authenticated exchange, wrong-capability rejection, and missing capability material. Corrected the import formatting in follow-up commit.
+- Commits: `2a13e2e` (authentication), `0604252` (tests), `b65d334` (import correction).
+- **Validation pending.** Next: run transport, lock, identity, and protocol tests. This remains POSIX-only; Windows named pipes are outstanding. No owner process or runtime graph has been started or moved.
+
+**Implementation checkpoint 4 — private POSIX IPC endpoint transport:**
+- Added `vramd/plugins/runtime_owner_transport.py` with a private Unix-domain stream listener/client rooted at the per-installation `.runtime-owner` directory. The socket is mode `0600`; endpoint and peer ownership are checked against the current OS user where peer credentials are available.
+- The transport sends and receives only the existing bounded JSON protocol frames. It does not use pickle, TCP, the WebUI API, or arbitrary object serialization.
+- Existing endpoint files and symlinks are rejected rather than overwritten. Listener cleanup is limited to the exact socket inode it created, and rejected peer connections are closed.
+- Added `tests/test_runtime_owner_transport.py` for private directory placement, endpoint collision/symlink rejection, protocol round-trip, endpoint cleanup, connect validation, and backlog bounds.
+- Commits: `81d1a36` (transport), `bf93fd4` (tests), `3e0bbd2` (endpoint cleanup hardening).
+- User validation: `.venv/bin/python -m pytest tests/test_runtime_owner_transport.py tests/test_runtime_owner_lock.py tests/test_runtime_owner_identity.py tests/test_runtime_owner_protocol.py` → **30 passed in 2.26s** (Python 3.14.4, pytest 9.2.0).
+- The POSIX transport slice is validated. Windows named-pipe transport and the per-connection capability handshake remain outstanding. This is the POSIX transport slice only: Windows named-pipe transport and per-connection capability handshake are not implemented yet. No owner process or runtime graph has been started or moved.
+
+**Implementation checkpoint 3 — owner singleton lock (2026-12-30):**
+- Added `vramd/plugins/runtime_owner_lock.py`. The owner acquires a per-installation kernel lock at `.runtime-owner/owner.lock`, using non-blocking `flock(LOCK_EX|LOCK_NB)` on POSIX and non-blocking `msvcrt.locking` on Windows.
+- Lock-file existence is deliberately not treated as ownership. The file persists after release; the OS lock alone represents a live owner. A competing process receives `RuntimeOwnerAlreadyRunning` immediately.
+- Lock files are opened without following symlinks, checked as regular files, and restricted to the current user on POSIX. The lock handle supports explicit/context-managed release.
+- Added `tests/test_runtime_owner_lock.py` for exclusivity, busy reporting, release/reacquisition, context cleanup, symlink rejection, and POSIX permissions.
+- Commits: `5f6b298` (lock implementation), `7bab239` (tests).
+- **User validation pending.** Next: run focused identity/lock/protocol tests plus the package-management/API regression suites. This still does not create IPC endpoints, authenticate socket clients, start a persistent owner, or attach API/CLI.
+
+
+**Test collection correction (2026-12-31):**
+- The first capability-handshake validation attempt did not reach test execution: tests/test_runtime_owner_transport.py contained literal escaped newline characters in the runtime_owner_identity import, producing a SyntaxError during collection.
+- Corrected the import into a normal parenthesized multiline import. Commit: 3890598.
+- The failed collection is not a behavioral test failure and provides no validation of the capability handshake. Rerun the same focused transport/lock/identity/protocol command before proceeding.
+
+
+**User validation (2026-12-31) — POSIX transport and capability authentication:**
+- After correcting the test import, the user reran `.venv/bin/python -m pytest tests/test_runtime_owner_transport.py tests/test_runtime_owner_lock.py tests/test_runtime_owner_identity.py tests/test_runtime_owner_protocol.py` → **33 passed in 0.73s** (Python 3.14.4, pytest 9.2.0).
+- This validates the current POSIX owner identity, singleton lock, bounded protocol, Unix-domain transport, and per-connection capability-authentication primitives. It does not validate Windows named pipes, a live owner server, owner/client attachment, or runtime lifecycle ownership.
+- The earlier collection-only SyntaxError was fixed in commit `3890598`; no behavioral test failure occurred in that attempt.
+
+
+**Next-boundary source audit (2026-12-31) — before runtime graph extraction:**
+- `BetterVRAMdAPI.__init__` currently constructs the Plugin runtime, Integration connection manager/adapter, managed Integration process registry and locks, and lazy Managed Service runtime. These are currently API-instance-owned fields, not a separately constructible application graph.
+- Integration manager callbacks are bound to API methods (`start_integration_process`, `stop_integration_process`, and `force_quit_integration_process`). Those methods also coordinate the API-owned managed Integration process registry and Managed Service dependency acquisition/release. Extracting only the three runtime constructors would therefore create a misleading partial owner.
+- `_create_managed_service_host`, dependency startup/release, and component runtime initialization also depend on API-owned stores, manifest discovery, configuration, credential catalogues, and process registries. The next factory slice must explicitly carry these dependencies and callbacks into a runtime-host/application context, rather than copying constructor code or creating a second API runtime.
+- No runtime graph extraction or ownership move has been made. The next bounded step is to define and test a construction boundary for the complete process graph, with the API remaining the sole instantiator until that boundary is validated. Owner server/client dispatch and API attachment must wait until the graph boundary is sound.
+
+
+**Manual CLI uninstall attempt (2026-12-31) — API unavailable:**
+- User invoked `toolbox manage uninstall mock.integration.tool` from the CLI shell, confirmed retention, and received `ToolboxRuntimeStatusUnavailable: the configured API endpoint is not reachable`.
+- The command failed in `_require_package_runtime_preflight()` while requesting `GET /v1/plugins`; it did not reach `ToolboxAPIClient.uninstall_package()` or `PackageManagementService.uninstall_package()`. No uninstall transaction was started by this attempt.
+- This is consistent with the explicitly documented transitional architecture: CLI update/uninstall remain API-backed until P9.0.3 establishes the complete Runtime Owner and cross-process lifecycle/mutation guards. Do not remove the preflight or call the local uninstall service directly as a workaround; that would bypass authoritative Plugin/Integration/Managed Service runtime state and could mutate files still in use.
+- Immediate workaround for testing the current transitional path: run the configured API process, then retry the CLI uninstall. Standalone CLI update/uninstall are **not ready** and must not be represented as ready.
+- This manual failure also confirms the earlier assistant guidance that the user could test CLI uninstall with the API stopped was incorrect. Correct the readiness statement: CLI install is standalone; CLI update/uninstall still require the API until owner attachment is implemented. The separate package-journal cleanup/recovery requirement remains to be validated independently without API startup.
+- Next implementation remains the complete runtime graph construction boundary, followed by owner server/client attachment and owner-side package mutation reservation. Only then can CLI update/uninstall safely drop HTTP preflight/client dependencies.
+
+
+### P9.0.3 — Shared Integration process coordination state (implementation checkpoint)
+
+- Added `IntegrationProcessState` in `vramd/plugins/integration_process_state.py`. It groups the authoritative Integration child-process registry, its re-entrant lock, and the set of packages currently behind the Integration mutation barrier.
+- `BetterVRAMdAPI` now creates one state object and retains compatibility aliases to the same dictionary, lock, and set. Existing lifecycle methods therefore continue to operate on the exact same objects; this is a state-boundary extraction, not a second registry.
+- The API's begin/end mutation methods delegate barrier acquisition/release to the shared state object. The API still performs the existing Integration stop sequence while holding the barrier, preserving the current lifecycle order.
+- Added focused tests for registry sharing, duplicate mutation rejection, cross-thread serialization, exception-safe guard release, and unbalanced release.
+- This is deliberately an intermediate extraction: Integration lifecycle callbacks and Managed Service runtime construction are still methods/state on `BetterVRAMdAPI`. No persistent owner, owner IPC dispatch, API reattachment, or standalone CLI update/uninstall support is claimed by this checkpoint.
+- Commits: `58e63aa` (shared state), `4a5cbb1` (API wiring), `bb5da04` (API mutation barrier delegation), `47a8a76` (tests).
+- **User validation pending.** Next: verify this focused state extraction and the existing API Integration lifecycle tests before extracting the lifecycle host itself.
+
+
+#### Validation checkpoint: shared Integration process coordination state
+
+- User validation: `.venv/bin/python -m pytest tests/test_integration_process_state.py tests/test_api_server.py` → **294 passed in 369.88s** (Python 3.14.4, pytest 9.2.0).
+- The focused state tests and existing API server suite pass with the shared registry/barrier wiring.
+- This validates the extraction against the current API test coverage. It does not yet validate a separate Runtime Owner process, IPC dispatch/reattachment, or standalone CLI update/uninstall.
+- Next bounded implementation: extract the Integration/Managed Service lifecycle host and its complete dependency set from `BetterVRAMdAPI`, keeping API behavior unchanged until the host boundary has dedicated tests.
+
+
+### P9.0.3 — API-independent Managed Service host factory (implementation checkpoint)
+
+- Extracted Service provider resolution and sandboxed `ManagedServiceHost` construction into `vramd/plugins/managed_service_host_factory.py`.
+- The factory receives the canonical state store, plugin registry/root, configuration, interpreter, and launcher explicitly. It has no `BetterVRAMdAPI` dependency and can be called by either the API adapter or a future Runtime Owner.
+- `BetterVRAMdAPI._create_managed_service_host()` is now a thin adapter passing its existing dependencies to the factory. `ManagedServiceRuntime` still receives this adapter callback, preserving the existing API-owned lifecycle at this checkpoint.
+- Added a focused fail-closed test for a missing sandbox launcher. Existing API lifecycle tests exercise the normal provider resolution and Managed Service behavior.
+- This does not yet move ManagedServiceRuntime ownership, Integration process lifecycle callbacks, or the shared runtime graph. No standalone CLI update/uninstall support is claimed.
+- Commits: `408dccb` (factory extraction), `52ef507` (API adapter), `ce2119a` (factory implementation correction), `pending` (factory test).
+- **User validation pending.** Next: run the focused factory test and API server suite; after that, extract the runtime host/launcher and its Integration lifecycle callbacks as one coherent unit.
+
+
+- Source review caught an incorrect range-based edit that had temporarily spliced the new adapter into the preceding method. This was corrected in `630e3b0`; the current API method boundaries were re-read from the branch. Treat the factory/API extraction as unvalidated until the user's tests pass.
+
+#### Validation checkpoint: API-independent Managed Service host factory
+
+- User validation: `.venv/bin/python -m pytest tests/test_managed_service_host_factory.py tests/test_integration_process_state.py tests/test_api_server.py` → **295 passed in 395.45s** (Python 3.14.4, pytest 9.2.0).
+- The focused factory test, shared Integration process-state tests, and full API server suite pass after the factory extraction and API adapter repair.
+- This validates the current API adapter path and its existing lifecycle regression coverage. It does not yet validate a separately running Runtime Owner, owner/client IPC attachment, cross-process mutation reservation, Windows named pipes, or standalone CLI update/uninstall.
+- The next bounded slice is to extract the runtime host/launcher and Integration lifecycle callbacks with their complete dependency set as a coherent construction boundary. Keep the API as the sole runtime instantiator until that boundary and its tests are sound.
+
+#### P9 runtime construction extraction: Integration Process Runtime
+
+- Added `vramd/plugins/integration_process_runtime.py`, an API-independent owner for:
+  - immutable Integration consumer identity;
+  - Integration component catalogue construction from the installed registry, Installation Manager state, and shared Managed Component Runtime;
+  - lazy shared credential-store state;
+  - Integration child startup, manifest/runtime resolution, effective config serialization, Service endpoint validation, credential delivery, sandbox policy construction, and managed process registration;
+  - exact stop and Force Quit/reap operations, package-scoped process shutdown, and shutdown of all Integration children;
+  - construction and ownership of `IntegrationConnectionManager`, with its start/stop/Force Quit callbacks bound directly to the runtime rather than API methods.
+- `BetterVRAMdAPI` now delegates process lifecycle and catalogue construction to this runtime. Its compatibility methods remain thin adapters. The API's `plugin_registry` and `plugin_root` properties keep the runtime and catalogue synchronized if application setup replaces those stores.
+- The process registry, lock, and package mutation set remain the same shared `IntegrationProcessState` instance. The Managed Component Runtime remains the one shared Service runtime. Integration stop/Force Quit still release Service dependencies only after the managed process host confirms exit/reaping; uncertain process cleanup retains the registry entry and dependency lease. The runtime now also owns package-mutation barrier acquisition/release, stops connection sessions before remaining child processes, and answers live child-process status queries.
+- The API still assembles the top-level application graph and owns Tool dispatch/authorization and HTTP concerns. This extraction is not yet a persistent Runtime Owner, and does not implement owner IPC, cross-process package-mutation reservation, Windows named pipes, owner crash recovery, or standalone CLI update/uninstall.
+- Implementation commits: `661eb30` (runtime extraction), `d66a480` (import correction), `411abc4` (API lifecycle delegation), `c79d5c6` (API regression fixture follows runtime boundary), `16b6873` and `e303e55` (runtime lifecycle and callback ownership tests), `e6b85a8` and `dcfcba4` (runtime-owned connection manager), `932b82f` (canonical store synchronization), `d299bc0` (remove moved imports), `d9bcbb0` (preserve startup diagnostics), `e18d973` (valid usage tracker fixture), `8f2eeef` (catalogue fixture follows extracted boundary), `ed03ebe` (state/config store synchronization), `683b5b6` (runtime-owned package mutation barrier), `1039c8a` (API mutation adapter), `2218cdf` (mutation barrier tests), `95ad973` and `529244e` (runtime-owned active process status), `6b5d8c9` (status tests), `f1ac6f3` (remove unused runtime import).
+- Validation pending. Run:
+  ```
+  .venv/bin/python -m pytest \
+    tests/test_integration_process_runtime.py \
+    tests/test_managed_component_runtime.py \
+    tests/test_managed_service_host_factory.py \
+    tests/test_integration_process_state.py \
+    tests/test_api_server.py
+  ```
+- The focused suite must pass before moving the remaining API-owned Integration adapter/Tool execution coordination or wiring any Runtime Owner client.
+
+#### Validation checkpoint: Managed Component Runtime extraction
+
+- User validation: `.venv/bin/python -m pytest tests/test_managed_component_runtime.py tests/test_managed_service_host_factory.py tests/test_integration_process_state.py tests/test_api_server.py` → **301 passed in 234.37s** (Python 3.14.4, pytest 9.2.0).
+- The focused Managed Component Runtime tests, API-independent Managed Service host factory test, shared Integration process-state tests, and complete API server suite pass after the extraction.
+- This validates the current API adapter path and existing lifecycle regression coverage. It does not validate a separate Runtime Owner process, IPC dispatch/reattachment, cross-process mutation reservation, Windows named pipes, or standalone CLI update/uninstall.
+- Next bounded slice: move Integration child-process startup/stop/Force Quit and process registry access behind an API-independent lifecycle runtime, injecting the canonical stores, shared mutation/process state, Managed Component Runtime, and Integration catalogue/credential callbacks. Preserve exact stop/reap/lease-release semantics. Keep API as the only runtime instantiator until that boundary and its focused/API tests are sound.
+
+#### P9 runtime construction extraction: Managed Component Runtime
+
+- Added `vramd/plugins/managed_component_runtime.py` as an API-independent owner of:
+  - lazy Linux Integration sandbox launcher construction;
+  - the single shared `ManagedServiceRuntime` instance;
+  - committed Service-provider resolution for an Integration consumer;
+  - Service dependency start, stop, and lease delegation;
+  - Service host construction through the existing API-independent host factory.
+- `BetterVRAMdAPI` now creates this object with the canonical Installation Manager state store, Plugin registry/root, and the existing shared Integration process lock. Its previous launcher/runtime attributes remain compatibility properties backed by the new object, so current callers and tests continue to address the same single instances.
+- API methods for ensuring the runtime and starting/stopping/leasing Service dependencies are now adapters to this object. Integration child process startup, credential resolution, endpoint validation, process registry, stop/Force Quit behavior, and mutation barrier remain in the API for this checkpoint. They have not yet been extracted as a complete lifecycle host.
+- Added `tests/test_managed_component_runtime.py` for no-dependency lazy behavior, committed provider startup, singleton initialization, dependency stop/lease delegation, non-Linux fail-closed behavior, and launcher initialization failure.
+- **Validation pending.** No local tests have been run for this extraction. Run:
+  ```bash
+  .venv/bin/python -m pytest \
+    tests/test_managed_component_runtime.py \
+    tests/test_managed_service_host_factory.py \
+    tests/test_integration_process_state.py \
+    tests/test_api_server.py
+  ```
+- This is a construction/dependency boundary, not the Runtime Owner itself. API remains the only runtime instantiator. Cross-process owner attachment, mutation reservation, process identity/recovery, and standalone CLI update/uninstall remain outstanding.
+
+
+#### Integration Process Runtime validation correction (2026-12-31)
+
+- User ran the focused Integration Process Runtime/API suite: **309 passed, 4 failed** in 340.58s.
+- All four failures were in Integration instance API tests. Their fixture replaced `api.plugin_registry` with a sentinel object and patched `discover_installed_plugins` only in the extracted runtime module. The API's separate installed-manifest resolver still calls the discovery function imported by `vramd.api.server`, so it reached the sentinel registry and raised `AttributeError: 'object' object has no attribute 'list_entries'`.
+- This was a test-fixture seam mismatch introduced when the discovery monkeypatch moved with the extracted runtime. It did not indicate a child-process lifecycle failure. Updated the shared fixture to patch both the runtime catalogue discovery seam and the API authorization/configuration manifest-resolution seam to the same installed-plugin fixture.
+- Correction commit: `pending`. Rerun the same focused command before proceeding. No validation is claimed until all tests pass.
+
+
+#### Integration Process Runtime validation result (2026-12-31)
+
+- User reran the extracted-runtime suites plus the four previously failing Integration instance API tests after fixture correction.
+- Result: **28 passed in 7.91s** (Python 3.14.4, pytest 9.2.0).
+- This validates the Integration Process Runtime lifecycle tests, Managed Component Runtime, Managed Service host factory, shared Integration process state, and the four API instance/configuration/mutation regressions.
+- Validation was targeted: the full `tests/test_api_server.py` suite was not rerun after the fixture-only correction. The earlier full focused run had 309 passes and the four fixture-related failures.
+- With these targeted regressions cleared, the next boundary audit can proceed. Keep API as the only top-level runtime graph constructor until the remaining Tool execution and Integration application context is explicitly extracted and validated.
+
+
+#### Next Runtime Owner boundary audit: Tool component lifecycle and execution
+
+- The Integration Process Runtime validation checkpoint is complete for the targeted regressions. User result: **28 passed in 7.91s**; recorded above.
+- Audited the remaining component/Tool lifecycle in `vramd/api/server.py`. The API still owns application-level orchestration that sits above the extracted Integration child runtime:
+  - Tool dependency review and recursive readiness/selection reporting (`_tool_dependency_review`).
+  - Tool component activation, including Service dependency startup, Integration instance selection, effective configuration, adapter resolution, MCP connection/operation verification, package runtime startup, and rollback (`start_plugin_components`).
+  - Component stop and package runtime stop ordering (`stop_plugin_components`).
+  - Force Shutdown dependency closure, active Tool operation interruption, durable terminal-event verification, dependent Integration shutdown and barrier management (`force_shutdown_plugin_components`).
+  - Auto-start preference evaluation and activation (`start_auto_start_tools`).
+  - Component runtime snapshot composition (`plugin_runtime_snapshot`).
+  - Chat Tool catalogue construction, installed manifest resolution, Tool availability/readiness callbacks and action authorization remain API-bound.
+- These operations depend on API-owned PluginRuntimeService, IntegrationAdapterRegistry, ToolAvailability/Authorization services, IntegrationConfigStore, chat scope, durable conversation Tool events, active operation registries and cancellation/Force Quit signals. Moving isolated methods without transferring those shared dependencies would merely relocate API callbacks and risk splitting lifecycle state.
+- The next extraction should establish a coherent API-independent **Toolbox Application Runtime** boundary that owns component activation/stop and the state required to coordinate it, while accepting narrow host callbacks for durable chat Tool-operation interruption/verification where those remain application concerns. It must preserve current Service-before-Integration startup, reverse rollback, package-runtime ordering, uncertain-child fail-closed behavior, Force Shutdown's dependency closure and operation-scope guarantees.
+- Do not wire Runtime Owner or CLI clients yet. First define the complete constructor/dependency contract and focused tests, then move one lifecycle path at a time. API remains the only top-level runtime graph constructor until this boundary is validated.
+
+
+## P9 Toolbox Application Runtime: component lifecycle extraction
+
+- Added `vramd/plugins/toolbox_application_runtime.py` with an API-independent `ToolboxApplicationRuntime`.
+- Moved component-package Integration target discovery, Tool component activation, package component stop, and component runtime snapshot aggregation into the shared coordinator.
+- The coordinator owns the component lifecycle bookkeeping sets:
+  - logically started component packages
+  - component startup failures
+  - Service consumers started for component Integration chains.
+- API methods are now adapters. They obtain the shared coordinator and synchronize replaceable API dependencies before dispatch, preserving existing test/application seams where API adapters are replaced after construction. A lazy construction fallback remains for narrowly constructed API test fixtures.
+- The coordinator receives narrow callbacks for Service dependency start/stop, Integration instance selection, installed manifest resolution, and installed-package discovery. It does not import or reference API classes.
+- Preserved lifecycle ordering:
+  - start provider Services before resolving/connecting Integrations
+  - validate declared Integration operations before package runtime startup
+  - start the package runtime only after its Integration chain is ready
+  - on startup failure, stop only newly created Integration connections in reverse order, then release newly started Service dependencies
+  - stop package runtime before Integration children, then release Service dependencies.
+- Force Shutdown remains API-owned for now. Its durable conversation Tool-event verification, operation cancellation/Force Quit signals, dependency-closure barrier and uncertain-process safeguards are not moved or weakened in this slice.
+- Auto-start preference evaluation and Tool dependency readiness review also remain API-owned. They now call the API lifecycle adapter, which dispatches through the shared coordinator. This keeps this extraction bounded while the broader application-runtime boundary is established.
+- Added focused lifecycle tests in `tests/test_toolbox_application_runtime.py` for start ordering, rollback, stop ordering, and runtime snapshot aggregation.
+- Validation is pending user execution. Suggested focused command:
+  ```bash
+  .venv/bin/python -m pytest \
+    tests/test_toolbox_application_runtime.py \
+    tests/test_integration_process_runtime.py \
+    tests/test_managed_component_runtime.py \
+    tests/test_managed_service_host_factory.py \
+    tests/test_integration_process_state.py \
+    tests/test_api_server.py
+  ```
+- This extraction does not start a Runtime Owner process, does not wire CLI clients, and does not make standalone CLI update/uninstall ready.
+
+
+### Toolbox Application Runtime extraction validation
+
+User ran the focused application/runtime/API regression suite locally:
+
+```bash
+.venv/bin/python -m pytest \
+  tests/test_toolbox_application_runtime.py \
+  tests/test_integration_process_runtime.py \
+  tests/test_managed_component_runtime.py \
+  tests/test_managed_service_host_factory.py \
+  tests/test_integration_process_state.py \
+  tests/test_api_server.py
 ```
 
-This closes the compatibility regressions from the canonical context and invocation-service composition. It validates the existing API-local adapter behavior and the application-owned invocation service, but does not validate an owner RPC invocation path or API attachment.
+**Result: 317 passed in 242.38s (4:02)** on Linux, Python 3.14.4, pytest 9.2.0. This validates the new component lifecycle coordinator together with the Integration process runtime, Managed Component Runtime, Service host factory, shared Integration process state, and the complete API server test module for this checkpoint.
+
+This is a focused extraction checkpoint, not full Runtime Owner validation. Force Shutdown's chat-operation coordination remains API-owned; Runtime Owner process startup and standalone CLI update/uninstall remain outstanding.
+
+
+
+### Toolbox Application Runtime: Tool readiness and Auto-start extraction
+
+- Moved recursive Tool dependency/readiness review and Integration selection reporting into `ToolboxApplicationRuntime`. The API retains a thin adapter; the runtime receives a narrow component-catalog builder callback and uses its shared Integration configuration store for selection resolution.
+- Moved Auto-start master-switch evaluation, installed-package discovery, per-package Tool preferences, installation-scoped global availability checks, activation attempts, failure isolation, and startup-failure bookkeeping into the same runtime.
+- The API supplies callbacks for reading the master Auto-start setting, package configuration, and installation-scoped Tool availability. The callbacks are refreshed when the API synchronizes replaceable adapters, preserving existing application/test seams and the established disabled-connection semantics.
+- Auto-start remains sequenced by API startup only after the listener and workers are live. Force Shutdown remains API-owned because it coordinates durable conversation Tool events, active operation cancellation, dependency closure, and shutdown barriers.
+- Added focused tests for nested dependency readiness and selection, fail-closed catalog failure, installation-scoped Auto-start eligibility, per-Tool failure isolation, and the master-switch early exit.
+- **User validation pending.** Suggested command:
+  ```bash
+  .venv/bin/python -m pytest \
+    tests/test_toolbox_application_runtime.py \
+    tests/test_integration_process_runtime.py \
+    tests/test_managed_component_runtime.py \
+    tests/test_managed_service_host_factory.py \
+    tests/test_integration_process_state.py \
+    tests/test_api_server.py
+  ```
+- This is still an API-owned top-level runtime graph. It does not start a persistent Runtime Owner, attach CLI clients, or make standalone CLI update/uninstall ready.
+
+- Follow-up seam review: Auto-start activation is routed through an injected Tool-start callback. The API callback resolves its adapter dynamically, so application/test overrides remain respected rather than bypassed by calling the coordinator's method directly. Partial API fixtures also retain a safe lazy-construction path for dependency-review-only tests.
+
+
+#### Local validation: Tool readiness and Auto-start extraction
+
+- User ran the focused P9 runtime/API suite on Linux with Python 3.14.4 and pytest 9.2.0:
+  ```
+  .venv/bin/python -m pytest \
+    tests/test_toolbox_application_runtime.py \
+    tests/test_integration_process_runtime.py \
+    tests/test_managed_component_runtime.py \
+    tests/test_managed_service_host_factory.py \
+    tests/test_integration_process_state.py \
+    tests/test_api_server.py
+  ```
+- **321 passed in 202.37s (3:22)**.
+- This validates the extracted Tool dependency review and Auto-start coordination alongside the existing Toolbox Application Runtime, Integration Process Runtime, Managed Component Runtime, Managed Service host factory, shared Integration process state, and API regression coverage.
+- The validation does not cover a running persistent Runtime Owner, CLI attachment, or standalone CLI update/uninstall.
+
+
+
+### Toolbox Application Runtime: Force Shutdown orchestration extraction
+
+- Moved dependency-closure calculation, component shutdown barriers, active Tool operation snapshotting, shared-process safety checks, Force Quit sequencing, completion waits, durable terminal-event verification, dependent Integration/Service shutdown, and package stop orchestration into `ToolboxApplicationRuntime`.
+- The API retains ownership of durable conversation database access and the trusted Force Quit authorization/action path, exposed only as narrow callbacks. Active operation records and their lock remain shared with the API's Tool-operation registration/control methods so new operations cannot race past the shutdown barrier.
+- The coordinator continues to fail closed for missing lifecycle signals, duplicate process ownership, unrelated work sharing a plugin process, missing/unavailable durable event history, unexpected event states, timeouts, and uncertain Integration cleanup.
+- Added focused runtime tests for callback-driven shutdown, dependent Integration/Service ordering, barrier release, and shared-process refusal. Existing API Force Shutdown tests remain regression coverage for durable Tool events and live operation behavior.
+- **User validation pending.** Suggested command:
+  ```bash
+  .venv/bin/python -m pytest \
+    tests/test_toolbox_application_runtime.py \
+    tests/test_integration_process_runtime.py \
+    tests/test_managed_component_runtime.py \
+    tests/test_managed_service_host_factory.py \
+    tests/test_integration_process_state.py \
+    tests/test_api_server.py
+  ```
+- The Runtime Owner still does not exist as a running process and standalone CLI update/uninstall remain unavailable.
+
+
+#### Force Shutdown extraction validation
+
+- User ran the focused P9 lifecycle suite on Linux with Python 3.14.4 and pytest 9.2.0:
+  ```text
+  .venv/bin/python -m pytest \
+    tests/test_toolbox_application_runtime.py \
+    tests/test_integration_process_runtime.py \
+    tests/test_managed_component_runtime.py \
+    tests/test_managed_service_host_factory.py \
+    tests/test_integration_process_state.py \
+    tests/test_api_server.py
+
+  321 passed in 202.37s (3:22)
+  ```
+- The complete focused suite is green, including the API Force Shutdown regression tests and the extracted Toolbox Application Runtime tests.
+- This validates the Force Shutdown orchestration extraction alongside the Integration Process Runtime, Managed Component Runtime, Managed Service host factory, shared Integration process state, and API coverage.
+- It does not validate a running persistent Runtime Owner, CLI attachment, or standalone CLI update/uninstall.
+
+
+### P9.0.3 complete runtime graph construction boundary
+
+- Added `vramd/plugins/toolbox_runtime_graph.py` with `create_toolbox_runtime_graph()` and `ToolboxRuntimeGraph`. This is the first single construction boundary for the canonical Plugin Runtime, Integration process state/runtime/connection manager/adapters, Managed Component Runtime, Integration component catalogue, and Toolbox Application Runtime.
+- The factory is API-independent. It accepts canonical application stores and explicit host callbacks, builds one shared Integration process state and lock, and returns all related runtime objects together. It constructs the graph without starting child processes.
+- `BetterVRAMdAPI.__init__` now calls the factory and exposes compatibility attributes as references to the returned graph. Tool operation registry/lock and Force Shutdown barrier are created before graph construction and passed by identity, so the Toolbox coordinator shares the same state used by API operation registration and Force Quit handling.
+- The API retains application stores, Tool authorization/availability policy, HTTP/WebUI concerns, and the callback implementations. The factory does not import API code. This creates a reusable construction seam for a future Runtime Owner host without claiming that the owner process or IPC attachment is implemented.
+- Added factory composition tests for shared object identity, dependency wiring, deferred Service launcher/runtime initialization, Plugin Runtime construction arguments, and strict boolean validation. Added API regression coverage that verifies all API compatibility attributes reference the single returned graph.
+- **User validation pending.** Suggested command:
+  ```bash
+  .venv/bin/python -m pytest \
+    tests/test_toolbox_runtime_graph.py \
+    tests/test_toolbox_application_runtime.py \
+    tests/test_integration_process_runtime.py \
+    tests/test_managed_component_runtime.py \
+    tests/test_managed_service_host_factory.py \
+    tests/test_integration_process_state.py \
+    tests/test_api_server.py
+  ```
+- The graph factory is a construction boundary only. It does not create/start the persistent Runtime Owner, implement Windows named pipes, attach API/CLI as authenticated IPC clients, or make standalone CLI update/uninstall ready.
+
+
+### Runtime graph compatibility regression fixes
+
+- User's broader validation exposed three regressions outside the graph-focused suite:
+  1. MCP adapter forwarded the operation-start callback even when no Tool operation ID existed, changing the legacy call_tool() call signature for ordinary synchronous dispatch.
+  2. Replacing api.integration_connections in an application/test adapter seam left the graph's MCP adapter bound to the previous manager.
+  3. Partially constructed API harnesses using object.__new__ could set _managed_service_launcher / managed_service_runtime before a graph existed, but the new compatibility properties assumed the graph was already present.
+- Fixed MCP callback forwarding so on_started is supplied only for an active operation ID.
+- Added an integration_connections compatibility property whose setter updates the canonical Integration Process Runtime, MCP adapter connection reference, and Toolbox Application Runtime when the graph exists; lightweight API harnesses retain a local fallback.
+- Restored the partial-construction compatibility path for managed Service launcher/runtime properties and lazy initialization. Fully initialized applications continue to use the graph-owned ManagedComponentRuntime; the fallback is only for incomplete API harnesses.
+- Commits: 1b82774 (API compatibility seams), 9ad49b6 (MCP optional callback).
+- User validation pending. Rerun the three previously failing tests first, then the combined suite:
+  ```bash
+  .venv/bin/python -m pytest \
+    tests/test_plugin_integration_dispatch.py \
+    tests/test_plugin_managed_service_runtime.py \
+    tests/test_toolbox_runtime_graph.py \
+    tests/test_toolbox_application_runtime.py \
+    tests/test_integration_process_runtime.py \
+    tests/test_managed_component_runtime.py \
+    tests/test_managed_service_host_factory.py \
+    tests/test_integration_process_state.py \
+    tests/test_api_server.py
+  ```
+
+- User reran all three previously failing regression tests after the compatibility fixes: **3 passed in 6.20s** (Python 3.14.4, pytest 9.2.0). This confirms the MCP dispatch callback signature, connection-manager replacement propagation, and partial API-construction fallback fixes. The broader combined suite remains pending.
+
+
+### Runtime graph regression validation checkpoint
+- User reran the three previously failing regression tests after compatibility fixes: **3 passed in 6.20s**.
+- User then ran the combined runtime/API regression suite covering Integration dispatch, Managed Service runtime, Toolbox runtime graph/application runtime, Integration Process Runtime, Managed Component Runtime, host factory, shared process state and API server: **348 passed in 255.06s (4:15)**.
+- User also ran the complete plugin test suite: **1,223 passed in 63.64s**.
+- Both runs used Linux, Python 3.14.4 and pytest 9.2.0. The runtime graph extraction and compatibility fixes are validated against the combined suite and the full plugin suite. This does not yet validate a persistent Runtime Owner process, cross-process owner lifecycle, API/CLI attachment, Windows named-pipe transport, or standalone CLI update/uninstall.
+- Validation was reported by the user; no test execution is claimed by the implementation agent.
+
+
+### Post-graph Runtime Owner host-context audit
+
+The runtime graph construction boundary is now user-validated (348 combined runtime/API tests and 1,223 plugin tests). Before adding a persistent server around it, the API constructor and callback dependencies were audited to avoid treating the graph factory as a complete application host:
+
+- `BetterVRAMdAPI.__init__` currently creates the canonical plugin registry/root, Installation Manager state store, PluginConfigStore, SandboxPolicyStore, Integration credential/config stores, Tool operation lock/registry and Force Shutdown barrier, then constructs the runtime graph.
+- It also creates the Tool approval/authorization and availability/summary-preference stores/services after graph construction. These stores and services are application-owned state, not HTTP transport state, and must have one canonical instance in the future owner.
+- Several graph callbacks still close over the API instance: Tool Integration instance selection, installed manifest resolution, Tool start/stop, component catalogue building, Auto-start preference reads, availability review, Force Quit, durable Tool-event reads, Integration connection stop and package component stop. A new owner cannot reuse these closures by constructing a second API object, because that would duplicate lifecycle state and bind the graph to an HTTP facade.
+- Force Shutdown has a particularly important host dependency: the durable conversation database and active Tool-operation registry/Force Quit callback. Its safety barrier and exact event verification must remain shared with the process that owns active Tool operations.
+- Therefore the next bounded extraction is an API-independent **Toolbox runtime application context** that owns the canonical Toolbox stores/services and the host-side lifecycle callbacks needed by the graph. The API should become an adapter over that context. Only after the context can be constructed without an HTTP API instance should the persistent Runtime Owner wrap it and publish the authenticated endpoint.
+- Do not add a generic owner server and call it production-ready while the graph still requires API-bound callbacks. Do not construct a second `BetterVRAMdAPI` inside the owner. The current owner identity/lock/protocol/Unix transport primitives remain validated foundations; no persistent owner process or API/CLI attachment is claimed yet.
+
+
+### API-independent Toolbox application context: first extraction slice
+
+- Added `vramd/plugins/toolbox_application_context.py` with `ToolboxApplicationContext`. It owns the canonical PluginRegistry, plugin root, Installation Manager state store, PluginConfigStore, SandboxPolicyStore, Integration credential-store state, IntegrationConfigStore, action approval store/service, Tool availability store/service, and Tool summary preference store.
+- The context is independent of `vramd.api`. Its policy/service dependencies are supplied as narrow callbacks for manifest resolution, chat authorization, Tool dependency review and runtime readiness. It does not create an API instance or a second runtime graph.
+- `BetterVRAMdAPI.__init__` now constructs one context and aliases its existing compatibility attributes to those exact objects. The runtime graph is built from the context-owned canonical stores. Existing API callback methods remain the callback implementations for now; extracting their application-facing implementations is the next slice, especially Tool Integration selection, manifest resolution, Tool lifecycle, Force Quit and durable Tool-event access.
+- Added `tests/test_toolbox_application_context.py` covering canonical store/service wiring, callback injection and shared Tool policy data root.
+- **User validation pending.** Suggested focused command:
+  ```bash
+  .venv/bin/python -m pytest \
+    tests/test_toolbox_application_context.py \
+    tests/test_toolbox_runtime_graph.py \
+    tests/test_toolbox_application_runtime.py \
+    tests/test_integration_process_runtime.py \
+    tests/test_managed_component_runtime.py \
+    tests/test_managed_service_host_factory.py \
+    tests/test_integration_process_state.py \
+    tests/test_api_server.py
+  ```
+- This is a store/service ownership extraction, not yet a complete API-independent runtime host. Do not start a persistent owner or attach API/CLI until the remaining host callbacks and durable Tool operation/event dependencies have been moved behind an API-independent application context and validated.
+
+
+#### Toolbox Application Context first-slice validation
+
+- The first focused run reported **327 passed, 1 failed in 260.96s**. The sole failure was in the new context test: its fake PluginConfigStore recorded constructor arguments but did not expose a `registry` attribute, while the assertion incorrectly expected that attribute. The production context correctly injects the canonical registry through the store constructor's `registry=` argument.
+- Corrected the test to assert the recorded constructor argument rather than an attribute absent from the fake. No production code change was required.
+- User reran `.venv/bin/python -m pytest tests/test_toolbox_application_context.py` on Linux, Python 3.14.4, pytest 9.2.0: **2 passed in 0.30s**.
+- The context extraction is now validated at its focused boundary. The broader run's other 327 tests passed before the test-only correction. The next slice remains extraction of the API-bound host callbacks and durable Tool operation/event dependencies; persistent Runtime Owner startup and CLI attachment remain blocked until that boundary is API-independent and validated.
+
+
+### Toolbox Tool operation state extraction
+
+- Added `vramd/plugins/toolbox_tool_operation_state.py` with API-independent `ToolboxToolOperationState`. It owns the canonical active Tool operation registry, cooperative-cancel requests, Force Quit requests, Force Shutdown component barrier, and Tool activity callback registry/lock.
+- `ToolboxApplicationContext` now constructs exactly one operation-state object. `BetterVRAMdAPI` exposes its existing compatibility attributes as aliases to the context-owned locks, dictionaries and sets; the runtime graph and existing Force Shutdown/Tool invocation paths continue to receive those same objects by identity.
+- This moves the live mutable coordination state, not the API-bound control implementations. Durable conversation event access and trusted Force Quit/cancel actions remain in the API and must be extracted behind host callbacks before a Runtime Owner can own the full lifecycle.
+- Added focused tests for state ownership, mutable registry/barrier behavior, and separate synchronized activity callback storage.
+- **User validation pending.** Suggested command:
+  ```bash
+  .venv/bin/python -m pytest \
+    tests/test_toolbox_tool_operation_state.py \
+    tests/test_toolbox_application_context.py \
+    tests/test_toolbox_runtime_graph.py \
+    tests/test_toolbox_application_runtime.py \
+    tests/test_integration_process_runtime.py \
+    tests/test_managed_component_runtime.py \
+    tests/test_managed_service_host_factory.py \
+    tests/test_integration_process_state.py \
+    tests/test_api_server.py
+  ```
+- The previous context first-slice focused test passed (**2 passed in 0.30s**). This new state extraction is a separate, unvalidated checkpoint. Do not start the persistent Runtime Owner or attach CLI/API clients yet.
+
+
+#### Shared Tool operation state validation
+
+- User ran the focused shared-state/context/runtime/API suite on Linux, Python 3.14.4, pytest 9.2.0:
+  ```
+  .venv/bin/python -m pytest \
+    tests/test_toolbox_tool_operation_state.py \
+    tests/test_toolbox_application_context.py \
+    tests/test_toolbox_runtime_graph.py \
+    tests/test_toolbox_application_runtime.py \
+    tests/test_integration_process_runtime.py \
+    tests/test_managed_component_runtime.py \
+    tests/test_managed_service_host_factory.py \
+    tests/test_integration_process_state.py \
+    tests/test_api_server.py
+  ```
+  Result: **330 passed in 209.70s (3:29)**.
+- This validates the operation-state extraction and compatibility aliases across the existing runtime graph and API tests. It does not yet validate a separate Runtime Owner process, cross-process client attachment, or standalone CLI mutation.
+- Next bounded slice: move API-bound Toolbox host callbacks and durable Tool-operation/event access behind an API-independent host/service boundary. Preserve trusted Force Quit/cancel semantics and the shared state object identity; do not instantiate a second API or start the persistent owner during this extraction.
+
+
+### Installed manifest resolution moved into Toolbox Application Context
+
+- Moved authoritative installed-manifest lookup from `BetterVRAMdAPI` into `ToolboxApplicationContext.resolve_installed_plugin_manifest()`. The context uses its canonical registry and managed plugin root with `discover_installed_plugins()`; it accepts only a registered discovered entry with a valid manifest and preserves the stable `plugin_manifest_unavailable` authorization error for discovery/registry failures or missing/broken entries.
+- `ActionAuthorizationService` and `ToolAvailabilityService` now receive the context method directly. The runtime graph's manifest resolver callback also points directly to the context, rather than closing over the API facade. The API method remains as a compatibility adapter.
+- Added context tests for successful registered-manifest resolution and fail-closed discovery errors. Updated constructor tests to verify the context-owned bound resolver.
+- This is a deliberately narrow host extraction. Tool Integration instance selection, Tool component startup/catalogue access, and durable Tool-event/Force Quit actions remain separate API-bound dependencies.
+- **User validation pending.** Suggested focused command:
+  ```bash
+  .venv/bin/python -m pytest \
+    tests/test_toolbox_application_context.py \
+    tests/test_toolbox_tool_operation_state.py \
+    tests/test_toolbox_runtime_graph.py \
+    tests/test_toolbox_application_runtime.py \
+    tests/test_integration_process_runtime.py \
+    tests/test_managed_component_runtime.py \
+    tests/test_managed_service_host_factory.py \
+    tests/test_integration_process_state.py \
+    tests/test_api_server.py
+  ```
+
+
+#### Installed manifest resolver validation
+
+- User reran the focused context/runtime/API suite on Linux, Python 3.14.4, pytest 9.2.0. Result: **330 passed in 209.70s (3:29)**.
+- This validates the context-owned installed-manifest resolver, its fail-closed discovery behavior, authorization/availability service wiring, and the existing runtime graph/API compatibility paths.
+- Next bounded extraction: Tool Integration instance selection. Keep the existing API-facing adapter behavior and move the underlying selection logic behind an API-independent context/host boundary. Durable Tool-event reads and trusted Force Quit/cancel actions remain separate, and the persistent Runtime Owner remains unstarted.
+
+
+### Tool Integration instance selection moved into Toolbox Application Context
+
+- Moved the selection policy from `BetterVRamdAPI._resolve_tool_integration_instance()` into `ToolboxApplicationContext.resolve_tool_integration_instance()`. The context now owns interpretation of the registered Integration manifest's instance cardinality, default-instance creation for single-cardinality dependencies, chat override construction, persisted selection resolution, and stable authorization error mapping.
+- `ToolboxRuntimeGraph` now binds the context resolver to the graph-owned Integration component catalog. The graph builds the catalog at resolution time and passes it into the API-independent resolver. This removes the API facade from the Tool runtime's selection callback.
+- Kept the API method as a compatibility adapter that delegates to the context using the same graph catalog.
+- Added tests for single-cardinality default instance creation, chat override propagation, selected-instance return, and graph binding of the catalog to the resolver.
+- No changes were made to Integration connection lifecycle, disabled-connection semantics, or selection precedence.
+- **User validation pending.** Suggested command:
+  ```bash
+  .venv/bin/python -m pytest \
+    tests/test_toolbox_application_context.py \
+    tests/test_toolbox_tool_operation_state.py \
+    tests/test_toolbox_runtime_graph.py \
+    tests/test_toolbox_application_runtime.py \
+    tests/test_integration_process_runtime.py \
+    tests/test_managed_component_runtime.py \
+    tests/test_managed_service_host_factory.py \
+    tests/test_integration_process_state.py \
+    tests/test_api_server.py
+  ```
+
+
+#### Compatibility correction after Integration selection validation failures
+
+- User's first run of the Integration-selection extraction exposed 9 API regressions. Root causes were:
+  1. The context-owned manifest resolver bypassed the API module's injectable `discover_installed_plugins` seam and retained stale canonical registry/root references when tests or embedding adapters replaced the API-facing aliases.
+  2. Three focused selection tests intentionally construct `BetterVRamdAPI` with `__new__`, so the compatibility adapter cannot assume `_toolbox_context` exists.
+- Corrected by injecting a discovery callback into `ToolboxApplicationContext` (API passes a late-bound module-level discovery adapter so monkeypatches remain effective), preserving the context module's own discovery monkeypatch seam when no callback is supplied, and synchronizing replaceable API registry/root/config-store references before delegating.
+- The API selection compatibility adapter now uses the context implementation when initialized, and a narrow lightweight shim around the same context method for legacy partial API fixtures. No second selection policy implementation was added.
+- This is a fix for the reported failures, **not yet validated**. User should rerun the previously supplied focused suite, or first rerun the nine failing API tests:
+  ```bash
+  .venv/bin/python -m pytest \
+    tests/test_api_server.py::test_plugin_api_reads_and_replaces_isolated_configuration \
+    tests/test_api_server.py::test_plugin_api_explicit_delete_policy_removes_configuration \
+    tests/test_api_server.py::test_multiple_cardinality_integration_requires_selection_when_multiple_instances_exist \
+    tests/test_api_server.py::test_multiple_cardinality_integration_uses_global_and_chat_instance_selections \
+    tests/test_api_server.py::test_single_cardinality_integration_still_rejects_multiple_instances \
+    tests/test_api_server.py::test_integration_instance_api_create_inspect_update_and_remove \
+    tests/test_api_server.py::test_integration_chat_config_overlay_api_reads_merges_and_resets_paths \
+    tests/test_api_server.py::test_integration_instance_api_enforces_manifest_cardinality_and_component_type \
+    tests/test_api_server.py::test_integration_instance_api_manages_connections_while_blocked_and_guards_active_mutation
+  ```
+- Do not proceed to Tool component startup/catalogue extraction until this correction passes.
+
+
+#### Follow-up correction: discovery callback constructor mismatch
+
+- User's rerun exposed a concrete implementation mismatch: `BetterVRamdAPI.__init__` passed `discover_plugins=` but `ToolboxApplicationContext.__init__` did not declare or store that keyword. This caused six API fixture setup errors before the relevant tests could execute. The earlier compatibility correction was therefore incomplete.
+- Fixed the context constructor to accept optional `discover_plugins: Callable[[Any, Path], Any] | None` and store it. Manifest resolution uses that injected callback when present and falls back to the context module's `discover_installed_plugins` otherwise, preserving both API-level and context-level monkeypatch seams.
+- Added an assertion that the default context keeps the optional callback unset, retaining its local discovery fallback.
+- **Validation pending.** Rerun the nine previously failing API tests. If the Integration instance API tests still report plugin-not-found, inspect their fixture registry replacement separately; do not assume the callback signature fix resolves that independent seam.
+
+
+#### Integration selection compatibility validation
+
+- User reran all nine previously failing API tests after the discovery callback constructor correction. Result: **9 passed in 4.63s** (Linux, Python 3.14.4, pytest 9.2.0).
+- This confirms the API manifest/configuration paths, partial-API selection adapter cases, and Integration instance/chat-overlay API routes covered by those regressions now pass.
+- The wider focused context/runtime/API suite has not yet been rerun against the corrected constructor and compatibility seams. Do not proceed to the next extraction until that broader suite passes.
+
+
+#### Integration selection extraction full focused validation
+
+- User reran the complete focused context/runtime/API suite after the discovery callback and compatibility corrections. Result: **330 passed in 335.25s (5:35)** (Linux, Python 3.14.4, pytest 9.2.0).
+- This supersedes the earlier failing run and validates the context-owned manifest resolver and Tool Integration instance-selection extraction together with runtime graph wiring and API compatibility.
+- Next bounded slice: extract Tool component startup and catalogue access from API-bound callbacks. Keep durable Tool-event reads and trusted Force Quit/cancel actions separate; do not start the persistent Runtime Owner until the remaining host callbacks are API-independent.
+
+
+### Tool component startup and component-catalogue callback extraction
+
+- The canonical runtime graph now supplies its own `IntegrationComponentCatalog.build` method to `ToolboxApplicationRuntime`. The API no longer supplies a component-catalogue callback when constructing the graph.
+- Removed the API-provided Tool startup callback from graph construction. `ToolboxApplicationRuntime` now uses its own `start_plugin_components` implementation as the Auto-start activation function, rather than routing back through the API facade.
+- The API compatibility/runtime accessor keeps callback wiring only for its lightweight fallback runtime (used by partial API fixtures); when the canonical graph exists it binds directly to the graph catalogue and runtime's own startup method.
+- This is a narrow ownership correction: the actual dependency startup sequence, Integration instance selection, Service dependency leases, connection startup/rollback and package runtime activation remain in `ToolboxApplicationRuntime`; no lifecycle semantics were rewritten.
+- Added graph tests asserting the catalogue builder is bound to the graph-owned catalogue and no API startup callback is passed.
+- **User validation pending.** Suggested command:
+  ```bash
+  .venv/bin/python -m pytest \
+    tests/test_toolbox_runtime_graph.py \
+    tests/test_toolbox_application_runtime.py \
+    tests/test_toolbox_application_context.py \
+    tests/test_toolbox_tool_operation_state.py \
+    tests/test_integration_process_runtime.py \
+    tests/test_managed_component_runtime.py \
+    tests/test_managed_service_host_factory.py \
+    tests/test_integration_process_state.py \
+    tests/test_api_server.py
+  ```
+
+
+#### Tool startup/catalogue ownership validation
+
+- User ran the full focused graph/runtime/context/API suite after removing API startup and catalogue callbacks from canonical graph construction. Result: **330 passed in 255.88s (4:15)** (Linux, Python 3.14.4, pytest 9.2.0).
+- This validates graph-owned catalogue construction and Auto-start activation wiring together with the existing Tool lifecycle, Integration process, Managed Service and API regression coverage.
+- Next remaining API-bound Force Shutdown dependencies: durable Tool-event reads and trusted Force Quit/cancel actions. Extract these as explicit host services/capabilities without moving or weakening the active-operation registry, durable terminal-event verification, dependency shutdown barriers, or fail-closed behavior.
+
+
+### Trusted Tool operation control extracted from API facade
+
+- Added API-independent `ToolboxToolOperationControl` in `vramd/plugins/toolbox_tool_operation_control.py`.
+- The service owns durable Tool-event reads and the exact Force Quit authorization path:
+  - validates the 32-character operation ID and conversation scope;
+  - confirms the persisted event is still running;
+  - compares persisted plugin/component/action/request/tool-call identity with the active registry entry;
+  - requires the exact operation-scoped `force_quit` callable;
+  - reserves the pending Force Quit marker under the shared operation lock;
+  - invokes the exact process handle and clears the marker on failure;
+  - exposes the existing one-shot pending-marker consumption behavior.
+- The API now constructs the service over the canonical `ToolboxToolOperationState` and delegates its compatibility methods. The conversation database is supplied through a late-bound provider because the manager/database can be replaced during API lifetime in tests and embedding configurations; each read resolves the current canonical database.
+- `ToolboxRuntimeGraph` now accepts the control service as one application capability and binds its `force_quit_plugin_action` and `read_tool_event` methods directly into Force Shutdown. The graph no longer receives API-bound Force Quit or database-reader lambdas.
+- The Force Shutdown coordinator itself is unchanged: operation registry snapshots, lifecycle signals, shared-process safety checks, deadline, durable terminal-state verification, Integration dependency shutdown ordering and fail-closed behavior remain in `ToolboxApplicationRuntime`.
+- Added focused tests for durable identity matching, missing/non-running events, exact live process handles, pending-marker idempotency, failure cleanup, consumption, and late-bound database replacement.
+- **User validation pending.** Suggested command:
+  ```bash
+  .venv/bin/python -m pytest \
+    tests/test_toolbox_tool_operation_control.py \
+    tests/test_toolbox_tool_operation_state.py \
+    tests/test_toolbox_runtime_graph.py \
+    tests/test_toolbox_application_runtime.py \
+    tests/test_toolbox_application_context.py \
+    tests/test_integration_process_runtime.py \
+    tests/test_managed_component_runtime.py \
+    tests/test_managed_service_host_factory.py \
+    tests/test_integration_process_state.py \
+    tests/test_api_server.py
+  ```
+
+
+#### Trusted Tool operation control validation
+
+- User ran the complete focused operation-control/runtime-graph/application-runtime/context/Integration/Managed Service/API suite after the extraction. Result: **340 passed in 246.09s (4:06)** (Linux, Python 3.14.4, pytest 9.2.0).
+- This validates the extracted durable Tool-event reader and trusted Force Quit capability together with the existing Force Shutdown coordinator and API compatibility paths.
+- The API no longer supplies Force Quit or durable Tool-event reader callbacks to the runtime graph. The remaining Runtime Owner blockers are the other API-bound application-context callbacks and any host capabilities still required by Force Shutdown/Tool invocation. Audit these explicitly before implementing owner startup; do not construct a second API facade in the owner.
+
+
+#### Follow-up correction: preserve graph-owned Tool startup through API accessors
+
+- A post-validation audit found that although the canonical graph no longer received an API startup callback, `BetterVRamdAPI._get_toolbox_application_runtime()` unconditionally reassigned `runtime.start_tool_components` to an API lambda after its graph/fallback branch. That meant the graph-owned method was still replaced on access. The earlier extraction description overstated the effective runtime ownership.
+- Removed the unconditional reassignment. The API lambda remains only in the partial-construction fallback branch; a canonical graph retains the runtime's own bound `start_plugin_components` method.
+- Extended the API runtime-graph identity test to call the accessor and assert `start_tool_components.__self__` is the canonical `ToolboxApplicationRuntime`.
+- The previously reported **340 passed in 246.09s** validates the Tool operation control extraction, but predates this follow-up correction. **Validation of this correction is pending.**
+
+
+#### API runtime ownership correction validation follow-up
+
+- User ran the 340-test focused suite after preserving the graph-owned `start_tool_components` method. Result: **339 passed, 1 failed in 258.41s**.
+- The sole failure was the pre-extraction Auto-start API test monkeypatching `api.start_plugin_components` and expecting the canonical application runtime to call back into that API facade. With the ownership correction, Auto-start correctly invokes the runtime-owned `start_plugin_components` implementation, so the old monkeypatch no longer intercepts it. The failure exposed a stale test seam, not a production startup regression.
+- Updated the test to replace the narrow `ToolboxApplicationRuntime.start_tool_components` capability directly. Added `stop_all` to the fake runtime to keep fixture teardown clean.
+- This preserves the intended boundary: API methods are compatibility adapters; application lifecycle orchestration calls its own owned capability. **Focused validation of the updated test is pending.**
+- Test-only commit: `a16ec28f40e18adb3be451df08b83ce3b088d906`.
+
+
+#### Auto-start test seam correction, second attempt
+
+- User reran the single Auto-start test after the first fixture adjustment; it still failed because `_get_toolbox_application_runtime()` intentionally refreshes `start_tool_components` from the canonical runtime's `start_plugin_components` method on every access. Patching the former was therefore overwritten by the next API call.
+- Corrected the test to patch the canonical runtime instance's `start_plugin_components` implementation, which is the owned method the accessor uses to refresh the Auto-start capability.
+- This remains a test-only injection seam. Production startup continues through the canonical graph-owned implementation.
+- Test commit: `bd4e5190f07d78acb0303d7223bd560e48980ea7`.
+- **Single-test validation pending.** Do not treat the previous attempt as validated.
+
+
+#### Canonical Tool startup ownership correction validated
+
+- User reran the complete focused suite after correcting the Auto-start test seam to patch the canonical runtime's `start_plugin_components` method. Result: **340 passed in 271.96s (4:31)** (Linux, Python 3.14.4, pytest 9.2.0).
+- This validates the graph-owned Tool startup path, Auto-start eligibility/failure isolation, Tool operation control/state, runtime graph/application runtime/context, Integration and Managed Service runtimes, and API compatibility coverage.
+- The previous intermediate test-only attempts are superseded. The canonical graph retains its own startup implementation; API compatibility adapters do not replace it.
+
+
+#### Toolbox policy callback extraction
+
+- Moved the default chat-authorization, Tool dependency-review, and declared-runtime readiness callbacks into `ToolboxApplicationContext`.
+- The context now binds to the canonical runtime graph after graph construction. Its policy services use context-owned methods by default, rather than closures into `BetterVRamdAPI`.
+- API compatibility methods `_tool_runtime_ready` and `_tool_dependency_review` now delegate to the context; API construction no longer injects API-bound callbacks into the context.
+- Added focused tests for authorization, declared runtime readiness, dependency review delegation, and fail-closed behavior before a runtime graph is bound.
+- Existing explicit callback injection remains available for isolated tests/embedding compatibility.
+- Commits: context/API extraction `68e8c0ccd3d3d5d5502953826bfba514b579dc82`, API adapter `f1e861dc8d19ad7ee4b98c0de12c579ca8be45d7`, tests `b1b7693b4fe1281f0f06a771d9ecd403b8361a27`.
+- **Validation pending.** This slice must pass the focused context/runtime graph/application runtime/API suite before further Runtime Owner work.
+
+
+#### Runtime graph callback and Tool operation control ownership extraction
+
+- Removed the remaining ordinary runtime graph callbacks that closed over `BetterVRamdAPI`. The graph now receives bound capabilities from `ToolboxApplicationContext` for:
+  - Managed Service dependency start/stop;
+  - installed-package discovery and manifest resolution;
+  - Tool Auto-start preference/configuration and availability review;
+  - Tool Integration instance selection;
+  - Integration connection stop and package component stop.
+- These callbacks resolve through the context's canonical stores or the already-constructed graph. They fail closed when a required runtime graph capability is not yet bound.
+- `ToolboxApplicationContext` now also constructs and owns `ToolboxToolOperationControl` alongside `ToolboxToolOperationState`. The host supplies only a narrow conversation-database provider; the control object and operation state are shared with the runtime graph. API compatibility fields alias these exact context-owned objects.
+- This removes the API-owned control-service construction and its Force Quit/event callback forwarding. Durable conversation database access remains an explicit host capability, not a dependency on an HTTP server.
+- Commits: context callbacks `63abebfaba347736bd04f17b207d2b7e5854e9c4`; API callback adapters `8c180f5f3a5aecbbd8fcc28aec7316159eb66998`; callback tests `d23940b857e55278c5d2cb70e5cc62bfd4ae9c53`; control ownership `acf1f10f08f6bae07765418c955dc4d970927fe4`; API adapter `57d3ad516e8f2db10fe4c1511df65751475b4fc0`; context test `1979c5bc957a096af29f734b6624c263e326dfb7`; obsolete import cleanup `be65f6f4e1a5d3621a1bc63c8516df4fa9506984`.
+- **Validation pending.** The previous context-policy extraction and this callback/control extraction have not yet been locally validated by the user. Run the focused suite covering context, operation control/state, runtime graph/application runtime, Integration/Managed Service runtimes, and API server before treating this boundary as complete.
+
+
+#### Integration instance configuration resolution extraction
+
+- Moved installed Integration component resolution for instance/configuration management into `ToolboxApplicationContext`.
+- The context now validates the installed manifest declaration, integration type, single/multiple instance cardinality, catalog membership, enabled state, dependency readiness policy, and catalog/manifest type agreement.
+- `BetterVRamdAPI._integration_instance_component()` is now a compatibility adapter to the context. HTTP status/error translation and response serialization remain in the API layer.
+- Added focused tests for successful multiple-cardinality resolution and fail-closed behavior when the runtime catalog is unavailable.
+- Preserved the API module's dynamic package-discovery injection seam so tests and embedding hosts that replace discovery after API construction continue to affect the context's resolver.
+- Commits: context extraction `92546f4702f5b1b1c4758610d69d50f06a70067c`; API adapter `79469a1cc91414dda687ee1dedb9419160e81831`; tests `dba22249df9919ac0370b5fc18d2a8291fb79983`; discovery seam compatibility `59df4128fe990d2a053eeefd16df3b91a4d65775`.
+- **Validation pending.** This is part of the unvalidated callback/control extraction checkpoint above; validate together rather than spending multiple full API-suite runs.
+
+
+#### Preserve canonical graph capabilities in API compatibility accessor
+
+- A follow-up audit found `_get_toolbox_application_runtime()` was reassigning several API-bound callbacks on every access, even when the canonical runtime graph existed. This would silently undo the callback extraction performed above.
+- Moved those API callbacks into the partial-construction fallback branch only. With a canonical graph, the accessor now preserves context-owned availability/configuration/discovery, Force Quit/event control, Integration stop, and package-stop capabilities.
+- The graph-owned catalog/startup bindings remain synchronized, and shared Tool-operation state aliases remain intact.
+- Commit: `fc929c716b62b3bfc87bd221a039d54e2c8058b8`.
+- **Validation pending.** Include this correction in the next focused run.
+
+
+- Added `test_toolbox_runtime_accessor_preserves_application_context_capabilities` to assert that a canonical runtime accessor call does not replace the context/control-owned callbacks. Test commit: `a9b6d0d62bf7e59cd44dd55f7d91c2e0dc005ba4`.
+
+
+- Tightened the conversation-database provider injection: the API passes the manager as a captured default argument, not the API instance, so the context-owned Tool operation control does not retain an API-host closure. The API test asserts the provider has no closure and resolves the exact manager database. Commits: `776e9d8233d0c0947c1896575b2eae7830dafcad`, `1c865c8dbbd5000dce08f11e41bf390adb517b44`.
+
+
+#### Follow-up: repair six regressions from the extended context/runtime run
+
+- User's extended focused run reported **340 passed, 6 failed in 2485.85s (41:25)**. The failures were traced to three implementation issues, plus one unresolved Service-release regression:
+  1. Auto-start's context-bound config and availability callbacks continued reading the context's original stores when an embedding/API adapter deliberately replaced the public compatibility attributes. `_get_toolbox_application_runtime()` now synchronizes those replaceable aliases into the canonical context before invoking the runtime.
+  2. `_tool_dependency_review()` returned a generic unavailable result for legacy partial API objects created with `__new__`. It now delegates those cases to the same `ToolboxApplicationRuntime.tool_dependency_review()` algorithm using the fixture's catalog/config store. The runtime's early unavailable/missing results now explicitly include `activation_ready=False`.
+  3. `_get_toolbox_application_runtime()` still unconditionally replaced Force Quit, durable Tool-event read, Integration stop, and package-stop capabilities with API-bound lambdas after selecting the canonical graph. Those assignments are removed; the graph's context/control-bound methods remain intact. The API lambdas remain confined to the partial-construction fallback branch.
+  4. The Integration-mutation test still reports two Service dependency release callbacks for one directly started Integration process. An attempted change to `ToolboxApplicationRuntime.stop_plugin_components()` was found unrelated to this test path and has been reverted to preserve explicit component lease cleanup. The duplicate callback's actual source remains under investigation; do not treat it as fixed.
+- Commits:
+  - Initial runtime correction (activation readiness only after the lease-loop revert): `d8eae56b7ce95d8c3cfad77f63d1629d14829937`.
+  - API compatibility/capability corrections: `4197c1fef2a4663d8b6197dc4af61389d9e82e64`.
+  - Reverted unrelated component lease change: `d8eae56b7ce95d8c3cfad77f63d1629d14829937`.
+- User reran the five corrected regressions: **5 passed in 7.19s**.
+- Follow-up on the duplicate Service-release callback: `IntegrationProcessRuntime.start()` now creates one per-process `release_dependencies_once()` closure and shares it between `ManagedIntegrationProcessHost` shutdown and the outer startup-failure cleanup. This ensures a process lifecycle can release its dependency lease only once even if both cleanup layers run. Commit: `b8c6b4442f7b5e3297b530d937c6c52d234398a`.
+- User validated the idempotent dependency-release guard with `tests/test_api_server.py::test_api_launches_integration_after_service_and_injects_provider_endpoint`: **1 passed in 1.29s**.
+- The isolated regression checkpoint is green. The preceding broad run had six failures; five were corrected and rerun successfully (5 passed), and the sixth is now independently green. The full 346-test run has not yet been rerun after these corrections.
+- Next: continue extracting the remaining API-bound Toolbox application capabilities into the API-independent context, keeping each seam covered by focused tests before another expensive full API suite.
+  ```bash
+  .venv/bin/python -m pytest \
+    tests/test_api_server.py::test_application_startup_autostarts_each_eligible_tool_and_continues_after_failure \
+    tests/test_api_server.py::test_tool_dependency_review_reports_blocked_service_chain \
+    tests/test_api_server.py::test_tool_dependency_review_reports_missing_and_cyclic_components \
+    tests/test_api_server.py::test_tool_dependency_review_requires_a_resolved_integration_instance \
+    tests/test_api_server.py::test_toolbox_runtime_accessor_preserves_application_context_capabilities
+  ```
+- Keep `test_api_launches_integration_after_service_and_injects_provider_endpoint` isolated for the unresolved duplicate-release investigation. Once the five corrected regressions pass, run the broader focused context/runtime/control/API suite once. Do not start another broad test run before these checks are verified.
+
+
+### API-independent Toolbox application composition root
+
+- Added `vramd/plugins/toolbox_application.py` with `ToolboxApplication` and `create_toolbox_application()`. This is now the owner-neutral composition root for the canonical Toolbox application: it creates one `ToolboxApplicationContext`, constructs the runtime graph from that context's canonical stores and bound capabilities, binds the graph back to the context, and returns both as one application object.
+- Composition does not start package, Integration or Managed Service child processes. External host capabilities are explicit inputs: the durable conversation-database provider and package-discovery adapter. Python executable, application package and runtime roots can also be supplied by a host; current API defaults preserve the previous launch environment.
+- `BetterVRamdAPI` now consumes the application object and keeps compatibility attributes as aliases to its context and graph. The API no longer independently constructs either the context or runtime graph. This gives a future Runtime Owner a direct construction path without creating or importing an HTTP API facade.
+- Added a composition-root test covering shared object identity, graph binding, host capability injection and runtime environment inputs. Extended the API accessor test to assert the application/context/graph identity chain.
+- Commits: composition root `e28c3bd12afd654264182b49248a5bbc1006ff10`; composition test `00d7f21a7aa6e5b09e38e3ff05c6507fbd2b2d8d`; API adapter `742c792035ab9a815658ce4a445571e3a08dc157`; API identity assertion `775ad57406082538c886ac119fd0af189c2527d3`.
+- **Validation pending.** Start with the focused composition and ownership tests, then run the wider context/runtime/API suite once after the new root is verified:
+  ```bash
+  .venv/bin/python -m pytest \
+    tests/test_toolbox_application.py \
+    tests/test_toolbox_application_context.py \
+    tests/test_toolbox_runtime_graph.py \
+    tests/test_toolbox_tool_operation_control.py \
+    tests/test_toolbox_tool_operation_state.py \
+    tests/test_toolbox_application_runtime.py \
+    tests/test_integration_process_runtime.py \
+    tests/test_managed_component_runtime.py \
+    tests/test_managed_service_host_factory.py \
+    tests/test_integration_process_state.py \
+    tests/test_api_server.py::test_toolbox_runtime_accessor_preserves_application_context_capabilities \
+    tests/test_api_server.py::test_api_launches_integration_after_service_and_injects_provider_endpoint
+  ```
+- This is a composition boundary, not the Runtime Owner itself. Owner identity/liveness, persistent process lifecycle, authenticated IPC server/client, API attachment, CLI attachment and Windows named-pipe transport remain outstanding.
+
+
+#### Composition-root test fixture correction
+
+- User's first post-pull run of the focused composition/API suite reported **58 passed, 1 failed in 3.98s**. The sole failure was in the new composition test fixture: its fake context assigned ordinary instance lambdas to `resolve_installed_plugin_manifest` and `discover_installed_plugins`, while the assertions correctly require the graph to receive bound context methods (matching the real `ToolboxApplicationContext`).
+- Corrected the fake context to define those two capabilities as class methods. No production code change was needed; the application composition already passes the real context's bound methods.
+- Test correction commit: `300e5e22c0d0c7ba9aa021e3a9eb039625221d89`.
+- **Validation of the corrected test is pending.** Rerun the same focused composition/context/runtime/API suite before proceeding to Runtime Owner startup work.
+
+
+### Persistent Runtime Owner lifecycle and authenticated request host
+
+- Added `vramd/plugins/runtime_owner.py` with `RuntimeOwner` and `RuntimeOwnerClient`.
+- Startup order is fail-closed and serialized: acquire the per-installation kernel singleton lock; create or validate the persistent 256-bit capability; remove only a validated same-user private stale Unix socket; construct the application exactly once; bind the private endpoint; atomically publish the PID/start-identity/endpoint record.
+- The owner retains the kernel lock and canonical application for its serving lifetime. Its initial protocol surface is deliberately narrow: authenticated `owner.ping`, explicit `owner.shutdown`, and an injected operation dispatcher for later API/CLI service operations. The client sends one versioned request per authenticated connection and verifies the response request ID.
+- Capability material is reused across owner restarts and never overwritten. The owner identity is replaced after each successful startup. The identity record remains as stale diagnostic state after shutdown; the kernel lock and authenticated endpoint, not record existence, represent current ownership.
+- Shutdown requires an explicit host callback to stop all owned child processes. If that callback fails, the owner returns a structured `shutdown_failed` response and keeps both its endpoint and singleton lock, allowing retry while preventing a second owner from starting against uncertain children. A successful shutdown then closes the endpoint and releases the lock.
+- Added safe stale-socket cleanup to `runtime_owner_transport.py`. It only removes a same-user private socket after the caller has acquired the singleton lock; ordinary files, symlinks, foreign-owned sockets and non-private sockets are rejected.
+- Listener polling distinguishes idle accept timeouts from failed connections so an idle owner does not emit periodic warning logs.
+- Commits: stale endpoint cleanup `79a343bd5bc0c116a628ede31e541e9b09efc87a`; owner lifecycle `5c26cb351583d4a9cfd11ab484601d20d03cb7ab`; lifecycle tests `cee980e296ccc5e4eb4aefdf2974dc5b61f1919a`; idle timeout handling `8a707dc921eab87d6e23764cd1a01000214a6792` and `1139113b94f3c150976dc68604cc0e07f0e1e005`; required/fail-closed shutdown `594cdd248e73c81bdabfbf141a77a093b683b372`; test hardening `5b3a0ae919ead57b59fb759c1d87e33ccaf2c351` and `865de7bff7cea6b4017f34dfa9079e2de8c2ced1`; uncertain-shutdown regression test `b81e171fdd30180080e265e36242038c11e70186`.
+- **Validation pending.** Run:
+  ```bash
+  .venv/bin/python -m pytest \\
+    tests/test_runtime_owner.py \\
+    tests/test_runtime_owner_transport.py \\
+    tests/test_runtime_owner_lock.py \\
+    tests/test_runtime_owner_identity.py \\
+    tests/test_runtime_owner_protocol.py
+  ```
+- This is the in-process owner lifecycle/IPC host, not yet a detached daemon launcher or API/CLI attachment. The dispatcher is intentionally injectable and does not yet expose runtime graph operations. Windows named-pipe transport and a platform-specific detached process bootstrap remain outstanding. The host that instantiates a real Toolbox application must supply a strict shutdown callback that stops package runtimes, Integration processes and Managed Services without weakening active Tool-operation/Force Shutdown guarantees.
+
+
+### Runtime Owner lifecycle host validation
+
+- User validation on Python 3.14.4 / pytest 9.2.0: `.venv/bin/python -m pytest tests/test_runtime_owner.py tests/test_runtime_owner_transport.py tests/test_runtime_owner_lock.py tests/test_runtime_owner_identity.py tests/test_runtime_owner_protocol.py` completed with **40 passed in 0.59s**.
+- This confirms the current POSIX owner startup, authenticated client/server exchange, singleton lock behavior, stale endpoint recovery, and retryable fail-closed shutdown when the child-cleanup callback reports uncertainty.
+- Next boundary: add a canonical Toolbox runtime-graph shutdown operation with explicit child cleanup verification. It must reject shutdown while Tool operations are active, stop package runtimes, then Integration processes, and only then stop Managed Services. Any uncertain child must propagate an error to Runtime Owner so it retains the singleton lock and endpoint.
+
+
+### Canonical Toolbox shutdown callback
+
+- Added `ToolboxRuntimeGraph.shutdown()` and `ToolboxApplication.shutdown()` as the strict child-process cleanup operation that a Runtime Owner host can supply as its required shutdown callback.
+- Shutdown first checks the shared Tool-operation registry and Force Shutdown barriers under the shared operation lock. It refuses to begin child cleanup while either is active.
+- Dependency-safe stop order is:
+  1. Stop package Plugin Runtime hosts, then verify no plugin process remains active.
+  2. Stop Integration connections and Integration process hosts. Any connection/process cleanup error or remaining process registry entry blocks the next phase.
+  3. Stop Managed Services only after Integration cleanup has completed safely.
+- Errors propagate to Runtime Owner. Its already-implemented shutdown failure path retains the authenticated endpoint and singleton lock, allowing a retry without starting a competing owner.
+- Added graph tests for stop ordering, active Tool operation rejection, Force Shutdown barrier rejection, and preventing Managed Service stop after Integration cleanup failure.
+- Commits: graph shutdown `f7babb22c838a66ebf232b75c6015b7db63470c2`; application adapter `91e8299dd7ef27aec1f973a3050db68fb794fec3`; tests `99984c12a83f2ca7193fbeb5d54879021f930e88`; locked process-registry inspection `7a5758d7cee9a60b10089e65b7cfda2fd2ec3cc4`.
+- **Validation pending.** Suggested bounded run:
+  ```bash
+  .venv/bin/python -m pytest \\
+    tests/test_toolbox_runtime_graph.py \\
+    tests/test_toolbox_application.py \\
+    tests/test_runtime_owner.py \\
+    tests/test_runtime_owner_transport.py \\
+    tests/test_runtime_owner_lock.py \\
+    tests/test_runtime_owner_identity.py \\
+    tests/test_runtime_owner_protocol.py
+  ```
+- This provides the strict application shutdown callback contract. It does not yet start a detached owner or attach API/CLI clients.
+
+
+- Initial shutdown checkpoint result: **45 passed, 2 failed**. Both failures came from the shutdown test helper constructing `process_state` without the lock that the real `IntegrationProcessState` provides. Updated the helper to include a real `threading.RLock`; production lock-protected registry inspection remains unchanged. Test-fixture correction commit: `a1544b90cab22b05a2962a77207bb6181239c1a2`. Rerun pending.
+
+
+### Concrete Runtime Owner bootstrap for canonical Toolbox
+
+- Added `vramd/plugins/toolbox_runtime_owner.py` with `create_toolbox_runtime_owner()`. This binds the generic authenticated `RuntimeOwner` lifecycle to `create_toolbox_application()` directly, without importing or constructing `BetterVRAMdAPI`.
+- The owner state path defaults to `default_installation_manager_state_path()`, matching the canonical `InstallationManagerStateStore` path used by `ToolboxApplicationContext`. An explicit state path remains injectable for isolated installations/tests.
+- The owner constructs the Toolbox application only inside RuntimeOwner's post-lock `application_factory`. Its shutdown callback invokes `ToolboxApplication.shutdown()`, preserving the strict child-process cleanup and retryable fail-closed behavior.
+- Added a thread-safe lazy conversation-database provider so the owner creates and shares one durable `ConversationDatabase` instance for Tool-operation control. Discovery and database capabilities remain injectable for embedding/tests.
+- Added tests for post-lock application construction, application shutdown delegation, canonical default state-path selection, and one-instance lazy database creation.
+- Commits: bootstrap `3b953bee0dd088018a4479c370d662709d938efe`; tests `9ef1fb423380785064449f3604b47d8e43c6eaac`; test path assertion correction `e6ccaa9edf7463639357bf6889edf6d8fd38d410`.
+- **Validation pending.** Suggested run:
+  ```bash
+  .venv/bin/python -m pytest \\
+    tests/test_toolbox_runtime_owner.py \\
+    tests/test_toolbox_application.py \\
+    tests/test_toolbox_application_context.py \\
+    tests/test_toolbox_runtime_graph.py \\
+    tests/test_runtime_owner.py \\
+    tests/test_runtime_owner_transport.py \\
+    tests/test_runtime_owner_lock.py \\
+    tests/test_runtime_owner_identity.py \\
+    tests/test_runtime_owner_protocol.py
+  ```
+- This is the concrete in-process Runtime Owner bootstrap. It does not yet provide a detached daemon command, API attachment, CLI attachment, or Windows named-pipe transport. No API or CLI code has been switched over yet.
+
+
+### Concrete Runtime Owner bootstrap validation
+
+- User validation on Python 3.14.4 / pytest 9.2.0: the focused owner/application/context/graph/transport/identity/lock/protocol suite completed with **57 passed in 0.77s**.
+- This confirms the concrete bootstrap imports the correct `VRAMdConfig`, creates the canonical Toolbox application behind the owner lock, and retains the generic POSIX owner lifecycle guarantees. The earlier collection failure was solely the incorrect `VRAMDConfig` symbol; corrected in commit `901ac8a6031d5c04543b1cb09df525128c995296`.
+- Remaining host lifecycle work: detached owner launch/reattachment, API attachment, CLI attachment and Windows named-pipe transport. The concrete owner currently accepts an injected dispatcher but exposes only the generic ping/shutdown operations by default.
+- Next bounded slice: implement and test a POSIX detached-owner process bootstrap with a bounded readiness handshake and safe stale-owner handling. It must not infer ownership from PID/socket/identity-file existence; the kernel singleton lock and authenticated ping remain authoritative. Keep API and CLI attachment as later separate slices.
+
+
+### POSIX detached Runtime Owner bootstrap
+
+- Added `vramd/plugins/runtime_owner_process.py` as the detached-process launcher and foreground child entry point.
+- `ensure_runtime_owner()` first attempts an authenticated `owner.ping`; only if that fails does it launch `python -m vramd.plugins.runtime_owner_process` with stdin/stdout/stderr detached, closed file descriptors and a new POSIX session.
+- Readiness is established only by a successful authenticated ping. The launcher never treats the subprocess handle, PID, identity record or socket existence as proof of ownership.
+- Concurrent startup is resolved by the existing kernel singleton lock. If the launched child exits, the launcher performs a final authenticated ping to detect a competing owner that won the race.
+- If startup exceeds its bounded timeout while the child remains alive but unconfirmed, the launcher deliberately leaves it untouched. Killing an uncertain owner process could interrupt startup or violate ownership safety; the caller receives an explicit timeout error and may retry attachment.
+- Non-POSIX detached startup fails closed until the named-pipe transport and platform-specific process lifecycle are implemented.
+- Added focused tests for attach-without-spawn, detached process arguments/stdio/session, readiness polling, startup-race handling, early child exit, timeout without termination, and timeout validation.
+- Commits: launcher `d44bb82819b9641763a409607c9613f070295492`; tests `c3b13553eeaabec3894f7e3e81b5462c200964dd`; fixture correction `83462a6d0441d754b564e6e180b0bf1c8985b688`; unused import cleanup `c7f538f2672d26e979b3f43ea72baa45030ba1f9`.
+- **Validation pending.** Run:
+  ```bash
+  .venv/bin/python -m pytest \
+    tests/test_runtime_owner_process.py \
+    tests/test_toolbox_runtime_owner.py \
+    tests/test_runtime_owner.py \
+    tests/test_runtime_owner_transport.py \
+    tests/test_runtime_owner_lock.py \
+    tests/test_runtime_owner_identity.py \
+    tests/test_runtime_owner_protocol.py
+  ```
+- This slice only provides detached owner startup and authenticated attachment readiness. It does not yet expose application operations to API/CLI clients, add an explicit owner-management CLI, or switch existing API/CLI runtime ownership.
+
+
+#### Bootstrap deadline correction
+
+- First focused user run: **48 passed, 1 failed**. The timeout test showed that after the sleep crossed the deadline, the next loop iteration polled the child once more before checking the deadline.
+- Corrected the readiness loop to check the authenticated ping and deadline before polling the child. Once the deadline has expired, the launcher returns the timeout without another child-process inspection or termination.
+- Fix commit: `8d2991293e5009f09a5292ec8bdd9a7c9717b043`.
+- **Validation pending:** rerun the focused Runtime Owner bootstrap suite above.
+
+
+#### Detached Runtime Owner bootstrap validation
+
+- User reran the focused bootstrap/owner/transport/lock/identity/protocol suite after the deadline correction: **49 passed in 1.26s** (Python 3.14.4, pytest 9.2.0).
+- The timeout regression is closed. POSIX detached startup and authenticated attachment primitives are validated; Windows named-pipe transport and API/CLI attachment remain outstanding.
+
+
+### Runtime Owner application operation dispatcher
+
+- Added an explicit allowlisted dispatcher to `ToolboxApplication`. It exposes the first owner-managed lifecycle operations:
+  - `toolbox.runtime.snapshot`
+  - `toolbox.runtime.auto-start`
+  - `toolbox.runtime.start`
+  - `toolbox.runtime.stop`
+  - `toolbox.runtime.force-shutdown`
+- Payload validation rejects unknown fields, missing/invalid package identifiers, duplicate or malformed Tool IDs, invalid conversation IDs, and malformed Integration selection records. No arbitrary attribute or method dispatch is permitted.
+- `create_toolbox_runtime_owner()` now wires the canonical application's dispatcher by default while retaining explicit dispatcher injection for tests/hosts.
+- Added application dispatcher tests and an authenticated Unix IPC round-trip through the concrete Toolbox Runtime Owner.
+- Commits: application dispatcher `c0d9e7ad2aec9d29ef378d6ec41098a1d2a1652b`; owner wiring `e1722831c2cb620bd1b51b05f436cd8bb7862639`; application tests `3b9253b8c13a5d60b9d1471aa56a2e04fa9e5fc6`; authenticated owner dispatch test `69ef55d3a9d2c6c272904c3097526e9b5960658b`.
+- **Validation pending.** Run:
+  ```bash
+  .venv/bin/python -m pytest \
+    tests/test_toolbox_application.py \
+    tests/test_toolbox_runtime_owner.py \
+    tests/test_runtime_owner_process.py \
+    tests/test_runtime_owner.py \
+    tests/test_runtime_owner_transport.py \
+    tests/test_runtime_owner_lock.py \
+    tests/test_runtime_owner_identity.py \
+    tests/test_runtime_owner_protocol.py
+  ```
+- This is an owner-side RPC boundary only. The WebUI API does not yet attach to the owner; existing API construction still creates a local Toolbox application. CLI attachment and the broader Toolbox store/configuration RPC surface are also outstanding.
+
+
+### Runtime Owner dispatcher validation and typed client adapter
+
+- User validation: `.venv/bin/python -m pytest tests/test_toolbox_application.py tests/test_toolbox_runtime_owner.py tests/test_runtime_owner_process.py tests/test_runtime_owner.py tests/test_runtime_owner_transport.py tests/test_runtime_owner_lock.py tests/test_runtime_owner_identity.py tests/test_runtime_owner_protocol.py` → **53 passed in 1.86s** (Python 3.14.4, pytest 9.2.0).
+- Added `ToolboxRuntimeOwnerClient` as the application-level typed adapter over the authenticated generic `RuntimeOwnerClient`. It maps runtime snapshot, Auto-start, component start/stop, and Force Shutdown to the allowlisted RPC operations. Optional start fields are omitted when not supplied; Integration selections are copied into JSON-safe dictionaries. The adapter rejects malformed snapshot results rather than silently accepting them.
+- Added focused tests for every operation mapping, optional payload handling, and invalid snapshot responses.
+- Commits: user-validated dispatcher checkpoint `e743707df60d052045343b3672b0d1e364577c5a`; typed client `c50f4c43c35dd16eca6f636fec15d9fa1b75e668`; typed client tests `01932729ceb7cc8ac9e2e1e21eb50114b267670c`.
+- **Validation pending** for the new typed client:
+  ```bash
+  .venv/bin/python -m pytest \
+    tests/test_toolbox_runtime_owner_client.py \
+    tests/test_toolbox_application.py \
+    tests/test_toolbox_runtime_owner.py \
+    tests/test_runtime_owner_process.py \
+    tests/test_runtime_owner.py \
+    tests/test_runtime_owner_transport.py \
+    tests/test_runtime_owner_lock.py \
+    tests/test_runtime_owner_identity.py \
+    tests/test_runtime_owner_protocol.py
+  ```
+- API attachment is still not implemented. `BetterVRAMdAPI.__init__` currently calls `create_toolbox_application()` directly, creating its own process graph. The next architectural slice is to introduce an owner-backed runtime facade and then move API startup to authenticated owner attachment. Do not merely add a second owner alongside this local graph; the API must stop constructing the local runtime graph before the one-owner invariant is met.
+
+
+### Runtime Owner client validation and host attachment facade
+
+- User validation on Python 3.14.4 / pytest 9.2.0: the typed-client/application/owner/process/transport/lock/identity/protocol suite completed with **56 passed in 2.50s**.
+- Added `ToolboxRuntimeOwnerFacade` as the host-facing attachment seam. API and CLI code can depend on its stable runtime methods rather than raw RPC operation strings or a locally constructed runtime graph.
+- `ToolboxRuntimeOwnerFacade.connect()` first calls the detached-owner readiness helper, which requires an authenticated ping, and only then constructs the typed client. A readiness failure prevents client construction. The facade exposes ping, runtime snapshot, Auto-start, component start/stop and Force Shutdown.
+- Added focused tests for operation delegation, the compatibility snapshot method name, connection ordering, and fail-closed behavior when owner readiness fails.
+- Commits: facade `b2fe39bb3b468229c5a807c780192bb3cc2b710a`; tests `b6648c32218c98eb8e7be5d01b1ccac68774e5c8`.
+- **Facade validation pending.** Run:
+  ```bash
+  .venv/bin/python -m pytest \
+    tests/test_toolbox_runtime_owner_facade.py \
+    tests/test_toolbox_runtime_owner_client.py \
+    tests/test_toolbox_application.py \
+    tests/test_toolbox_runtime_owner.py \
+    tests/test_runtime_owner_process.py \
+    tests/test_runtime_owner.py \
+    tests/test_runtime_owner_transport.py \
+    tests/test_runtime_owner_lock.py \
+    tests/test_runtime_owner_identity.py \
+    tests/test_runtime_owner_protocol.py
+  ```
+- This is the owner attachment seam, not API attachment. The API still constructs a local Toolbox application and directly uses several canonical stores, Integration/Managed Service runtimes, process registries, and Tool-operation state. Switching only its lifecycle calls to this facade would leave a split-brain owner and is explicitly not acceptable. The next step is to define and test the remaining owner RPC capabilities needed by API endpoints, then replace API graph construction with one authenticated owner attachment. CLI attachment follows the same facade once its package-management operations are covered.
+
+
+### API attachment dependency audit
+
+- A source audit of `BetterVRAMdAPI` confirms that the lifecycle facade is necessary but not sufficient for safe API attachment. The API still directly accesses canonical package discovery/registry, Installation Manager recovery and mutation state, PluginConfigStore, IntegrationConfigStore, Tool availability and summary preferences, ActionAuthorizationService, Integration connections/process runtime, Managed Component Runtime and PluginRuntimeService.
+- Most importantly, Tool execution is not a simple start/stop RPC. The API directly invokes `PluginRuntimeService.invoke_action()`, registers activity callbacks, and coordinates cancellation/Force Quit against both Plugin Runtime and Integration connections. Integration invocation also resolves effective configuration, acquires an Integration instance lease, and starts/stops Managed Service dependency leases.
+- The API also owns the HTTP-facing durable event relay and chat/approval continuation state. A remote Tool execution contract must preserve operation IDs, durable Tool events, cancellation, Force Quit, Service leases, and the existing completion/uncertainty guarantees.
+- The current Runtime Owner server handles one request synchronously in its serving loop. Before moving long-running Tool invocation behind it, request concurrency and shutdown coordination must be designed so a running action cannot block cancellation, status, or another client request.
+- Therefore the new facade is deliberately only a host-facing seam for the already-supported lifecycle RPCs. Do not switch `BetterVRAMdAPI` to it yet, and do not retain a local runtime graph as a fallback after partial attachment. The API attachment slice must follow an explicit owner RPC coverage matrix for all runtime operations it uses, especially long-running Tool execution and cancellation.
+
+
+### Runtime Owner concurrent request dispatch
+
+- User validation for the owner facade checkpoint: **59 passed in 1.91s** across facade/client/application/owner/process/transport/lock/identity/protocol tests.
+- Reworked the persistent owner's serving loop to accept authenticated connections and dispatch them through a bounded 16-worker executor. A long-running Tool operation no longer monopolizes the single accept/dispatch loop, so another client can issue cancellation or status requests concurrently.
+- Request admission is guarded by a condition. Shutdown enters a draining state, rejects new non-ping operations, waits for all already-admitted dispatches to finish, then invokes the existing strict application shutdown callback. The executor is drained before the owner releases its endpoint and singleton lock.
+- Added a regression test that blocks a Tool invocation while independently issuing owner ping and Tool cancellation, verifying that cancellation is handled and the original operation can finish.
+- Commits: concurrent owner dispatch `c46b372b69f9f8ce81f9c52d68ff72795e310a0b`; concurrency regression test `a51604aee4326b4f92dd7ec91dc158a2231078fd`.
+- **Validation pending.** Run:
+  ```bash
+  .venv/bin/python -m pytest \
+    tests/test_runtime_owner.py \
+    tests/test_toolbox_runtime_owner_facade.py \
+    tests/test_toolbox_runtime_owner_client.py \
+    tests/test_toolbox_application.py \
+    tests/test_toolbox_runtime_owner.py \
+    tests/test_runtime_owner_process.py \
+    tests/test_runtime_owner_transport.py \
+    tests/test_runtime_owner_lock.py \
+    tests/test_runtime_owner_identity.py \
+    tests/test_runtime_owner_protocol.py
+  ```
+- The dispatcher now supports concurrent calls, but the concrete API/CLI RPC operation allowlists and their cross-process semantics remain to be implemented. Do not attach API yet; first define operation contracts for Tool invoke/cancel/Force Quit, Integration lifecycle and leases, durable event delivery, and package mutation/recovery.
+
+
+#### Shutdown retry correction
+
+- User validation of the first concurrent-dispatch implementation: **59 passed, 1 failed in 3.50s**. The failure exposed that a failed shutdown left the owner permanently marked as already shutting down, preventing an explicit retry.
+- Corrected the state machine: a failed shutdown attempt clears only the in-progress marker. The owner remains in draining mode, so ordinary operations stay blocked while ping remains available; a later explicit shutdown request can retry cleanup. Concurrent duplicate shutdown attempts remain rejected.
+- Extended the regression test to verify ordinary operations remain blocked after uncertain cleanup and that a subsequent shutdown retry succeeds.
+- Commits: `1406bf5687f9e0b1de5033333c33d047c841fc69`, `50020543e144b9984c63b309ae258c6a5caaddd8`, `be35eecfb117bf3e9ad6c26f3b9b350c5ddacc4a`.
+- **Validation pending.** Rerun the same Runtime Owner focused suite from the preceding section.
+
+
+### Runtime Owner concurrent-dispatch and shutdown-retry validation
+
+- User validation on Python 3.14.4 / pytest 9.2.0: the focused Runtime Owner suite completed with **60 passed in 4.04s**. This includes the concurrent request/cancellation regression and the shutdown retry regression.
+- The shutdown retry fix is now validated: after uncertain child cleanup, the owner retains its lock and endpoint, keeps ordinary operations blocked while remaining pingable, and accepts a later explicit shutdown retry. Successful retry then permits normal owner teardown.
+- No API or CLI attachment is implied by this result. The API still constructs a local Toolbox application, and the owner RPC surface remains limited to lifecycle operations.
+- Next bounded slice: define and test the owner-side Tool execution RPC contract, starting with the existing PluginRuntimeService invocation API and shared ToolOperationControl lifecycle. Preserve operation IDs, callbacks/durable events, cancellation, Force Quit, and Integration/Managed Service leases. Do not route API requests through the owner until the required API capability matrix is covered.
+
+### Owner RPC coverage matrix before API attachment
+
+The current owner dispatcher is intentionally insufficient for API attachment. The following capabilities must be owned and callable through the authenticated owner before BetterVRamdAPI can stop constructing a local graph. This matrix is a sequencing guard, not permission to expose raw store methods indiscriminately.
+
+| Capability area | Required owner-side behavior | Safety/consistency requirement |
+| --- | --- | --- |
+| Package/runtime discovery | Installed package inventory, validated manifest/component resolution, runtime snapshot | Read from the owner's canonical registry/root; no client-supplied filesystem paths |
+| Tool policy | Availability review and updates, chat authorization/approval, summary preferences, Tool settings | Preserve installation identity and existing authorization checks; secrets never cross IPC |
+| Integration configuration | Instance CRUD, effective config, chat selection overrides, credential resolution | Credential bytes stay owner-side; preserve leases and config fingerprinting |
+| Tool execution | Authorized action invocation, operation registration, durable event transitions, result delivery | Operation IDs and Tool-call identity remain exact; no bypass of authorization or durable event ordering |
+| Tool cancellation/control | Cancel, operation-specific Force Quit, status/event reads | Validate conversation + durable event against exact live process handle; preserve uncertain-child fail-closed behavior |
+| Integration runtime | Start/stop/restart, connection status, tool invocation, cancellation | Keep process registry, mutation barrier, config leases and Managed Service leases owner-side |
+| Managed Services | Dependency start/stop/lease and status | Preserve committed provider graph and consumer leases; no API-side shadow runtime |
+| Package management | Install/update/uninstall, recovery, cleanup reconciliation, mutation reservation | Owner serializes package mutations and follows reservation/Installation Manager lock order |
+| Durable chat/tool events | Read and publish Tool event/activity transitions required by API streaming | Canonical database remains owner-owned; event delivery must not lose terminal states |
+
+Implementation order for the next slices:
+
+1. Extract the API's declared Tool action execution path into an API-independent application service. Move authorization, Tool/Integration selection, config and Service leases, operation registration, durable event transitions and result/error mapping together; do not split the execution transaction across API and owner.
+2. Add focused in-process tests for that service while the API still delegates locally. Preserve existing HTTP behavior and current Tool event semantics.
+3. Add a bounded owner RPC for that application service, with strict payload/result validation and no arbitrary callbacks or host objects crossing IPC. The concurrent owner executor permits independent cancel/status calls while invocation runs.
+4. Add cancellation and operation inspection RPCs against the same canonical ToolboxToolOperationControl and durable database. Verify cross-connection cancellation/Force Quit while invocation is blocked.
+5. Only after these contracts are tested should API attachment replace local graph construction. Then cover the remaining canonical store/configuration and Integration/package-management capabilities before CLI attachment.
+
+Explicit non-goals for this stage: no raw generic database query RPC, no credential material in request/response payloads, no second API-owned process registry, no fallback local runtime after owner attachment, and no weakening of Integration or Managed Service lease semantics.
+
+### Tool cancellation control extraction
+
+The next API-attachment prerequisite is to keep cancellation and Force Quit under the same application-owned control service. Force Quit was already delegated to ToolboxToolOperationControl; cooperative cancellation was still validating durable event identity and invoking callbacks inside BetterVRamdAPI.
+Added ToolboxToolOperationControl.cancel_plugin_action() and consume_cancel_request(). It validates the durable conversation/event identity against the exact active operation metadata, prevents duplicate cancellation and cancellation-vs-Force-Quit races, invokes only the registered cancellation callback, and rolls back its pending marker if the callback fails.
+Replaced the API's duplicate cancellation implementation with a compatibility adapter to the application-owned control service. The existing HTTP route and durable event lifecycle remain unchanged.
+Added focused control tests for successful cancellation, invalid/non-running event rejection, exact active metadata, callback failure rollback, duplicate cancellation and Force Quit conflict.
+Commits: control 5023993c062b654e0e6b99138d572ea527be5f5c; API delegation 4793756a9a8e684e9c17a3cc3803f89e61dfd135; tests c05664ca748a2ed5f2b01bbd5c0e587fade833b6.
+Validation pending. Suggested bounded test command:
+
+```bash
+.venv/bin/python -m pytest \
+  tests/test_toolbox_tool_operation_control.py \
+  tests/test_api_server.py -k 'cancel_plugin_action or plugin_action_cancel'
+```
+
+This slice does not yet move action authorization/invocation or the durable Tool event transaction. Those remain the next extraction boundary before adding an owner-side Tool invocation RPC.
+
+### Durable Tool invocation lifecycle extraction
+
+Validated the cooperative cancellation control extraction: 19 focused tests passed in 6.04s, including the existing API cancellation endpoint.
+
+Added ToolboxToolInvocationService as an application-owned service. It now owns trusted chat-context validation, Tool availability enforcement, durable event creation/continuation checks, pending-to-running transition, authorization, dispatch wrapping, and terminal event persistence for completed, failed, cancelled and interrupted operations. It preserves the safe-error boundary for plugin-declared failures and attaches the durable event ID to exceptions for Worker correlation.
+BetterVRamdAPI.invoke_plugin_action() is now a compatibility adapter. During the transitional API-host phase, the service is bound into ToolboxApplicationContext with the canonical conversation database provider, authorization and availability services, cancellation controls, and the trusted dispatch callback. No second database or runtime graph is created.
+Added focused service tests for successful completion, safe failure persistence, and pre-dispatch authorization rejection.
+Commits: service `3096c4a5b5f9f858ff014168c05d4609196e5272`; import correction `c6fb19489c64b83cd511646ac0339fc73f2e040e`; context binding `5b95b6b62cf64de822331c5fb4ef364731455ff9`; API delegation `9a233a92510e9fe698a92720d052f0ec3940c2ba`; tests `0602f857ec53ca974dc350ae014f8721217f5ca1`.
+Validation pending. Run the new service tests and the existing API tests that exercise approval, durable event creation/continuation, cancellation and Force Quit before proceeding to dispatch extraction.
+
+Next boundary: move `_invoke_declared_tool_action`, active-operation registration/unregistration and Worker activity publication into an API-independent dispatch host. The service currently receives the trusted dispatch callback from the API host, so the complete Tool execution path is not yet owner-independent.
+
+
+#### Invocation adapter capability refresh correction
+
+The first focused API validation exposed stale constructor-time references in the transitional API adapter: API-level replacements of Tool availability, authorization, and the trusted dispatch method were not reaching the application-owned invocation service. This caused three existing API tests to fail before reaching their intended availability/cancellation/Force Quit paths. The adapter now refreshes those trusted capabilities immediately before delegating, preserving the application-owned durable invocation transaction while keeping the legacy API integration seam live. Commit: `edff3b1fc289c2347740d0d5f7d7025ac6917a7d`.
+
+Validation pending: rerun the focused command from the preceding section. The earlier attempt had 5 passed and 3 failed; it is not a passing checkpoint.
+
+
+#### Durable Tool invocation validation
+
+User validation on Python 3.14.4 / pytest 9.2.0: the focused API selection completed with **8 passed, 286 deselected in 8.86s**. This confirms the invocation adapter capability refresh correction restores availability enforcement, confirmed cancellation persistence, Force Quit interruption and related Tool dispatch paths.
+
+### Application-owned declared Tool dispatch extraction
+
+Added `ToolboxToolDispatchService` in `vramd/plugins/toolbox_tool_dispatch.py`. The application-owned service now resolves declared Tool actions from the canonical installed manifest, applies validated Tool settings/defaults, dispatches native plugin actions or Integration adapter operations, resolves selected Integration instances, computes effective config fingerprints, holds Integration instance leases, and registers/unregisters exact active operation callbacks in the shared `ToolboxToolOperationState`. Force Shutdown barriers, duplicate operation IDs and the 128-operation capacity guard are enforced by the application-owned registry path. Operation readiness is signalled by the dispatcher, and the API's narrow activity publisher remains a temporary host callback for live Worker activity delivery.
+
+`BetterVRAMdAPI._invoke_declared_tool_action()` is now a compatibility adapter to the context-bound dispatcher. Removed the API's duplicate active-operation register/unregister implementation. Legacy writable API aliases are synchronized into the canonical context/graph at the adapter boundary during this transitional host phase. The dispatcher itself does not import or instantiate the API.
+
+Added `tests/test_toolbox_tool_dispatch.py` for native dispatch registration/activity publication, manifest action rejection, and Force Shutdown barrier enforcement.
+
+Commits: dispatcher `03b5cf82a974b1736fca3304eb7b97a86a29c994`; context binding `d2674710d7065588654135d4eb6b7e839d9321e1`; API delegation `2b09f15d8d3f83b2c8a389865d89f920655900a1`; API registry cleanup `9a885f7a14eea69cd62ab5128805db22d3426e9f`; API compatibility sync `fd9e62c4e1b6ccc98d5ad0149f83e99110841854`; focused tests `3d83bc75b864a17c19295bd79b6f76f37ac634fe`.
+
+Validation pending. Run the new dispatch tests plus the API tests for native action dispatch, Integration-backed dispatch/leases, cancellation and Force Quit. The activity publisher is still a narrow API callback, so full owner independence is not yet complete; the next slice must define owner-side event/activity delivery and move any remaining live Worker correlation out of the API.
+
+
+#### Declared Tool dispatch compatibility correction
+
+The first focused run after extraction found two legacy API adapter tests that intentionally construct `BetterVRamdAPI` without running its application-context constructor. The normal application path was unaffected, but these isolated adapters had no bound context dispatcher. Added a narrow fallback that assembles a short-lived dispatcher context from the fixture/API's explicitly supplied manifest resolver, Integration connection manager, Integration configuration store, and catalog resolver. It still uses `ToolboxToolDispatchService` for action validation and dispatch; it does not restore the deleted API-owned dispatch implementation or affect the canonical long-lived application path.
+
+Fix commit: `82e71a1eed933b5f2e69f1277c46c9b0b4ce2f01`. The two previously failing tests are the MCP declared-action dispatch and invalid-argument-before-MCP-dispatch cases. Rerun the same bounded command before marking this correction validated.
+
+
+Follow-up to the isolated declared Tool dispatch compatibility fix: the first fallback still delegated catalog construction to the API's normal `_build_integration_component_catalog()` method. That method is intentionally unavailable on an object created with `object.__new__`, and the focused test explicitly replaces the subsequent Integration-instance resolver so it does not need a catalog. The fallback graph now supplies a no-op catalog builder returning `None`; this is confined to the short-lived uninitialized-API compatibility path. The canonical application graph continues to use its real shared catalog.
+
+Fix commit: `0b21206ddee2f7e39f89c26745c3665246e8ee1c`. Validation pending.
+
+
+Validation for isolated declared Tool dispatch compatibility: user reran the bounded Tool dispatch/invocation/operation-control/API selection after commits `82e71a1` and `0b21206`. Result: **12 passed, 303 deselected in 10.21s** (Python 3.14.4, pytest 9.2.0). This confirms both direct declared MCP dispatch and invalid-argument rejection, along with the related cancellation, Force Quit, and availability paths in the selected tests.
+
+
+### Application-owned Tool activity correlation and publication
+
+Added `ToolboxToolActivityService` in `vramd/plugins/toolbox_tool_activity.py`. The application context now owns this service alongside the shared Tool operation state. It owns live Worker callback registration/removal, callback identity and 128-entry capacity enforcement, construction of the running activity payload, callback delivery, and the fallback stream-event envelope. The API binds only the stream transport callback and keeps compatibility adapters for existing Worker call sites. The declared Tool dispatcher now publishes directly through the application-owned service rather than calling an API method. The canonical service does not depend on `BetterVRamdAPI`.
+
+Added `tests/test_toolbox_tool_activity.py` for callback delivery, stream fallback, missing request identity, duplicate registration and capacity. Existing API coverage also checks durable event ID publication through the compatibility adapter.
+
+Commits: service `51458cc943da7b3e06ff45bdbb1d34429da6ab29`; context/API integration `519c2617806e14a7448c31ff46878cc4639d53ec` and `42c69a5d3e1cd33b6227ae00c453c6d8fa7b1ce7`; tests `e37080a13a2e4577343f2fc40c41797df1d5b519`.
+
+Validation pending. Next, inspect the Worker turn registry and request/continuation correlation separately: activity callbacks are now application-owned, but live Worker turn completion and approval continuation routing remain API-owned and must not be moved as arbitrary callbacks across owner IPC.
+
+
+Tool activity service validation: user ran `.venv/bin/python -m pytest tests/test_toolbox_tool_activity.py tests/test_toolbox_tool_operation_state.py tests/test_toolbox_tool_dispatch.py tests/test_toolbox_tool_invocation.py tests/test_api_server.py -k "tool_activity or declared_tool_action or plugin_action_dispatch or confirmed_tool_cancellation or force_quit_terminal_event"` on Python 3.14.4 / pytest 9.2.0. Result: **10 passed, 293 deselected in 10.17s**. This validates application-owned callback correlation and publication through the targeted API dispatch/cancellation/Force Quit paths.
+
+
+### Canonical Tool dispatcher composition and owner operation boundary
+
+The validated Tool activity service is now the activity publisher for the canonical declared-Tool dispatcher. `ToolboxApplicationContext.bind_runtime_graph()` constructs and binds exactly one `ToolboxToolDispatchService` after the graph is attached; API no longer constructs the normal dispatcher. The API still binds its local stream transport callback to `ToolboxToolActivityService`, while the dispatcher itself depends only on the canonical context/graph. This keeps the dispatch service constructible inside a standalone Runtime Owner without passing API callbacks across IPC; the host-specific activity publisher is a local transport capability.
+
+`ToolboxApplication.dispatch()` now exposes `toolbox.tool.dispatch` with an explicit field allowlist and validation for plugin/component/action identity, arguments object, conversation/operation/request IDs, and optional Tool-call metadata. It routes only to the context-owned dispatcher. This is the first owner-protocol boundary for actual Tool execution. Durable Tool-event creation/authorization and Worker turn handoff remain separate: `ToolboxToolInvocationService` still requires the canonical conversation database and local cancellation/Force Quit control, and `LiveWorkerTurnRegistry` retains callable Worker IPC submitters. Those objects must remain host-side or be redesigned around explicit owner requests/results rather than serializing callbacks.
+
+Commits: application composition `173dedb9ba5f75f1ed9f6e6b86ae640a977207cb`, API adapter `860bf01c50e60906de43beea9395c61e2a3942c8`, owner dispatch operation `00c5b7701c5fd45ba341cef6532d626fd2d5a1d7`, tests `22ec194c452280644441f06aecb40380bade920b` and `aced19b363be30c025dc10d42124907859e66afd`, final context binding `67b7da66762e1f2af33c290101c9d67cb1a1d912` and application cleanup `ba782f5d73ff35fc9c049e120ec41596770db106`.
+
+Validation pending. Verify context graph binding, application dispatch payload validation, existing direct API Tool dispatch, activity publication, cancellation and Force Quit paths before expanding Runtime Owner operation support.
+
+
+### Tool execution compatibility adapter regression correction
+
+The first wider regression run after the application-owned Tool activity/dispatch composition exposed 23 failures in legacy API-facing test seams (1,200 passed). The failures were confined to uninitialized API fixtures and the transitional adapters:
+
+- The API compatibility surface no longer exposed `_register_tool_operation` / `_unregister_tool_operation`, even though the canonical dispatcher owned the registry. Restored thin adapters that delegate to the context-bound dispatcher in the normal application path and use the legacy fixture state only when `BetterVRamdAPI.__init__` was intentionally bypassed.
+- `_publish_tool_operation_started` now routes through the dispatcher in the canonical path so the operation readiness event is set before activity publication; the uninitialized-fixture path signals its shared event directly.
+- Isolated native Tool invocation fixtures had no Integration connection manager. The fallback dispatcher now permits native actions without requiring an Integration connection object.
+- The isolated Integration dispatch adapter passed the prebuilt `catalog` argument to the legacy API resolver, whose compatibility signature builds its catalog internally. The fallback now adapts this call without changing the canonical context resolver contract.
+- Isolated approval/invocation fixtures bypass the API constructor and therefore do not have a pre-bound `ToolboxToolInvocationService`. `invoke_plugin_action` now constructs the application service lazily only for that compatibility path; the normal API/application path continues to use the single context-bound service.
+
+Fix commit: 545165a9571e12f7c8fc3229a13caaa0430a7319. **Validation pending.** Rerun the previously failing focused sets: `tests/test_plugin_approval_resolution.py`, `tests/test_plugin_integration_dispatch.py`, `tests/test_plugin_invocation_events.py`, plus the four API Tool-operation registry tests (`tool_operation_registry_completion_signal_is_set_on_unregister`, `tool_operation_registration_is_blocked_during_dependent_force_shutdown`, `plugin_operation_cancel_api_requires_exact_active_conversation_event`, and `plugin_operation_force_quit_api_requires_exact_active_conversation_event`). If those pass, run the full plugin suite to verify the transitional adapters did not alter canonical owner behavior.
+
+
+#### Follow-up: native Tool dispatch and legacy operation-registration compatibility
+
+The first user rerun after the Tool execution compatibility correction exposed a remaining issue in the isolated API fallback: it eagerly constructed an MCP adapter even for native Tool actions, so fixtures without an Integration connection manager failed before native dispatch. The fallback now binds an MCP executor only when the supplied connection manager exposes `call_tool()`; Integration actions still fail closed when no executable MCP adapter exists. The legacy `_register_tool_operation()` adapter again accepts an omitted Force Quit callback, representing that operation as unavailable for Force Quit rather than inventing a callback. Restored the established hyphenated “force-shut down” error wording. Also restored the established safe plugin-declared failure message while preserving its validated error code and never persisting untrusted plugin text.
+
+Commits: API compatibility `e6fe230e0c9f9eaa4db47f66dce478aa9ac74e6a`; safe failure wording `fec2945caee4be7be6fd8f4c50ee03f9e5d3de19`.
+
+Validation pending. User's latest focused run had 9 failures in approval/invocation tests and 2 failures in API operation-registry tests. Rerun those exact selections before recording this correction as validated:
+```bash
+.venv/bin/python -m pytest \
+  tests/test_plugin_approval_resolution.py \
+  tests/test_plugin_integration_dispatch.py \
+  tests/test_plugin_invocation_events.py \
+  tests/test_toolbox_tool_dispatch.py \
+  tests/test_toolbox_tool_invocation.py \
+  tests/test_toolbox_tool_activity.py \
+  tests/test_toolbox_tool_operation_state.py
+
+.venv/bin/python -m pytest tests/test_api_server.py -k \
+'tool_operation_registry_completion_signal_is_set_on_unregister or tool_operation_registration_is_blocked_during_dependent_force_shutdown or plugin_operation_cancel_api_requires_exact_active_conversation_event or plugin_operation_force_quit_api_requires_exact_active_conversation_event'
+```
+
+
+#### Final compatibility wording correction
+
+The user's latest focused rerun passed 38/39 Tool dispatch/approval/invocation tests and all 4 API operation-registry tests. The remaining failure isolated two intentionally distinct safe messages: the direct Tool invocation event persists and returns the established `Tool action reported failure.` wording for a plugin-declared `ok: false` result, while the approval-resolution failure envelope uses `Tool action failed.`. Restored the direct invocation wording without changing approval-resolution handling or exposing plugin-supplied error text.
+
+Commit: `4e232f1f9ffcd090668998ed5bf08c66c2f44422`.
+
+Validation pending:
+```bash
+.venv/bin/python -m pytest tests/test_plugin_invocation_events.py
+```
+
+
+Final compatibility validation: user reran `tests/test_plugin_invocation_events.py` after the persisted plugin-failure wording correction: **5 passed in 0.64s** (Python 3.14.4, pytest 9.2.0). Together with the immediately preceding user results, the focused Tool approval/dispatch/invocation suite passed 39/39 and the API operation-registry selection passed 4/4. The compatibility correction checkpoint is validated.
+
+
+### Canonical durable Tool invocation service composition
+
+The durable Tool invocation service is now constructed by the canonical Toolbox application context rather than assembled directly inside `BetterVRamdAPI.__init__`. `ToolboxApplicationContext` retains the canonical conversation-database provider, availability and authorization services, declared-action dispatcher, and the shared operation-control callbacks. After the runtime graph binds the declared-action dispatcher, the context constructs exactly one `ToolboxToolInvocationService`.
+
+`create_toolbox_application()` now binds this service as part of application composition. The API obtains the context-owned service and no longer constructs or binds a second invocation service. A narrow optional dispatch adapter remains available during the transitional API-host phase so existing API tests and Worker-facing behavior continue to use the established compatibility seam; a standalone owner application defaults to the context-owned declared-action dispatcher directly. The adapter does not cross the owner IPC boundary.
+
+Added context tests for exact canonical capability wiring, single binding, and database/dispatch/cancel/Force Quit delegation. Extended the application composition test to verify invocation-service binding occurs as part of factory construction.
+
+Commits: context construction `b5b14c0e6cdd5b4ec0e0ddc4bb041a7b7999a009`; application factory `35ada75f89f63b68903f8cd3a3bee5c293b5f558`; API adapter `878ee510c1ff9643720cfd7eb70353ef9b6992f9`; application test `780c0f45766fd18ec90609fc259c2b813826cee9`; context test `3e7668c6c15f4c089697da16a6eb6acc242793ca`.
+
+**Validation pending.** Run:
+```bash
+.venv/bin/python -m pytest \
+  tests/test_toolbox_application_context.py \
+  tests/test_toolbox_application.py \
+  tests/test_toolbox_tool_invocation.py \
+  tests/test_plugin_approval_resolution.py \
+  tests/test_plugin_invocation_events.py \
+  tests/test_api_server.py
+```
+
+This moves service construction into the application composition root, but it does not yet complete API attachment to a separate Runtime Owner. The API still supplies its transitional dispatch adapter, owns Worker turn/approval continuation routing, and currently constructs the application in its own process. The owner-side durable invocation RPC and cross-process event/continuation contract remain outstanding.
+
+
+### Canonical durable Tool invocation service composition validation
+
+User validation on Python 3.14.4 / pytest 9.2.0:
+- Full plugin suite: **1,223 passed in 62.38s**.
+- Toolbox application/context/invocation/API suite: **322 passed in 264.58s**.
+
+The Toolbox suite included `tests/test_toolbox_application_context.py`, `tests/test_toolbox_application.py`, `tests/test_toolbox_tool_invocation.py`, `tests/test_plugin_approval_resolution.py`, `tests/test_plugin_invocation_events.py`, and `tests/test_api_server.py`. This closes the compatibility regressions from the canonical context and invocation-service composition. It validates the existing API-local adapter behavior and the application-owned invocation service, but does not validate an owner RPC invocation path or API attachment.
 
 Next bounded slice: expose the context-owned `ToolboxToolInvocationService` through a strict `toolbox.tool.invoke` Runtime Owner operation and typed client method. The owner must construct trusted `ActionExecutionContext` values from a validated conversation identity, never accept caller-supplied authorization flags, and keep approval tokens, durable event state, Plugin/Integration dispatch, and Service leases inside the owner. The initial operation should create a new event and return the existing safe approval/result envelope. Approval continuation and cancellation/Force Quit must be separate explicit owner operations, tested over independent authenticated connections before API attachment.
