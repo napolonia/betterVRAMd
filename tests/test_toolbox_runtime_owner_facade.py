@@ -152,3 +152,28 @@ def test_facade_resolves_tool_approval_through_owner_client():
         "status": "cancelled"
     }
     assert client.calls == [("approval-1", "a" * 32, "deny")]
+
+
+def test_facade_forwards_tool_cancellation_and_force_quit():
+    class Client:
+        def __init__(self):
+            self.calls = []
+        def cancel_tool_action(self, *args):
+            self.calls.append(("cancel", args))
+            return {"cancel_requested": True}
+        def force_quit_tool_action(self, *args):
+            self.calls.append(("force-quit", args))
+            return {"force_quit": True}
+
+    client = Client()
+    facade = ToolboxRuntimeOwnerFacade(client)
+    assert facade.cancel_tool_action("chat-1", "a" * 32) == {
+        "cancel_requested": True
+    }
+    assert facade.force_quit_tool_action("chat-1", "b" * 32) == {
+        "force_quit": True
+    }
+    assert client.calls == [
+        ("cancel", ("chat-1", "a" * 32)),
+        ("force-quit", ("chat-1", "b" * 32)),
+    ]
