@@ -162,7 +162,7 @@ class MCPStdioIntegrationAdapter:
         }
         if operation_id is not None:
             connection_kwargs["operation_id"] = operation_id
-        if on_operation_started is not None:
+        if operation_id is not None and on_operation_started is not None:
             connection_kwargs["on_started"] = on_operation_started
         return self._connections.call_tool(
             plugin_id, component_id, operation, arguments, **connection_kwargs
