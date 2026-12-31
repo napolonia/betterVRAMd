@@ -247,6 +247,31 @@ class FakeManager:
         )
 
 
+@pytest.fixture(autouse=True)
+def isolate_runtime_owner_attachment(monkeypatch):
+    """Keep API adapter tests in-process unless a test explicitly injects an owner.
+
+    Persistent-owner process startup and authenticated IPC are covered by the
+    dedicated Runtime Owner tests. Most API tests exercise HTTP/runtime adapter
+    behavior and must not spawn or attach to the developer's persistent owner.
+    """
+    original = BetterVRAMdAPI._get_toolbox_lifecycle_owner
+
+    def in_process_unless_explicit(api):
+        local_owner = getattr(api, "_toolbox_lifecycle_owner", None)
+        if local_owner is not None:
+            return local_owner
+        if getattr(api, "_toolbox_runtime_owner", None) is not None:
+            return original(api)
+        return api._get_toolbox_application_runtime()
+
+    monkeypatch.setattr(
+        BetterVRAMdAPI,
+        "_get_toolbox_lifecycle_owner",
+        in_process_unless_explicit,
+    )
+
+
 @pytest.fixture
 def api_server(tmp_path):
     manager = FakeManager()
