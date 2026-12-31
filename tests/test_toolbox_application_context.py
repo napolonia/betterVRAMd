@@ -207,3 +207,46 @@ def test_application_context_uses_one_data_root_for_tool_policy_stores(monkeypat
         root / "tool-availability.sqlite3",
         root / "tool-summary-preferences.sqlite3",
     ]
+
+
+def test_application_context_owns_runtime_policy_callbacks():
+    context = context_module.ToolboxApplicationContext.__new__(
+        context_module.ToolboxApplicationContext
+    )
+    calls = []
+
+    class Availability:
+        def any_chat_authorized(self, plugin_id, component_id):
+            return (plugin_id, component_id) == ("sample", "tool")
+
+    class PluginRuntime:
+        def status(self, plugin_id):
+            return {"state": "running" if plugin_id == "sample" else "sleeping"}
+
+    class ApplicationRuntime:
+        def tool_dependency_review(self, *args):
+            calls.append(args)
+            return {"ready": True, "selected": "instance-1"}
+
+    context.tool_availability = Availability()
+    context.runtime_graph = SimpleNamespace(
+        plugin_runtime_service=PluginRuntime(),
+        toolbox_application_runtime=ApplicationRuntime(),
+    )
+
+    assert context.any_chat_authorized("sample", "tool") is True
+    assert context.any_chat_authorized("sample", "other") is False
+    manifest = {"runtime": {"entrypoint": "server.py"}}
+    assert context.runtime_ready("sample", "tool", manifest, {}) is True
+    assert context.runtime_ready("other", "tool", manifest, {}) is False
+    assert context.runtime_ready("sample", "tool", {}, {}) is True
+    review = context.dependency_review("sample", "tool", {"name": "search"}, "chat-1")
+    assert review == {"ready": True, "selected": "instance-1"}
+    assert calls == [("sample", "tool", {"name": "search"}, "chat-1")]
+
+    context.runtime_graph = None
+    assert context.runtime_ready("sample", "tool", manifest, {}) is False
+    assert context.dependency_review("sample", "tool", {}, None) == {
+        "ready": False,
+        "reason": "runtime_unavailable",
+    }
