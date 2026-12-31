@@ -2056,6 +2056,8 @@ class BetterVRAMdAPI:
         if getattr(self, "_toolbox_lifecycle_owner", None) is not None:
             self._get_toolbox_application_runtime()
             context = self._toolbox_context
+            context.registry = self.plugin_registry
+            context.plugin_root = self.plugin_root
             context.tool_availability_store = self.plugin_tool_availability_store
             context.tool_availability = self.plugin_tool_availability
             return self._toolbox_application.dispatch(
