@@ -200,6 +200,7 @@ class ToolboxRuntimeOwnerClient:
         if not isinstance(result, dict):
             raise RuntimeError("Runtime Owner returned invalid Tool availability.")
         return result
+
     def runtime_snapshot(self) -> dict[str, Any]:
         result = self._client.call("toolbox.runtime.snapshot")
         if not isinstance(result, dict):
