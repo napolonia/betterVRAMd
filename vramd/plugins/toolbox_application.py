@@ -165,6 +165,13 @@ class ToolboxApplication:
             service = getattr(self.context, "tool_invocation_service", None)
             if service is None:
                 raise RuntimeError("Tool invocation service is unavailable.")
+            invocation_kwargs = {
+                "request_id": request_id,
+                "tool_call_id": data.get("tool_call_id"),
+                "tool_name": data.get("tool_name"),
+            }
+            if new_tool_event_id is not None:
+                invocation_kwargs["new_tool_event_id"] = new_tool_event_id
             try:
                 result = service.invoke(
                     plugin_id,
@@ -172,10 +179,7 @@ class ToolboxApplication:
                     data["action_id"],
                     arguments,
                     execution_context,
-                    request_id=request_id,
-                    new_tool_event_id=new_tool_event_id,
-                    tool_call_id=data.get("tool_call_id"),
-                    tool_name=data.get("tool_name"),
+                    **invocation_kwargs,
                 )
             except Exception as exc:
                 error_code = getattr(exc, "code", "tool_invocation_failed")
