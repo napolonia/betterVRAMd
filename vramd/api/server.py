@@ -8862,7 +8862,7 @@ class BetterVRAMdAPI:
                     if type(payload["enabled"]) is not bool:
                         raise ApiRequestError(400, "'enabled' must be a boolean.")
                     try:
-                        state = owner.plugin_tool_availability.set_any_chat_authorized(
+                        state = owner.set_tool_any_chat_authorization(
                             plugin_id, component_id, payload["enabled"]
                         )
                     except ActionAuthorizationError as exc:
