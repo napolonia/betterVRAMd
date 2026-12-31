@@ -765,3 +765,5 @@ This is a focused extraction checkpoint, not full Runtime Owner validation. Forc
     tests/test_api_server.py
   ```
 - This is still an API-owned top-level runtime graph. It does not start a persistent Runtime Owner, attach CLI clients, or make standalone CLI update/uninstall ready.
+
+- Follow-up seam review: Auto-start activation is routed through an injected Tool-start callback. The API callback resolves its adapter dynamically, so application/test overrides remain respected rather than bypassed by calling the coordinator's method directly. Partial API fixtures also retain a safe lazy-construction path for dependency-review-only tests.
