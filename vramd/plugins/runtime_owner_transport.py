@@ -29,6 +29,10 @@ class RuntimeOwnerTransportError(RuntimeError):
     """The private runtime-owner IPC endpoint is unavailable or unsafe."""
 
 
+class RuntimeOwnerAcceptTimeout(RuntimeOwnerTransportError):
+    """No client connected before the listener's polling timeout."""
+
+
 def unix_endpoint_path(paths: RuntimeOwnerPaths) -> Path:
     """Return the deterministic Unix socket path, enforcing sockaddr limits."""
     if os.name != "posix":
@@ -160,6 +164,8 @@ class RuntimeOwnerUnixListener:
             except Exception:
                 connection.close()
                 raise
+        except socket.timeout as exc:
+            raise RuntimeOwnerAcceptTimeout("No Runtime Owner IPC client is waiting.") from exc
         except OSError as exc:
             raise RuntimeOwnerTransportError("Could not accept runtime-owner IPC connection.") from exc
 
@@ -329,6 +335,7 @@ def _capability_proof(capability: bytes, nonce: bytes) -> str:
 
 __all__ = [
     "RuntimeOwnerTransportError",
+    "RuntimeOwnerAcceptTimeout",
     "unix_endpoint_path",
     "remove_stale_unix_endpoint",
     "RuntimeOwnerUnixListener",
