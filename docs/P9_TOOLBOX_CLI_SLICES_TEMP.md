@@ -1132,3 +1132,12 @@ The runtime graph construction boundary is now user-validated (348 combined runt
 - Removed the unconditional reassignment. The API lambda remains only in the partial-construction fallback branch; a canonical graph retains the runtime's own bound `start_plugin_components` method.
 - Extended the API runtime-graph identity test to call the accessor and assert `start_tool_components.__self__` is the canonical `ToolboxApplicationRuntime`.
 - The previously reported **340 passed in 246.09s** validates the Tool operation control extraction, but predates this follow-up correction. **Validation of this correction is pending.**
+
+
+#### API runtime ownership correction validation follow-up
+
+- User ran the 340-test focused suite after preserving the graph-owned `start_tool_components` method. Result: **339 passed, 1 failed in 258.41s**.
+- The sole failure was the pre-extraction Auto-start API test monkeypatching `api.start_plugin_components` and expecting the canonical application runtime to call back into that API facade. With the ownership correction, Auto-start correctly invokes the runtime-owned `start_plugin_components` implementation, so the old monkeypatch no longer intercepts it. The failure exposed a stale test seam, not a production startup regression.
+- Updated the test to replace the narrow `ToolboxApplicationRuntime.start_tool_components` capability directly. Added `stop_all` to the fake runtime to keep fixture teardown clean.
+- This preserves the intended boundary: API methods are compatibility adapters; application lifecycle orchestration calls its own owned capability. **Focused validation of the updated test is pending.**
+- Test-only commit: `a16ec28f40e18adb3be451df08b83ce3b088d906`.
