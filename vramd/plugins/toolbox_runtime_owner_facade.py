@@ -98,6 +98,21 @@ class ToolboxRuntimeOwnerFacade:
     ) -> dict[str, Any]:
         return self._client.uninstall_package(plugin_id, data_policy=data_policy)
 
+    def install_package(
+        self, package_path: str, operation_id: str
+    ) -> dict[str, Any]:
+        return self._client.install_package(package_path, operation_id)
+
+    def get_package_install_progress(
+        self, operation_id: str, *, after_sequence: int = 0
+    ) -> dict[str, Any]:
+        return self._client.get_package_install_progress(
+            operation_id, after_sequence=after_sequence
+        )
+
+    def close_package_install_progress(self, operation_id: str) -> dict[str, Any]:
+        return self._client.close_package_install_progress(operation_id)
+
     def update_package(
         self, plugin_id: str, package_path: str
     ) -> dict[str, Any]:
