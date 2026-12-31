@@ -40,6 +40,7 @@ class ToolboxApplicationRuntime:
         get_auto_start_enabled: Callable[[], bool] | None = None,
         get_plugin_config: Callable[[str], Mapping[str, Any]] | None = None,
         review_tool_availability: Callable[[str, str], Mapping[str, Any]] | None = None,
+        start_tool_components: Callable[..., Any] | None = None,
     ) -> None:
         self.registry = registry
         self.plugin_root = plugin_root
@@ -61,6 +62,7 @@ class ToolboxApplicationRuntime:
         self.review_tool_availability = review_tool_availability or (
             lambda _plugin_id, _component_id: {}
         )
+        self.start_tool_components = start_tool_components or self.start_plugin_components
         self.component_plugins_started: set[str] = set()
         self.component_plugin_start_failures: dict[str, str] = {}
         self.component_service_consumers_started: set[tuple[str, str]] = set()
@@ -392,7 +394,7 @@ class ToolboxApplicationRuntime:
             failures: list[str] = []
             for component_id in enabled_tool_ids:
                 try:
-                    self.start_plugin_components(
+                    self.start_tool_components(
                         plugin_id, tool_component_ids=[component_id]
                     )
                 except Exception as exc:
