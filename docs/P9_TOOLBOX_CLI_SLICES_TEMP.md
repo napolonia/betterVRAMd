@@ -2198,4 +2198,4 @@ This checks owner dispatch, bounded progress lifecycle, concurrent authenticated
 
 - First user validation of the settings slice: **69 passed, 1 failed in 27.59s**. The sole failure was the application unit test fixture still injecting the store under the stale `plugin_tool_availability_store` attribute, while the real application context and production dispatch use `tool_availability_store`.
 - Corrected only the test fixture to inject the canonical `tool_availability_store` field; production code was unchanged. Commit: `70b062996bb71d6907ba84b5d3ed2f2008874aa5` — fix Toolbox auto-start owner test fixture.
-- **Revalidation pending** with the same bounded settings selection above. The initial 69 passing tests remain useful evidence, but the settings slice is not marked validated until the corrected run passes.
+- **User revalidation passed:** the bounded settings selection above completed with **70 passed in 13.54s** on Python 3.14.4 / pytest 9.2.0. This validates owner application dispatch, typed client/facade forwarding, Runtime Owner paths, and both selected API settings routes. The global Auto-start master-setting slice is closed.
