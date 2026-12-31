@@ -72,3 +72,48 @@ def test_conversation_database_provider_opens_one_shared_database(monkeypatch, t
     assert first is second
     assert created == [first]
     assert first.path == tmp_path / "conversations.sqlite3"
+
+
+def test_toolbox_runtime_owner_uses_application_dispatcher_for_authenticated_requests(
+    monkeypatch, tmp_path
+):
+    import threading
+
+    from vramd.plugins.runtime_owner import RuntimeOwnerClient
+
+    class Application:
+        def dispatch(self, operation, payload):
+            return {"operation": operation, "payload": payload}
+
+        def shutdown(self):
+            return None
+
+    application = Application()
+    monkeypatch.setattr(
+        owner_module,
+        "create_toolbox_application",
+        lambda *_args, **_kwargs: application,
+    )
+    config = SimpleNamespace(
+        conversation_database_file=tmp_path / "conversations.sqlite3"
+    )
+    state_path = tmp_path / "installation_manager.json"
+    owner = owner_module.create_toolbox_runtime_owner(config, state_path=state_path)
+    owner.start()
+    server = threading.Thread(target=owner.serve_forever, daemon=True)
+    server.start()
+    try:
+        result = RuntimeOwnerClient(state_path).call(
+            "toolbox.runtime.snapshot", {"scope": "all"}
+        )
+        assert result == {
+            "operation": "toolbox.runtime.snapshot",
+            "payload": {"scope": "all"},
+        }
+    finally:
+        try:
+            RuntimeOwnerClient(state_path).call("owner.shutdown")
+        except Exception:
+            owner.close()
+        server.join(timeout=2)
+    assert not server.is_alive()
