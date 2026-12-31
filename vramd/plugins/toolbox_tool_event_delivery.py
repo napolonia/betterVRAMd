@@ -69,7 +69,7 @@ class ToolboxToolEventDeliveryService:
         event: dict[str, Any] | None,
         previous: tuple[Any, Any] | None,
     ) -> tuple[Any, Any] | None:
-        if event is None:
+        if event is None or event.get("status") == "pending":
             return previous
         signature = (event.get("status"), event.get("updated_at"))
         if signature == previous:
