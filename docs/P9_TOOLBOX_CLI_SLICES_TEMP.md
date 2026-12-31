@@ -784,3 +784,23 @@ This is a focused extraction checkpoint, not full Runtime Owner validation. Forc
 - **321 passed in 202.37s (3:22)**.
 - This validates the extracted Tool dependency review and Auto-start coordination alongside the existing Toolbox Application Runtime, Integration Process Runtime, Managed Component Runtime, Managed Service host factory, shared Integration process state, and API regression coverage.
 - The validation does not cover a running persistent Runtime Owner, CLI attachment, or standalone CLI update/uninstall.
+
+
+
+### Toolbox Application Runtime: Force Shutdown orchestration extraction
+
+- Moved dependency-closure calculation, component shutdown barriers, active Tool operation snapshotting, shared-process safety checks, Force Quit sequencing, completion waits, durable terminal-event verification, dependent Integration/Service shutdown, and package stop orchestration into `ToolboxApplicationRuntime`.
+- The API retains ownership of durable conversation database access and the trusted Force Quit authorization/action path, exposed only as narrow callbacks. Active operation records and their lock remain shared with the API's Tool-operation registration/control methods so new operations cannot race past the shutdown barrier.
+- The coordinator continues to fail closed for missing lifecycle signals, duplicate process ownership, unrelated work sharing a plugin process, missing/unavailable durable event history, unexpected event states, timeouts, and uncertain Integration cleanup.
+- Added focused runtime tests for callback-driven shutdown, dependent Integration/Service ordering, barrier release, and shared-process refusal. Existing API Force Shutdown tests remain regression coverage for durable Tool events and live operation behavior.
+- **User validation pending.** Suggested command:
+  ```bash
+  .venv/bin/python -m pytest \
+    tests/test_toolbox_application_runtime.py \
+    tests/test_integration_process_runtime.py \
+    tests/test_managed_component_runtime.py \
+    tests/test_managed_service_host_factory.py \
+    tests/test_integration_process_state.py \
+    tests/test_api_server.py
+  ```
+- The Runtime Owner still does not exist as a running process and standalone CLI update/uninstall remain unavailable.
