@@ -1183,3 +1183,14 @@ The runtime graph construction boundary is now user-validated (348 combined runt
 - This removes the API-owned control-service construction and its Force Quit/event callback forwarding. Durable conversation database access remains an explicit host capability, not a dependency on an HTTP server.
 - Commits: context callbacks `63abebfaba347736bd04f17b207d2b7e5854e9c4`; API callback adapters `8c180f5f3a5aecbbd8fcc28aec7316159eb66998`; callback tests `d23940b857e55278c5d2cb70e5cc62bfd4ae9c53`; control ownership `acf1f10f08f6bae07765418c955dc4d970927fe4`; API adapter `57d3ad516e8f2db10fe4c1511df65751475b4fc0`; context test `1979c5bc957a096af29f734b6624c263e326dfb7`; obsolete import cleanup `be65f6f4e1a5d3621a1bc63c8516df4fa9506984`.
 - **Validation pending.** The previous context-policy extraction and this callback/control extraction have not yet been locally validated by the user. Run the focused suite covering context, operation control/state, runtime graph/application runtime, Integration/Managed Service runtimes, and API server before treating this boundary as complete.
+
+
+#### Integration instance configuration resolution extraction
+
+- Moved installed Integration component resolution for instance/configuration management into `ToolboxApplicationContext`.
+- The context now validates the installed manifest declaration, integration type, single/multiple instance cardinality, catalog membership, enabled state, dependency readiness policy, and catalog/manifest type agreement.
+- `BetterVRamdAPI._integration_instance_component()` is now a compatibility adapter to the context. HTTP status/error translation and response serialization remain in the API layer.
+- Added focused tests for successful multiple-cardinality resolution and fail-closed behavior when the runtime catalog is unavailable.
+- Preserved the API module's dynamic package-discovery injection seam so tests and embedding hosts that replace discovery after API construction continue to affect the context's resolver.
+- Commits: context extraction `92546f4702f5b1b1c4758610d69d50f06a70067c`; API adapter `79469a1cc91414dda687ee1dedb9419160e81831`; tests `dba22249df9919ac0370b5fc18d2a8291fb79983`; discovery seam compatibility `59df4128fe990d2a053eeefd16df3b91a4d65775`.
+- **Validation pending.** This is part of the unvalidated callback/control extraction checkpoint above; validate together rather than spending multiple full API-suite runs.
