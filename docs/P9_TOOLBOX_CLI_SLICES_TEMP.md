@@ -1752,3 +1752,18 @@ Commits: application operation `79ba61cb2d0166a7499e78bf816a5fadcd841fc2`; typed
 ```
 
 This adds the owner RPC boundary only. It does not move API attachment, approval continuation, cancellation/Force Quit, or Worker turn callbacks across IPC. Those remain explicit follow-up operations; do not attach the API yet.
+
+
+**Validation passed:** the owner Tool invocation RPC slice was validated on Python 3.14.4 / pytest 9.2.0 with:
+```
+.venv/bin/python -m pytest \
+  tests/test_toolbox_application.py \
+  tests/test_toolbox_runtime_owner_client.py \
+  tests/test_toolbox_runtime_owner_facade.py \
+  tests/test_toolbox_runtime_owner.py \
+  tests/test_runtime_owner.py \
+  tests/test_toolbox_tool_invocation.py \
+  tests/test_plugin_approval_resolution.py \
+  tests/test_plugin_invocation_events.py
+```
+Result: **45 passed in 10.04s**. This confirms the new dispatch operation, typed client/facade mapping, existing approval and invocation behavior, and the focused Runtime Owner IPC tests. It does not validate API attachment or the outstanding approval-continuation/cancellation/Force Quit RPCs.
