@@ -366,6 +366,24 @@ def test_api_runs_tool_auto_start_only_after_listener_and_workers_are_live(monke
         api.stop()
 
 
+def test_api_test_lifecycle_adapter_uses_local_runtime_by_default():
+    api = BetterVRAMdAPI(FakeManager(), port=0, queue_worker=False)
+
+    assert api._get_toolbox_lifecycle_owner() is api._get_toolbox_application_runtime()
+
+
+def test_api_test_lifecycle_adapter_preserves_explicit_owner_injection():
+    owner = SimpleNamespace(start_auto_start_tools=lambda: None)
+    api = BetterVRAMdAPI(
+        FakeManager(),
+        port=0,
+        queue_worker=False,
+        toolbox_runtime_owner=owner,
+    )
+
+    assert api._get_toolbox_lifecycle_owner() is owner
+
+
 def request_json(url, *, method="GET", payload=None, headers=None, include_headers=False):
     data = None if payload is None else json.dumps(payload).encode("utf-8")
     request = urllib.request.Request(
