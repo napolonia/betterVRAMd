@@ -823,3 +823,24 @@ This is a focused extraction checkpoint, not full Runtime Owner validation. Forc
 - The complete focused suite is green, including the API Force Shutdown regression tests and the extracted Toolbox Application Runtime tests.
 - This validates the Force Shutdown orchestration extraction alongside the Integration Process Runtime, Managed Component Runtime, Managed Service host factory, shared Integration process state, and API coverage.
 - It does not validate a running persistent Runtime Owner, CLI attachment, or standalone CLI update/uninstall.
+
+
+### P9.0.3 complete runtime graph construction boundary
+
+- Added `vramd/plugins/toolbox_runtime_graph.py` with `create_toolbox_runtime_graph()` and `ToolboxRuntimeGraph`. This is the first single construction boundary for the canonical Plugin Runtime, Integration process state/runtime/connection manager/adapters, Managed Component Runtime, Integration component catalogue, and Toolbox Application Runtime.
+- The factory is API-independent. It accepts canonical application stores and explicit host callbacks, builds one shared Integration process state and lock, and returns all related runtime objects together. It constructs the graph without starting child processes.
+- `BetterVRAMdAPI.__init__` now calls the factory and exposes compatibility attributes as references to the returned graph. Tool operation registry/lock and Force Shutdown barrier are created before graph construction and passed by identity, so the Toolbox coordinator shares the same state used by API operation registration and Force Quit handling.
+- The API retains application stores, Tool authorization/availability policy, HTTP/WebUI concerns, and the callback implementations. The factory does not import API code. This creates a reusable construction seam for a future Runtime Owner host without claiming that the owner process or IPC attachment is implemented.
+- Added factory composition tests for shared object identity, dependency wiring, deferred Service launcher/runtime initialization, Plugin Runtime construction arguments, and strict boolean validation. Added API regression coverage that verifies all API compatibility attributes reference the single returned graph.
+- **User validation pending.** Suggested command:
+  ```bash
+  .venv/bin/python -m pytest \
+    tests/test_toolbox_runtime_graph.py \
+    tests/test_toolbox_application_runtime.py \
+    tests/test_integration_process_runtime.py \
+    tests/test_managed_component_runtime.py \
+    tests/test_managed_service_host_factory.py \
+    tests/test_integration_process_state.py \
+    tests/test_api_server.py
+  ```
+- The graph factory is a construction boundary only. It does not create/start the persistent Runtime Owner, implement Windows named pipes, attach API/CLI as authenticated IPC clients, or make standalone CLI update/uninstall ready.
