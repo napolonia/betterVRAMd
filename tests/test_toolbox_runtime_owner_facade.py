@@ -195,3 +195,21 @@ def test_facade_reads_exact_durable_tool_event():
         "id": "d" * 32, "status": "running",
     }
     assert client.calls == ["d" * 32]
+
+
+def test_facade_delegates_package_uninstall_to_owner_client():
+    class Client:
+        def __init__(self):
+            self.calls = []
+
+        def uninstall_package(self, plugin_id, *, data_policy):
+            self.calls.append((plugin_id, data_policy))
+            return {"status": "removed", "cleanup_pending": False}
+
+    client = Client()
+    facade = ToolboxRuntimeOwnerFacade(client)
+
+    assert facade.uninstall_package("sample.plugin", data_policy="delete") == {
+        "status": "removed", "cleanup_pending": False,
+    }
+    assert client.calls == [("sample.plugin", "delete")]
