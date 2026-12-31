@@ -1825,14 +1825,17 @@
       (enabled ? "Enabling" : "Disabling") + " auto-start for " + pluginId + "…"
     );
     try {
-      const configResponse = await api("/v1/plugins/" + encodeURIComponent(pluginId) + "/config");
-      const config = configResponse.data && typeof configResponse.data === "object" ? configResponse.data : {};
-      config[toolboxAutoStartKey] = next;
-      await api("/v1/plugins/" + encodeURIComponent(pluginId) + "/config", {
-        method: "PUT",
-        body: JSON.stringify(config),
+      await api("/v1/plugins/tools/auto-start", {
+        method: "POST",
+        body: JSON.stringify({plugin_id: pluginId, component_id: componentId, enabled}),
       });
-      toolboxSettingsConfigs[pluginId] = {...config};
+      const cachedConfig = toolboxSettingsConfigs[pluginId];
+      if (cachedConfig && typeof cachedConfig === "object") {
+        toolboxSettingsConfigs[pluginId] = {
+          ...cachedConfig,
+          [toolboxAutoStartKey]: next,
+        };
+      }
       toolboxPluginPreferences[pluginId] = next;
       completeOperationFeedback(
         operationId,
