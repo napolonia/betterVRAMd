@@ -2009,6 +2009,7 @@ class BetterVRAMdAPI:
                 "toolbox.settings.set", {"auto_start_enabled": enabled}
             )
         return self._get_toolbox_runtime_owner().set_auto_start_enabled(enabled)
+
     def start_plugin_components(
         self, plugin_id: str, *, tool_component_ids: list[str] | None = None,
         conversation_id: str | None = None,
