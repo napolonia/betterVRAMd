@@ -45,6 +45,10 @@ def test_application_composes_one_context_and_graph_without_starting_children(mo
         def bind_tool_dispatch_service(self, service):
             self.tool_dispatch_service = service
 
+        def bind_tool_invocation_service(self, *, dispatch=None):
+            constructed["invocation_dispatch"] = dispatch
+            self.tool_invocation_service = object()
+
     graph = object()
 
     def create_graph(**kwargs):
@@ -75,6 +79,8 @@ def test_application_composes_one_context_and_graph_without_starting_children(mo
     }
     assert application.runtime_graph is graph
     assert context.bound_graph is graph
+    assert context.tool_invocation_service is not None
+    assert constructed["invocation_dispatch"] is None
     assert kwargs["registry"] is context.registry
     assert kwargs["plugin_root"] == context.plugin_root
     assert kwargs["installation_state_store"] is context.installation_state_store
