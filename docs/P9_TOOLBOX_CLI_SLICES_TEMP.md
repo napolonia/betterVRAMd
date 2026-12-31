@@ -1479,3 +1479,27 @@ The runtime graph construction boundary is now user-validated (348 combined runt
 - The API also owns the HTTP-facing durable event relay and chat/approval continuation state. A remote Tool execution contract must preserve operation IDs, durable Tool events, cancellation, Force Quit, Service leases, and the existing completion/uncertainty guarantees.
 - The current Runtime Owner server handles one request synchronously in its serving loop. Before moving long-running Tool invocation behind it, request concurrency and shutdown coordination must be designed so a running action cannot block cancellation, status, or another client request.
 - Therefore the new facade is deliberately only a host-facing seam for the already-supported lifecycle RPCs. Do not switch `BetterVRAMdAPI` to it yet, and do not retain a local runtime graph as a fallback after partial attachment. The API attachment slice must follow an explicit owner RPC coverage matrix for all runtime operations it uses, especially long-running Tool execution and cancellation.
+
+
+### Runtime Owner concurrent request dispatch
+
+- User validation for the owner facade checkpoint: **59 passed in 1.91s** across facade/client/application/owner/process/transport/lock/identity/protocol tests.
+- Reworked the persistent owner's serving loop to accept authenticated connections and dispatch them through a bounded 16-worker executor. A long-running Tool operation no longer monopolizes the single accept/dispatch loop, so another client can issue cancellation or status requests concurrently.
+- Request admission is guarded by a condition. Shutdown enters a draining state, rejects new non-ping operations, waits for all already-admitted dispatches to finish, then invokes the existing strict application shutdown callback. The executor is drained before the owner releases its endpoint and singleton lock.
+- Added a regression test that blocks a Tool invocation while independently issuing owner ping and Tool cancellation, verifying that cancellation is handled and the original operation can finish.
+- Commits: concurrent owner dispatch `c46b372b69f9f8ce81f9c52d68ff72795e310a0b`; concurrency regression test `a51604aee4326b4f92dd7ec91dc158a2231078fd`.
+- **Validation pending.** Run:
+  ```bash
+  .venv/bin/python -m pytest \
+    tests/test_runtime_owner.py \
+    tests/test_toolbox_runtime_owner_facade.py \
+    tests/test_toolbox_runtime_owner_client.py \
+    tests/test_toolbox_application.py \
+    tests/test_toolbox_runtime_owner.py \
+    tests/test_runtime_owner_process.py \
+    tests/test_runtime_owner_transport.py \
+    tests/test_runtime_owner_lock.py \
+    tests/test_runtime_owner_identity.py \
+    tests/test_runtime_owner_protocol.py
+  ```
+- The dispatcher now supports concurrent calls, but the concrete API/CLI RPC operation allowlists and their cross-process semantics remain to be implemented. Do not attach API yet; first define operation contracts for Tool invoke/cancel/Force Quit, Integration lifecycle and leases, durable event delivery, and package mutation/recovery.
