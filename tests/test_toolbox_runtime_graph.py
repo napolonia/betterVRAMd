@@ -158,3 +158,103 @@ def test_runtime_graph_rejects_non_boolean_plugin_runtime_setting():
         assert "plugin_runtime_enabled" in str(exc)
     else:
         raise AssertionError("non-boolean plugin runtime setting was accepted")
+
+
+
+def _shutdown_graph(events, *, active=None, barriers=None, integration_failure=None):
+    import threading
+
+    class PluginRuntime:
+        def stop_all(self):
+            events.append("plugins")
+
+        def snapshot(self):
+            return {"plugins": {"sample.plugin": {}}}
+
+        def is_active(self, _plugin_id):
+            return False
+
+    class Connections:
+        def stop_all(self):
+            events.append("connections")
+
+    class IntegrationRuntime:
+        def stop_all(self):
+            events.append("integrations")
+            if integration_failure is not None:
+                raise RuntimeError(integration_failure)
+
+    class Services:
+        def stop_all(self):
+            events.append("services")
+
+    application_runtime = SimpleNamespace(
+        tool_operations_lock=threading.RLock(),
+        active_tool_operations={} if active is None else active,
+        force_shutdown_components=set() if barriers is None else barriers,
+    )
+    return graph_module.ToolboxRuntimeGraph(
+        process_state=SimpleNamespace(processes={}),
+        managed_component_runtime=SimpleNamespace(service_runtime=Services()),
+        integration_config_store=object(),
+        integration_component_catalog=object(),
+        integration_process_runtime=IntegrationRuntime(),
+        integration_connections=Connections(),
+        integration_adapters=object(),
+        plugin_runtime_service=PluginRuntime(),
+        toolbox_application_runtime=application_runtime,
+    )
+
+
+def test_runtime_graph_shutdown_stops_children_in_dependency_order():
+    events = []
+    graph = _shutdown_graph(events)
+
+    graph.shutdown()
+
+    assert events == ["plugins", "connections", "integrations", "services"]
+
+
+def test_runtime_graph_shutdown_refuses_active_tool_operations_before_stopping_children():
+    events = []
+    graph = _shutdown_graph(
+        events,
+        active={"operation-1": {"plugin_id": "sample.plugin", "component_id": "tool"}},
+    )
+
+    try:
+        graph.shutdown()
+    except RuntimeError as exc:
+        assert "Tool operations are active" in str(exc)
+    else:
+        raise AssertionError("shutdown accepted an active Tool operation")
+
+    assert events == []
+
+
+def test_runtime_graph_shutdown_refuses_force_shutdown_barrier_before_stopping_children():
+    events = []
+    graph = _shutdown_graph(events, barriers={"sample.plugin/tool"})
+
+    try:
+        graph.shutdown()
+    except RuntimeError as exc:
+        assert "Force Shutdown is in progress" in str(exc)
+    else:
+        raise AssertionError("shutdown accepted an active Force Shutdown barrier")
+
+    assert events == []
+
+
+def test_runtime_graph_shutdown_does_not_stop_services_after_integration_failure():
+    events = []
+    graph = _shutdown_graph(events, integration_failure="child could not be reaped")
+
+    try:
+        graph.shutdown()
+    except RuntimeError as exc:
+        assert "child could not be reaped" in str(exc)
+    else:
+        raise AssertionError("shutdown ignored an Integration cleanup failure")
+
+    assert events == ["plugins", "connections", "integrations"]
