@@ -4569,7 +4569,15 @@ def test_plugin_install_sse_relays_owner_progress_and_completion(api_server, tmp
         headers={"Content-Type": "application/json"},
     )
     with urllib.request.urlopen(request, timeout=10) as response:
-        stream = response.read().decode("utf-8")
+        received = []
+        while True:
+            line = response.readline()
+            if not line:
+                break
+            received.append(line.decode("utf-8"))
+            if line in {b"\\n", b"\\r\\n"} and "event: complete" in "".join(received):
+                break
+        stream = "".join(received)
 
     assert "event: progress" in stream
     assert "Validating the package manifest and contents" in stream
