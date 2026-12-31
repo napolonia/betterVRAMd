@@ -98,6 +98,11 @@ class ToolboxRuntimeOwnerFacade:
     ) -> dict[str, Any]:
         return self._client.uninstall_package(plugin_id, data_policy=data_policy)
 
+    def update_package(
+        self, plugin_id: str, package_path: str
+    ) -> dict[str, Any]:
+        return self._client.update_package(plugin_id, package_path)
+
     def runtime_snapshot(self) -> dict[str, Any]:
         return self._client.runtime_snapshot()
 
