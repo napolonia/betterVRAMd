@@ -10819,87 +10819,46 @@ class BetterVRAMdAPI:
                     plugin_id = unquote(path[len("/v1/plugins/"):])
                     if not plugin_id or "/" in plugin_id:
                         raise ApiRequestError(400, "Invalid plugin id.")
+                    payload = payload or {}
+                    if set(payload) - {"data_policy"}:
+                        raise ApiRequestError(400, "Uninstall request contains unsupported fields.")
+                    data_policy = payload.get("data_policy", "retain")
+                    if not isinstance(data_policy, str) or data_policy not in {"retain", "delete"}:
+                        raise ApiRequestError(400, "'data_policy' must be 'retain' or 'delete'.")
                     try:
-                        with owner.plugin_runtime_service.mutation_guard(plugin_id):
-                            payload = payload or {}
-                            if set(payload) - {"data_policy"}:
-                                raise ApiRequestError(400, "Uninstall request contains unsupported fields.")
-                            data_policy = payload.get("data_policy", "retain")
-                            if not isinstance(data_policy, str) or data_policy not in {"retain", "delete"}:
-                                raise ApiRequestError(400, "'data_policy' must be 'retain' or 'delete'.")
-                            if data_policy == "delete" and owner.plugin_credential_store is None:
-                                try:
-                                    owner.plugin_credential_store = PluginCredentialStore(registry=owner.plugin_registry)
-                                except Exception:
-                                    owner.plugin_credential_store = None
-                            owner.begin_plugin_integration_mutation(plugin_id)
-                            try:
-                                service = PackageManagementService(
-                                    registry=owner.plugin_registry,
-                                    plugin_root=owner.plugin_root,
-                                    state_store=owner.installation_manager_state_store,
-                                    python_executable=sys.executable,
-                                    artifact_cache=PythonArtifactCache(),
-                                    config_store=owner.plugin_config_store,
-                                    credential_store=owner.plugin_credential_store,
-                                )
-                                outcome = service.uninstall_package(
-                                    plugin_id,
-                                    data_policy=data_policy,
-                                    active_references=(
-                                        owner.managed_service_runtime.active_references()
-                                        if owner.managed_service_runtime is not None else []
-                                    ),
-                                    release_service_dependencies=(
-                                        owner.stop_integration_service_dependencies
-                                    ),
-                                )
-                                result = outcome["result"]
-                                service_cleanup_failed = outcome["service_cleanup_failed"]
-                            except PluginUninstallError as exc:
-                                if exc.code == "not_registered":
-                                    raise ApiRequestError(404, str(exc), exc.code) from exc
-                                if exc.code in {"invalid_plugin_id", "invalid_data_policy"}:
-                                    raise ApiRequestError(400, str(exc), exc.code) from exc
-                                if exc.code in {
-                                    "plugin_manager_busy", "unsafe_managed_root", "unsafe_installation",
-                                    "unsafe_package_entry", "recovery_required",
-                                    "dependency_removal_blocked", "cleanup_pending",
-                                }:
-                                    raise ApiRequestError(409, str(exc), exc.code) from exc
-                                logger.exception("Plugin uninstall failed")
-                                raise ApiRequestError(500, str(exc), exc.code) from exc
-                            except PackageManagementServiceError as exc:
-                                if exc.code in {"dependency_removal_blocked", "cleanup_pending"}:
-                                    raise ApiRequestError(409, str(exc), exc.code) from exc
-                                if exc.code in {"invalid_data_policy"}:
-                                    raise ApiRequestError(400, str(exc), exc.code) from exc
-                                logger.exception("Plugin uninstall planning failed")
-                                raise ApiRequestError(500, str(exc), exc.code) from exc
-                            except (InstallationPlanError, InstallationManagerStateError) as exc:
-                                raise ApiRequestError(409, str(exc), getattr(exc, "code", "dependency_removal_failed")) from exc
-                            finally:
-                                owner.end_plugin_integration_mutation(plugin_id)
-                            return {
-                                "data": {
-                                    "id": result.plugin_id,
-                                    "status": result.status,
-                                    "cleanup_pending": (
-                                        result.status == "removed_cleanup_pending"
-                                        or result.configuration_cleanup in {"pending", "failed"}
-                                        or result.credentials_cleanup in {"pending", "failed"}
-                                        or service_cleanup_failed
-                                    ),
-                                    "cleanup_name": result.cleanup_path.name if result.cleanup_path else None,
-                                    "data_policy": result.data_policy,
-                                    "configuration_cleanup": result.configuration_cleanup,
-                                    "credentials_cleanup": result.credentials_cleanup,
-                                }
-                            }
-
-                    except PluginRuntimeServiceError as exc:
-                        status = 400 if exc.code == "invalid_plugin_id" else 409
-                        raise ApiRequestError(status, str(exc), exc.code) from exc
+                        result = owner._get_toolbox_runtime_owner().uninstall_package(
+                            plugin_id, data_policy=data_policy
+                        )
+                    except Exception as exc:
+                        code = getattr(exc, "code", "package_uninstall_failed")
+                        if code == "not_registered":
+                            status = 404
+                        elif code in {"invalid_plugin_id", "invalid_data_policy"}:
+                            status = 400
+                        elif code in {
+                            "plugin_active", "plugin_lifecycle_in_progress",
+                            "plugin_shutdown_failed", "plugin_process_unreaped",
+                            "plugin_manager_busy", "unsafe_managed_root",
+                            "unsafe_installation", "unsafe_package_entry",
+                            "recovery_required", "dependency_removal_blocked",
+                            "cleanup_pending", "dependency_removal_failed",
+                        }:
+                            status = 409
+                        else:
+                            status = 500
+                            logger.exception("Owner-backed plugin uninstall failed")
+                        raise ApiRequestError(status, str(exc), code) from exc
+                    return {
+                        "data": {
+                            "id": result["plugin_id"],
+                            "status": result["status"],
+                            "cleanup_pending": result["cleanup_pending"],
+                            "cleanup_name": result["cleanup_name"],
+                            "data_policy": result["data_policy"],
+                            "configuration_cleanup": result["configuration_cleanup"],
+                            "credentials_cleanup": result["credentials_cleanup"],
+                        }
+                    }
                 if path.startswith("/v1/library/"):
                     file_id = unquote(path[len("/v1/library/"):])
                     if not file_id or "/" in file_id:
