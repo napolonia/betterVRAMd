@@ -7333,8 +7333,16 @@ def _configure_integration_instance_api(api, tmp_path, monkeypatch, *, cardinali
         },
     )
     discovery = SimpleNamespace(plugins=(installed,))
+    # The Integration runtime catalogue and API authorization/configuration
+    # resolver both perform installed-plugin discovery through their own
+    # module boundary. Keep both seams on the same fixture discovery result.
     monkeypatch.setattr(
         integration_process_runtime_module,
+        "discover_installed_plugins",
+        lambda *_args: discovery,
+    )
+    monkeypatch.setattr(
+        api_server_module,
         "discover_installed_plugins",
         lambda *_args: discovery,
     )
