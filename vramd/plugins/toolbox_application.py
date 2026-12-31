@@ -863,6 +863,25 @@ class ToolboxApplication:
                 plugin_id, component_id, enabled
             )
 
+        if operation == "toolbox.tools.summary-preference.set":
+            data = self._validate_payload(
+                payload,
+                allowed={"plugin_id", "component_id", "summary_enabled"},
+                required={"plugin_id", "component_id", "summary_enabled"},
+            )
+            plugin_id = data["plugin_id"]
+            component_id = data["component_id"]
+            summary_enabled = data["summary_enabled"]
+            if not isinstance(plugin_id, str) or not plugin_id.strip():
+                raise ValueError("plugin_id must be non-empty text.")
+            if not isinstance(component_id, str) or not component_id.strip():
+                raise ValueError("component_id must be non-empty text.")
+            if summary_enabled is not None and type(summary_enabled) is not bool:
+                raise ValueError("summary_enabled must be a boolean or null.")
+            return self.context.set_tool_summary_preference(
+                plugin_id, component_id, summary_enabled
+            )
+
         if operation == "toolbox.runtime.snapshot":
             self._validate_payload(payload, allowed=set(), required=set())
             return self.runtime_graph.toolbox_application_runtime.plugin_runtime_snapshot()
