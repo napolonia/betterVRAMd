@@ -7,14 +7,14 @@ from __future__ import annotations
 
 import threading
 from contextlib import contextmanager
-from typing import Iterator
+from typing import Any, Iterator
 
 
 class IntegrationProcessState:
     """Process registry and package-mutation barrier shared by runtime adapters."""
 
     def __init__(self) -> None:
-        self.processes: dict[str, object] = {}
+        self.processes: dict[str, Any] = {}
         self.lock = threading.RLock()
         self.mutating_plugins: set[str] = set()
 
