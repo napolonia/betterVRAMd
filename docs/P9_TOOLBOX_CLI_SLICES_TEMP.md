@@ -1086,3 +1086,34 @@ The runtime graph construction boundary is now user-validated (348 combined runt
 - User ran the full focused graph/runtime/context/API suite after removing API startup and catalogue callbacks from canonical graph construction. Result: **330 passed in 255.88s (4:15)** (Linux, Python 3.14.4, pytest 9.2.0).
 - This validates graph-owned catalogue construction and Auto-start activation wiring together with the existing Tool lifecycle, Integration process, Managed Service and API regression coverage.
 - Next remaining API-bound Force Shutdown dependencies: durable Tool-event reads and trusted Force Quit/cancel actions. Extract these as explicit host services/capabilities without moving or weakening the active-operation registry, durable terminal-event verification, dependency shutdown barriers, or fail-closed behavior.
+
+
+### Trusted Tool operation control extracted from API facade
+
+- Added API-independent `ToolboxToolOperationControl` in `vramd/plugins/toolbox_tool_operation_control.py`.
+- The service owns durable Tool-event reads and the exact Force Quit authorization path:
+  - validates the 32-character operation ID and conversation scope;
+  - confirms the persisted event is still running;
+  - compares persisted plugin/component/action/request/tool-call identity with the active registry entry;
+  - requires the exact operation-scoped `force_quit` callable;
+  - reserves the pending Force Quit marker under the shared operation lock;
+  - invokes the exact process handle and clears the marker on failure;
+  - exposes the existing one-shot pending-marker consumption behavior.
+- The API now constructs the service over the canonical `ToolboxToolOperationState` and delegates its compatibility methods. The conversation database is supplied through a late-bound provider because the manager/database can be replaced during API lifetime in tests and embedding configurations; each read resolves the current canonical database.
+- `ToolboxRuntimeGraph` now accepts the control service as one application capability and binds its `force_quit_plugin_action` and `read_tool_event` methods directly into Force Shutdown. The graph no longer receives API-bound Force Quit or database-reader lambdas.
+- The Force Shutdown coordinator itself is unchanged: operation registry snapshots, lifecycle signals, shared-process safety checks, deadline, durable terminal-state verification, Integration dependency shutdown ordering and fail-closed behavior remain in `ToolboxApplicationRuntime`.
+- Added focused tests for durable identity matching, missing/non-running events, exact live process handles, pending-marker idempotency, failure cleanup, consumption, and late-bound database replacement.
+- **User validation pending.** Suggested command:
+  ```bash
+  .venv/bin/python -m pytest \
+    tests/test_toolbox_tool_operation_control.py \
+    tests/test_toolbox_tool_operation_state.py \
+    tests/test_toolbox_runtime_graph.py \
+    tests/test_toolbox_application_runtime.py \
+    tests/test_toolbox_application_context.py \
+    tests/test_integration_process_runtime.py \
+    tests/test_managed_component_runtime.py \
+    tests/test_managed_service_host_factory.py \
+    tests/test_integration_process_state.py \
+    tests/test_api_server.py
+  ```
