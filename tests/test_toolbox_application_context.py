@@ -408,3 +408,24 @@ def test_application_context_integration_component_resolution_fails_closed():
             "sample.plugin", "sample.integration"
         )
     assert error.value.code == "integration_unavailable"
+
+
+def test_application_context_binds_dispatcher_once_with_runtime_graph():
+    context = context_module.ToolboxApplicationContext.__new__(
+        context_module.ToolboxApplicationContext
+    )
+    from vramd.plugins.toolbox_tool_activity import ToolboxToolActivityService
+    from vramd.plugins.toolbox_tool_operation_state import ToolboxToolOperationState
+
+    context.tool_operation_state = ToolboxToolOperationState()
+    context.tool_activity = ToolboxToolActivityService(state=context.tool_operation_state)
+    graph = object()
+
+    context.bind_runtime_graph(graph)
+
+    assert context.runtime_graph is graph
+    assert context.tool_dispatch_service.context is context
+    assert context.tool_dispatch_service.activity_publisher == context.tool_activity.publish_started
+    first = context.tool_dispatch_service
+    context.bind_runtime_graph(graph)
+    assert context.tool_dispatch_service is first
