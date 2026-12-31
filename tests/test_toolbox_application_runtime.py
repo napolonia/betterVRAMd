@@ -266,7 +266,7 @@ def test_auto_start_uses_installation_scoped_availability_and_isolates_failures(
         calls.append((plugin_id, tool_component_ids))
         raise RuntimeError("Integration is unavailable")
 
-    runtime.start_plugin_components = start
+    runtime.start_tool_components = start
     runtime.start_auto_start_tools()
     assert calls == [("consumer.package", ["search"])]
     assert runtime.component_plugin_start_failures["consumer.package"] == (
