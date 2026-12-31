@@ -2395,7 +2395,17 @@ class BetterVRAMdAPI:
             activity.publish_started(**payload)
 
     def cancel_plugin_action(self, conversation_id: str, tool_event_id: str) -> dict[str, Any]:
-        """Compatibility adapter to the application-owned Tool operation control."""
+        """Route cancellation to the owner that holds the exact live process handle."""
+        owner = getattr(self, "_toolbox_runtime_owner", None)
+        if owner is not None:
+            try:
+                return owner.cancel_tool_action(conversation_id, tool_event_id)
+            except Exception as exc:
+                code = getattr(exc, "code", "tool_operation_not_active")
+                raise ActionAuthorizationError(
+                    "The Runtime Owner could not cancel this Tool operation.",
+                    code=code if isinstance(code, str) and code else "tool_operation_not_active",
+                ) from exc
         control = getattr(self, "_tool_operation_control", None)
         if control is None:
             raise ActionAuthorizationError(
@@ -2409,7 +2419,17 @@ class BetterVRAMdAPI:
         return control.consume_cancel_request(tool_event_id) if control is not None else False
 
     def force_quit_plugin_action(self, conversation_id: str, tool_event_id: str) -> dict[str, Any]:
-        """Compatibility adapter to the application-owned Tool operation control."""
+        """Route Force Quit to the owner that holds the exact live process handle."""
+        owner = getattr(self, "_toolbox_runtime_owner", None)
+        if owner is not None:
+            try:
+                return owner.force_quit_tool_action(conversation_id, tool_event_id)
+            except Exception as exc:
+                code = getattr(exc, "code", "tool_operation_force_quit_unavailable")
+                raise ActionAuthorizationError(
+                    "The Runtime Owner could not Force Quit this Tool operation.",
+                    code=code if isinstance(code, str) and code else "tool_operation_force_quit_unavailable",
+                ) from exc
         control = getattr(self, "_tool_operation_control", None)
         if control is None:
             raise ActionAuthorizationError(
@@ -2720,6 +2740,29 @@ class BetterVRAMdAPI:
                 )
                 resolved["worker_turn_resumed"] = True
             return resolved
+
+        # Native Worker Tool events are owned by the persistent Runtime Owner.
+        # Only the API-local Worker continuation registry remains on this side.
+        owner = getattr(self, "_toolbox_runtime_owner", None)
+        if owner is not None:
+            try:
+                resolved = owner.resolve_tool_approval(
+                    request_id, tool_event_id, decision
+                )
+                event = resolved.get("tool_event")
+                if not isinstance(event, dict):
+                    event = owner.get_tool_event(tool_event_id)
+                return finish_resolution(resolved)
+            except ActionAuthorizationError:
+                raise
+            except Exception as exc:
+                code = getattr(exc, "code", "tool_approval_resolution_failed")
+                if not isinstance(code, str) or not code:
+                    code = "tool_approval_resolution_failed"
+                raise ActionAuthorizationError(
+                    "The Runtime Owner could not resolve this Tool approval.",
+                    code=code[:128],
+                ) from exc
 
         database = getattr(self.manager, "conversation_database", None)
         if database is None:
