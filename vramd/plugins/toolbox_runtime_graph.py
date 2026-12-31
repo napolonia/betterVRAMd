@@ -38,6 +38,56 @@ class ToolboxRuntimeGraph:
     plugin_runtime_service: PluginRuntimeService
     toolbox_application_runtime: ToolboxApplicationRuntime
 
+    def shutdown(self) -> None:
+        """Stop all owned child processes in dependency-safe order.
+
+        Tool operations must have drained before shutdown. Package runtimes are
+        stopped first so their Service leases are released, then Integration
+        sessions/processes, and finally the shared Managed Services. Any
+        uncertain child keeps shutdown incomplete so Runtime Owner retains its
+        singleton lock and endpoint.
+        """
+        application_runtime = self.toolbox_application_runtime
+        with application_runtime.tool_operations_lock:
+            active = dict(application_runtime.active_tool_operations)
+            barriers = set(application_runtime.force_shutdown_components)
+        if active:
+            raise RuntimeError(
+                "Cannot shut down Toolbox while Tool operations are active."
+            )
+        if barriers:
+            raise RuntimeError(
+                "Cannot shut down Toolbox while Force Shutdown is in progress."
+            )
+
+        self.plugin_runtime_service.stop_all()
+        snapshot = self.plugin_runtime_service.snapshot()
+        for plugin_id in snapshot.get("plugins", {}):
+            if self.plugin_runtime_service.is_active(plugin_id):
+                raise RuntimeError(
+                    f"Plugin runtime process {plugin_id} may still be alive."
+                )
+
+        integration_errors: list[str] = []
+        try:
+            self.integration_connections.stop_all()
+        except Exception as exc:
+            integration_errors.append(f"Integration sessions: {exc}")
+        try:
+            self.integration_process_runtime.stop_all()
+        except Exception as exc:
+            integration_errors.append(f"Integration processes: {exc}")
+        if self.process_state.processes:
+            integration_errors.append(
+                "Integration process registry still contains owned child processes."
+            )
+        if integration_errors:
+            raise RuntimeError("; ".join(integration_errors))
+
+        service_runtime = self.managed_component_runtime.service_runtime
+        if service_runtime is not None:
+            service_runtime.stop_all()
+
 
 def create_toolbox_runtime_graph(
     *,
