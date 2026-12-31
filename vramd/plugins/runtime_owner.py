@@ -12,6 +12,7 @@ import os
 from pathlib import Path
 import threading
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Callable, Mapping
 
 from .runtime_owner_identity import (
@@ -83,6 +84,11 @@ class RuntimeOwner:
         self._lock: RuntimeOwnerLock | None = None
         self._listener: RuntimeOwnerUnixListener | None = None
         self._stop_requested = threading.Event()
+        self._accept_lock = threading.Lock()
+        self._request_condition = threading.Condition()
+        self._active_requests = 0
+        self._draining = False
+        self._request_executor: ThreadPoolExecutor | None = None
         self._started = False
         self._closed = False
         self._shutdown_complete = False
@@ -143,34 +149,58 @@ class RuntimeOwner:
         return self
 
     def serve_forever(self) -> None:
-        """Serve authenticated requests until shutdown is explicitly requested."""
+        """Serve authenticated requests concurrently until shutdown is requested.
+
+        Each connection gets a bounded worker so a long-running Tool operation
+        cannot prevent another client from issuing cancellation, status, or
+        shutdown requests. The executor is drained before application cleanup.
+        """
         if not self._started:
             self.start()
         listener = self._listener
         if listener is None:
             raise RuntimeOwnerError("Runtime Owner endpoint is unavailable.")
-        # A short accept timeout lets an external stop request be observed
-        # without relying on cross-thread close semantics of Unix sockets.
         listener.socket.settimeout(0.5)
+        executor = ThreadPoolExecutor(
+            max_workers=16, thread_name_prefix="runtime-owner-request"
+        )
+        self._request_executor = executor
         try:
             while not self._stop_requested.is_set():
                 try:
-                    self.serve_once()
+                    with self._accept_lock:
+                        connection = listener.accept_authenticated(self.paths)
+                    executor.submit(self._serve_connection, connection)
                 except RuntimeOwnerAcceptTimeout:
                     continue
-                except RuntimeOwnerTransportError:
+                except (RuntimeOwnerTransportError, RuntimeOwnerProtocolError):
                     if not self._stop_requested.is_set():
-                        logger.warning("Rejected or failed Runtime Owner IPC connection.", exc_info=True)
-                except RuntimeOwnerProtocolError:
-                    logger.warning("Rejected malformed Runtime Owner IPC request.", exc_info=True)
+                        logger.warning(
+                            "Rejected or failed Runtime Owner IPC connection.",
+                            exc_info=True,
+                        )
         finally:
+            # A shutdown response is sent before the stop flag is set. Wait for
+            # all already accepted requests to finish before tearing down the
+            # canonical application graph.
+            executor.shutdown(wait=True, cancel_futures=False)
+            self._request_executor = None
             self.close()
 
     def serve_once(self) -> bool:
-        """Accept and handle one authenticated connection; return if handled."""
+        """Accept and handle one authenticated connection synchronously."""
         if not self.started or self._listener is None:
             raise RuntimeOwnerError("Runtime Owner is not running.")
-        with self._listener.accept_authenticated(self.paths) as connection:
+        try:
+            with self._accept_lock:
+                connection = self._listener.accept_authenticated(self.paths)
+        except RuntimeOwnerAcceptTimeout:
+            return False
+        self._serve_connection(connection)
+        return True
+
+    def _serve_connection(self, connection: RuntimeOwnerUnixConnection) -> None:
+        with connection:
             request = validate_request(connection.receive())
             operation = request["operation"]
             payload = request["payload"]
@@ -187,18 +217,34 @@ class RuntimeOwner:
                 elif operation == "owner.shutdown":
                     if payload:
                         raise RuntimeOwnerError("owner.shutdown does not accept a payload.")
+                    self._begin_draining()
                     self._shutdown_application()
                     result = {"stopping": True}
                     stopping = True
-                elif self.dispatcher is None:
-                    raise RuntimeOwnerRemoteError(
-                        "operation_not_supported", "Runtime Owner operation is not supported."
-                    )
                 else:
-                    dispatched = self.dispatcher(self.application, operation, payload)
-                    if not isinstance(dispatched, Mapping):
-                        raise RuntimeOwnerError("Runtime Owner operation returned an invalid result.")
-                    result = dict(dispatched)
+                    with self._request_condition:
+                        if self._draining:
+                            raise RuntimeOwnerRemoteError(
+                                "owner_stopping",
+                                "Runtime Owner is draining and does not accept new operations.",
+                            )
+                        self._active_requests += 1
+                    try:
+                        if self.dispatcher is None:
+                            raise RuntimeOwnerRemoteError(
+                                "operation_not_supported",
+                                "Runtime Owner operation is not supported."
+                            )
+                        dispatched = self.dispatcher(self.application, operation, payload)
+                        if not isinstance(dispatched, Mapping):
+                            raise RuntimeOwnerError(
+                                "Runtime Owner operation returned an invalid result."
+                            )
+                        result = dict(dispatched)
+                    finally:
+                        with self._request_condition:
+                            self._active_requests -= 1
+                            self._request_condition.notify_all()
                 response = {
                     "version": RUNTIME_OWNER_PROTOCOL_VERSION,
                     "request_id": request["request_id"],
@@ -221,7 +267,17 @@ class RuntimeOwner:
             connection.send(validate_response(response))
         if stopping:
             self._stop_requested.set()
-        return True
+
+    def _begin_draining(self) -> None:
+        """Reject new mutations and wait for accepted work before shutdown."""
+        with self._request_condition:
+            if self._draining:
+                raise RuntimeOwnerRemoteError(
+                    "owner_stopping", "Runtime Owner shutdown is already in progress."
+                )
+            self._draining = True
+            while self._active_requests:
+                self._request_condition.wait()
 
     def _shutdown_application(self) -> None:
         """Run the host's strict child-process cleanup exactly once."""
