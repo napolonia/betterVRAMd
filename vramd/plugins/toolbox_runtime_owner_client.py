@@ -74,6 +74,30 @@ class ToolboxRuntimeOwnerClient:
             raise RuntimeError("Runtime Owner returned an invalid approval result.")
         return result
 
+    def cancel_tool_action(
+        self, conversation_id: str, tool_event_id: str
+    ) -> dict[str, Any]:
+        """Request cooperative cancellation for one exact running Tool event."""
+        result = self._client.call(
+            "toolbox.tool.cancel",
+            {"conversation_id": conversation_id, "tool_event_id": tool_event_id},
+        )
+        if not isinstance(result, dict):
+            raise RuntimeError("Runtime Owner returned an invalid Tool cancellation result.")
+        return result
+
+    def force_quit_tool_action(
+        self, conversation_id: str, tool_event_id: str
+    ) -> dict[str, Any]:
+        """Force-quit the exact process executing one running Tool event."""
+        result = self._client.call(
+            "toolbox.tool.force-quit",
+            {"conversation_id": conversation_id, "tool_event_id": tool_event_id},
+        )
+        if not isinstance(result, dict):
+            raise RuntimeError("Runtime Owner returned an invalid Tool Force Quit result.")
+        return result
+
     def runtime_snapshot(self) -> dict[str, Any]:
         result = self._client.call("toolbox.runtime.snapshot")
         if not isinstance(result, dict):
