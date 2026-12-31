@@ -27,6 +27,7 @@ from vramd.api.server import (
     _conversation_context_client_message_ids,
 )
 from vramd.api import server as api_server_module
+from vramd.plugins import integration_process_runtime as integration_process_runtime_module
 from vramd.core.config import load_config
 from vramd.inference.base import (
     InferenceCancelledError,
@@ -6586,7 +6587,7 @@ def test_api_launches_integration_after_service_and_injects_provider_endpoint(
         manifest=manifest,
     )
     monkeypatch.setattr(
-        api_server_module,
+        integration_process_runtime_module,
         "discover_installed_plugins",
         lambda *_args, **_kwargs: SimpleNamespace(plugins=[installed]),
     )
@@ -6613,17 +6614,17 @@ def test_api_launches_integration_after_service_and_injects_provider_endpoint(
         lambda: state,
     )
     monkeypatch.setattr(
-        api_server_module,
+        integration_process_runtime_module,
         "resolve_integration_python_provider",
         lambda **_kwargs: SimpleNamespace(environment=provider_environment),
     )
     service_calls = []
-    api.start_integration_service_dependencies = (
+    api._managed_component_runtime.start_service_dependencies = (
         lambda plugin_id, component_id, *_identity: {
             "prv_web_search_engine": "http://127.0.0.1:8123"
         }
     )
-    api.stop_integration_service_dependencies = (
+    api._managed_component_runtime.stop_service_dependencies = (
         lambda plugin_id, component_id, *_identity: service_calls.append((plugin_id, component_id))
     )
 
@@ -6651,7 +6652,7 @@ def test_api_launches_integration_after_service_and_injects_provider_endpoint(
         ComponentRef("web.search", "searxng-mcp"), "primary"
     )
     api.plugin_credential_store = object()
-    api._build_integration_component_catalog = lambda: object()
+    api._integration_component_catalog.build = lambda: object()
     api.integration_config_store.list_instances_for_component = (
         lambda _catalog, _component: (
             SimpleNamespace(
