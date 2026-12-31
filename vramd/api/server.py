@@ -9178,7 +9178,7 @@ class BetterVRAMdAPI:
                                 status = 400
                             else:
                                 status = 500
-                            raise ApiRequestError(status, str(exc), code) from exc
+                            raise ApiRequestError(status, str(exc), api_error_code) from exc
                     finally:
                         if temporary_path is not None:
                             try:
