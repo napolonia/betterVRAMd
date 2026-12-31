@@ -493,3 +493,59 @@ def test_application_closes_event_when_approval_continuation_is_rejected():
         "message": "Approved Tool action could not be continued.",
     }
     assert event["status"] == "failed"
+
+
+def test_application_dispatches_tool_cancel_and_force_quit_through_canonical_control():
+    calls = []
+
+    class Control:
+        def cancel_plugin_action(self, conversation_id, tool_event_id):
+            calls.append(("cancel", conversation_id, tool_event_id))
+            return {"tool_event_id": tool_event_id, "cancel_requested": True}
+
+        def force_quit_plugin_action(self, conversation_id, tool_event_id):
+            calls.append(("force-quit", conversation_id, tool_event_id))
+            return {"tool_event_id": tool_event_id, "force_quit": True}
+
+    application = application_module.ToolboxApplication(
+        context=SimpleNamespace(tool_operation_control=Control()),
+        runtime_graph=object(),
+    )
+    payload = {"conversation_id": "chat-1", "tool_event_id": "a" * 32}
+    assert application.dispatch("toolbox.tool.cancel", payload) == {
+        "tool_event_id": "a" * 32, "cancel_requested": True,
+    }
+    assert application.dispatch("toolbox.tool.force-quit", payload) == {
+        "tool_event_id": "a" * 32, "force_quit": True,
+    }
+    assert calls == [
+        ("cancel", "chat-1", "a" * 32),
+        ("force-quit", "chat-1", "a" * 32),
+    ]
+
+
+def test_application_tool_operation_control_rejects_untrusted_or_malformed_payloads():
+    import pytest
+
+    class Control:
+        def cancel_plugin_action(self, *_args):
+            raise AssertionError("invalid payload must not reach control")
+        force_quit_plugin_action = cancel_plugin_action
+
+    application = application_module.ToolboxApplication(
+        context=SimpleNamespace(tool_operation_control=Control()),
+        runtime_graph=object(),
+    )
+    with pytest.raises(ValueError, match="unsupported fields"):
+        application.dispatch("toolbox.tool.cancel", {
+            "conversation_id": "chat-1", "tool_event_id": "a" * 32,
+            "cancel_callback": "not-allowed",
+        })
+    with pytest.raises(ValueError, match="tool_event_id"):
+        application.dispatch("toolbox.tool.force-quit", {
+            "conversation_id": "chat-1", "tool_event_id": "../process",
+        })
+    with pytest.raises(ValueError, match="conversation_id"):
+        application.dispatch("toolbox.tool.cancel", {
+            "conversation_id": "", "tool_event_id": "a" * 32,
+        })
