@@ -347,3 +347,121 @@ def test_application_invocation_failure_preserves_only_safe_error_and_event_iden
         },
         "tool_event_id": "b" * 32,
     }
+
+
+def _approval_application(decision="allow_once"):
+    from vramd.plugins.action_authorization import ActionAuthorizationError
+
+    event = {
+        "id": "a" * 32,
+        "conversation_id": "chat-1",
+        "plugin_id": "sample.plugin",
+        "component_id": "tool",
+        "action_id": "read",
+        "arguments": {"path": "README.md"},
+        "request_id": 41,
+        "tool_call_id": "call-1",
+        "tool_name": "read",
+        "status": "awaiting_approval",
+    }
+    class Database:
+        def get_tool_event(self, event_id):
+            assert event_id == event["id"]
+            return dict(event)
+        def update_tool_event(self, conversation_id, event_id, status, *, error=None):
+            assert conversation_id == "chat-1"
+            assert event_id == event["id"]
+            event["status"] = status
+            if error is not None:
+                event["error"] = error
+            return dict(event)
+    class Authorization:
+        calls = []
+        def approve_once_for_context(self, *args):
+            self.calls.append(("allow_once", args))
+            return "owner-only-token"
+        def remember_for_context(self, *args):
+            self.calls.append(("remember", args))
+        def deny_for_context(self, *args):
+            self.calls.append(("deny", args))
+    class Availability:
+        def require_available(self, *args):
+            self.calls.append(args)
+        calls = []
+    class Invocation:
+        def invoke(self, *args, **kwargs):
+            self.calls.append((args, kwargs))
+            event["status"] = "completed"
+            return {"ok": True, "result": {"text": "done"}}
+        calls = []
+    database, authorization, availability, invocation = (
+        Database(), Authorization(), Availability(), Invocation()
+    )
+    context = SimpleNamespace(
+        conversation_database_provider=lambda: database,
+        action_authorization=authorization,
+        tool_availability=availability,
+        tool_invocation_service=invocation,
+    )
+    application = application_module.ToolboxApplication(context=context, runtime_graph=object())
+    return application, event, authorization, availability, invocation
+
+
+def test_application_resolves_allow_once_inside_owner_and_reuses_exact_event():
+    from vramd.plugins.action_authorization import ActionExecutionContext
+    application, event, authorization, availability, invocation = _approval_application()
+    result = application.dispatch("toolbox.tool.approval.resolve", {
+        "request_id": "approval-1", "tool_event_id": "a" * 32, "decision": "allow_once"
+    })
+    assert result["status"] == "completed"
+    assert result["outcome"] == {
+        "ok": True, "status": "completed", "tool_event_id": "a" * 32,
+        "result": {"text": "done"},
+    }
+    assert event["status"] == "completed"
+    assert authorization.calls[0][0] == "allow_once"
+    assert availability.calls == [("sample.plugin", "tool", "chat-1")]
+    args, kwargs = invocation.calls[0]
+    assert isinstance(args[4], ActionExecutionContext)
+    assert args[4].scope_id == "chat-1"
+    assert kwargs == {
+        "approval_token": "owner-only-token", "tool_event_id": "a" * 32,
+        "request_id": 41, "tool_call_id": "call-1", "tool_name": "read",
+    }
+
+
+def test_application_denies_exact_pending_event_without_invoking_tool():
+    application, event, authorization, _availability, invocation = _approval_application()
+    result = application.dispatch("toolbox.tool.approval.resolve", {
+        "request_id": "approval-1", "tool_event_id": "a" * 32, "decision": "deny"
+    })
+    assert result["status"] == "cancelled"
+    assert result["outcome"]["error"]["code"] == "user_denied"
+    assert event["status"] == "cancelled"
+    assert authorization.calls[0][0] == "deny"
+    assert invocation.calls == []
+
+
+def test_application_approval_resolution_rejects_mismatched_request_without_consuming_it():
+    from vramd.plugins.action_authorization import ActionAuthorizationError
+    application, event, authorization, _availability, _invocation = _approval_application()
+    def mismatch(*_args):
+        raise ActionAuthorizationError("Approval request does not match.", code="approval_request_mismatch")
+    authorization.approve_once_for_context = mismatch
+    import pytest
+    with pytest.raises(ActionAuthorizationError) as error:
+        application.dispatch("toolbox.tool.approval.resolve", {
+            "request_id": "wrong-request", "tool_event_id": "a" * 32, "decision": "allow_once"
+        })
+    assert error.value.code == "approval_request_mismatch"
+    assert event["status"] == "awaiting_approval"
+
+
+def test_application_approval_resolution_rejects_untrusted_payload_fields():
+    application, *_ = _approval_application()
+    import pytest
+    with pytest.raises(ValueError, match="unsupported fields"):
+        application.dispatch("toolbox.tool.approval.resolve", {
+            "request_id": "approval-1", "tool_event_id": "a" * 32,
+            "decision": "allow_once", "plugin_id": "attacker.plugin",
+        })
