@@ -1,6 +1,8 @@
 from pathlib import Path
 from types import SimpleNamespace
 
+import pytest
+
 from vramd.plugins import toolbox_application_context as context_module
 
 
@@ -98,6 +100,14 @@ def test_application_context_owns_canonical_stores_and_policy_services(monkeypat
         lambda registry, root: SimpleNamespace(plugins=(installed,)),
     )
     assert context.resolve_installed_plugin_manifest("sample") is manifest
+
+    def discovery_failure(_registry, _root):
+        raise context_module.PluginDiscoveryError("unsafe_root", "unsafe root")
+
+    monkeypatch.setattr(context_module, "discover_installed_plugins", discovery_failure)
+    with pytest.raises(context_module.ActionAuthorizationError) as error:
+        context.resolve_installed_plugin_manifest("sample")
+    assert error.value.code == "plugin_manifest_unavailable"
 
 
 def test_application_context_uses_one_data_root_for_tool_policy_stores(monkeypatch, tmp_path):
