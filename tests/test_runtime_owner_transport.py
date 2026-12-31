@@ -7,7 +7,7 @@ import threading
 
 import pytest
 
-from vramd.plugins.runtime_owner_identity import RuntimeOwnerPaths, ensure_private_runtime_directory
+from vramd.plugins.runtime_owner_identity import (\n    RuntimeOwnerPaths, create_owner_capability, ensure_private_runtime_directory,\n)
 from vramd.plugins.runtime_owner_transport import (
     RuntimeOwnerTransportError,
     RuntimeOwnerUnixConnection,
@@ -101,3 +101,57 @@ def test_unix_transport_rejects_non_socket_endpoint_on_connect(tmp_path):
 def test_unix_listener_rejects_invalid_backlog(tmp_path):
     with pytest.raises(RuntimeOwnerTransportError, match="backlog"):
         RuntimeOwnerUnixListener.bind(_paths(tmp_path), backlog=0)
+
+
+
+def test_authenticated_unix_transport_accepts_valid_capability(tmp_path):
+    paths = _paths(tmp_path)
+    capability = create_owner_capability(paths)
+    received: list[dict] = []
+
+    with RuntimeOwnerUnixListener.bind(paths) as listener:
+        def serve_one():
+            with listener.accept_authenticated(paths) as connection:
+                received.append(connection.receive())
+                connection.send({"status": "ready"})
+
+        worker = threading.Thread(target=serve_one)
+        worker.start()
+        with RuntimeOwnerUnixConnection.connect_authenticated(paths) as client:
+            client.send({"operation": "status"})
+            assert client.receive() == {"status": "ready"}
+        worker.join(timeout=2)
+        assert not worker.is_alive()
+
+    assert len(capability) == 32
+    assert received == [{"operation": "status"}]
+
+
+def test_authenticated_unix_transport_rejects_wrong_capability(tmp_path):
+    paths = _paths(tmp_path)
+    create_owner_capability(paths)
+    server_errors: list[Exception] = []
+
+    with RuntimeOwnerUnixListener.bind(paths) as listener:
+        def serve_one():
+            try:
+                listener.accept_authenticated(paths)
+            except Exception as exc:
+                server_errors.append(exc)
+
+        worker = threading.Thread(target=serve_one)
+        worker.start()
+        with pytest.raises(RuntimeOwnerTransportError, match="authentication failed"):
+            RuntimeOwnerUnixConnection.connect_authenticated(paths, capability=b"x" * 32)
+        worker.join(timeout=2)
+        assert not worker.is_alive()
+
+    assert len(server_errors) == 1
+    assert isinstance(server_errors[0], RuntimeOwnerTransportError)
+
+
+def test_authenticated_unix_transport_requires_existing_capability(tmp_path):
+    paths = _paths(tmp_path)
+    with RuntimeOwnerUnixListener.bind(paths) as listener:
+        with pytest.raises(RuntimeOwnerTransportError, match="capability"):
+            listener.accept_authenticated(paths)
