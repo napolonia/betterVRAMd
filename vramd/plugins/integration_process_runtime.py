@@ -408,6 +408,18 @@ class IntegrationProcessRuntime:
             self.connection_manager.stop_plugin(plugin_id)
         self.stop_plugin_processes(plugin_id)
 
+    def has_active_process(self, plugin_id: str, component_id: str) -> bool:
+        """Return whether any immutable instance of this Integration is alive."""
+        prefix = f"{plugin_id}/{component_id}/"
+        with self.process_state.lock:
+            for consumer_id, host in self.process_state.processes.items():
+                if not consumer_id.startswith(prefix):
+                    continue
+                process = getattr(host, "process", None)
+                if process is not None and process.poll() is None:
+                    return True
+        return False
+
     def stop_plugin_processes(self, plugin_id: str) -> None:
         prefix = f"{plugin_id}/"
         with self.process_state.lock:
