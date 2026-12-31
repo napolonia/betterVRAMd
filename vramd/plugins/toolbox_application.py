@@ -12,6 +12,8 @@ import sys
 from typing import Any, Callable
 
 from .action_authorization import ActionAuthorizationError, ActionExecutionContext
+from .package_management import PackageManagementService
+from .python_artifact_cache import PythonArtifactCache
 from .toolbox_application_context import ToolboxApplicationContext
 from .toolbox_runtime_graph import ToolboxRuntimeGraph, create_toolbox_runtime_graph
 
@@ -488,6 +490,70 @@ class ToolboxApplication:
             if operation == "toolbox.tool.cancel":
                 return control.cancel_plugin_action(conversation_id, tool_event_id)
             return control.force_quit_plugin_action(conversation_id, tool_event_id)
+
+        if operation == "toolbox.package.uninstall":
+            data = self._validate_payload(
+                payload,
+                allowed={"plugin_id", "data_policy"},
+                required={"plugin_id"},
+            )
+            plugin_id = self._plugin_id(data)
+            data_policy = data.get("data_policy", "retain")
+            if not isinstance(data_policy, str) or data_policy not in {"retain", "delete"}:
+                raise ValueError("data_policy must be 'retain' or 'delete'.")
+
+            context = self.context
+            graph = self.runtime_graph
+            plugin_runtime = graph.plugin_runtime_service
+            integration_runtime = graph.integration_process_runtime
+            credential_store = context.credential_store_state.value
+            if data_policy == "delete" and credential_store is None:
+                credential_store = context.credential_store_state.get_or_create()
+
+            # Keep the canonical package-runtime reservation before the
+            # Integration mutation barrier and Installation Manager lock.
+            with plugin_runtime.mutation_guard(plugin_id):
+                integration_runtime.begin_package_mutation(plugin_id)
+                try:
+                    service_runtime = graph.managed_component_runtime.service_runtime
+                    active_references = (
+                        service_runtime.active_references()
+                        if service_runtime is not None else []
+                    )
+                    service = PackageManagementService(
+                        registry=context.registry,
+                        plugin_root=context.plugin_root,
+                        state_store=context.installation_state_store,
+                        python_executable=sys.executable,
+                        artifact_cache=PythonArtifactCache(),
+                        config_store=context.plugin_config_store,
+                        credential_store=credential_store,
+                    )
+                    outcome = service.uninstall_package(
+                        plugin_id,
+                        data_policy=data_policy,
+                        active_references=active_references,
+                        release_service_dependencies=(
+                            graph.managed_component_runtime.stop_service_dependencies
+                        ),
+                    )
+                finally:
+                    integration_runtime.end_package_mutation(plugin_id)
+
+            result = outcome["result"]
+            return {
+                "plugin_id": result.plugin_id,
+                "status": result.status,
+                "cleanup_pending": bool(outcome["cleanup_pending"]),
+                "cleanup_name": (
+                    result.cleanup_path.name if result.cleanup_path is not None else None
+                ),
+                "data_policy": result.data_policy,
+                "configuration_cleanup": result.configuration_cleanup,
+                "credentials_cleanup": result.credentials_cleanup,
+                "service_cleanup_failed": bool(outcome["service_cleanup_failed"]),
+                "operation_id": outcome["operation_id"],
+            }
 
         if operation == "toolbox.runtime.snapshot":
             self._validate_payload(payload, allowed=set(), required=set())
