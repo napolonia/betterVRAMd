@@ -2131,6 +2131,7 @@ Implementation commits:
 - Read the SSE regression through its terminal event without waiting for connection EOF: `2988216d6a4656995e3765e09bbfe45455b282a8`
 - Preserve PackageInspectionError identity over owner IPC: `1237abb8ff6b47dec54cf5eb691885350de25f10`, `81822c7ce4cc1592d7626dc66eda42a6ed494275`, `e01ddf82c5aaae7f983e65c33b5ccf10e15007a4`
 - Preserve the same inspection error code through the explicit in-process API test seam: `074311144b0d1ac10f9eeb2d67614e6a667d8e4d`
+- Give the long-running install RPC its own extended socket timeout rather than the short control-RPC timeout: `2bbb19978f2673f10b98cddddd2235b6a2e958ac`; test: `1a2777edceedf5a9665ab25ca36a304c16eb4576`
 
 **Validation pending.** Start with this bounded suite. It avoids running the full `test_api_server.py` module:
 
