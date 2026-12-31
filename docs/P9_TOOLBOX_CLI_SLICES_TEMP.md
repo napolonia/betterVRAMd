@@ -2082,7 +2082,8 @@ Implementation commits:
 - Preserve package update HTTP validation statuses across remote errors: `f056b852f5dc60c068355f543da9c84c4151a4c7`
 - Preserve the existing HTTP update response field names: `0f9fdeeb61a85cbef11611281062301f30e0f500`
 
-**Validation pending.** Run this bounded suite; it selects only the two API update tests rather than the full `test_api_server.py` module:
+**Validation passed:** user ran the exact bounded suite on Python 3.14.4 / pytest 9.2.0: **93 passed in 23.87s**. This validates the owner update operation, mutation guard ordering, typed transport/facade, API delegation and response compatibility, plus the shared update transaction. It does not validate standalone CLI update, package install owner migration, or full API server behavior.
+
 
 ```bash
 .venv/bin/python -m pytest \
