@@ -882,6 +882,42 @@ class ToolboxApplication:
                 plugin_id, component_id, summary_enabled
             )
 
+        if operation == "toolbox.sandbox-policy.get":
+            self._validate_payload(payload, allowed=set(), required=set())
+            return self.context.sandbox_policy_snapshot()
+
+        if operation == "toolbox.sandbox-policy.global.set":
+            data = self._validate_payload(
+                payload, allowed={"global_defaults"}, required={"global_defaults"}
+            )
+            if not isinstance(data["global_defaults"], dict):
+                raise ValueError("global_defaults must be an object.")
+            return self.context.set_global_sandbox_policy_defaults(data["global_defaults"])
+
+        if operation == "toolbox.sandbox-policy.plugin.set":
+            data = self._validate_payload(
+                payload,
+                allowed={"plugin_id", "overrides"},
+                required={"plugin_id", "overrides"},
+            )
+            plugin_id = data["plugin_id"]
+            if not isinstance(plugin_id, str) or not plugin_id.strip():
+                raise ValueError("plugin_id must be non-empty text.")
+            if not isinstance(data["overrides"], dict):
+                raise ValueError("overrides must be an object.")
+            return self.context.set_plugin_sandbox_policy_overrides(
+                plugin_id, data["overrides"]
+            )
+
+        if operation == "toolbox.sandbox-policy.plugin.clear":
+            data = self._validate_payload(
+                payload, allowed={"plugin_id"}, required={"plugin_id"}
+            )
+            plugin_id = data["plugin_id"]
+            if not isinstance(plugin_id, str) or not plugin_id.strip():
+                raise ValueError("plugin_id must be non-empty text.")
+            return self.context.clear_plugin_sandbox_policy_overrides(plugin_id)
+
         if operation == "toolbox.runtime.snapshot":
             self._validate_payload(payload, allowed=set(), required=set())
             return self.runtime_graph.toolbox_application_runtime.plugin_runtime_snapshot()
