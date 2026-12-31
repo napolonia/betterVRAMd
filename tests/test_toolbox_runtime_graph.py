@@ -22,7 +22,7 @@ def _graph_args():
     callbacks = {
         "start_service_dependencies": lambda *_args: None,
         "stop_service_dependencies": lambda *_args: None,
-        "resolve_tool_integration_instance": lambda **_kwargs: None,
+        "resolve_tool_integration_instance": lambda **kwargs: kwargs,
         "resolve_plugin_manifest": lambda _plugin_id: {},
         "discover_plugins": lambda *_args: SimpleNamespace(plugins=[]),
         "start_tool_components": lambda *_args, **_kwargs: None,
@@ -68,6 +68,9 @@ def test_runtime_graph_builds_one_shared_process_and_dependency_graph(monkeypatc
         def __init__(self, **kwargs):
             constructed["catalog"] = kwargs
             self.kwargs = kwargs
+
+        def build(self):
+            return self
 
     class FakeIntegrationProcessRuntime:
         def __init__(self, **kwargs):
@@ -131,6 +134,12 @@ def test_runtime_graph_builds_one_shared_process_and_dependency_graph(monkeypatc
     assert graph.toolbox_application_runtime.kwargs["tool_operations_lock"] is args["tool_operations_lock"]
     assert graph.toolbox_application_runtime.kwargs["active_tool_operations"] is args["active_tool_operations"]
     assert graph.toolbox_application_runtime.kwargs["force_shutdown_components"] is args["force_shutdown_components"]
+    resolved = graph.toolbox_application_runtime.kwargs["resolve_tool_integration_instance"](
+        tool_plugin_id="tool",
+        tool_component_id="search",
+    )
+    assert resolved["catalog"] is graph.integration_component_catalog
+    assert resolved["tool_plugin_id"] == "tool"
     assert constructed["plugin_runtime"]["registry"] is args["registry"]
     assert constructed["plugin_runtime"]["policy_store"] is args["sandbox_policy_store"]
     assert graph.managed_component_runtime.launcher is None
