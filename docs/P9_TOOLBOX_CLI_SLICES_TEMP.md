@@ -2167,7 +2167,7 @@ This checks owner dispatch, bounded progress lifecycle, concurrent authenticated
 
 ### Global Toolbox Auto-start setting through the Runtime Owner
 
-- Began removing the remaining API-local Toolbox settings access with the global Auto-start master switch. Added allowlisted owner operations `toolbox.settings.get` and `toolbox.settings.set`; the canonical `plugin_tool_availability_store` is read and mutated only inside the owner application.
+- Began removing the remaining API-local Toolbox settings access with the global Auto-start master switch. Added allowlisted owner operations `toolbox.settings.get` and `toolbox.settings.set`; the canonical `tool_availability_store` is read and mutated only inside the owner application.
 - Added typed client and host-neutral facade methods for reading Toolbox settings and persisting the Auto-start master switch.
 - The API GET/POST `/v1/plugins/settings` handlers now use those owner-facing methods. Production attaches to the persistent Runtime Owner; the explicit in-process API test seam dispatches through the same `ToolboxApplication` operations.
 - The set operation validates an exact boolean at the owner boundary and rejects unknown payload fields. Existing HTTP request validation and response shape are preserved.
@@ -2194,3 +2194,8 @@ This checks owner dispatch, bounded progress lifecycle, concurrent authenticated
 ```
 
 - This slice moves only the global Auto-start master setting. Per-Tool availability, Auto-start overrides, any-chat authorization, Tool-result summary preferences, sandbox policies, and Integration instance/selection routes remain to be migrated. The API's transitional local graph is not yet removable.
+
+
+- First user validation of the settings slice: **69 passed, 1 failed in 27.59s**. The sole failure was the application unit test fixture still injecting the store under the stale `plugin_tool_availability_store` attribute, while the real application context and production dispatch use `tool_availability_store`.
+- Corrected only the test fixture to inject the canonical `tool_availability_store` field; production code was unchanged. Commit: `70b062996bb71d6907ba84b5d3ed2f2008874aa5` — fix Toolbox auto-start owner test fixture.
+- **Revalidation pending** with the same bounded settings selection above. The initial 69 passing tests remain useful evidence, but the settings slice is not marked validated until the corrected run passes.
