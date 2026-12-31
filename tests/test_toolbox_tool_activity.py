@@ -96,3 +96,63 @@ def test_activity_service_enforces_callback_identity_and_capacity():
     else:
         raise AssertionError("activity callback capacity was not enforced")
     assert len(state.activity_callbacks) == 128
+
+
+
+def test_activity_service_publishes_bounded_owner_event_snapshot_to_exact_worker():
+    service = ToolboxToolActivityService(state=ToolboxToolOperationState())
+    published = []
+    service.register(41, "call-1", published.append)
+
+    service.publish_event({
+        "id": "a" * 32,
+        "conversation_id": "chat-1",
+        "plugin_id": "sample.plugin",
+        "component_id": "search",
+        "action_id": "run",
+        "request_id": 41,
+        "tool_call_id": "call-1",
+        "tool_name": "lookup",
+        "status": "completed",
+        "updated_at": "2026-12-31T12:00:00+00:00",
+    })
+
+    assert published == [{
+        "activity_id": "41:call-1",
+        "tool_call_id": "call-1",
+        "request_id": "41",
+        "name": "lookup",
+        "plugin_id": "sample.plugin",
+        "action_id": "run",
+        "status": "completed",
+        "tool_event_id": "a" * 32,
+    }]
+
+
+def test_activity_service_publishes_owner_snapshot_to_stream_without_live_callback():
+    service = ToolboxToolActivityService(state=ToolboxToolOperationState())
+    events = []
+    service.bind_stream_publisher(lambda request_id, event: events.append((request_id, event)))
+
+    service.publish_event({
+        "id": "b" * 32,
+        "request_id": "42",
+        "tool_call_id": None,
+        "component_id": "search",
+        "status": "failed",
+    })
+
+    assert events == [(42, {
+        "type": "delta",
+        "channel": "tool_activity",
+        "token": {
+            "activity_id": f"42:{'b' * 32}",
+            "tool_call_id": None,
+            "request_id": "42",
+            "name": "search",
+            "plugin_id": None,
+            "action_id": None,
+            "status": "failed",
+            "tool_event_id": "b" * 32,
+        },
+    })]
