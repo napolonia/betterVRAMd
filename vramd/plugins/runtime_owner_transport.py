@@ -44,6 +44,43 @@ def unix_endpoint_path(paths: RuntimeOwnerPaths) -> Path:
     return endpoint
 
 
+def remove_stale_unix_endpoint(paths: RuntimeOwnerPaths) -> bool:
+    """Remove a prior owner's socket after the caller has acquired the singleton lock.
+
+    The operation is deliberately strict: it removes only a same-user socket
+    with private permissions. Symlinks and ordinary files are never replaced.
+    """
+    endpoint = unix_endpoint_path(paths)
+    try:
+        info = endpoint.lstat()
+    except FileNotFoundError:
+        return False
+    except OSError as exc:
+        raise RuntimeOwnerTransportError("Could not inspect stale runtime-owner endpoint.") from exc
+    if stat.S_ISLNK(info.st_mode) or not stat.S_ISSOCK(info.st_mode):
+        raise RuntimeOwnerTransportError(
+            "Existing runtime-owner endpoint is not a removable Unix-domain socket."
+        )
+    if os.name == "posix" and info.st_uid != os.geteuid():
+        raise RuntimeOwnerTransportError(
+            "Stale runtime-owner socket is not owned by the current OS user."
+        )
+    if os.name == "posix" and stat.S_IMODE(info.st_mode) & 0o077:
+        raise RuntimeOwnerTransportError(
+            "Stale runtime-owner socket permissions are not private."
+        )
+    try:
+        current = endpoint.lstat()
+        if (current.st_dev, current.st_ino) != (info.st_dev, info.st_ino):
+            raise RuntimeOwnerTransportError(
+                "Runtime-owner endpoint changed during stale-socket inspection."
+            )
+        endpoint.unlink()
+    except OSError as exc:
+        raise RuntimeOwnerTransportError("Could not remove stale runtime-owner socket.") from exc
+    return True
+
+
 def _validate_socket_file(path: Path) -> os.stat_result:
     try:
         info = path.lstat()
@@ -293,6 +330,7 @@ def _capability_proof(capability: bytes, nonce: bytes) -> str:
 __all__ = [
     "RuntimeOwnerTransportError",
     "unix_endpoint_path",
+    "remove_stale_unix_endpoint",
     "RuntimeOwnerUnixListener",
     "RuntimeOwnerUnixConnection",
 ]
