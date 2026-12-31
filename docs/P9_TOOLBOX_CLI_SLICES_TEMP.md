@@ -920,3 +920,25 @@ The runtime graph construction boundary is now user-validated (348 combined runt
 - Corrected the test to assert the recorded constructor argument rather than an attribute absent from the fake. No production code change was required.
 - User reran `.venv/bin/python -m pytest tests/test_toolbox_application_context.py` on Linux, Python 3.14.4, pytest 9.2.0: **2 passed in 0.30s**.
 - The context extraction is now validated at its focused boundary. The broader run's other 327 tests passed before the test-only correction. The next slice remains extraction of the API-bound host callbacks and durable Tool operation/event dependencies; persistent Runtime Owner startup and CLI attachment remain blocked until that boundary is API-independent and validated.
+
+
+### Toolbox Tool operation state extraction
+
+- Added `vramd/plugins/toolbox_tool_operation_state.py` with API-independent `ToolboxToolOperationState`. It owns the canonical active Tool operation registry, cooperative-cancel requests, Force Quit requests, Force Shutdown component barrier, and Tool activity callback registry/lock.
+- `ToolboxApplicationContext` now constructs exactly one operation-state object. `BetterVRAMdAPI` exposes its existing compatibility attributes as aliases to the context-owned locks, dictionaries and sets; the runtime graph and existing Force Shutdown/Tool invocation paths continue to receive those same objects by identity.
+- This moves the live mutable coordination state, not the API-bound control implementations. Durable conversation event access and trusted Force Quit/cancel actions remain in the API and must be extracted behind host callbacks before a Runtime Owner can own the full lifecycle.
+- Added focused tests for state ownership, mutable registry/barrier behavior, and separate synchronized activity callback storage.
+- **User validation pending.** Suggested command:
+  ```bash
+  .venv/bin/python -m pytest \
+    tests/test_toolbox_tool_operation_state.py \
+    tests/test_toolbox_application_context.py \
+    tests/test_toolbox_runtime_graph.py \
+    tests/test_toolbox_application_runtime.py \
+    tests/test_integration_process_runtime.py \
+    tests/test_managed_component_runtime.py \
+    tests/test_managed_service_host_factory.py \
+    tests/test_integration_process_state.py \
+    tests/test_api_server.py
+  ```
+- The previous context first-slice focused test passed (**2 passed in 0.30s**). This new state extraction is a separate, unvalidated checkpoint. Do not start the persistent Runtime Owner or attach CLI/API clients yet.
