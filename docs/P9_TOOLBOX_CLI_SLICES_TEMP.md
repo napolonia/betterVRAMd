@@ -1035,3 +1035,11 @@ The runtime graph construction boundary is now user-validated (348 combined runt
     tests/test_api_server.py::test_integration_instance_api_manages_connections_while_blocked_and_guards_active_mutation
   ```
 - Do not proceed to Tool component startup/catalogue extraction until this correction passes.
+
+
+#### Follow-up correction: discovery callback constructor mismatch
+
+- User's rerun exposed a concrete implementation mismatch: `BetterVRamdAPI.__init__` passed `discover_plugins=` but `ToolboxApplicationContext.__init__` did not declare or store that keyword. This caused six API fixture setup errors before the relevant tests could execute. The earlier compatibility correction was therefore incomplete.
+- Fixed the context constructor to accept optional `discover_plugins: Callable[[Any, Path], Any] | None` and store it. Manifest resolution uses that injected callback when present and falls back to the context module's `discover_installed_plugins` otherwise, preserving both API-level and context-level monkeypatch seams.
+- Added an assertion that the default context keeps the optional callback unset, retaining its local discovery fallback.
+- **Validation pending.** Rerun the nine previously failing API tests. If the Integration instance API tests still report plugin-not-found, inspect their fixture registry replacement separately; do not assume the callback signature fix resolves that independent seam.
