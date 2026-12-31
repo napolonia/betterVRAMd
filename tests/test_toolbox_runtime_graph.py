@@ -194,7 +194,7 @@ def _shutdown_graph(events, *, active=None, barriers=None, integration_failure=N
         force_shutdown_components=set() if barriers is None else barriers,
     )
     return graph_module.ToolboxRuntimeGraph(
-        process_state=SimpleNamespace(processes={}),
+        process_state=SimpleNamespace(processes={}, lock=threading.RLock()),
         managed_component_runtime=SimpleNamespace(service_runtime=Services()),
         integration_config_store=object(),
         integration_component_catalog=object(),
