@@ -1359,3 +1359,27 @@ The runtime graph construction boundary is now user-validated (348 combined runt
 - This confirms the concrete bootstrap imports the correct `VRAMdConfig`, creates the canonical Toolbox application behind the owner lock, and retains the generic POSIX owner lifecycle guarantees. The earlier collection failure was solely the incorrect `VRAMDConfig` symbol; corrected in commit `901ac8a6031d5c04543b1cb09df525128c995296`.
 - Remaining host lifecycle work: detached owner launch/reattachment, API attachment, CLI attachment and Windows named-pipe transport. The concrete owner currently accepts an injected dispatcher but exposes only the generic ping/shutdown operations by default.
 - Next bounded slice: implement and test a POSIX detached-owner process bootstrap with a bounded readiness handshake and safe stale-owner handling. It must not infer ownership from PID/socket/identity-file existence; the kernel singleton lock and authenticated ping remain authoritative. Keep API and CLI attachment as later separate slices.
+
+
+### POSIX detached Runtime Owner bootstrap
+
+- Added `vramd/plugins/runtime_owner_process.py` as the detached-process launcher and foreground child entry point.
+- `ensure_runtime_owner()` first attempts an authenticated `owner.ping`; only if that fails does it launch `python -m vramd.plugins.runtime_owner_process` with stdin/stdout/stderr detached, closed file descriptors and a new POSIX session.
+- Readiness is established only by a successful authenticated ping. The launcher never treats the subprocess handle, PID, identity record or socket existence as proof of ownership.
+- Concurrent startup is resolved by the existing kernel singleton lock. If the launched child exits, the launcher performs a final authenticated ping to detect a competing owner that won the race.
+- If startup exceeds its bounded timeout while the child remains alive but unconfirmed, the launcher deliberately leaves it untouched. Killing an uncertain owner process could interrupt startup or violate ownership safety; the caller receives an explicit timeout error and may retry attachment.
+- Non-POSIX detached startup fails closed until the named-pipe transport and platform-specific process lifecycle are implemented.
+- Added focused tests for attach-without-spawn, detached process arguments/stdio/session, readiness polling, startup-race handling, early child exit, timeout without termination, and timeout validation.
+- Commits: launcher `d44bb82819b9641763a409607c9613f070295492`; tests `c3b13553eeaabec3894f7e3e81b5462c200964dd`; fixture correction `83462a6d0441d754b564e6e180b0bf1c8985b688`; unused import cleanup `c7f538f2672d26e979b3f43ea72baa45030ba1f9`.
+- **Validation pending.** Run:
+  ```bash
+  .venv/bin/python -m pytest \
+    tests/test_runtime_owner_process.py \
+    tests/test_toolbox_runtime_owner.py \
+    tests/test_runtime_owner.py \
+    tests/test_runtime_owner_transport.py \
+    tests/test_runtime_owner_lock.py \
+    tests/test_runtime_owner_identity.py \
+    tests/test_runtime_owner_protocol.py
+  ```
+- This slice only provides detached owner startup and authenticated attachment readiness. It does not yet expose application operations to API/CLI clients, add an explicit owner-management CLI, or switch existing API/CLI runtime ownership.
