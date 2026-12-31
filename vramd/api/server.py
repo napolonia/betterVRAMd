@@ -128,6 +128,7 @@ from vramd.plugins.integration_launch import (
 from vramd.plugins.integration_provider_resolution import resolve_integration_python_provider
 from vramd.plugins.managed_integration_process import ManagedIntegrationProcessHost, ManagedIntegrationProcessState
 from vramd.plugins.integration_connections import IntegrationConnectionManager
+from vramd.plugins.integration_process_state import IntegrationProcessState
 from vramd.plugins.integration_adapters import (
     IntegrationAdapterError,
     IntegrationAdapterRegistry,
@@ -1187,7 +1188,10 @@ class BetterVRAMdAPI:
         plugin_runtime_enabled = bool(getattr(self.config, "plugin_runtime_enabled", False))
         self._managed_service_launcher = None
         self.managed_service_runtime = None
-        self._managed_integration_processes: dict[str, ManagedIntegrationProcessHost] = {}
+        self._integration_process_state = IntegrationProcessState()
+        self._managed_integration_processes = self._integration_process_state.processes
+        self._managed_integration_processes_lock = self._integration_process_state.lock
+        self._integration_mutating_plugins = self._integration_process_state.mutating_plugins
         self._component_plugins_started: set[str] = set()
         self.integration_config_store = IntegrationConfigStore()
         self.integration_connections = IntegrationConnectionManager(
@@ -1199,8 +1203,6 @@ class BetterVRAMdAPI:
         self.integration_adapters = IntegrationAdapterRegistry(
             mcp_adapter=MCPStdioIntegrationAdapter(self.integration_connections)
         )
-        self._managed_integration_processes_lock = threading.RLock()
-        self._integration_mutating_plugins: set[str] = set()
         self.plugin_runtime_service = PluginRuntimeService.from_application(
             enabled=plugin_runtime_enabled,
             registry=self.plugin_registry,
