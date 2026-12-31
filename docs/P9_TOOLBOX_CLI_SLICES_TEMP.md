@@ -1079,3 +1079,10 @@ The runtime graph construction boundary is now user-validated (348 combined runt
     tests/test_integration_process_state.py \
     tests/test_api_server.py
   ```
+
+
+#### Tool startup/catalogue ownership validation
+
+- User ran the full focused graph/runtime/context/API suite after removing API startup and catalogue callbacks from canonical graph construction. Result: **330 passed in 255.88s (4:15)** (Linux, Python 3.14.4, pytest 9.2.0).
+- This validates graph-owned catalogue construction and Auto-start activation wiring together with the existing Tool lifecycle, Integration process, Managed Service and API regression coverage.
+- Next remaining API-bound Force Shutdown dependencies: durable Tool-event reads and trusted Force Quit/cancel actions. Extract these as explicit host services/capabilities without moving or weakening the active-operation registry, durable terminal-event verification, dependency shutdown barriers, or fail-closed behavior.
