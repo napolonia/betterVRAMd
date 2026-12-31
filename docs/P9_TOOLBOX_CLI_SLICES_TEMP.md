@@ -1209,3 +1209,26 @@ The runtime graph construction boundary is now user-validated (348 combined runt
 
 
 - Tightened the conversation-database provider injection: the API passes the manager as a captured default argument, not the API instance, so the context-owned Tool operation control does not retain an API-host closure. The API test asserts the provider has no closure and resolves the exact manager database. Commits: `776e9d8233d0c0947c1896575b2eae7830dafcad`, `1c865c8dbbd5000dce08f11e41bf390adb517b44`.
+
+
+#### Follow-up: repair six regressions from the extended context/runtime run
+
+- User's extended focused run reported **340 passed, 6 failed in 2485.85s (41:25)**. The failures were traced to four implementation issues:
+  1. Auto-start's context-bound config and availability callbacks continued reading the context's original stores when an embedding/API adapter deliberately replaced the public compatibility attributes. `_get_toolbox_application_runtime()` now synchronizes those replaceable aliases into the canonical context before invoking the runtime.
+  2. Stopping an Integration connection already releases its exact Service dependency lease through `IntegrationProcessRuntime` and the managed Integration host. `ToolboxApplicationRuntime.stop_plugin_components()` then released the same lease again. It now only clears logical consumer bookkeeping after the connection stop, avoiding the duplicate release.
+  3. `_tool_dependency_review()` returned a generic unavailable result for legacy partial API objects created with `__new__`. It now delegates those cases to the same `ToolboxApplicationRuntime.tool_dependency_review()` algorithm using the fixture's catalog/config store. The runtime's early unavailable/missing results now explicitly include `activation_ready=False`.
+  4. `_get_toolbox_application_runtime()` still unconditionally replaced Force Quit, durable Tool-event read, Integration stop, and package-stop capabilities with API-bound lambdas after selecting the canonical graph. Those assignments are removed; the graph's context/control-bound methods remain intact. The API lambdas remain confined to the partial-construction fallback branch.
+- Commits:
+  - Runtime corrections: `68c0bb86a6b0e5018fd36b06210727d6db23be57`.
+  - API compatibility/capability corrections: `4197c1fef2a4663d8b6197dc4af61389d9e82e64`.
+- **Validation pending.** Start with these focused regressions rather than the full API suite:
+  ```bash
+  .venv/bin/python -m pytest \
+    tests/test_api_server.py::test_application_startup_autostarts_each_eligible_tool_and_continues_after_failure \
+    tests/test_api_server.py::test_api_launches_integration_after_service_and_injects_provider_endpoint \
+    tests/test_api_server.py::test_tool_dependency_review_reports_blocked_service_chain \
+    tests/test_api_server.py::test_tool_dependency_review_reports_missing_and_cyclic_components \
+    tests/test_api_server.py::test_tool_dependency_review_requires_a_resolved_integration_instance \
+    tests/test_api_server.py::test_toolbox_runtime_accessor_preserves_application_context_capabilities
+  ```
+- If those pass, run the focused context/runtime/control/API suite once. Do not start another broad test run before the six regressions are verified.
