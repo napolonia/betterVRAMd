@@ -1575,3 +1575,10 @@ Commits: service `3096c4a5b5f9f858ff014168c05d4609196e5272`; import correction `
 Validation pending. Run the new service tests and the existing API tests that exercise approval, durable event creation/continuation, cancellation and Force Quit before proceeding to dispatch extraction.
 
 Next boundary: move `_invoke_declared_tool_action`, active-operation registration/unregistration and Worker activity publication into an API-independent dispatch host. The service currently receives the trusted dispatch callback from the API host, so the complete Tool execution path is not yet owner-independent.
+
+
+#### Invocation adapter capability refresh correction
+
+The first focused API validation exposed stale constructor-time references in the transitional API adapter: API-level replacements of Tool availability, authorization, and the trusted dispatch method were not reaching the application-owned invocation service. This caused three existing API tests to fail before reaching their intended availability/cancellation/Force Quit paths. The adapter now refreshes those trusted capabilities immediately before delegating, preserving the application-owned durable invocation transaction while keeping the legacy API integration seam live. Commit: `edff3b1fc289c2347740d0d5f7d7025ac6917a7d`.
+
+Validation pending: rerun the focused command from the preceding section. The earlier attempt had 5 passed and 3 failed; it is not a passing checkpoint.
