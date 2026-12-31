@@ -50,6 +50,7 @@ def test_facade_exposes_host_neutral_runtime_operations():
         request_id=41,
         tool_call_id="call-1",
         tool_name="web_search",
+        new_tool_event_id="c" * 32,
     ) == {"ok": True, "tool_event_id": "a" * 32}
     assert facade.runtime_snapshot() == {
         "plugins": {"sample.plugin": {"state": "running"}}
@@ -177,3 +178,19 @@ def test_facade_forwards_tool_cancellation_and_force_quit():
         ("cancel", ("chat-1", "a" * 32)),
         ("force-quit", ("chat-1", "b" * 32)),
     ]
+
+
+def test_facade_reads_exact_durable_tool_event():
+    class Client:
+        def __init__(self):
+            self.calls = []
+        def get_tool_event(self, event_id):
+            self.calls.append(event_id)
+            return {"id": event_id, "status": "running"}
+
+    client = Client()
+    facade = ToolboxRuntimeOwnerFacade(client)
+    assert facade.get_tool_event("d" * 32) == {
+        "id": "d" * 32, "status": "running",
+    }
+    assert client.calls == ["d" * 32]
