@@ -871,3 +871,11 @@ This is a focused extraction checkpoint, not full Runtime Owner validation. Forc
   ```
 
 - User reran all three previously failing regression tests after the compatibility fixes: **3 passed in 6.20s** (Python 3.14.4, pytest 9.2.0). This confirms the MCP dispatch callback signature, connection-manager replacement propagation, and partial API-construction fallback fixes. The broader combined suite remains pending.
+
+
+### Runtime graph regression validation checkpoint
+- User reran the three previously failing regression tests after compatibility fixes: **3 passed in 6.20s**.
+- User then ran the combined runtime/API regression suite covering Integration dispatch, Managed Service runtime, Toolbox runtime graph/application runtime, Integration Process Runtime, Managed Component Runtime, host factory, shared process state and API server: **348 passed in 255.06s (4:15)**.
+- User also ran the complete plugin test suite: **1,223 passed in 63.64s**.
+- Both runs used Linux, Python 3.14.4 and pytest 9.2.0. The runtime graph extraction and compatibility fixes are validated against the combined suite and the full plugin suite. This does not yet validate a persistent Runtime Owner process, cross-process owner lifecycle, API/CLI attachment, Windows named-pipe transport, or standalone CLI update/uninstall.
+- Validation was reported by the user; no test execution is claimed by the implementation agent.
