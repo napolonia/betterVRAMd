@@ -129,3 +129,23 @@ def test_typed_owner_client_omits_optional_tool_metadata():
             "conversation_id": "chat-1",
         },
     )]
+
+
+def test_typed_owner_client_resolves_approval_with_only_decision_identity():
+    transport = _Client()
+    client = ToolboxRuntimeOwnerClient("installation_manager.json", client=transport)
+    assert client.resolve_tool_approval("approval-1", "a" * 32, "allow_once") == {"status": "completed"}
+    assert transport.calls == [(
+        "toolbox.tool.approval.resolve",
+        {"request_id": "approval-1", "tool_event_id": "a" * 32, "decision": "allow_once"},
+    )]
+
+
+def test_typed_owner_client_rejects_non_object_approval_result():
+    class InvalidClient:
+        def call(self, *_args, **_kwargs):
+            return []
+    client = ToolboxRuntimeOwnerClient("installation_manager.json", client=InvalidClient())
+    import pytest
+    with pytest.raises(RuntimeError, match="invalid approval result"):
+        client.resolve_tool_approval("approval-1", "a" * 32, "deny")
