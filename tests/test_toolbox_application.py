@@ -1116,6 +1116,63 @@ def test_application_sets_any_chat_authorization_through_context():
         )
 
 
+def test_application_sets_tool_summary_preference_through_context():
+    calls = []
+    context = SimpleNamespace(
+        set_tool_summary_preference=lambda plugin_id, component_id, enabled: (
+            calls.append((plugin_id, component_id, enabled))
+            or {
+                "plugin_id": plugin_id,
+                "component_id": component_id,
+                "summary_enabled_default": True,
+                "summary_enabled_override": enabled,
+                "summary_enabled": True if enabled is None else enabled,
+            }
+        )
+    )
+    application = application_module.ToolboxApplication(
+        context=context,
+        runtime_graph=SimpleNamespace(),
+    )
+
+    assert application.dispatch(
+        "toolbox.tools.summary-preference.set",
+        {
+            "plugin_id": "sample.plugin",
+            "component_id": "sample_tool",
+            "summary_enabled": None,
+        },
+    ) == {
+        "plugin_id": "sample.plugin",
+        "component_id": "sample_tool",
+        "summary_enabled_default": True,
+        "summary_enabled_override": None,
+        "summary_enabled": True,
+    }
+    assert calls == [("sample.plugin", "sample_tool", None)]
+
+    import pytest
+    with pytest.raises(ValueError, match="boolean or null"):
+        application.dispatch(
+            "toolbox.tools.summary-preference.set",
+            {
+                "plugin_id": "sample.plugin",
+                "component_id": "sample_tool",
+                "summary_enabled": 1,
+            },
+        )
+    with pytest.raises(ValueError, match="unsupported fields"):
+        application.dispatch(
+            "toolbox.tools.summary-preference.set",
+            {
+                "plugin_id": "sample.plugin",
+                "component_id": "sample_tool",
+                "summary_enabled": True,
+                "conversation_id": "chat-1",
+            },
+        )
+
+
 def test_application_sets_tool_auto_start_preference_through_context():
     calls = []
     context = SimpleNamespace(
