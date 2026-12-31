@@ -1674,3 +1674,15 @@ Validation pending. User's latest focused run had 9 failures in approval/invocat
 .venv/bin/python -m pytest tests/test_api_server.py -k \
 'tool_operation_registry_completion_signal_is_set_on_unregister or tool_operation_registration_is_blocked_during_dependent_force_shutdown or plugin_operation_cancel_api_requires_exact_active_conversation_event or plugin_operation_force_quit_api_requires_exact_active_conversation_event'
 ```
+
+
+#### Final compatibility wording correction
+
+The user's latest focused rerun passed 38/39 Tool dispatch/approval/invocation tests and all 4 API operation-registry tests. The remaining failure isolated two intentionally distinct safe messages: the direct Tool invocation event persists and returns the established `Tool action reported failure.` wording for a plugin-declared `ok: false` result, while the approval-resolution failure envelope uses `Tool action failed.`. Restored the direct invocation wording without changing approval-resolution handling or exposing plugin-supplied error text.
+
+Commit: `4e232f1f9ffcd090668998ed5bf08c66c2f44422`.
+
+Validation pending:
+```bash
+.venv/bin/python -m pytest tests/test_plugin_invocation_events.py
+```
