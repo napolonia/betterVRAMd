@@ -1441,6 +1441,39 @@ class BetterVRAMdAPI:
         )
 
     @property
+    def plugin_registry(self):
+        runtime = getattr(self, "_integration_process_runtime", None)
+        if runtime is not None:
+            return runtime.registry
+        return getattr(self, "_plugin_registry", None)
+
+    @plugin_registry.setter
+    def plugin_registry(self, value):
+        self._plugin_registry = value
+        runtime = getattr(self, "_integration_process_runtime", None)
+        if runtime is not None:
+            runtime.registry = value
+            runtime.managed_component_runtime.registry = value
+            runtime.catalog.registry = value
+            runtime.credential_store_state.registry = value
+
+    @property
+    def plugin_root(self):
+        runtime = getattr(self, "_integration_process_runtime", None)
+        if runtime is not None:
+            return runtime.plugin_root
+        return getattr(self, "_plugin_root", None)
+
+    @plugin_root.setter
+    def plugin_root(self, value):
+        self._plugin_root = Path(value)
+        runtime = getattr(self, "_integration_process_runtime", None)
+        if runtime is not None:
+            runtime.plugin_root = Path(value)
+            runtime.managed_component_runtime.plugin_root = Path(value)
+            runtime.catalog.plugin_root = Path(value)
+
+    @property
     def plugin_credential_store(self):
         state = getattr(self, "_integration_credential_store_state", None)
         if state is not None:
