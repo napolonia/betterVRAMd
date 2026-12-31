@@ -2010,6 +2010,42 @@ class BetterVRAMdAPI:
             )
         return self._get_toolbox_runtime_owner().set_auto_start_enabled(enabled)
 
+    def set_tool_global_availability(
+        self, plugin_id: str, component_id: str, enabled: bool
+    ) -> dict[str, Any]:
+        """Persist global Tool availability through the canonical Runtime Owner."""
+        if type(enabled) is not bool:
+            raise ValueError("enabled must be a boolean.")
+        ToolAvailabilityStore._validate(plugin_id, component_id)
+        if getattr(self, "_toolbox_lifecycle_owner", None) is not None:
+            # Keep the explicit in-process API test seam on the same canonical
+            # application dispatch path used by the persistent owner.
+            self._get_toolbox_application_runtime()
+            context = self._toolbox_context
+            context.registry = self.plugin_registry
+            context.plugin_root = self.plugin_root
+            context.tool_availability_store = self.plugin_tool_availability_store
+            context.tool_availability = self.plugin_tool_availability
+            return self._toolbox_application.dispatch(
+                "toolbox.tools.availability.set",
+                {
+                    "plugin_id": plugin_id,
+                    "component_id": component_id,
+                    "enabled": enabled,
+                },
+            )
+        try:
+            return self._get_toolbox_runtime_owner().set_tool_global_availability(
+                plugin_id, component_id, enabled
+            )
+        except Exception as exc:
+            from vramd.plugins.runtime_owner import RuntimeOwnerRemoteError
+            if not isinstance(exc, RuntimeOwnerRemoteError):
+                raise
+            if exc.code in {"plugin_manifest_unavailable", "unknown_plugin_component"}:
+                raise ActionAuthorizationError(str(exc), code=exc.code) from exc
+            raise
+
     def start_plugin_components(
         self, plugin_id: str, *, tool_component_ids: list[str] | None = None,
         conversation_id: str | None = None,
@@ -8874,7 +8910,7 @@ class BetterVRAMdAPI:
                         else:
                             if set(payload) != {"plugin_id", "component_id", "enabled"}:
                                 raise ApiRequestError(400, "Global updates require 'enabled'.")
-                            state = owner.plugin_tool_availability.set_global(
+                            state = owner.set_tool_global_availability(
                                 plugin_id, component_id, payload["enabled"]
                             )
                     except ActionAuthorizationError as exc:
