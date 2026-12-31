@@ -87,12 +87,12 @@ def test_runtime_owner_holds_singleton_lock_and_serves_authenticated_requests(tm
 
 def test_runtime_owner_reuses_capability_and_replaces_stale_identity(tmp_path):
     state_path = _state_path(tmp_path)
-    first = RuntimeOwner(state_path, application_factory=object).start()
+    first = RuntimeOwner(state_path, application_factory=object, shutdown_callback=_noop_shutdown).start()
     first_id = first.identity["owner_id"]
     capability = read_owner_capability(first.paths)
     first.close()
 
-    second = RuntimeOwner(state_path, application_factory=object).start()
+    second = RuntimeOwner(state_path, application_factory=object, shutdown_callback=_noop_shutdown).start()
     try:
         assert second.identity["owner_id"] != first_id
         assert read_owner_capability(second.paths) == capability
@@ -125,7 +125,7 @@ def test_runtime_owner_refuses_non_socket_stale_endpoint_and_releases_lock(tmp_p
     endpoint = paths.directory / "owner.sock"
     endpoint.write_text("sentinel", encoding="utf-8")
 
-    owner = RuntimeOwner(state_path, application_factory=object)
+    owner = RuntimeOwner(state_path, application_factory=object, shutdown_callback=_noop_shutdown)
     with pytest.raises(RuntimeOwnerTransportError, match="not a removable"):
         owner.start()
     assert endpoint.read_text(encoding="utf-8") == "sentinel"
@@ -168,3 +168,35 @@ def test_runtime_owner_returns_structured_dispatch_errors(tmp_path):
         RuntimeOwnerClient(state_path).call("owner.shutdown")
         server.join(timeout=3)
         assert not server.is_alive()
+
+
+
+def test_runtime_owner_keeps_lock_and_endpoint_when_shutdown_is_uncertain(tmp_path):
+    state_path = _state_path(tmp_path)
+    state = {"fail": True}
+
+    def shutdown(_application):
+        if state["fail"]:
+            raise RuntimeError("child process cleanup is uncertain")
+
+    owner = RuntimeOwner(
+        state_path, application_factory=object, shutdown_callback=shutdown
+    ).start()
+    server = threading.Thread(target=owner.serve_forever)
+    server.start()
+    client = RuntimeOwnerClient(state_path)
+
+    with pytest.raises(RuntimeOwnerRemoteError) as error:
+        client.call("owner.shutdown")
+    assert error.value.code == "shutdown_failed"
+    assert owner.started is True
+    assert client.call("owner.ping")["application_ready"] is True
+
+    state["fail"] = False
+    assert client.call("owner.shutdown") == {"stopping": True}
+    server.join(timeout=3)
+    assert not server.is_alive()
+    assert owner.started is False
+
+    lock = acquire_runtime_owner_lock(owner.paths)
+    lock.release()
