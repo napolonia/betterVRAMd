@@ -465,3 +465,31 @@ def test_application_approval_resolution_rejects_untrusted_payload_fields():
             "request_id": "approval-1", "tool_event_id": "a" * 32,
             "decision": "allow_once", "plugin_id": "attacker.plugin",
         })
+
+
+def test_application_remembers_approval_before_continuing_same_event():
+    application, event, authorization, _availability, invocation = _approval_application()
+    result = application.dispatch("toolbox.tool.approval.resolve", {
+        "request_id": "approval-1", "tool_event_id": "a" * 32, "decision": "remember"
+    })
+    assert result["status"] == "completed"
+    assert authorization.calls[0][0] == "remember"
+    assert invocation.calls[0][1]["approval_token"] is None
+    assert invocation.calls[0][1]["tool_event_id"] == event["id"]
+
+
+def test_application_closes_event_when_approval_continuation_is_rejected():
+    from vramd.plugins.action_authorization import ActionAuthorizationError
+    application, event, authorization, _availability, _invocation = _approval_application()
+    def rejected(*_args):
+        raise ActionAuthorizationError("Approval expired.", code="approval_request_expired")
+    authorization.approve_once_for_context = rejected
+    result = application.dispatch("toolbox.tool.approval.resolve", {
+        "request_id": "approval-1", "tool_event_id": "a" * 32, "decision": "allow_once"
+    })
+    assert result["status"] == "failed"
+    assert result["outcome"]["error"] == {
+        "code": "approval_request_expired",
+        "message": "Approved Tool action could not be continued.",
+    }
+    assert event["status"] == "failed"
