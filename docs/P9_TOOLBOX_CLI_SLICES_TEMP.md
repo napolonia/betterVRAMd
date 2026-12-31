@@ -1944,3 +1944,31 @@ Implementation commits:
 Result: **100 passed in 11.07s**. This validates the host activity bridge, native Worker owner invocation adapter, approval/cancel/Force Quit owner RPCs, and the adjacent event/invocation tests.
 
 It does not yet mean the whole API is attached to the owner: existing Toolbox Manage/runtime lifecycle routes still need to be moved from the API-local graph to the facade, and the API constructor still has transitional local composition. Do not mark API attachment complete until those lifecycle operations and end-to-end Worker approval/cancel/Force Quit flows are validated.
+
+
+### API lifecycle delegation test isolation
+
+- The lifecycle-delegation slice now routes API Start/Stop/Force Shutdown, runtime snapshot, and startup Auto-start operations through the persistent Runtime Owner facade. The API still retains its transitional local composition graph; removing that graph remains part of this same migration.
+- A timing audit found that only the shared `api_server` fixture explicitly selected the in-process lifecycle runtime. Several tests in `test_api_server.py` construct and start `BetterVRAMdAPI` directly, so they could fall through to `ToolboxRuntimeOwnerFacade.connect()` and start/attach to the persistent owner during unrelated HTTP adapter tests.
+- Added an autouse test isolation fixture: API tests use the in-process runtime by default, while explicitly injected `toolbox_runtime_owner` instances still exercise the owner-backed adapter. Dedicated Runtime Owner IPC tests remain responsible for real owner startup/authentication.
+- Added direct assertions for the default in-process path and explicit owner injection. No production lifecycle behavior was changed by this test-only fix.
+- Commits:
+  - `ad0f918b92145cd1749ff15ece603933d81a31dc` test isolation fixture.
+  - `ed2139d5f3a97303ea7268da4fbaeebc41145f5d` adapter seam tests.
+
+**Focused validation pending.** Run the new seam tests and representative direct-start paths before considering a full API test run:
+
+```bash
+.venv/bin/python -m pytest \
+  tests/test_api_server.py::test_api_test_lifecycle_adapter_uses_local_runtime_by_default \
+  tests/test_api_server.py::test_api_test_lifecycle_adapter_preserves_explicit_owner_injection \
+  tests/test_api_server.py::test_api_runs_tool_auto_start_only_after_listener_and_workers_are_live \
+  tests/test_api_server.py::test_bearer_authentication_rejects_missing_and_accepts_valid_token \
+  tests/test_api_server.py::test_api_start_rolls_back_when_thread_start_fails \
+  tests/test_api_server.py::test_api_starts_queue_consumers_for_configured_parallel_capacity \
+  tests/test_api_server.py::test_queue_worker_wakes_after_request_submission \
+  tests/test_api_server.py::test_static_web_shell_is_public_but_api_still_requires_auth \
+  tests/test_api_server.py::test_api_start_marks_incomplete_tool_events_interrupted
+```
+
+This targeted run should avoid persistent Runtime Owner startup while still exercising the direct API startup cases that previously bypassed the shared fixture. Do not request the complete `test_api_server.py` suite until this targeted run confirms the isolation works.
