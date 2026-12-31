@@ -122,6 +122,18 @@ class ToolboxRuntimeOwnerClient:
             raise RuntimeError("Runtime Owner returned an invalid package uninstall result.")
         return result
 
+    def update_package(
+        self, plugin_id: str, package_path: str
+    ) -> dict[str, Any]:
+        """Run the journaled package update under owner-held runtime guards."""
+        result = self._client.call(
+            "toolbox.package.update",
+            {"plugin_id": plugin_id, "package_path": package_path},
+        )
+        if not isinstance(result, dict):
+            raise RuntimeError("Runtime Owner returned an invalid package update result.")
+        return result
+
     def runtime_snapshot(self) -> dict[str, Any]:
         result = self._client.call("toolbox.runtime.snapshot")
         if not isinstance(result, dict):
