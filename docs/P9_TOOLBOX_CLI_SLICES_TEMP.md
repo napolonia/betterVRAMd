@@ -1639,3 +1639,16 @@ The validated Tool activity service is now the activity publisher for the canoni
 Commits: application composition `173dedb9ba5f75f1ed9f6e6b86ae640a977207cb`, API adapter `860bf01c50e60906de43beea9395c61e2a3942c8`, owner dispatch operation `00c5b7701c5fd45ba341cef6532d626fd2d5a1d7`, tests `22ec194c452280644441f06aecb40380bade920b` and `aced19b363be30c025dc10d42124907859e66afd`, final context binding `67b7da66762e1f2af33c290101c9d67cb1a1d912` and application cleanup `ba782f5d73ff35fc9c049e120ec41596770db106`.
 
 Validation pending. Verify context graph binding, application dispatch payload validation, existing direct API Tool dispatch, activity publication, cancellation and Force Quit paths before expanding Runtime Owner operation support.
+
+
+### Tool execution compatibility adapter regression correction
+
+The first wider regression run after the application-owned Tool activity/dispatch composition exposed 23 failures in legacy API-facing test seams (1,200 passed). The failures were confined to uninitialized API fixtures and the transitional adapters:
+
+- The API compatibility surface no longer exposed `_register_tool_operation` / `_unregister_tool_operation`, even though the canonical dispatcher owned the registry. Restored thin adapters that delegate to the context-bound dispatcher in the normal application path and use the legacy fixture state only when `BetterVRamdAPI.__init__` was intentionally bypassed.
+- `_publish_tool_operation_started` now routes through the dispatcher in the canonical path so the operation readiness event is set before activity publication; the uninitialized-fixture path signals its shared event directly.
+- Isolated native Tool invocation fixtures had no Integration connection manager. The fallback dispatcher now permits native actions without requiring an Integration connection object.
+- The isolated Integration dispatch adapter passed the prebuilt `catalog` argument to the legacy API resolver, whose compatibility signature builds its catalog internally. The fallback now adapts this call without changing the canonical context resolver contract.
+- Isolated approval/invocation fixtures bypass the API constructor and therefore do not have a pre-bound `ToolboxToolInvocationService`. `invoke_plugin_action` now constructs the application service lazily only for that compatibility path; the normal API/application path continues to use the single context-bound service.
+
+Fix commit: 545165a9571e12f7c8fc3229a13caaa0430a7319. **Validation pending.** Rerun the previously failing focused sets: `tests/test_plugin_approval_resolution.py`, `tests/test_plugin_integration_dispatch.py`, `tests/test_plugin_invocation_events.py`, plus the four API Tool-operation registry tests (`tool_operation_registry_completion_signal_is_set_on_unregister`, `tool_operation_registration_is_blocked_during_dependent_force_shutdown`, `plugin_operation_cancel_api_requires_exact_active_conversation_event`, and `plugin_operation_force_quit_api_requires_exact_active_conversation_event`). If those pass, run the full plugin suite to verify the transitional adapters did not alter canonical owner behavior.
