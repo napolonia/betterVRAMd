@@ -1599,3 +1599,10 @@ Added `tests/test_toolbox_tool_dispatch.py` for native dispatch registration/act
 Commits: dispatcher `03b5cf82a974b1736fca3304eb7b97a86a29c994`; context binding `d2674710d7065588654135d4eb6b7e839d9321e1`; API delegation `2b09f15d8d3f83b2c8a389865d89f920655900a1`; API registry cleanup `9a885f7a14eea69cd62ab5128805db22d3426e9f`; API compatibility sync `fd9e62c4e1b6ccc98d5ad0149f83e99110841854`; focused tests `3d83bc75b864a17c19295bd79b6f76f37ac634fe`.
 
 Validation pending. Run the new dispatch tests plus the API tests for native action dispatch, Integration-backed dispatch/leases, cancellation and Force Quit. The activity publisher is still a narrow API callback, so full owner independence is not yet complete; the next slice must define owner-side event/activity delivery and move any remaining live Worker correlation out of the API.
+
+
+#### Declared Tool dispatch compatibility correction
+
+The first focused run after extraction found two legacy API adapter tests that intentionally construct `BetterVRamdAPI` without running its application-context constructor. The normal application path was unaffected, but these isolated adapters had no bound context dispatcher. Added a narrow fallback that assembles a short-lived dispatcher context from the fixture/API's explicitly supplied manifest resolver, Integration connection manager, Integration configuration store, and catalog resolver. It still uses `ToolboxToolDispatchService` for action validation and dispatch; it does not restore the deleted API-owned dispatch implementation or affect the canonical long-lived application path.
+
+Fix commit: `82e71a1eed933b5f2e69f1277c46c9b0b4ce2f01`. The two previously failing tests are the MCP declared-action dispatch and invalid-argument-before-MCP-dispatch cases. Rerun the same bounded command before marking this correction validated.
