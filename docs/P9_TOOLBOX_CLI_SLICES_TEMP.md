@@ -601,3 +601,10 @@ The source audit confirms the owner boundary must include all of the following, 
 
 
 - Source review caught an incorrect range-based edit that had temporarily spliced the new adapter into the preceding method. This was corrected in `630e3b0`; the current API method boundaries were re-read from the branch. Treat the factory/API extraction as unvalidated until the user's tests pass.
+
+#### Validation checkpoint: API-independent Managed Service host factory
+
+- User validation: `.venv/bin/python -m pytest tests/test_managed_service_host_factory.py tests/test_integration_process_state.py tests/test_api_server.py` → **295 passed in 395.45s** (Python 3.14.4, pytest 9.2.0).
+- The focused factory test, shared Integration process-state tests, and full API server suite pass after the factory extraction and API adapter repair.
+- This validates the current API adapter path and its existing lifecycle regression coverage. It does not yet validate a separately running Runtime Owner, owner/client IPC attachment, cross-process mutation reservation, Windows named pipes, or standalone CLI update/uninstall.
+- The next bounded slice is to extract the runtime host/launcher and Integration lifecycle callbacks with their complete dependency set as a coherent construction boundary. Keep the API as the sole runtime instantiator until that boundary and its tests are sound.
