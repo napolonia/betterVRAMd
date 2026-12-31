@@ -704,7 +704,7 @@ def test_application_updates_package_inside_owner_runtime_mutation_guards(monkey
         {"provider_installation_id": "service-1"}
     ]
 
-    for invalid_path in ("", "relative-package.bvrplugin", "bad\\x00path"):
+    for invalid_path in ("", "relative-package.bvrplugin", "bad\x00path"):
         with pytest.raises(ValueError, match="package_path"):
             application.dispatch(
                 "toolbox.package.update",
