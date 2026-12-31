@@ -1179,9 +1179,6 @@ class BetterVRAMdAPI:
         self.config = config or manager.config
         self._toolbox_context = ToolboxApplicationContext(
             self.config,
-            resolve_plugin_manifest=lambda plugin_id: (
-                self._resolve_installed_plugin_manifest(plugin_id)
-            ),
             any_chat_authorized=lambda plugin_id, component_id: (
                 self.plugin_tool_availability.any_chat_authorized(
                     plugin_id, component_id
@@ -1232,9 +1229,7 @@ class BetterVRAMdAPI:
             resolve_tool_integration_instance=lambda **kwargs: (
                 self._resolve_tool_integration_instance(**kwargs)
             ),
-            resolve_plugin_manifest=lambda plugin_id: (
-                self._resolve_installed_plugin_manifest(plugin_id)
-            ),
+            resolve_plugin_manifest=self._toolbox_context.resolve_installed_plugin_manifest,
             discover_plugins=lambda registry, root: discover_installed_plugins(registry, root),
             start_tool_components=lambda plugin_id, **kwargs: self.start_plugin_components(
                 plugin_id, **kwargs
@@ -1744,24 +1739,8 @@ class BetterVRAMdAPI:
         return tools
 
     def _resolve_installed_plugin_manifest(self, plugin_id: str) -> dict[str, Any]:
-        """Resolve authorization declarations only from the installed registry."""
-        try:
-            discovered = discover_installed_plugins(self.plugin_registry, self.plugin_root)
-        except (PluginRegistryError, PluginDiscoveryError) as exc:
-            raise ActionAuthorizationError(
-                "Installed plugin manifest is unavailable.",
-                code="plugin_manifest_unavailable",
-            ) from exc
-        installed = next(
-            (item for item in discovered.plugins if item.entry.plugin_id == plugin_id),
-            None,
-        )
-        if installed is None or not isinstance(installed.manifest, dict):
-            raise ActionAuthorizationError(
-                "Installed plugin manifest is unavailable.",
-                code="plugin_manifest_unavailable",
-            )
-        return installed.manifest
+        """Compatibility adapter to the application-owned manifest resolver."""
+        return self._toolbox_context.resolve_installed_plugin_manifest(plugin_id)
 
     def _tool_runtime_ready(
         self,
