@@ -88,6 +88,7 @@ def test_application_context_owns_canonical_stores_and_policy_services(monkeypat
     assert kwargs["runtime_ready"] is runtime_ready
     assert kwargs["installation_identity"]("missing") == "unregistered"
     assert context.plugin_root == tmp_path / "plugins"
+    assert context.discover_plugins is None
 
     manifest = {
         "components": [
