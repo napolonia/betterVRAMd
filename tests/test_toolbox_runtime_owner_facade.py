@@ -267,3 +267,20 @@ def test_facade_delegates_package_install_and_progress_lifecycle():
         ("progress", "a" * 32, 4),
         ("close", "a" * 32),
     ]
+
+def test_facade_forwards_global_toolbox_settings_to_owner_client():
+    class Client:
+        def __init__(self):
+            self.calls = []
+        def get_toolbox_settings(self):
+            self.calls.append(("get",))
+            return {"auto_start_enabled": False}
+        def set_auto_start_enabled(self, enabled):
+            self.calls.append(("set", enabled))
+            return {"auto_start_enabled": enabled}
+
+    client = Client()
+    facade = ToolboxRuntimeOwnerFacade(client)
+    assert facade.get_toolbox_settings() == {"auto_start_enabled": False}
+    assert facade.set_auto_start_enabled(True) == {"auto_start_enabled": True}
+    assert client.calls == [("get",), ("set", True)]
