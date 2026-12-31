@@ -83,19 +83,25 @@ class RuntimeOwnerUnixListener:
         if endpoint.exists() or endpoint.is_symlink():
             raise RuntimeOwnerTransportError("Runtime-owner socket path already exists; refusing to replace it.")
         listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        bound = False
         try:
             listener.bind(str(endpoint))
+            bound = True
             os.chmod(endpoint, 0o600)
-            _validate_socket_file(endpoint)
+            info = _validate_socket_file(endpoint)
             listener.listen(backlog)
-            return cls(listener, endpoint)
+            instance = cls(listener, endpoint)
+            instance._socket_identity = (info.st_dev, info.st_ino)
+            return instance
         except Exception:
             listener.close()
-            try:
-                if endpoint.exists() and stat.S_ISSOCK(endpoint.lstat().st_mode):
-                    endpoint.unlink()
-            except OSError:
-                pass
+            if bound:
+                try:
+                    info = endpoint.lstat()
+                    if stat.S_ISSOCK(info.st_mode):
+                        endpoint.unlink()
+                except OSError:
+                    pass
             raise
 
     def accept(self) -> "RuntimeOwnerUnixConnection":
@@ -103,8 +109,12 @@ class RuntimeOwnerUnixListener:
             raise RuntimeOwnerTransportError("Runtime-owner listener is closed.")
         try:
             connection, _address = self.socket.accept()
-            _verify_peer_user(connection)
-            return RuntimeOwnerUnixConnection(connection)
+            try:
+                _verify_peer_user(connection)
+                return RuntimeOwnerUnixConnection(connection)
+            except Exception:
+                connection.close()
+                raise
         except OSError as exc:
             raise RuntimeOwnerTransportError("Could not accept runtime-owner IPC connection.") from exc
 
@@ -115,7 +125,11 @@ class RuntimeOwnerUnixListener:
         self.socket.close()
         try:
             info = self.path.lstat()
-            if stat.S_ISSOCK(info.st_mode) and info.st_uid == os.geteuid():
+            if (
+                stat.S_ISSOCK(info.st_mode)
+                and info.st_uid == os.geteuid()
+                and (info.st_dev, info.st_ino) == self._socket_identity
+            ):
                 self.path.unlink()
         except FileNotFoundError:
             pass
