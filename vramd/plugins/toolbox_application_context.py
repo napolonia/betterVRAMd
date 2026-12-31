@@ -13,7 +13,6 @@ from .action_authorization import (
     ActionAuthorizationService,
 )
 from .configuration import PluginConfigStore
-from .credentials import PluginCredentialStore
 from .integration_config import IntegrationConfigStore
 from .integration_process_runtime import IntegrationCredentialStoreState
 from .installation_manager_state import InstallationManagerStateStore
