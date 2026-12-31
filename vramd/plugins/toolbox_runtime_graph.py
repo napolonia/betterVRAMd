@@ -141,7 +141,12 @@ def create_toolbox_runtime_graph(
         integration_config_store=integration_config_store,
         start_service_dependencies=start_service_dependencies,
         stop_service_dependencies=stop_service_dependencies,
-        resolve_tool_integration_instance=resolve_tool_integration_instance,
+        resolve_tool_integration_instance=lambda **kwargs: (
+            resolve_tool_integration_instance(
+                catalog=integration_component_catalog.build(),
+                **kwargs,
+            )
+        ),
         resolve_plugin_manifest=resolve_plugin_manifest,
         discover_plugins=discover_plugins,
         start_tool_components=start_tool_components,
