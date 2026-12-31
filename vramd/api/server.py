@@ -1225,12 +1225,7 @@ class BetterVRAMdAPI:
             credential_store_state=self._integration_credential_store_state,
             python_executable=sys.executable,
         )
-        self.integration_connections = IntegrationConnectionManager(
-            start_process=self.start_integration_process,
-            stop_process=self.stop_integration_process,
-            usage_tracker=self.integration_config_store.usage_tracker,
-            force_quit_process=self.force_quit_integration_process,
-        )
+        self.integration_connections = self._integration_process_runtime.create_connection_manager()
         self.integration_adapters = IntegrationAdapterRegistry(
             mcp_adapter=MCPStdioIntegrationAdapter(self.integration_connections)
         )
