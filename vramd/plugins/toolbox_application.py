@@ -87,6 +87,15 @@ class ToolboxApplication:
                 or len(str(request_id)) > 128
             ):
                 raise ValueError("request_id must be null or bounded string/integer identity.")
+            new_tool_event_id = data.get("new_tool_event_id")
+            if new_tool_event_id is not None and (
+                not isinstance(new_tool_event_id, str)
+                or len(new_tool_event_id) != 32
+                or any(char not in "0123456789abcdef" for char in new_tool_event_id)
+            ):
+                raise ValueError(
+                    "new_tool_event_id must be a 32-character lowercase hexadecimal identity."
+                )
             for field in ("tool_call_id", "tool_name"):
                 value = data.get(field)
                 if value is not None and (
@@ -114,6 +123,7 @@ class ToolboxApplication:
                 allowed={
                     "plugin_id", "component_id", "action_id", "arguments",
                     "conversation_id", "request_id", "tool_call_id", "tool_name",
+                    "new_tool_event_id",
                 },
                 required={
                     "plugin_id", "component_id", "action_id", "arguments",
@@ -163,6 +173,7 @@ class ToolboxApplication:
                     arguments,
                     execution_context,
                     request_id=request_id,
+                    new_tool_event_id=new_tool_event_id,
                     tool_call_id=data.get("tool_call_id"),
                     tool_name=data.get("tool_name"),
                 )
@@ -202,6 +213,46 @@ class ToolboxApplication:
                     "permissions": list(approval["permissions"]),
                 }
             return result
+
+        if operation == "toolbox.tool.event.get":
+            data = self._validate_payload(
+                payload, allowed={"tool_event_id"}, required={"tool_event_id"}
+            )
+            tool_event_id = data["tool_event_id"]
+            if (
+                not isinstance(tool_event_id, str)
+                or len(tool_event_id) != 32
+                or any(char not in "0123456789abcdef" for char in tool_event_id)
+            ):
+                raise ValueError(
+                    "tool_event_id must be a 32-character lowercase hexadecimal identity."
+                )
+            database = self.context.conversation_database_provider()
+            if database is None:
+                raise ActionAuthorizationError(
+                    "Persistent conversation history is required.",
+                    code="tool_event_storage_unavailable",
+                )
+            try:
+                event = database.get_tool_event(tool_event_id)
+            except Exception as exc:
+                from ..db import ConversationNotFoundError
+                if isinstance(exc, ConversationNotFoundError):
+                    raise ActionAuthorizationError(
+                        "Tool event was not found.", code="tool_event_not_found"
+                    ) from exc
+                raise
+            # Event delivery deliberately excludes arguments and result payloads.
+            # The invocation response carries the result; this projection is a
+            # bounded status/correlation envelope for live activity and recovery.
+            return {
+                key: event.get(key)
+                for key in (
+                    "id", "conversation_id", "plugin_id", "component_id",
+                    "action_id", "request_id", "tool_call_id", "tool_name",
+                    "status", "error", "created_at", "updated_at",
+                )
+            }
 
         if operation == "toolbox.tool.approval.resolve":
             data = self._validate_payload(
