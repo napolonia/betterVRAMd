@@ -2199,3 +2199,35 @@ This checks owner dispatch, bounded progress lifecycle, concurrent authenticated
 - First user validation of the settings slice: **69 passed, 1 failed in 27.59s**. The sole failure was the application unit test fixture still injecting the store under the stale `plugin_tool_availability_store` attribute, while the real application context and production dispatch use `tool_availability_store`.
 - Corrected only the test fixture to inject the canonical `tool_availability_store` field; production code was unchanged. Commit: `70b062996bb71d6907ba84b5d3ed2f2008874aa5` — fix Toolbox auto-start owner test fixture.
 - **User revalidation passed:** the bounded settings selection above completed with **70 passed in 13.54s** on Python 3.14.4 / pytest 9.2.0. This validates owner application dispatch, typed client/facade forwarding, Runtime Owner paths, and both selected API settings routes. The global Auto-start master-setting slice is closed.
+
+### Global per-Tool availability through the Runtime Owner
+
+<badge color="info">IMPLEMENTED · USER VALIDATION PENDING</badge>
+
+- Added the allowlisted owner operation `toolbox.tools.availability.set`. It accepts exactly `plugin_id`, `component_id`, and an exact boolean `enabled`; chat scope and additional fields are rejected.
+- The operation delegates to the canonical `ToolAvailabilityService.set_global()` inside the owner application. Manifest declaration checks, installation identity, and the persisted availability update therefore use the owner's application context and canonical store.
+- Added the typed Runtime Owner client and facade methods. The API's global `POST /v1/plugins/tools/availability` branch now delegates through the API owner adapter; production reaches the persistent Runtime Owner, while the explicit in-process API test seam dispatches through the same application operation.
+- Preserved API validation and error mapping for malformed identifiers, missing/mismatched manifests, and undeclared Tool components. The chat-scoped availability branch remains separate and unchanged; this slice does not migrate per-Tool Auto-start or any-chat authorization.
+- Implementation commits:
+  - `a50671df297de45d01487723281b2e64abd72147` — owner application operation.
+  - `1e0bb8476c9e7d78517e99d3a226da86ce17f714` — typed owner client.
+  - `eed718598ae62a95ba9e4ed8c5c1973b971d6b03` — owner facade.
+  - `12b84a93882a01a8d0ccf0af67681a742a9af089` — API delegation.
+  - `89db7f2e2d8a74f3ebe7f6f87470f761735c74a9`, `5a4ade0c9f06305d30c82dfdc19457596840eaff`, `14e145b4ee9d5ba8fc879ef604afbc9c241cefce`, `b35d57f1c279c05f913150e430e5ca1d0a94a215` — application, client, facade and API adapter tests.
+- **Validation pending.** Run the bounded selection below. It includes the existing API persistence test for both global and chat-scoped availability, plus the API route's owner delegation test; it deliberately avoids the full `test_api_server.py` module.
+
+```bash
+{
+  .venv/bin/python -m pytest \\
+    tests/test_toolbox_application.py \\
+    tests/test_toolbox_runtime_owner_client.py \\
+    tests/test_toolbox_runtime_owner_facade.py \\
+    tests/test_toolbox_runtime_owner.py \\
+    tests/test_runtime_owner.py \\
+    tests/test_api_server.py::test_plugin_tool_availability_api_persists_global_and_chat_state \\
+    tests/test_api_server.py::test_plugin_tool_availability_api_rejects_chat_enable_when_global_disabled \\
+    tests/test_api_server.py::test_api_global_tool_availability_delegates_to_injected_runtime_owner
+} | wl-copy
+```
+
+- This slice only moves global per-Tool availability mutation. The global Auto-start master switch is already closed. Per-Tool Auto-start overrides, any-chat authorization, Tool-result summary preferences, sandbox policies, chat-scoped availability, and Integration instance/selection routes remain separate migrations.
