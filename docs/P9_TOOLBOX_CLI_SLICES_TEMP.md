@@ -1292,3 +1292,10 @@ The runtime graph construction boundary is now user-validated (348 combined runt
     tests/test_runtime_owner_protocol.py
   ```
 - This is the in-process owner lifecycle/IPC host, not yet a detached daemon launcher or API/CLI attachment. The dispatcher is intentionally injectable and does not yet expose runtime graph operations. Windows named-pipe transport and a platform-specific detached process bootstrap remain outstanding. The host that instantiates a real Toolbox application must supply a strict shutdown callback that stops package runtimes, Integration processes and Managed Services without weakening active Tool-operation/Force Shutdown guarantees.
+
+
+### Runtime Owner lifecycle host validation
+
+- User validation on Python 3.14.4 / pytest 9.2.0: `.venv/bin/python -m pytest tests/test_runtime_owner.py tests/test_runtime_owner_transport.py tests/test_runtime_owner_lock.py tests/test_runtime_owner_identity.py tests/test_runtime_owner_protocol.py` completed with **40 passed in 0.59s**.
+- This confirms the current POSIX owner startup, authenticated client/server exchange, singleton lock behavior, stale endpoint recovery, and retryable fail-closed shutdown when the child-cleanup callback reports uncertainty.
+- Next boundary: add a canonical Toolbox runtime-graph shutdown operation with explicit child cleanup verification. It must reject shutdown while Tool operations are active, stop package runtimes, then Integration processes, and only then stop Managed Services. Any uncertain child must propagate an error to Runtime Owner so it retains the singleton lock and endpoint.
