@@ -609,6 +609,30 @@ The source audit confirms the owner boundary must include all of the following, 
 - This validates the current API adapter path and its existing lifecycle regression coverage. It does not yet validate a separately running Runtime Owner, owner/client IPC attachment, cross-process mutation reservation, Windows named pipes, or standalone CLI update/uninstall.
 - The next bounded slice is to extract the runtime host/launcher and Integration lifecycle callbacks with their complete dependency set as a coherent construction boundary. Keep the API as the sole runtime instantiator until that boundary and its tests are sound.
 
+#### P9 runtime construction extraction: Integration Process Runtime
+
+- Added `vramd/plugins/integration_process_runtime.py`, an API-independent owner for:
+  - immutable Integration consumer identity;
+  - Integration component catalogue construction from the installed registry, Installation Manager state, and shared Managed Component Runtime;
+  - lazy shared credential-store state;
+  - Integration child startup, manifest/runtime resolution, effective config serialization, Service endpoint validation, credential delivery, sandbox policy construction, and managed process registration;
+  - exact stop and Force Quit/reap operations, package-scoped process shutdown, and shutdown of all Integration children;
+  - construction and ownership of `IntegrationConnectionManager`, with its start/stop/Force Quit callbacks bound directly to the runtime rather than API methods.
+- `BetterVRAMdAPI` now delegates process lifecycle and catalogue construction to this runtime. Its compatibility methods remain thin adapters. The API's `plugin_registry` and `plugin_root` properties keep the runtime and catalogue synchronized if application setup replaces those stores.
+- The process registry, lock, and package mutation set remain the same shared `IntegrationProcessState` instance. The Managed Component Runtime remains the one shared Service runtime. Integration stop/Force Quit still release Service dependencies only after the managed process host confirms exit/reaping; uncertain process cleanup retains the registry entry and dependency lease.
+- The API still assembles the top-level application graph and owns Tool dispatch/authorization and HTTP concerns. This extraction is not yet a persistent Runtime Owner, and does not implement owner IPC, cross-process package-mutation reservation, Windows named pipes, owner crash recovery, or standalone CLI update/uninstall.
+- Implementation commits: `661eb30` (runtime extraction), `d66a480` (import correction), `411abc4` (API lifecycle delegation), `c79d5c6` (API regression fixture follows runtime boundary), `16b6873` and `e303e55` (runtime lifecycle and callback ownership tests), `e6b85a8` and `dcfcba4` (runtime-owned connection manager), `932b82f` (canonical store synchronization), `d299bc0` (remove moved imports), `d9bcbb0` (preserve startup diagnostics).
+- Validation pending. Run:
+  ```
+  .venv/bin/python -m pytest \
+    tests/test_integration_process_runtime.py \
+    tests/test_managed_component_runtime.py \
+    tests/test_managed_service_host_factory.py \
+    tests/test_integration_process_state.py \
+    tests/test_api_server.py
+  ```
+- The focused suite must pass before moving the remaining API-owned Integration adapter/Tool execution coordination or wiring any Runtime Owner client.
+
 #### Validation checkpoint: Managed Component Runtime extraction
 
 - User validation: `.venv/bin/python -m pytest tests/test_managed_component_runtime.py tests/test_managed_service_host_factory.py tests/test_integration_process_state.py tests/test_api_server.py` → **301 passed in 234.37s** (Python 3.14.4, pytest 9.2.0).
