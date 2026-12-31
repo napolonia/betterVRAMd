@@ -8367,3 +8367,35 @@ def test_api_global_tool_availability_delegates_to_injected_runtime_owner():
         "global_enabled": True,
     }
     assert calls == [("sample.plugin", "sample_tool", True)]
+
+
+def test_api_tool_auto_start_preference_delegates_to_injected_runtime_owner():
+    calls = []
+    owner = SimpleNamespace(
+        set_tool_auto_start_preference=lambda plugin_id, component_id, enabled: (
+            calls.append((plugin_id, component_id, enabled))
+            or {
+                "plugin_id": plugin_id,
+                "component_id": component_id,
+                "auto_start": enabled,
+            }
+        )
+    )
+    api = object.__new__(BetterVRamdAPI)
+    api._toolbox_runtime_owner = owner
+    api._toolbox_lifecycle_owner = None
+
+    assert api.set_tool_auto_start_preference(
+        "sample.plugin", "sample_tool", True
+    ) == {
+        "plugin_id": "sample.plugin",
+        "component_id": "sample_tool",
+        "auto_start": True,
+    }
+    assert calls == [("sample.plugin", "sample_tool", True)]
+
+    import pytest
+    with pytest.raises(ValueError, match="must be a boolean"):
+        api.set_tool_auto_start_preference(
+            "sample.plugin", "sample_tool", 1
+        )
