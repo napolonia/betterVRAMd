@@ -16,7 +16,12 @@ import socket
 import stat
 from typing import BinaryIO
 
-from .runtime_owner_identity import (\n    RuntimeOwnerIdentityError, RuntimeOwnerPaths, ensure_private_runtime_directory, read_owner_capability,\n)
+from .runtime_owner_identity import (
+    RuntimeOwnerIdentityError,
+    RuntimeOwnerPaths,
+    ensure_private_runtime_directory,
+    read_owner_capability,
+)
 from .runtime_owner_protocol import read_message, write_message
 
 
