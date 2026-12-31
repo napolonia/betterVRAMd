@@ -1960,11 +1960,58 @@ class BetterVRAMdAPI:
             "details": details,
         }
 
+    def _get_toolbox_application_runtime(self) -> ToolboxApplicationRuntime:
+        """Return the shared component runtime, syncing replaceable API adapters."""
+        runtime = getattr(self, "_toolbox_application_runtime", None)
+        if runtime is None:
+            runtime = ToolboxApplicationRuntime(
+                registry=self.plugin_registry,
+                plugin_root=self.plugin_root,
+                plugin_runtime=self.plugin_runtime_service,
+                integration_process_runtime=getattr(self, "_integration_process_runtime", None),
+                integration_adapters=self.integration_adapters,
+                integration_connections=self.integration_connections,
+                integration_config_store=self.integration_config_store,
+                start_service_dependencies=lambda plugin_id, component_id: (
+                    self.start_integration_service_dependencies(plugin_id, component_id)
+                ),
+                stop_service_dependencies=lambda plugin_id, component_id: (
+                    self.stop_integration_service_dependencies(plugin_id, component_id)
+                ),
+                resolve_tool_integration_instance=lambda **kwargs: (
+                    self._resolve_tool_integration_instance(**kwargs)
+                ),
+                resolve_plugin_manifest=lambda plugin_id: (
+                    self._resolve_installed_plugin_manifest(plugin_id)
+                ),
+                discover_plugins=lambda registry, root: discover_installed_plugins(registry, root),
+            )
+            for attribute, runtime_attribute in (
+                ("_component_plugins_started", "component_plugins_started"),
+                ("_component_plugin_start_failures", "component_plugin_start_failures"),
+                ("_component_service_consumers_started", "component_service_consumers_started"),
+            ):
+                existing = getattr(self, attribute, None)
+                if isinstance(existing, type(getattr(runtime, runtime_attribute))):
+                    setattr(runtime, runtime_attribute, existing)
+                setattr(self, attribute, getattr(runtime, runtime_attribute))
+            self._toolbox_application_runtime = runtime
+        runtime.registry = self.plugin_registry
+        runtime.plugin_root = self.plugin_root
+        runtime.plugin_runtime = self.plugin_runtime_service
+        runtime.integration_process_runtime = getattr(
+            self, "_integration_process_runtime", runtime.integration_process_runtime
+        )
+        runtime.integration_adapters = self.integration_adapters
+        runtime.integration_connections = self.integration_connections
+        runtime.integration_config_store = self.integration_config_store
+        return runtime
+
     def _plugin_component_integrations(
         self, plugin_id: str, manifest: Mapping[str, Any]
     ) -> list[tuple[str, str]]:
         """Delegate component Integration discovery to the application runtime."""
-        return self._toolbox_application_runtime.plugin_component_integrations(plugin_id, manifest)
+        return self._get_toolbox_application_runtime().plugin_component_integrations(plugin_id, manifest)
 
     def start_plugin_components(
         self, plugin_id: str, *, tool_component_ids: list[str] | None = None,
@@ -1972,14 +2019,14 @@ class BetterVRAMdAPI:
         integration_selections: list[dict[str, str]] | None = None,
     ) -> dict[str, Any]:
         """Activate selected Tool components through the shared application runtime."""
-        return self._toolbox_application_runtime.start_plugin_components(
+        return self._get_toolbox_application_runtime().start_plugin_components(
             plugin_id, tool_component_ids=tool_component_ids,
             conversation_id=conversation_id, integration_selections=integration_selections,
         )
 
     def plugin_runtime_snapshot(self) -> dict[str, Any]:
         """Return the shared Toolbox application runtime snapshot."""
-        return self._toolbox_application_runtime.plugin_runtime_snapshot()
+        return self._get_toolbox_application_runtime().plugin_runtime_snapshot()
 
     def force_shutdown_plugin_components(self, plugin_id: str) -> dict[str, Any]:
         """Interrupt active dependent Tool operations, then stop one package.
@@ -2198,7 +2245,7 @@ class BetterVRAMdAPI:
 
     def stop_plugin_components(self, plugin_id: str) -> dict[str, Any]:
         """Stop a component package through the shared application runtime."""
-        return self._toolbox_application_runtime.stop_plugin_components(plugin_id)
+        return self._get_toolbox_application_runtime().stop_plugin_components(plugin_id)
 
     def start_auto_start_tools(self) -> None:
         """Activate each installed package with an Auto-start Tool preference.
