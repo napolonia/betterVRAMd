@@ -126,6 +126,7 @@ from vramd.plugins.integration_process_runtime import (
     IntegrationCredentialStoreState,
     IntegrationProcessRuntime,
 )
+from vramd.plugins.toolbox_application_runtime import ToolboxApplicationRuntime
 from vramd.plugins.integration_adapters import (
     IntegrationAdapterError,
     IntegrationAdapterRegistry,
@@ -1234,6 +1235,31 @@ class BetterVRAMdAPI:
             cgroup_root=getattr(self.config, "plugin_cgroup_root", None),
             policy_store=self.plugin_sandbox_policy_store,
         )
+        self._toolbox_application_runtime = ToolboxApplicationRuntime(
+            registry=self.plugin_registry,
+            plugin_root=self.plugin_root,
+            plugin_runtime=self.plugin_runtime_service,
+            integration_process_runtime=self._integration_process_runtime,
+            integration_adapters=self.integration_adapters,
+            integration_connections=self.integration_connections,
+            integration_config_store=self.integration_config_store,
+            start_service_dependencies=lambda plugin_id, component_id: (
+                self.start_integration_service_dependencies(plugin_id, component_id)
+            ),
+            stop_service_dependencies=lambda plugin_id, component_id: (
+                self.stop_integration_service_dependencies(plugin_id, component_id)
+            ),
+            resolve_tool_integration_instance=lambda **kwargs: (
+                self._resolve_tool_integration_instance(**kwargs)
+            ),
+            resolve_plugin_manifest=lambda plugin_id: (
+                self._resolve_installed_plugin_manifest(plugin_id)
+            ),
+            discover_plugins=lambda registry, root: discover_installed_plugins(registry, root),
+        )
+        self._component_plugins_started = self._toolbox_application_runtime.component_plugins_started
+        self._component_plugin_start_failures = self._toolbox_application_runtime.component_plugin_start_failures
+        self._component_service_consumers_started = self._toolbox_application_runtime.component_service_consumers_started
         approval_root = Path(getattr(
             self.config, "plugin_data_directory",
             Path.home() / ".local/share/vramd/plugin-data",
@@ -1937,279 +1963,23 @@ class BetterVRAMdAPI:
     def _plugin_component_integrations(
         self, plugin_id: str, manifest: Mapping[str, Any]
     ) -> list[tuple[str, str]]:
-        """Resolve the unique MCP Integrations exposed by a package's Tools."""
-        components = manifest.get("components", [])
-        if not isinstance(components, list):
-            raise RuntimeError("Installed plugin has no valid component list.")
-        targets: set[tuple[str, str]] = set()
-        for component in components:
-            if not isinstance(component, dict) or component.get("type") != "tool":
-                continue
-            for action in component.get("actions", []):
-                if not isinstance(action, dict):
-                    continue
-                integration = action.get("integration")
-                if not isinstance(integration, dict):
-                    continue
-                target_plugin = integration.get("plugin_id")
-                target_component = integration.get("component_id")
-                if not isinstance(target_plugin, str) or not isinstance(target_component, str):
-                    raise RuntimeError("Tool declares an invalid Integration target.")
-                targets.add((target_plugin, target_component))
-        return sorted(targets)
+        """Delegate component Integration discovery to the application runtime."""
+        return self._toolbox_application_runtime.plugin_component_integrations(plugin_id, manifest)
 
     def start_plugin_components(
         self, plugin_id: str, *, tool_component_ids: list[str] | None = None,
         conversation_id: str | None = None,
         integration_selections: list[dict[str, str]] | None = None,
     ) -> dict[str, Any]:
-        """Start selected Tool components and their complete Integration chains.
-
-        Service providers start first. Each Tool's selected Integration
-        instance (global selection for application/package startup, or the
-        supplied chat override for chat activation) is resolved, its effective
-        configuration is loaded, and its managed process is connected and
-        initialized before the Tool package is reported running.
-        """
-        discovery = discover_installed_plugins(self.plugin_registry, self.plugin_root)
-        installed = next(
-            (item for item in discovery.plugins
-             if item.status == "installed" and item.entry.plugin_id == plugin_id),
-            None,
+        """Activate selected Tool components through the shared application runtime."""
+        return self._toolbox_application_runtime.start_plugin_components(
+            plugin_id, tool_component_ids=tool_component_ids,
+            conversation_id=conversation_id, integration_selections=integration_selections,
         )
-        if installed is None or not isinstance(installed.manifest, dict):
-            raise RuntimeError("Installed plugin manifest is unavailable.")
-        manifest = installed.manifest
-        has_package_runtime = isinstance(manifest.get("runtime"), dict)
-
-        components = manifest.get("components", [])
-        if not isinstance(components, list):
-            raise RuntimeError("Installed plugin has no valid component list.")
-        available_tools = {
-            item.get("id"): item for item in components
-            if isinstance(item, dict) and item.get("type") == "tool"
-            and isinstance(item.get("id"), str)
-        }
-        selected_tool_ids = (
-            sorted(available_tools)
-            if tool_component_ids is None
-            else sorted(set(tool_component_ids))
-        )
-        if not selected_tool_ids or any(item not in available_tools for item in selected_tool_ids):
-            raise RuntimeError("The requested Tool components are not installed.")
-
-        tool_targets: list[tuple[str, str, str, str]] = []
-        for tool_id in selected_tool_ids:
-            actions = available_tools[tool_id].get("actions", [])
-            for action in actions if isinstance(actions, list) else []:
-                integration = action.get("integration") if isinstance(action, dict) else None
-                if not isinstance(integration, dict):
-                    continue
-                target_plugin = integration.get("plugin_id")
-                target_component = integration.get("component_id")
-                if not isinstance(target_plugin, str) or not isinstance(target_component, str):
-                    raise RuntimeError("Tool declares an invalid Integration target.")
-                tool_targets.append((tool_id, target_plugin, target_component, str(integration.get("tool", ""))))
-        if not tool_targets:
-            raise RuntimeError("Selected Tool components declare no executable Integration.")
-
-        selection_overrides: dict[tuple[str, str, str, str], str] = {}
-        for item in integration_selections or []:
-            if not isinstance(item, dict):
-                raise RuntimeError("Pending Integration selection is invalid.")
-            key = (
-                item.get("tool_plugin_id"),
-                item.get("tool_component_id"),
-                item.get("integration_plugin_id"),
-                item.get("integration_component_id"),
-            )
-            instance_id = item.get("instance_id")
-            if (
-                key[0] != plugin_id
-                or any(not isinstance(value, str) or not value for value in key)
-                or not isinstance(instance_id, str) or not instance_id
-                or key in selection_overrides
-            ):
-                raise RuntimeError("Pending Integration selection is invalid.")
-            selection_overrides[key] = instance_id
-
-        service_targets = sorted({(target_plugin, target_component)
-                                  for _, target_plugin, target_component, _ in tool_targets})
-        service_consumers = getattr(self, "_component_service_consumers_started", None)
-        if not isinstance(service_consumers, set):
-            service_consumers = set()
-            self._component_service_consumers_started = service_consumers
-        started_service_consumers: list[tuple[str, str]] = []
-        started_connections: list[tuple[str, str, IntegrationInstanceRef, str]] = []
-        component_results: dict[tuple[str, str, str], dict[str, Any]] = {}
-        try:
-            # Start provider Services before resolving Integration dependency readiness.
-            for target_plugin, target_component in service_targets:
-                consumer = (target_plugin, target_component)
-                was_started = consumer in service_consumers
-                self.start_integration_service_dependencies(target_plugin, target_component)
-                if not was_started:
-                    started_service_consumers.append(consumer)
-
-            for tool_id, target_plugin, target_component, _operation in tool_targets:
-                catalog, instance_ref = self._resolve_tool_integration_instance(
-                    tool_plugin_id=plugin_id,
-                    tool_component_id=tool_id,
-                    integration_plugin_id=target_plugin,
-                    integration_component_id=target_component,
-                    conversation_id=conversation_id,
-                    instance_override_id=selection_overrides.get((
-                        plugin_id, tool_id, target_plugin, target_component
-                    )),
-                )
-                target_manifest = self._resolve_installed_plugin_manifest(target_plugin)
-                target_components = target_manifest.get("components", [])
-                target = next(
-                    (item for item in target_components if isinstance(item, dict)
-                     and item.get("id") == target_component
-                     and item.get("type") == "integration"),
-                    None,
-                )
-                if target is None:
-                    raise RuntimeError(
-                        f"Integration component {target_plugin}/{target_component} is unavailable."
-                    )
-                adapter_type = target.get("adapter_type", "mcp.stdio")
-                registration = self.integration_adapters.resolve(adapter_type)
-                if registration.adapter is None:
-                    raise RuntimeError(
-                        f"Integration adapter {adapter_type!r} has no executable handler."
-                    )
-                if registration.execution_mode == "managed_process":
-                    if adapter_type != "mcp.stdio":
-                        raise RuntimeError(
-                            f"Managed Integration adapter {adapter_type!r} has no startup contract."
-                        )
-                    effective_config = self.integration_config_store.resolve_effective_config(
-                        catalog, instance_ref, chat_id=conversation_id
-                    )
-                    fingerprint = self.integration_config_store.effective_config_fingerprint(
-                        effective_config
-                    )
-                    with self.integration_config_store.lease_instance(catalog, instance_ref):
-                        connection, created = self.integration_connections.connect_with_status(
-                            target_plugin,
-                            target_component,
-                            instance_ref=instance_ref,
-                            config=effective_config,
-                            config_fingerprint=fingerprint,
-                        )
-                    if created:
-                        started_connections.append(
-                            (target_plugin, target_component, instance_ref, fingerprint)
-                        )
-                    if _operation and not any(
-                        item.get("name") == _operation for item in connection.tools
-                    ):
-                        raise RuntimeError(
-                            f"Selected Integration {target_plugin}/{target_component} "
-                            f"does not provide declared operation {_operation!r}."
-                        )
-                component_results[(target_plugin, target_component, instance_ref.instance_id)] = {
-                    "plugin_id": target_plugin,
-                    "component_id": target_component,
-                    "state": "ready",
-                    "activation": "started",
-                    "instance_id": instance_ref.instance_id,
-                }
-
-            # Package runtime and component dependencies are separate lifecycle
-            # layers. Start the selected Integration chain first, then the
-            # package Tool runtime. Runtime-backed packages must not bypass
-            # their declared Service and Integration dependencies.
-            runtime_result = None
-            if has_package_runtime:
-                runtime_result = self.plugin_runtime_service.start(plugin_id)
-        except Exception as exc:
-            failures = getattr(self, "_component_plugin_start_failures", None)
-            if not isinstance(failures, dict):
-                failures = {}
-                self._component_plugin_start_failures = failures
-            failures[plugin_id] = str(exc).strip() or "Tool dependency startup failed."
-            for target_plugin, target_component, instance_ref, fingerprint in reversed(started_connections):
-                try:
-                    self.integration_connections.stop(
-                        target_plugin,
-                        target_component,
-                        instance_ref=instance_ref,
-                        config_fingerprint=fingerprint,
-                    )
-                except Exception:
-                    logger.exception(
-                        "Could not roll back Integration startup for %s/%s/%s",
-                        target_plugin, target_component, instance_ref.instance_id,
-                    )
-            for target_plugin, target_component in reversed(started_service_consumers):
-                try:
-                    self.stop_integration_service_dependencies(target_plugin, target_component)
-                except Exception:
-                    logger.exception(
-                        "Could not roll back Service dependencies for %s/%s",
-                        target_plugin, target_component,
-                    )
-                finally:
-                    service_consumers.discard((target_plugin, target_component))
-            if isinstance(exc, RuntimeError):
-                raise
-            raise RuntimeError(
-                f"Tool dependency startup failed: {str(exc).strip() or type(exc).__name__}"
-            ) from exc
-
-        started = getattr(self, "_component_plugins_started", None)
-        if not isinstance(started, set):
-            started = set()
-            self._component_plugins_started = started
-        started.add(plugin_id)
-        service_consumers.update(service_targets)
-        getattr(self, "_component_plugin_start_failures", {}).pop(plugin_id, None)
-        result = {
-            "plugin_id": plugin_id,
-            "state": "running",
-            "components": list(component_results.values()),
-        }
-        if runtime_result is not None:
-            result["runtime"] = runtime_result
-        return result
 
     def plugin_runtime_snapshot(self) -> dict[str, Any]:
-        """Combine legacy plugin-process state with component Integration state."""
-        snapshot = self.plugin_runtime_service.snapshot()
-        plugins = snapshot.setdefault("plugins", {})
-        try:
-            discovery = discover_installed_plugins(self.plugin_registry, self.plugin_root)
-        except Exception:
-            logger.exception("Could not discover component plugin runtime state")
-            return snapshot
-        for installed in discovery.plugins:
-            if installed.status != "installed" or not isinstance(installed.manifest, dict):
-                continue
-            plugin_id = installed.entry.plugin_id
-            if isinstance(installed.manifest.get("runtime"), dict):
-                continue
-            try:
-                targets = self._plugin_component_integrations(plugin_id, installed.manifest)
-            except Exception:
-                continue
-            active = [
-                self._integration_process_runtime.has_active_process(
-                    target_plugin, target_component
-                )
-                for target_plugin, target_component in targets
-            ]
-            logically_started = plugin_id in getattr(
-                self, "_component_plugins_started", set()
-            )
-            plugins[plugin_id] = {
-                "state": "running" if logically_started or any(active) else "stopped",
-                "failure": getattr(self, "_component_plugin_start_failures", {}).get(plugin_id),
-                "cleanup_pending": False,
-            }
-        return snapshot
+        """Return the shared Toolbox application runtime snapshot."""
+        return self._toolbox_application_runtime.plugin_runtime_snapshot()
 
     def force_shutdown_plugin_components(self, plugin_id: str) -> dict[str, Any]:
         """Interrupt active dependent Tool operations, then stop one package.
@@ -2427,38 +2197,8 @@ class BetterVRAMdAPI:
                 getattr(self, "_force_shutdown_components", set()).difference_update(affected)
 
     def stop_plugin_components(self, plugin_id: str) -> dict[str, Any]:
-        """Stop the executable runtimes owned by a component package."""
-        discovery = discover_installed_plugins(self.plugin_registry, self.plugin_root)
-        installed = next(
-            (item for item in discovery.plugins
-             if item.status == "installed" and item.entry.plugin_id == plugin_id),
-            None,
-        )
-        if installed is None or not isinstance(installed.manifest, dict):
-            raise RuntimeError("Installed plugin manifest is unavailable.")
-        has_package_runtime = isinstance(installed.manifest.get("runtime"), dict)
-        runtime_result = (
-            self.plugin_runtime_service.stop(plugin_id)
-            if has_package_runtime else None
-        )
-        targets = self._plugin_component_integrations(plugin_id, installed.manifest)
-        # Stop the package Tool runtime before its Integration children, then
-        # release the Service references only after those children stop.
-        for target_plugin, target_component in targets:
-            self.integration_connections.stop(target_plugin, target_component)
-        for target_plugin, target_component in targets:
-            self.stop_integration_service_dependencies(
-                target_plugin, target_component
-            )
-            getattr(self, "_component_service_consumers_started", set()).discard(
-                (target_plugin, target_component)
-            )
-        getattr(self, "_component_plugins_started", set()).discard(plugin_id)
-        getattr(self, "_component_plugin_start_failures", {}).pop(plugin_id, None)
-        result = {"plugin_id": plugin_id, "state": "stopped"}
-        if runtime_result is not None:
-            result["runtime"] = runtime_result
-        return result
+        """Stop a component package through the shared application runtime."""
+        return self._toolbox_application_runtime.stop_plugin_components(plugin_id)
 
     def start_auto_start_tools(self) -> None:
         """Activate each installed package with an Auto-start Tool preference.
