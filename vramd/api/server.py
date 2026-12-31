@@ -1213,28 +1213,20 @@ class BetterVRAMdAPI:
             python_executable=sys.executable,
             application_package=Path(__file__).resolve().parents[1],
             runtime_roots=tuple(dict.fromkeys((Path(sys.prefix), Path(sys.base_prefix)))),
-            start_service_dependencies=lambda plugin_id, component_id: (
-                self.start_integration_service_dependencies(plugin_id, component_id)
-            ),
-            stop_service_dependencies=lambda plugin_id, component_id: (
-                self.stop_integration_service_dependencies(plugin_id, component_id)
-            ),
+            start_service_dependencies=self._toolbox_context.start_service_dependencies,
+            stop_service_dependencies=self._toolbox_context.stop_service_dependencies,
             resolve_tool_integration_instance=self._toolbox_context.resolve_tool_integration_instance,
             resolve_plugin_manifest=self._toolbox_context.resolve_installed_plugin_manifest,
-            discover_plugins=lambda registry, root: discover_installed_plugins(registry, root),
-            get_auto_start_enabled=lambda: self.plugin_tool_availability_store.get_auto_start_enabled(),
-            get_plugin_config=lambda plugin_id: self.plugin_config_store.get_config(plugin_id),
-            review_tool_availability=lambda plugin_id, component_id: self.plugin_tool_availability.review(
-                plugin_id, component_id
-            ),
+            discover_plugins=self._toolbox_context.discover_installed_plugins,
+            get_auto_start_enabled=self._toolbox_context.get_auto_start_enabled,
+            get_plugin_config=self._toolbox_context.get_plugin_config,
+            review_tool_availability=self._toolbox_context.review_tool_availability,
             tool_operations_lock=self._tool_operations_lock,
             active_tool_operations=self._active_tool_operations,
             force_shutdown_components=self._force_shutdown_components,
             tool_operation_control=self._tool_operation_control,
-            stop_integration_connection=lambda plugin_id, component_id: self.integration_connections.stop(
-                plugin_id, component_id
-            ),
-            stop_package_components=lambda plugin_id: self.stop_plugin_components(plugin_id),
+            stop_integration_connection=self._toolbox_context.stop_integration_connection,
+            stop_package_components=self._toolbox_context.stop_package_components,
         )
         self._integration_process_state = self._integration_runtime_graph.process_state
         self._managed_integration_processes = self._integration_process_state.processes
