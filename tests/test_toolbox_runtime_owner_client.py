@@ -95,6 +95,7 @@ def test_typed_owner_client_invokes_tool_with_only_owner_safe_fields():
         request_id=41,
         tool_call_id="call-1",
         tool_name="web_search",
+        new_tool_event_id="c" * 32,
     )
 
     assert result == {"ok": True}
@@ -109,6 +110,7 @@ def test_typed_owner_client_invokes_tool_with_only_owner_safe_fields():
             "request_id": 41,
             "tool_call_id": "call-1",
             "tool_name": "web_search",
+            "new_tool_event_id": "c" * 32,
         },
     )]
 
@@ -180,3 +182,12 @@ def test_typed_owner_client_rejects_non_object_tool_control_result():
         client.cancel_tool_action("chat-1", "a" * 32)
     with pytest.raises(RuntimeError, match="invalid Tool Force Quit result"):
         client.force_quit_tool_action("chat-1", "a" * 32)
+
+
+def test_typed_owner_client_reads_exact_durable_tool_event():
+    transport = _Client()
+    client = ToolboxRuntimeOwnerClient("installation_manager.json", client=transport)
+    assert client.get_tool_event("d" * 32) == {"ok": True}
+    assert transport.calls == [(
+        "toolbox.tool.event.get", {"tool_event_id": "d" * 32},
+    )]
