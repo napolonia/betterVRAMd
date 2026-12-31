@@ -167,6 +167,76 @@ class ToolboxApplicationContext:
                     return cardinality
         return None
 
+    def resolve_integration_instance_component(
+        self, plugin_id: str, component_id: str, *, allow_unready: bool = False
+    ):
+        """Resolve an installed Integration component for configuration management.
+
+        Execution readiness is enforced by Tool dispatch. Configuration may be
+        managed while an enabled component's dependency graph is temporarily
+        blocked, but disabled components remain unavailable.
+        """
+        try:
+            manifest = self.resolve_installed_plugin_manifest(plugin_id)
+        except ActionAuthorizationError as exc:
+            raise IntegrationConfigError(
+                "plugin_not_found", "Installed Integration plugin was not found."
+            ) from exc
+        component = next(
+            (
+                item for item in manifest.get("components", [])
+                if isinstance(item, dict)
+                and item.get("id") == component_id
+                and item.get("type") == "integration"
+            ),
+            None,
+        )
+        if component is None:
+            raise IntegrationConfigError(
+                "integration_component_not_found",
+                "Installed Integration component was not found.",
+            )
+        integration_type = component.get("integration_type")
+        if not isinstance(integration_type, str) or not integration_type.strip():
+            raise IntegrationConfigError(
+                "integration_type_invalid",
+                "Integration component does not declare a valid integration_type.",
+            )
+        cardinality = self._integration_instance_cardinality(component)
+        if cardinality not in {"single", "multiple"}:
+            raise IntegrationConfigError(
+                "integration_instance_cardinality_invalid",
+                "Integration component must declare single or multiple instance cardinality.",
+            )
+        graph = getattr(self, "runtime_graph", None)
+        catalog_builder = getattr(
+            getattr(graph, "integration_component_catalog", None), "build", None
+        )
+        if not callable(catalog_builder):
+            raise IntegrationConfigError(
+                "integration_unavailable",
+                "Integration component catalog is unavailable.",
+            )
+        component_ref = ComponentRef(plugin_id, component_id)
+        catalog = catalog_builder()
+        resolution = catalog.get(component_ref)
+        if resolution is None or resolution.component.component_type != "integration":
+            raise IntegrationConfigError(
+                "integration_unavailable",
+                "Integration component is not available in the installed component catalog.",
+            )
+        if not resolution.enabled or (resolution.status != "ready" and not allow_unready):
+            raise IntegrationConfigError(
+                "integration_unavailable",
+                "Integration component must be enabled and dependency-ready before its instances can be managed.",
+            )
+        if resolution.component.integration_type != integration_type:
+            raise IntegrationConfigError(
+                "integration_type_mismatch",
+                "Installed Integration type does not match the component catalog.",
+            )
+        return catalog, component, component_ref, integration_type, cardinality
+
     def resolve_tool_integration_instance(
         self,
         *,
