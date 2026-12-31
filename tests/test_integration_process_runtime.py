@@ -10,6 +10,7 @@ from vramd.plugins.integration_process_runtime import (
 )
 from vramd.plugins import integration_process_runtime as runtime_module
 from vramd.plugins.integration_process_state import IntegrationProcessState
+from vramd.plugins.integrations import IntegrationUsageTracker
 
 
 class FakeHost:
@@ -37,7 +38,7 @@ def make_runtime(state=None):
     runtime = IntegrationProcessRuntime(
         process_state=state,
         managed_component_runtime=SimpleNamespace(),
-        config_store=SimpleNamespace(usage_tracker=object()),
+        config_store=SimpleNamespace(usage_tracker=IntegrationUsageTracker()),
         registry=object(),
         plugin_root=".",
         state_store=object(),
