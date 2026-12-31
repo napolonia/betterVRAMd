@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import re
 import sys
+import threading
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
@@ -225,6 +226,19 @@ class IntegrationProcessRuntime:
             service_endpoints = self.managed_component_runtime.start_service_dependencies(
                 plugin_id, component_id, instance_ref, config_fingerprint
             )
+            dependency_release_lock = threading.Lock()
+            dependencies_released = False
+
+            def release_dependencies_once() -> None:
+                nonlocal dependencies_released
+                with dependency_release_lock:
+                    if dependencies_released:
+                        return
+                    dependencies_released = True
+                self.managed_component_runtime.stop_service_dependencies(
+                    plugin_id, component_id, instance_ref, config_fingerprint
+                )
+
             credentials = None
             try:
                 if not isinstance(instance_ref, IntegrationInstanceRef):
@@ -330,9 +344,7 @@ class IntegrationProcessRuntime:
                     policy=policy,
                     environment=environment,
                     credentials=credentials,
-                    release_dependencies=lambda: self.managed_component_runtime.stop_service_dependencies(
-                        plugin_id, component_id, instance_ref, config_fingerprint
-                    ),
+                    release_dependencies=release_dependencies_once,
                 )
                 process = host.start()
                 credentials = None
@@ -344,9 +356,7 @@ class IntegrationProcessRuntime:
                         credentials.close()
                     except Exception:
                         pass
-                self.managed_component_runtime.stop_service_dependencies(
-                    plugin_id, component_id, instance_ref, config_fingerprint
-                )
+                release_dependencies_once()
                 raise
 
     def force_quit(
