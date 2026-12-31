@@ -26,14 +26,18 @@ def test_application_composes_one_context_and_graph_without_starting_children(mo
             self.start_service_dependencies = lambda *_args: None
             self.stop_service_dependencies = lambda *_args: None
             self.resolve_tool_integration_instance = lambda **_kwargs: None
-            self.resolve_installed_plugin_manifest = lambda _plugin_id: {}
-            self.discover_installed_plugins = lambda *_args: SimpleNamespace(plugins=[])
             self.get_auto_start_enabled = lambda: False
             self.get_plugin_config = lambda _plugin_id: {}
             self.review_tool_availability = lambda *_args: {}
             self.stop_integration_connection = lambda *_args: None
             self.stop_package_components = lambda _plugin_id: {}
             self.bound_graph = None
+
+        def resolve_installed_plugin_manifest(self, _plugin_id):
+            return {}
+
+        def discover_installed_plugins(self, *_args):
+            return SimpleNamespace(plugins=[])
 
         def bind_runtime_graph(self, graph):
             self.bound_graph = graph
