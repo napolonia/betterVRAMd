@@ -57,16 +57,20 @@ class ToolboxRuntimeOwnerFacade:
         tool_name: str | None = None,
         new_tool_event_id: str | None = None,
     ) -> dict[str, Any]:
+        invocation_kwargs = {
+            "request_id": request_id,
+            "tool_call_id": tool_call_id,
+            "tool_name": tool_name,
+        }
+        if new_tool_event_id is not None:
+            invocation_kwargs["new_tool_event_id"] = new_tool_event_id
         return self._client.invoke_tool_action(
             plugin_id,
             component_id,
             action_id,
             arguments,
             conversation_id,
-            request_id=request_id,
-            tool_call_id=tool_call_id,
-            tool_name=tool_name,
-            new_tool_event_id=new_tool_event_id,
+            **invocation_kwargs,
         )
 
     def get_tool_event(self, tool_event_id: str) -> dict[str, Any]:
