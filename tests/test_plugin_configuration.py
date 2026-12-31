@@ -204,3 +204,45 @@ def test_delete_plugin_config_refuses_symlinked_directory(tmp_path: Path):
         store._delete_plugin_config_after_uninstall("sample")
     assert error.value.code == "unsafe_config_directory"
     assert marker.read_text(encoding="utf-8") == "keep"
+
+
+def test_update_config_atomically_preserves_unrelated_fields(tmp_path: Path):
+    store, _, _ = make_store(tmp_path)
+    store.set_config("sample", {
+        "theme": "green",
+        "bettervramd_auto_start_tools": {"first.tool": True},
+        "provider_settings": {"endpoint": "https://example.test"},
+    })
+
+    updated = store.update_config(
+        "sample",
+        lambda config: {
+            **config,
+            "bettervramd_auto_start_tools": {
+                **config["bettervramd_auto_start_tools"],
+                "second.tool": False,
+            },
+        },
+    )
+
+    assert updated == {
+        "theme": "green",
+        "bettervramd_auto_start_tools": {
+            "first.tool": True,
+            "second.tool": False,
+        },
+        "provider_settings": {"endpoint": "https://example.test"},
+    }
+    assert store.get_config("sample") == updated
+
+
+def test_update_config_rejects_non_object_result_without_mutating(tmp_path: Path):
+    store, _, _ = make_store(tmp_path)
+    original = {"theme": "green"}
+    store.set_config("sample", original)
+
+    with pytest.raises(PluginConfigError) as error:
+        store.update_config("sample", lambda _config: [])
+
+    assert error.value.code == "invalid_config"
+    assert store.get_config("sample") == original
