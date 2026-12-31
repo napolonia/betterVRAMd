@@ -1312,6 +1312,7 @@ class BetterVRAMdAPI:
         self._active_tool_operations: dict[str, dict[str, Any]] = {}
         self._cancel_requested_tool_events: set[str] = set()
         self._force_quit_requested_tool_events: set[str] = set()
+        self._force_shutdown_components: set[ComponentRef] = set()
         self._tool_activity_callbacks_lock = threading.RLock()
         self._tool_activity_callbacks: dict[tuple[str, str], Any] = {}
         self._chat_continuation_bindings: dict[tuple[str, str], str] = {}
@@ -1825,6 +1826,21 @@ class BetterVRAMdAPI:
         runtime.start_tool_components = lambda plugin_id, **kwargs: self.start_plugin_components(
             plugin_id, **kwargs
         )
+        runtime.tool_operations_lock = getattr(self, "_tool_operations_lock", runtime.tool_operations_lock)
+        runtime.active_tool_operations = getattr(self, "_active_tool_operations", runtime.active_tool_operations)
+        if not isinstance(getattr(self, "_force_shutdown_components", None), set):
+            self._force_shutdown_components = runtime.force_shutdown_components
+        runtime.force_shutdown_components = self._force_shutdown_components
+        runtime.force_quit_tool_operation = lambda conversation_id, operation_id: self.force_quit_plugin_action(
+            conversation_id, operation_id
+        )
+        runtime.read_tool_event = lambda operation_id: self.manager.conversation_database.get_tool_event(
+            operation_id
+        )
+        runtime.stop_integration_connection = lambda plugin_id, component_id: self.integration_connections.stop(
+            plugin_id, component_id
+        )
+        runtime.stop_package_components = lambda plugin_id: self.stop_plugin_components(plugin_id)
         return runtime
 
     def _plugin_component_integrations(
@@ -1849,219 +1865,9 @@ class BetterVRAMdAPI:
         return self._get_toolbox_application_runtime().plugin_runtime_snapshot()
 
     def force_shutdown_plugin_components(self, plugin_id: str) -> dict[str, Any]:
-        """Interrupt active dependent Tool operations, then stop one package.
+        """Delegate guarded Tool interruption and package shutdown to Toolbox runtime."""
+        return self._get_toolbox_application_runtime().force_shutdown_plugin_components(plugin_id)
 
-        The dependency graph is resolved from installed manifests. Only active
-        operations whose Tool component depends (directly or transitively) on a
-        component in the target package are eligible for interruption. Shared
-        native package processes are treated as one process scope: if stopping
-        one affected operation would also terminate an unrelated active Tool
-        operation in that package, the request fails closed before any process
-        is interrupted.
-        """
-        discovery = discover_installed_plugins(self.plugin_registry, self.plugin_root)
-        installed = next(
-            (item for item in discovery.plugins
-             if item.status == "installed" and item.entry.plugin_id == plugin_id),
-            None,
-        )
-        if installed is None or not isinstance(installed.manifest, dict):
-            raise RuntimeError("Installed plugin manifest is unavailable.")
-        raw_components = installed.manifest.get("components", [])
-        targets = {
-            ComponentRef(plugin_id, item["id"])
-            for item in raw_components
-            if isinstance(item, dict) and isinstance(item.get("id"), str)
-        }
-        if not targets:
-            raise RuntimeError("Plugin declares no executable components to shut down.")
-
-        catalog = self._build_integration_component_catalog()
-        reverse_dependencies: dict[ComponentRef, set[ComponentRef]] = {}
-        for record in catalog.components:
-            for dependency in record.dependencies:
-                reverse_dependencies.setdefault(dependency, set()).add(record.ref)
-        affected = set(targets)
-        pending = list(sorted(targets))
-        while pending:
-            dependency = pending.pop()
-            for dependant in sorted(reverse_dependencies.get(dependency, ())):
-                if dependant not in affected:
-                    affected.add(dependant)
-                    pending.append(dependant)
-
-        lock = getattr(self, "_tool_operations_lock", None)
-        if lock is None:
-            self._tool_operations_lock = threading.RLock()
-            self._active_tool_operations = {}
-            self._force_quit_requested_tool_events = set()
-            self._cancel_requested_tool_events = set()
-            lock = self._tool_operations_lock
-        with lock:
-            barriers = getattr(self, "_force_shutdown_components", None)
-            if not isinstance(barriers, set):
-                barriers = set()
-                self._force_shutdown_components = barriers
-            overlap = barriers.intersection(affected)
-            if overlap:
-                raise RuntimeError("A Force Shutdown is already in progress for a dependent component.")
-            barriers.update(affected)
-            active_snapshot = {
-                operation_id: dict(active)
-                for operation_id, active in self._active_tool_operations.items()
-                if ComponentRef(active.get("plugin_id", ""), active.get("component_id", "")) in affected
-            }
-            all_active = {
-                operation_id: dict(active)
-                for operation_id, active in self._active_tool_operations.items()
-            }
-
-        try:
-            affected_ids = set(active_snapshot)
-            process_owners: dict[str, str] = {}
-            for operation_id, active in active_snapshot.items():
-                process_identity = active.get("process_identity")
-                if isinstance(process_identity, str) and process_identity:
-                    previous = process_owners.get(process_identity)
-                    if previous is not None:
-                        raise RuntimeError(
-                            "Force Shutdown cannot safely interrupt multiple active Tool operations "
-                            f"sharing execution process {process_identity}: {previous}, {operation_id}"
-                        )
-                    process_owners[process_identity] = operation_id
-            for operation_id, active in active_snapshot.items():
-                if not callable(active.get("force_quit")):
-                    raise RuntimeError(
-                        f"Dependent Tool operation {operation_id} cannot be force-quit safely."
-                    )
-                if active.get("process_scope") == "plugin":
-                    unrelated = [
-                        other_id for other_id, other in all_active.items()
-                        if other.get("plugin_id") == active.get("plugin_id")
-                        and other_id not in affected_ids
-                        and other.get("process_scope") == "plugin"
-                    ]
-                    if unrelated:
-                        raise RuntimeError(
-                            "Force Shutdown would interrupt unrelated active Tool operations "
-                            f"in shared package runtime {active.get('plugin_id')}: "
-                            + ", ".join(sorted(unrelated))
-                        )
-
-            force_quit_requested: list[str] = []
-            deadline = time.monotonic() + 30.0
-            for operation_id, active in active_snapshot.items():
-                ready = active.get("ready")
-                completed = active.get("completed")
-                if not isinstance(ready, threading.Event) or not isinstance(completed, threading.Event):
-                    raise RuntimeError(
-                        f"Dependent Tool operation {operation_id} has no lifecycle signals; cleanup is uncertain."
-                    )
-                remaining = max(0.0, deadline - time.monotonic())
-                if not ready.wait(timeout=remaining):
-                    raise RuntimeError(
-                        f"Dependent Tool operation {operation_id} did not reach dispatch or completion; shutdown was not continued."
-                    )
-                if completed.is_set():
-                    continue
-                try:
-                    self.force_quit_plugin_action(
-                        active.get("conversation_id", ""), operation_id
-                    )
-                    force_quit_requested.append(operation_id)
-                except ActionAuthorizationError as exc:
-                    if exc.code == "tool_operation_force_quit_pending":
-                        force_quit_requested.append(operation_id)
-                    elif exc.code == "tool_operation_not_active":
-                        if isinstance(completed, threading.Event) and completed.is_set():
-                            continue
-                        raise RuntimeError(
-                            f"Dependent Tool operation {operation_id} changed during Force Shutdown."
-                        ) from exc
-                    else:
-                        raise RuntimeError(
-                            f"Dependent Tool operation {operation_id} could not be interrupted: {exc}"
-                        ) from exc
-
-            for operation_id, active in active_snapshot.items():
-                completed = active.get("completed")
-                if not isinstance(completed, threading.Event):
-                    raise RuntimeError(
-                        f"Dependent Tool operation {operation_id} has no completion signal; cleanup is uncertain."
-                    )
-                remaining = max(0.0, deadline - time.monotonic())
-                if not completed.wait(timeout=remaining):
-                    raise RuntimeError(
-                        f"Dependent Tool operation {operation_id} did not finish cleanup; shutdown was not continued."
-                    )
-
-            terminal_statuses: dict[str, str] = {}
-            if active_snapshot:
-                database = getattr(self.manager, "conversation_database", None)
-                if database is None:
-                    raise RuntimeError(
-                        "Persistent conversation history is required to confirm dependent Tool interruption."
-                    )
-                while True:
-                    pending_events: list[str] = []
-                    for operation_id in active_snapshot:
-                        if operation_id in terminal_statuses:
-                            continue
-                        try:
-                            event = database.get_tool_event(operation_id)
-                        except Exception as exc:
-                            raise RuntimeError(
-                                f"Could not verify terminal state for dependent Tool operation {operation_id}."
-                            ) from exc
-                        status = event.get("status") if isinstance(event, dict) else None
-                        if status in {"completed", "failed", "cancelled", "interrupted"}:
-                            terminal_statuses[operation_id] = status
-                        elif status == "running":
-                            pending_events.append(operation_id)
-                        else:
-                            raise RuntimeError(
-                                f"Dependent Tool operation {operation_id} reached unexpected state {status!r}."
-                            )
-                    if not pending_events:
-                        break
-                    remaining = deadline - time.monotonic()
-                    if remaining <= 0:
-                        raise RuntimeError(
-                            "Dependent Tool operations did not persist terminal outcomes before the shutdown deadline: "
-                            + ", ".join(pending_events)
-                        )
-                    time.sleep(min(0.05, remaining))
-
-            interrupted = [
-                operation_id for operation_id, status in terminal_statuses.items()
-                if status == "interrupted"
-            ]
-            completed_operations = [
-                operation_id for operation_id, status in terminal_statuses.items()
-                if status == "completed"
-            ]
-            stopped_dependents: list[str] = []
-            for ref in sorted(affected - targets):
-                resolution = catalog.get(ref)
-                if resolution is None or resolution.component.component_type != "integration":
-                    continue
-                self.integration_connections.stop(ref.plugin_id, ref.component_id)
-                self.stop_integration_service_dependencies(ref.plugin_id, ref.component_id)
-                getattr(self, "_component_service_consumers_started", set()).discard(
-                    (ref.plugin_id, ref.component_id)
-                )
-                stopped_dependents.append(f"{ref.plugin_id}/{ref.component_id}")
-
-            result = self.stop_plugin_components(plugin_id)
-            result["force_shutdown"] = True
-            result["interrupted_operations"] = interrupted
-            result["completed_operations"] = completed_operations
-            result["force_quit_requested_operations"] = force_quit_requested
-            result["stopped_dependent_integrations"] = stopped_dependents
-            return result
-        finally:
-            with lock:
-                getattr(self, "_force_shutdown_components", set()).difference_update(affected)
 
     def stop_plugin_components(self, plugin_id: str) -> dict[str, Any]:
         """Stop a component package through the shared application runtime."""
