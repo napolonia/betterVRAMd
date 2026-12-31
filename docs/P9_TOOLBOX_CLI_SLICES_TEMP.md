@@ -1194,3 +1194,12 @@ The runtime graph construction boundary is now user-validated (348 combined runt
 - Preserved the API module's dynamic package-discovery injection seam so tests and embedding hosts that replace discovery after API construction continue to affect the context's resolver.
 - Commits: context extraction `92546f4702f5b1b1c4758610d69d50f06a70067c`; API adapter `79469a1cc91414dda687ee1dedb9419160e81831`; tests `dba22249df9919ac0370b5fc18d2a8291fb79983`; discovery seam compatibility `59df4128fe990d2a053eeefd16df3b91a4d65775`.
 - **Validation pending.** This is part of the unvalidated callback/control extraction checkpoint above; validate together rather than spending multiple full API-suite runs.
+
+
+#### Preserve canonical graph capabilities in API compatibility accessor
+
+- A follow-up audit found `_get_toolbox_application_runtime()` was reassigning several API-bound callbacks on every access, even when the canonical runtime graph existed. This would silently undo the callback extraction performed above.
+- Moved those API callbacks into the partial-construction fallback branch only. With a canonical graph, the accessor now preserves context-owned availability/configuration/discovery, Force Quit/event control, Integration stop, and package-stop capabilities.
+- The graph-owned catalog/startup bindings remain synchronized, and shared Tool-operation state aliases remain intact.
+- Commit: `fc929c716b62b3bfc87bd221a039d54e2c8058b8`.
+- **Validation pending.** Include this correction in the next focused run.
