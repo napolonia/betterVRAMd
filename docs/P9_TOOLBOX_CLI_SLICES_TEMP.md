@@ -767,3 +767,20 @@ This is a focused extraction checkpoint, not full Runtime Owner validation. Forc
 - This is still an API-owned top-level runtime graph. It does not start a persistent Runtime Owner, attach CLI clients, or make standalone CLI update/uninstall ready.
 
 - Follow-up seam review: Auto-start activation is routed through an injected Tool-start callback. The API callback resolves its adapter dynamically, so application/test overrides remain respected rather than bypassed by calling the coordinator's method directly. Partial API fixtures also retain a safe lazy-construction path for dependency-review-only tests.
+
+
+#### Local validation: Tool readiness and Auto-start extraction
+
+- User ran the focused P9 runtime/API suite on Linux with Python 3.14.4 and pytest 9.2.0:
+  ```
+  .venv/bin/python -m pytest \
+    tests/test_toolbox_application_runtime.py \
+    tests/test_integration_process_runtime.py \
+    tests/test_managed_component_runtime.py \
+    tests/test_managed_service_host_factory.py \
+    tests/test_integration_process_state.py \
+    tests/test_api_server.py
+  ```
+- **321 passed in 202.37s (3:22)**.
+- This validates the extracted Tool dependency review and Auto-start coordination alongside the existing Toolbox Application Runtime, Integration Process Runtime, Managed Component Runtime, Managed Service host factory, shared Integration process state, and API regression coverage.
+- The validation does not cover a running persistent Runtime Owner, CLI attachment, or standalone CLI update/uninstall.
