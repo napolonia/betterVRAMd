@@ -1226,10 +1226,9 @@ The runtime graph construction boundary is now user-validated (348 combined runt
   ```bash
   .venv/bin/python -m pytest \
     tests/test_api_server.py::test_application_startup_autostarts_each_eligible_tool_and_continues_after_failure \
-    tests/test_api_server.py::test_api_launches_integration_after_service_and_injects_provider_endpoint \
     tests/test_api_server.py::test_tool_dependency_review_reports_blocked_service_chain \
     tests/test_api_server.py::test_tool_dependency_review_reports_missing_and_cyclic_components \
     tests/test_api_server.py::test_tool_dependency_review_requires_a_resolved_integration_instance \
     tests/test_api_server.py::test_toolbox_runtime_accessor_preserves_application_context_capabilities
   ```
-- If those pass, run the focused context/runtime/control/API suite once. Do not start another broad test run before the six regressions are verified.
+- Keep `test_api_launches_integration_after_service_and_injects_provider_endpoint` isolated for the unresolved duplicate-release investigation. Once the five corrected regressions pass, run the broader focused context/runtime/control/API suite once. Do not start another broad test run before these checks are verified.
