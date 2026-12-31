@@ -879,3 +879,15 @@ This is a focused extraction checkpoint, not full Runtime Owner validation. Forc
 - User also ran the complete plugin test suite: **1,223 passed in 63.64s**.
 - Both runs used Linux, Python 3.14.4 and pytest 9.2.0. The runtime graph extraction and compatibility fixes are validated against the combined suite and the full plugin suite. This does not yet validate a persistent Runtime Owner process, cross-process owner lifecycle, API/CLI attachment, Windows named-pipe transport, or standalone CLI update/uninstall.
 - Validation was reported by the user; no test execution is claimed by the implementation agent.
+
+
+### Post-graph Runtime Owner host-context audit
+
+The runtime graph construction boundary is now user-validated (348 combined runtime/API tests and 1,223 plugin tests). Before adding a persistent server around it, the API constructor and callback dependencies were audited to avoid treating the graph factory as a complete application host:
+
+- `BetterVRAMdAPI.__init__` currently creates the canonical plugin registry/root, Installation Manager state store, PluginConfigStore, SandboxPolicyStore, Integration credential/config stores, Tool operation lock/registry and Force Shutdown barrier, then constructs the runtime graph.
+- It also creates the Tool approval/authorization and availability/summary-preference stores/services after graph construction. These stores and services are application-owned state, not HTTP transport state, and must have one canonical instance in the future owner.
+- Several graph callbacks still close over the API instance: Tool Integration instance selection, installed manifest resolution, Tool start/stop, component catalogue building, Auto-start preference reads, availability review, Force Quit, durable Tool-event reads, Integration connection stop and package component stop. A new owner cannot reuse these closures by constructing a second API object, because that would duplicate lifecycle state and bind the graph to an HTTP facade.
+- Force Shutdown has a particularly important host dependency: the durable conversation database and active Tool-operation registry/Force Quit callback. Its safety barrier and exact event verification must remain shared with the process that owns active Tool operations.
+- Therefore the next bounded extraction is an API-independent **Toolbox runtime application context** that owns the canonical Toolbox stores/services and the host-side lifecycle callbacks needed by the graph. The API should become an adapter over that context. Only after the context can be constructed without an HTTP API instance should the persistent Runtime Owner wrap it and publish the authenticated endpoint.
+- Do not add a generic owner server and call it production-ready while the graph still requires API-bound callbacks. Do not construct a second `BetterVRAMdAPI` inside the owner. The current owner identity/lock/protocol/Unix transport primitives remain validated foundations; no persistent owner process or API/CLI attachment is claimed yet.
