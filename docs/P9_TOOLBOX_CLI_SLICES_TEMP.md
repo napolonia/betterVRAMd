@@ -1902,3 +1902,42 @@ This establishes the durable event identity and retrieval contract plus a reusab
 - Fixed the invocation branch to validate the 32-character lowercase hexadecimal event identity locally and pass it to the owner-side invocation service. The same validation already exists on the dispatch branch; this keeps invocation and dispatch contracts consistent.
 - Fix commit: `76b7b2ce723d2458627b109b661f1e601e58ecad`.
 - Validation is pending. Re-run the focused application and owner tests before wiring event delivery into the API Worker path.
+
+
+### Native Worker Tool-event delivery wired to the API host
+
+The durable event-delivery adapter is now connected to the native API Worker Tool-call path:
+
+- `BetterVRAMdAPI` accepts optional owner/delivery-service injection for deterministic embedding and tests. In normal operation it lazily attaches to the persistent owner using the canonical Installation Manager state path, then lazily constructs `ToolboxToolEventDeliveryService`.
+- Normal native Worker Tool invocations now go through the owner-backed delivery adapter. Functional/demo test mode remains on its existing local runtime path.
+- Owner event snapshots are bridged into the API process's `ToolboxToolActivityService`. Added `publish_event` to correlate bounded event metadata with the exact host-local Worker callback or stream publisher. No Worker callback or continuation object crosses IPC.
+- Tool approval continuation is routed to the same owner when the API has attached to it. The API still owns `LiveWorkerTurnRegistry` and pending native Tool-protocol continuation, and uses the owner-returned event/outcome to resume that Worker turn.
+- Once an owner is attached, cancellation and Force Quit are sent back to that same owner, which holds the exact live process callbacks. Legacy API-local behavior remains for API fixtures/paths that have not attached to an owner.
+- Added tests for bounded owner snapshot publication and the API-to-Worker activity bridge.
+
+Implementation commits:
+- Activity snapshot publication: `e2a360b56873e0d8b1128c785377254eb549012f`
+- API native Worker owner delivery and lazy attachment: `1ea2821fbc5d1e12a8ba16f7c31a6eeb6cfe8446`
+- Owner approval and operation-control routing: `830fce5959e9dbe8d366eb62efefbcc97b104285`
+- Activity publication tests: `dbac1f7ca8f20acaeba776638152c61a1eb9f001`
+- API Worker bridge test: `41c31c1c87a9234942fcd86b225897f77833da0c`
+
+**Validation pending.** Run:
+```bash
+.venv/bin/python -m pytest \
+  tests/test_api_tool_event_delivery.py \
+  tests/test_toolbox_tool_activity.py \
+  tests/test_toolbox_tool_event_delivery.py \
+  tests/test_toolbox_application.py \
+  tests/test_toolbox_runtime_owner_client.py \
+  tests/test_toolbox_runtime_owner_facade.py \
+  tests/test_toolbox_runtime_owner.py \
+  tests/test_runtime_owner.py \
+  tests/test_toolbox_tool_operation_control.py \
+  tests/test_toolbox_tool_dispatch.py \
+  tests/test_toolbox_tool_invocation.py \
+  tests/test_plugin_approval_resolution.py \
+  tests/test_plugin_invocation_events.py
+```
+
+This validates the new host bridge and owner RPC boundary. It does not yet mean the whole API is attached to the owner: existing Toolbox Manage/runtime lifecycle routes still need to be moved from the API-local graph to the facade, and the API constructor still has transitional local composition. Do not mark API attachment complete until those lifecycle operations and end-to-end Worker approval/cancel/Force Quit flows are validated.
