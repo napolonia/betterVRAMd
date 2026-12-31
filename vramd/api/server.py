@@ -1826,8 +1826,16 @@ class BetterVRAMdAPI:
         runtime.start_tool_components = lambda plugin_id, **kwargs: self.start_plugin_components(
             plugin_id, **kwargs
         )
-        runtime.tool_operations_lock = getattr(self, "_tool_operations_lock", runtime.tool_operations_lock)
-        runtime.active_tool_operations = getattr(self, "_active_tool_operations", runtime.active_tool_operations)
+        operation_lock = getattr(self, "_tool_operations_lock", None)
+        if operation_lock is None:
+            self._tool_operations_lock = runtime.tool_operations_lock
+        else:
+            runtime.tool_operations_lock = operation_lock
+        active_operations = getattr(self, "_active_tool_operations", None)
+        if not isinstance(active_operations, dict):
+            self._active_tool_operations = runtime.active_tool_operations
+        else:
+            runtime.active_tool_operations = active_operations
         if not isinstance(getattr(self, "_force_shutdown_components", None), set):
             self._force_shutdown_components = runtime.force_shutdown_components
         runtime.force_shutdown_components = self._force_shutdown_components
