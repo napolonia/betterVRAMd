@@ -202,6 +202,9 @@ def test_facade_delegates_package_update_to_owner_client():
         def __init__(self):
             self.calls = []
 
+        def runtime_snapshot(self):
+            return {}
+
         def update_package(self, plugin_id, package_path):
             self.calls.append((plugin_id, package_path))
             return {"status": "updated"}
