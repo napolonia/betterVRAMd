@@ -7,13 +7,16 @@ adapter; unsupported transports fail closed rather than falling back to TCP.
 """
 from __future__ import annotations
 
+import hashlib
+import hmac
 import os
+import secrets
 from pathlib import Path
 import socket
 import stat
 from typing import BinaryIO
 
-from .runtime_owner_identity import RuntimeOwnerIdentityError, RuntimeOwnerPaths, ensure_private_runtime_directory
+from .runtime_owner_identity import (\n    RuntimeOwnerIdentityError, RuntimeOwnerPaths, ensure_private_runtime_directory, read_owner_capability,\n)
 from .runtime_owner_protocol import read_message, write_message
 
 
@@ -118,6 +121,33 @@ class RuntimeOwnerUnixListener:
         except OSError as exc:
             raise RuntimeOwnerTransportError("Could not accept runtime-owner IPC connection.") from exc
 
+    def accept_authenticated(
+        self, paths: RuntimeOwnerPaths, *, timeout: float = 2.0
+    ) -> "RuntimeOwnerUnixConnection":
+        """Accept only a client proving possession of this owner's capability."""
+        capability = _load_capability(paths)
+        connection = self.accept()
+        try:
+            connection.socket.settimeout(_validate_timeout(timeout))
+            nonce = secrets.token_bytes(32)
+            connection.send({"type": "challenge", "nonce": nonce.hex()})
+            proof_message = connection.receive()
+            expected = _capability_proof(capability, nonce)
+            if (
+                not isinstance(proof_message, dict)
+                or set(proof_message) != {"type", "proof"}
+                or proof_message.get("type") != "proof"
+                or not isinstance(proof_message.get("proof"), str)
+                or not hmac.compare_digest(proof_message["proof"], expected)
+            ):
+                connection.send({"type": "rejected", "reason": "authentication_failed"})
+                raise RuntimeOwnerTransportError("Runtime-owner capability authentication failed.")
+            connection.send({"type": "authenticated"})
+            return connection
+        except Exception:
+            connection.close()
+            raise
+
     def close(self) -> None:
         if self._closed:
             return
@@ -153,8 +183,7 @@ class RuntimeOwnerUnixConnection:
 
     @classmethod
     def connect(cls, paths: RuntimeOwnerPaths, *, timeout: float = 2.0) -> "RuntimeOwnerUnixConnection":
-        if isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or not 0 < timeout <= 30:
-            raise RuntimeOwnerTransportError("Runtime-owner connection timeout is invalid.")
+        timeout = _validate_timeout(timeout)
         endpoint = unix_endpoint_path(paths)
         _validate_socket_file(endpoint)
         connection = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
@@ -168,6 +197,41 @@ class RuntimeOwnerUnixConnection:
             if isinstance(exc, RuntimeOwnerTransportError):
                 raise
             raise RuntimeOwnerTransportError("Could not connect to runtime-owner IPC endpoint.") from exc
+
+    @classmethod
+    def connect_authenticated(
+        cls, paths: RuntimeOwnerPaths, *, timeout: float = 2.0, capability: bytes | None = None
+    ) -> "RuntimeOwnerUnixConnection":
+        """Connect and prove possession of the owner capability without sending it."""
+        timeout = _validate_timeout(timeout)
+        secret = _load_capability(paths) if capability is None else capability
+        if not isinstance(secret, bytes) or len(secret) != 32:
+            raise RuntimeOwnerTransportError("Runtime-owner capability is invalid.")
+        connection = cls.connect(paths, timeout=timeout)
+        try:
+            connection.socket.settimeout(timeout)
+            challenge = connection.receive()
+            if (
+                not isinstance(challenge, dict)
+                or set(challenge) != {"type", "nonce"}
+                or challenge.get("type") != "challenge"
+                or not isinstance(challenge.get("nonce"), str)
+            ):
+                raise RuntimeOwnerTransportError("Runtime-owner authentication challenge is malformed.")
+            try:
+                nonce = bytes.fromhex(challenge["nonce"])
+            except ValueError as exc:
+                raise RuntimeOwnerTransportError("Runtime-owner authentication challenge is malformed.") from exc
+            if len(nonce) != 32:
+                raise RuntimeOwnerTransportError("Runtime-owner authentication challenge is malformed.")
+            connection.send({"type": "proof", "proof": _capability_proof(secret, nonce)})
+            result = connection.receive()
+            if result != {"type": "authenticated"}:
+                raise RuntimeOwnerTransportError("Runtime-owner capability authentication failed.")
+            return connection
+        except Exception:
+            connection.close()
+            raise
 
     def send(self, message: dict) -> None:
         if self._closed:
@@ -199,6 +263,26 @@ class RuntimeOwnerUnixConnection:
 
     def __exit__(self, exc_type, exc, traceback) -> None:
         self.close()
+
+
+def _validate_timeout(timeout: float) -> float:
+    if isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or not 0 < timeout <= 30:
+        raise RuntimeOwnerTransportError("Runtime-owner connection timeout is invalid.")
+    return float(timeout)
+
+
+def _load_capability(paths: RuntimeOwnerPaths) -> bytes:
+    try:
+        capability = read_owner_capability(paths)
+    except RuntimeOwnerIdentityError as exc:
+        raise RuntimeOwnerTransportError("Runtime-owner capability is unavailable or invalid.") from exc
+    if len(capability) != 32:
+        raise RuntimeOwnerTransportError("Runtime-owner capability is invalid.")
+    return capability
+
+
+def _capability_proof(capability: bytes, nonce: bytes) -> str:
+    return hmac.new(capability, b"betterVRAMd-runtime-owner-v1:" + nonce, hashlib.sha256).hexdigest()
 
 
 __all__ = [
