@@ -546,3 +546,9 @@ The source audit confirms the owner boundary must include all of the following, 
 - The first capability-handshake validation attempt did not reach test execution: tests/test_runtime_owner_transport.py contained literal escaped newline characters in the runtime_owner_identity import, producing a SyntaxError during collection.
 - Corrected the import into a normal parenthesized multiline import. Commit: 3890598.
 - The failed collection is not a behavioral test failure and provides no validation of the capability handshake. Rerun the same focused transport/lock/identity/protocol command before proceeding.
+
+
+**User validation (2026-12-31) — POSIX transport and capability authentication:**
+- After correcting the test import, the user reran `.venv/bin/python -m pytest tests/test_runtime_owner_transport.py tests/test_runtime_owner_lock.py tests/test_runtime_owner_identity.py tests/test_runtime_owner_protocol.py` → **33 passed in 0.73s** (Python 3.14.4, pytest 9.2.0).
+- This validates the current POSIX owner identity, singleton lock, bounded protocol, Unix-domain transport, and per-connection capability-authentication primitives. It does not validate Windows named pipes, a live owner server, owner/client attachment, or runtime lifecycle ownership.
+- The earlier collection-only SyntaxError was fixed in commit `3890598`; no behavioral test failure occurred in that attempt.
