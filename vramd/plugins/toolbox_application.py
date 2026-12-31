@@ -807,6 +807,24 @@ class ToolboxApplication:
             store = self.context.tool_availability_store
             return {"auto_start_enabled": store.set_auto_start_enabled(enabled)}
 
+        if operation == "toolbox.tools.availability.set":
+            data = self._validate_payload(
+                payload,
+                allowed={"plugin_id", "component_id", "enabled"},
+                required={"plugin_id", "component_id", "enabled"},
+            )
+            plugin_id = data["plugin_id"]
+            component_id = data["component_id"]
+            enabled = data["enabled"]
+            if not isinstance(plugin_id, str) or not plugin_id.strip():
+                raise ValueError("plugin_id must be non-empty text.")
+            if not isinstance(component_id, str) or not component_id.strip():
+                raise ValueError("component_id must be non-empty text.")
+            if type(enabled) is not bool:
+                raise ValueError("enabled must be a boolean.")
+            service = self.context.tool_availability
+            return service.set_global(plugin_id, component_id, enabled)
+
         if operation == "toolbox.runtime.snapshot":
             self._validate_payload(payload, allowed=set(), required=set())
             return self.runtime_graph.toolbox_application_runtime.plugin_runtime_snapshot()
