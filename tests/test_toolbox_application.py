@@ -264,6 +264,7 @@ def test_application_dispatches_tool_invocation_with_owner_created_trusted_conte
             "request_id": 41,
             "tool_call_id": "call-1",
             "tool_name": "web_search",
+            "new_tool_event_id": "c" * 32,
         },
     )
 
@@ -280,6 +281,7 @@ def test_application_dispatches_tool_invocation_with_owner_created_trusted_conte
     assert trusted_context.tool_event_id is None
     assert kwargs == {
         "request_id": 41,
+        "new_tool_event_id": "c" * 32,
         "tool_call_id": "call-1",
         "tool_name": "web_search",
     }
@@ -549,3 +551,76 @@ def test_application_tool_operation_control_rejects_untrusted_or_malformed_paylo
         application.dispatch("toolbox.tool.cancel", {
             "conversation_id": "", "tool_event_id": "a" * 32,
         })
+
+
+def test_application_invocation_rejects_invalid_host_event_identity():
+    import pytest
+
+    class Invocation:
+        def invoke(self, *_args, **_kwargs):
+            raise AssertionError("invalid event identity must be rejected before invocation")
+
+    application = application_module.ToolboxApplication(
+        context=SimpleNamespace(tool_invocation_service=Invocation()),
+        runtime_graph=object(),
+    )
+    with pytest.raises(ValueError, match="new_tool_event_id"):
+        application.dispatch("toolbox.tool.invoke", {
+            "plugin_id": "sample.plugin",
+            "component_id": "tool",
+            "action_id": "read",
+            "arguments": {},
+            "conversation_id": "chat-1",
+            "new_tool_event_id": "../not-an-event",
+        })
+
+
+def test_application_returns_bounded_durable_tool_event_projection():
+    event_id = "d" * 32
+
+    class Database:
+        def get_tool_event(self, requested_id):
+            assert requested_id == event_id
+            return {
+                "id": event_id,
+                "conversation_id": "chat-1",
+                "plugin_id": "sample.plugin",
+                "component_id": "tool",
+                "action_id": "read",
+                "request_id": 41,
+                "tool_call_id": "call-1",
+                "tool_name": "read",
+                "status": "running",
+                "arguments": {"secret": "not-returned"},
+                "result": {"large": "not-returned"},
+                "error": None,
+                "created_at": 1.0,
+                "updated_at": 2.0,
+            }
+
+    application = application_module.ToolboxApplication(
+        context=SimpleNamespace(
+            conversation_database_provider=lambda: Database()
+        ),
+        runtime_graph=object(),
+    )
+    snapshot = application.dispatch(
+        "toolbox.tool.event.get", {"tool_event_id": event_id}
+    )
+
+    assert snapshot == {
+        "id": event_id,
+        "conversation_id": "chat-1",
+        "plugin_id": "sample.plugin",
+        "component_id": "tool",
+        "action_id": "read",
+        "request_id": 41,
+        "tool_call_id": "call-1",
+        "tool_name": "read",
+        "status": "running",
+        "error": None,
+        "created_at": 1.0,
+        "updated_at": 2.0,
+    }
+    assert "arguments" not in snapshot
+    assert "result" not in snapshot
