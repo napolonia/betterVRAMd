@@ -257,3 +257,34 @@ def test_typed_owner_client_rejects_non_object_package_install_progress():
         client.install_package("/tmp/package.bvrplugin", "a" * 32)
     with pytest.raises(RuntimeError, match="invalid package install progress"):
         client.get_package_install_progress("a" * 32)
+
+
+def test_typed_owner_client_uses_longer_timeout_for_package_install(monkeypatch):
+    from vramd.plugins import toolbox_runtime_owner_client as client_module
+
+    calls = []
+
+    class RuntimeClient:
+        def __init__(self, state_path, *, timeout):
+            calls.append(("create", state_path, timeout))
+            self.timeout = timeout
+
+        def call(self, operation, payload):
+            calls.append(("call", self.timeout, operation, payload))
+            return {"status": "installed"}
+
+    monkeypatch.setattr(client_module, "RuntimeOwnerClient", RuntimeClient)
+    client = ToolboxRuntimeOwnerClient(
+        "installation_manager.json", timeout=2.0, install_timeout=900.0
+    )
+
+    assert client.install_package("/tmp/package.bvrplugin", "a" * 32) == {
+        "status": "installed",
+    }
+    assert calls == [
+        ("create", "installation_manager.json", 2.0),
+        ("create", "installation_manager.json", 900.0),
+        ("call", 900.0, "toolbox.package.install", {
+            "package_path": "/tmp/package.bvrplugin", "operation_id": "a" * 32,
+        }),
+    ]
