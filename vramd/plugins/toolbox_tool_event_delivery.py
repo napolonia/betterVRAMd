@@ -15,6 +15,10 @@ from typing import Any, Callable, Mapping
 logger = logging.getLogger(__name__)
 
 
+class ToolboxToolEventDeliveryError(RuntimeError):
+    """The owner returned an invalid or mismatched durable event snapshot."""
+
+
 class ToolboxToolEventDeliveryService:
     """Invoke through the owner while observing durable event-state changes."""
 
@@ -46,13 +50,17 @@ class ToolboxToolEventDeliveryService:
                 return None
             raise
         if not isinstance(event, dict) or event.get("id") != event_id:
-            raise RuntimeError("Runtime Owner returned a mismatched Tool event snapshot.")
+            raise ToolboxToolEventDeliveryError(
+                "Runtime Owner returned a mismatched Tool event snapshot."
+            )
         status = event.get("status")
         if status not in {
             "pending", "running", "awaiting_approval", "completed",
             "failed", "cancelled", "interrupted",
         }:
-            raise RuntimeError("Runtime Owner returned an invalid Tool event status.")
+            raise ToolboxToolEventDeliveryError(
+                "Runtime Owner returned an invalid Tool event status."
+            )
         return event
 
     @staticmethod
@@ -98,6 +106,7 @@ class ToolboxToolEventDeliveryService:
         event_id = uuid.uuid4().hex
         previous: tuple[Any, Any] | None = None
         poll_error: Exception | None = None
+        integrity_error: ToolboxToolEventDeliveryError | None = None
 
         with ThreadPoolExecutor(
             max_workers=1, thread_name_prefix="tool-event-owner-call"
@@ -119,6 +128,8 @@ class ToolboxToolEventDeliveryService:
                     snapshot = self._read_event(self.owner, event_id)
                     previous = self._notify(on_event, snapshot, previous)
                     poll_error = None
+                except ToolboxToolEventDeliveryError as exc:
+                    integrity_error = exc
                 except Exception as exc:
                     poll_error = exc
                 time.sleep(self.poll_interval)
@@ -128,11 +139,15 @@ class ToolboxToolEventDeliveryService:
             try:
                 snapshot = self._read_event(self.owner, event_id)
                 previous = self._notify(on_event, snapshot, previous)
+            except ToolboxToolEventDeliveryError as exc:
+                integrity_error = exc
             except Exception as exc:
                 poll_error = exc
 
             result = future.result()
 
+        if integrity_error is not None:
+            raise integrity_error
         if poll_error is not None:
             logger.warning(
                 "Could not retrieve one or more durable Tool event snapshots for %s",
@@ -147,4 +162,4 @@ class ToolboxToolEventDeliveryService:
         return {**result, "tool_event_id": event_id}
 
 
-__all__ = ["ToolboxToolEventDeliveryService"]
+__all__ = ["ToolboxToolEventDeliveryError", "ToolboxToolEventDeliveryService"]
