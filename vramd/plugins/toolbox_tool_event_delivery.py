@@ -42,9 +42,11 @@ class ToolboxToolEventDeliveryService:
         self.poll_interval = float(poll_interval)
 
     @staticmethod
-    def _read_event(owner: Any, event_id: str) -> dict[str, Any] | None:
+    def _read_event(
+        event_reader: Callable[[str], dict[str, Any]], event_id: str
+    ) -> dict[str, Any] | None:
         try:
-            event = owner.get_tool_event(event_id)
+            event = event_reader(event_id)
         except Exception as exc:
             if getattr(exc, "code", None) == "tool_event_not_found":
                 return None
@@ -125,7 +127,7 @@ class ToolboxToolEventDeliveryService:
             )
             while not future.done():
                 try:
-                    snapshot = self._read_event(self.owner, event_id)
+                    snapshot = self._read_event(self.event_reader, event_id)
                     previous = self._notify(on_event, snapshot, previous)
                     poll_error = None
                 except ToolboxToolEventDeliveryError as exc:
@@ -137,7 +139,7 @@ class ToolboxToolEventDeliveryService:
             # Always make one final read. This recovers a state transition that
             # occurred between the last poll and invocation completion.
             try:
-                snapshot = self._read_event(self.owner, event_id)
+                snapshot = self._read_event(self.event_reader, event_id)
                 previous = self._notify(on_event, snapshot, previous)
             except ToolboxToolEventDeliveryError as exc:
                 integrity_error = exc
