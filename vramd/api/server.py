@@ -2283,6 +2283,85 @@ class BetterVRAMdAPI:
         with self._tool_activity_callbacks_lock:
             self._tool_activity_callbacks.pop(key, None)
 
+    def _register_tool_operation(
+        self,
+        operation_id: str,
+        conversation_id: str,
+        plugin_id: str,
+        component_id: str,
+        action_id: str,
+        cancel: Any,
+        force_quit: Any,
+        *,
+        request_id: str | int | None = None,
+        tool_call_id: str | None = None,
+        process_scope: str = "plugin",
+        process_identity: str | None = None,
+    ) -> None:
+        """Compatibility adapter to the application-owned operation registry."""
+        context = getattr(self, "_toolbox_context", None)
+        dispatcher = getattr(context, "tool_dispatch_service", None)
+        if dispatcher is not None:
+            dispatcher._register_operation(
+                operation_id, conversation_id, plugin_id, component_id, action_id,
+                cancel, force_quit, request_id, tool_call_id, process_scope,
+                process_identity or process_scope,
+            )
+            return
+
+        # Legacy uninitialized API fixtures share the same registry shape, but
+        # never participate in the canonical application/owner lifecycle.
+        lock = self._tool_operations_lock
+        active_operations = self._active_tool_operations
+        with lock:
+            if ComponentRef(plugin_id, component_id) in getattr(
+                self, "_force_shutdown_components", set()
+            ):
+                raise ActionAuthorizationError(
+                    "This Tool component is being force shut down.",
+                    code="component_force_shutdown_in_progress",
+                )
+            if operation_id in active_operations:
+                raise ActionAuthorizationError(
+                    "Tool operation identity is already active.",
+                    code="tool_operation_conflict",
+                )
+            if len(active_operations) >= 128:
+                raise ActionAuthorizationError(
+                    "Too many Tool operations are active for operation controls.",
+                    code="tool_operation_capacity_reached",
+                )
+            active_operations[operation_id] = {
+                "conversation_id": conversation_id,
+                "request_id": str(request_id) if request_id is not None else None,
+                "tool_call_id": tool_call_id,
+                "plugin_id": plugin_id,
+                "component_id": component_id,
+                "action_id": action_id,
+                "cancel": cancel,
+                "force_quit": force_quit,
+                "process_scope": process_scope,
+                "process_identity": process_identity or process_scope,
+                "ready": threading.Event(),
+                "completed": threading.Event(),
+            }
+
+    def _unregister_tool_operation(self, operation_id: str) -> None:
+        """Compatibility adapter to the application-owned operation registry."""
+        dispatcher = getattr(
+            getattr(self, "_toolbox_context", None), "tool_dispatch_service", None
+        )
+        if dispatcher is not None:
+            dispatcher._unregister_operation(operation_id)
+            return
+        with self._tool_operations_lock:
+            active = self._active_tool_operations.pop(operation_id, None)
+            if isinstance(active, dict):
+                for name in ("ready", "completed"):
+                    event = active.get(name)
+                    if isinstance(event, threading.Event):
+                        event.set()
+
     def _publish_tool_operation_started(
         self,
         *,
@@ -2296,19 +2375,30 @@ class BetterVRAMdAPI:
         tool_event_id: str,
     ) -> None:
         """Compatibility adapter to application-owned Tool activity publication."""
-        activity = getattr(getattr(self, "_toolbox_context", None), "tool_activity", None)
-        if activity is None:
-            return
-        activity.publish_started(
-            request_id=request_id,
-            tool_call_id=tool_call_id,
-            tool_name=tool_name,
-            plugin_id=plugin_id,
-            component_id=component_id,
-            action_id=action_id,
-            arguments=arguments,
-            tool_event_id=tool_event_id,
+        dispatcher = getattr(
+            getattr(self, "_toolbox_context", None), "tool_dispatch_service", None
         )
+        payload = {
+            "request_id": request_id,
+            "tool_call_id": tool_call_id,
+            "tool_name": tool_name,
+            "plugin_id": plugin_id,
+            "component_id": component_id,
+            "action_id": action_id,
+            "arguments": arguments,
+            "tool_event_id": tool_event_id,
+        }
+        if dispatcher is not None:
+            dispatcher._publish_started(**payload)
+            return
+        active = getattr(self, "_active_tool_operations", {}).get(tool_event_id)
+        if isinstance(active, dict):
+            ready = active.get("ready")
+            if isinstance(ready, threading.Event):
+                ready.set()
+        activity = getattr(getattr(self, "_toolbox_context", None), "tool_activity", None)
+        if activity is not None:
+            activity.publish_started(**payload)
 
     def cancel_plugin_action(self, conversation_id: str, tool_event_id: str) -> dict[str, Any]:
         """Compatibility adapter to the application-owned Tool operation control."""
@@ -2368,11 +2458,6 @@ class BetterVRAMdAPI:
             from vramd.plugins.toolbox_tool_operation_state import ToolboxToolOperationState
 
             connections = getattr(self, "integration_connections", None)
-            if connections is None:
-                raise ActionAuthorizationError(
-                    "Tool dispatch service is unavailable.",
-                    code="tool_dispatch_unavailable",
-                )
             graph = SimpleNamespace(
                 integration_connections=connections,
                 integration_adapters=IntegrationAdapterRegistry(
@@ -2385,13 +2470,19 @@ class BetterVRAMdAPI:
                 integration_component_catalog=SimpleNamespace(build=lambda: None),
                 plugin_runtime_service=getattr(self, "plugin_runtime_service", None),
             )
+            def resolve_tool_integration_instance(**kwargs):
+                # The canonical context accepts the already-built catalog.
+                # The legacy API adapter builds/owns its catalog internally.
+                kwargs.pop("catalog", None)
+                return self._resolve_tool_integration_instance(**kwargs)
+
             context = SimpleNamespace(
                 runtime_graph=graph,
                 plugin_config_store=getattr(self, "plugin_config_store", None),
                 integration_config_store=getattr(self, "integration_config_store", None),
                 tool_operation_state=ToolboxToolOperationState(),
                 resolve_installed_plugin_manifest=self._resolve_installed_plugin_manifest,
-                resolve_tool_integration_instance=self._resolve_tool_integration_instance,
+                resolve_tool_integration_instance=resolve_tool_integration_instance,
             )
             dispatcher = ToolboxToolDispatchService(context=context)
         # Transitional compatibility aliases remain writable by existing API
@@ -2441,10 +2532,27 @@ class BetterVRAMdAPI:
         """Compatibility adapter to the application-owned invocation service."""
         service = getattr(self, "_tool_invocation_service", None)
         if service is None:
-            raise ActionAuthorizationError(
-                "Tool invocation service is unavailable.",
-                code="tool_invocation_unavailable",
+            context_owner = getattr(self, "_toolbox_context", None)
+            service = getattr(context_owner, "tool_invocation_service", None)
+        if service is None:
+            # Compatibility for isolated API fixtures that intentionally bypass
+            # __init__. The normal application path always binds this service
+            # once on ToolboxApplicationContext.
+            service = ToolboxToolInvocationService(
+                database_provider=lambda manager=getattr(self, "manager", None): (
+                    getattr(manager, "conversation_database", None)
+                ),
+                availability=getattr(self, "plugin_tool_availability", None),
+                authorization=getattr(self, "plugin_action_authorization", None),
+                dispatch=self._invoke_declared_tool_action,
+                consume_cancel_request=getattr(
+                    self, "_consume_tool_cancel_request", lambda _event_id: False
+                ),
+                consume_force_quit_request=getattr(
+                    self, "_consume_tool_force_quit_request", lambda _event_id: False
+                ),
             )
+            self._tool_invocation_service = service
         # Keep the legacy API-facing capability seams synchronized during the
         # transition to a fully owner-hosted dispatch runtime. The invocation
         # transaction remains application-owned; these aliases may be replaced
