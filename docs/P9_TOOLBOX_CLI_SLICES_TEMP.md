@@ -1157,3 +1157,14 @@ The runtime graph construction boundary is now user-validated (348 combined runt
 - User reran the complete focused suite after correcting the Auto-start test seam to patch the canonical runtime's `start_plugin_components` method. Result: **340 passed in 271.96s (4:31)** (Linux, Python 3.14.4, pytest 9.2.0).
 - This validates the graph-owned Tool startup path, Auto-start eligibility/failure isolation, Tool operation control/state, runtime graph/application runtime/context, Integration and Managed Service runtimes, and API compatibility coverage.
 - The previous intermediate test-only attempts are superseded. The canonical graph retains its own startup implementation; API compatibility adapters do not replace it.
+
+
+#### Toolbox policy callback extraction
+
+- Moved the default chat-authorization, Tool dependency-review, and declared-runtime readiness callbacks into `ToolboxApplicationContext`.
+- The context now binds to the canonical runtime graph after graph construction. Its policy services use context-owned methods by default, rather than closures into `BetterVRamdAPI`.
+- API compatibility methods `_tool_runtime_ready` and `_tool_dependency_review` now delegate to the context; API construction no longer injects API-bound callbacks into the context.
+- Added focused tests for authorization, declared runtime readiness, dependency review delegation, and fail-closed behavior before a runtime graph is bound.
+- Existing explicit callback injection remains available for isolated tests/embedding compatibility.
+- Commits: context/API extraction `68e8c0ccd3d3d5d5502953826bfba514b579dc82`, API adapter `f1e861dc8d19ad7ee4b98c0de12c579ca8be45d7`, tests `b1b7693b4fe1281f0f06a771d9ecd403b8361a27`.
+- **Validation pending.** This slice must pass the focused context/runtime graph/application runtime/API suite before further Runtime Owner work.
