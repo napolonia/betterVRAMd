@@ -522,7 +522,8 @@ The source audit confirms the owner boundary must include all of the following, 
 - Existing endpoint files and symlinks are rejected rather than overwritten. Listener cleanup is limited to the exact socket inode it created, and rejected peer connections are closed.
 - Added `tests/test_runtime_owner_transport.py` for private directory placement, endpoint collision/symlink rejection, protocol round-trip, endpoint cleanup, connect validation, and backlog bounds.
 - Commits: `81d1a36` (transport), `bf93fd4` (tests), `3e0bbd2` (endpoint cleanup hardening).
-- **Validation pending.** Next: run the transport/lock/identity/protocol tests. This is the POSIX transport slice only: Windows named-pipe transport and per-connection capability handshake are not implemented yet. No owner process or runtime graph has been started or moved.
+- User validation: `.venv/bin/python -m pytest tests/test_runtime_owner_transport.py tests/test_runtime_owner_lock.py tests/test_runtime_owner_identity.py tests/test_runtime_owner_protocol.py` → **30 passed in 2.26s** (Python 3.14.4, pytest 9.2.0).
+- The POSIX transport slice is validated. Windows named-pipe transport and the per-connection capability handshake remain outstanding. This is the POSIX transport slice only: Windows named-pipe transport and per-connection capability handshake are not implemented yet. No owner process or runtime graph has been started or moved.
 
 **Implementation checkpoint 3 — owner singleton lock (2026-12-30):**
 - Added `vramd/plugins/runtime_owner_lock.py`. The owner acquires a per-installation kernel lock at `.runtime-owner/owner.lock`, using non-blocking `flock(LOCK_EX|LOCK_NB)` on POSIX and non-blocking `msvcrt.locking` on Windows.
