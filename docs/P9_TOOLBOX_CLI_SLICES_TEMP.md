@@ -1299,3 +1299,28 @@ The runtime graph construction boundary is now user-validated (348 combined runt
 - User validation on Python 3.14.4 / pytest 9.2.0: `.venv/bin/python -m pytest tests/test_runtime_owner.py tests/test_runtime_owner_transport.py tests/test_runtime_owner_lock.py tests/test_runtime_owner_identity.py tests/test_runtime_owner_protocol.py` completed with **40 passed in 0.59s**.
 - This confirms the current POSIX owner startup, authenticated client/server exchange, singleton lock behavior, stale endpoint recovery, and retryable fail-closed shutdown when the child-cleanup callback reports uncertainty.
 - Next boundary: add a canonical Toolbox runtime-graph shutdown operation with explicit child cleanup verification. It must reject shutdown while Tool operations are active, stop package runtimes, then Integration processes, and only then stop Managed Services. Any uncertain child must propagate an error to Runtime Owner so it retains the singleton lock and endpoint.
+
+
+### Canonical Toolbox shutdown callback
+
+- Added `ToolboxRuntimeGraph.shutdown()` and `ToolboxApplication.shutdown()` as the strict child-process cleanup operation that a Runtime Owner host can supply as its required shutdown callback.
+- Shutdown first checks the shared Tool-operation registry and Force Shutdown barriers under the shared operation lock. It refuses to begin child cleanup while either is active.
+- Dependency-safe stop order is:
+  1. Stop package Plugin Runtime hosts, then verify no plugin process remains active.
+  2. Stop Integration connections and Integration process hosts. Any connection/process cleanup error or remaining process registry entry blocks the next phase.
+  3. Stop Managed Services only after Integration cleanup has completed safely.
+- Errors propagate to Runtime Owner. Its already-implemented shutdown failure path retains the authenticated endpoint and singleton lock, allowing a retry without starting a competing owner.
+- Added graph tests for stop ordering, active Tool operation rejection, Force Shutdown barrier rejection, and preventing Managed Service stop after Integration cleanup failure.
+- Commits: graph shutdown `f7babb22c838a66ebf232b75c6015b7db63470c2`; application adapter `91e8299dd7ef27aec1f973a3050db68fb794fec3`; tests `99984c12a83f2ca7193fbeb5d54879021f930e88`; locked process-registry inspection `7a5758d7cee9a60b10089e65b7cfda2fd2ec3cc4`.
+- **Validation pending.** Suggested bounded run:
+  ```bash
+  .venv/bin/python -m pytest \\
+    tests/test_toolbox_runtime_graph.py \\
+    tests/test_toolbox_application.py \\
+    tests/test_runtime_owner.py \\
+    tests/test_runtime_owner_transport.py \\
+    tests/test_runtime_owner_lock.py \\
+    tests/test_runtime_owner_identity.py \\
+    tests/test_runtime_owner_protocol.py
+  ```
+- This provides the strict application shutdown callback contract. It does not yet start a detached owner or attach API/CLI clients.
