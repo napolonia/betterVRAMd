@@ -2247,7 +2247,7 @@ This checks owner dispatch, bounded progress lifecycle, concurrent authenticated
   - `f80e9bd5b91f49b02420d3f0f24bc4425c19fa20`, `1cc9c97d7c676d000063d773a66b7c22d183f58d` — typed client and facade.
   - `9ab0e3a929b8916db1c99986e942cc1313b17e5a`, `52634841e49aeacbedc39ef00598b8facc17d3c2` — API adapter and route.
   - `951b35f41dfa2859364493ca767bb91059e009b8` — WebUI preference write migration.
-  - `45a5fabb4c3a36db3df49712502711d9c57dfde4`, `d2bc359556d4fb1329c849e57e24f5e2db3609d9`, `cab94ccf849e8e09b4895821f890b83ecd24795d`, `07427cf85aace1d63294be960fe1959440acefc5`, `945a764e8e0eaef482085ea18f83eedd5e4f4e7b`, `f611064210660c6aaedd5aec5e982c3d37cb993f`, `327ecb218dd19f9ccc5f3c84d52928067d0a5935`, `93b885ffbc4d85ae11b30b4a8151cf6188f00ca6`, `5701bd96c7da7419934a4999a84d075be01db442`, `3b7278917f807d560ff2c93a64d351321e339e7e` — focused tests and route/UI coverage.
+  - `45a5fabb4c3a36db3df49712502711d9c57dfde4`, `d2bc359556d4fb1329c849e57e24f5e2db3609d9`, `cab94ccf849e8e09b4895821f890b83ecd24795d`, `07427cf85aace1d63294be960fe1959440acefc5`, `945a764e8e0eaef482085ea18f83eedd5e4f4e7b`, `f611064210660c6aaedd5aec5e982c3d37cb993f`, `327ecb218dd19f9ccc5f3c84d52928067d0a5935`, `93b885ffbc4d85ae11b30b4a8151cf6188f00ca6`, `5701bd96c7da7419934a4999a84d075be01db442`, `3b7278917f807d560ff2c93a64d351321e339e7e`, `ce612f249a35a07e1ec9c0532658c3d2edf57307`, `9d58f49d500b0bab1c60767c420dc8c305a390ac`, `a006f903ba0f0f0cfc4d92a58e42bcbff5f52e5e` — focused tests and route/UI coverage.
 - **Validation pending.** Run the bounded selection below. Do not run the full `tests/test_api_server.py` module:
 ```bash
 .venv/bin/python -m pytest \\
@@ -2259,7 +2259,8 @@ This checks owner dispatch, bounded progress lifecycle, concurrent authenticated
   tests/test_toolbox_runtime_owner.py \\
   tests/test_runtime_owner.py \\
   tests/test_api_server.py::test_tool_auto_start_api_updates_only_reserved_preference_through_owner \\
-  tests/test_api_server.py::test_tool_auto_start_api_rejects_non_tool_and_extra_fields \\
+  tests/test_api_server.py::test_tool_auto_start_api_rejects_extra_fields \\
+  tests/test_api_server.py::test_tool_auto_start_api_rejects_non_tool_component \\
   tests/test_api_server.py::test_api_tool_auto_start_preference_delegates_to_injected_runtime_owner
 node --test tests/test_toolbox_navigation.js
 ```
