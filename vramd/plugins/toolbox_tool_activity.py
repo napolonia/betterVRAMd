@@ -48,6 +48,59 @@ class ToolboxToolActivityService:
         with self.state.activity_callbacks_lock:
             self.state.activity_callbacks.pop(key, None)
 
+    def publish_event(self, event: dict[str, Any]) -> None:
+        """Publish one bounded durable event snapshot to its live Worker callback."""
+        if not isinstance(event, dict):
+            return
+        request_id = event.get("request_id")
+        tool_call_id = event.get("tool_call_id")
+        event_id = event.get("id")
+        if request_id is None or not isinstance(event_id, str):
+            return
+        request_key = str(request_id)
+        callback = None
+        if isinstance(tool_call_id, str) and tool_call_id:
+            with self.state.activity_callbacks_lock:
+                callback = self.state.activity_callbacks.get((request_key, tool_call_id))
+        activity = {
+            "activity_id": (
+                f"{request_key}:{tool_call_id}"
+                if isinstance(tool_call_id, str) and tool_call_id
+                else f"{request_key}:{event_id}"
+            ),
+            "tool_call_id": tool_call_id,
+            "request_id": request_key,
+            "name": (
+                event.get("tool_name")
+                if isinstance(event.get("tool_name"), str) and event.get("tool_name")
+                else event.get("component_id")
+            ),
+            "plugin_id": event.get("plugin_id"),
+            "action_id": event.get("action_id"),
+            "status": event.get("status"),
+            "tool_event_id": event_id,
+        }
+        if callable(callback):
+            try:
+                callback(activity)
+            except Exception:
+                logger.exception(
+                    "Could not publish durable Tool activity for event %s", event_id
+                )
+            return
+        publisher = self._stream_publisher
+        if publisher is not None and request_key.isdigit():
+            try:
+                publisher(int(request_key), {
+                    "type": "delta",
+                    "channel": "tool_activity",
+                    "token": activity,
+                })
+            except Exception:
+                logger.exception(
+                    "Could not publish durable Tool activity for event %s", event_id
+                )
+
     def publish_started(
         self,
         *,
