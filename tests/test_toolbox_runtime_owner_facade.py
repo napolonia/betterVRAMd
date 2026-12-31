@@ -1,0 +1,118 @@
+from __future__ import annotations
+
+from vramd.plugins.toolbox_runtime_owner_facade import ToolboxRuntimeOwnerFacade
+
+
+class _OwnerClient:
+    def __init__(self):
+        self.calls = []
+
+    def ping(self):
+        self.calls.append(("ping",))
+        return {"application_ready": True}
+
+    def runtime_snapshot(self):
+        self.calls.append(("snapshot",))
+        return {"plugins": {"sample.plugin": {"state": "running"}}}
+
+    def start_auto_start_tools(self):
+        self.calls.append(("auto_start",))
+        return {"started": True}
+
+    def start_plugin_components(self, plugin_id, **kwargs):
+        self.calls.append(("start", plugin_id, kwargs))
+        return {"started": [plugin_id]}
+
+    def stop_plugin_components(self, plugin_id):
+        self.calls.append(("stop", plugin_id))
+        return {"stopped": [plugin_id]}
+
+    def force_shutdown_plugin_components(self, plugin_id):
+        self.calls.append(("force_shutdown", plugin_id))
+        return {"stopped": [plugin_id]}
+
+
+def test_facade_exposes_host_neutral_runtime_operations():
+    client = _OwnerClient()
+    facade = ToolboxRuntimeOwnerFacade(client)
+
+    assert facade.ping() == {"application_ready": True}
+    assert facade.runtime_snapshot() == {
+        "plugins": {"sample.plugin": {"state": "running"}}
+    }
+    assert facade.plugin_runtime_snapshot() == {
+        "plugins": {"sample.plugin": {"state": "running"}}
+    }
+    assert facade.start_auto_start_tools() == {"started": True}
+    assert facade.start_plugin_components(
+        "sample.plugin",
+        tool_component_ids=["tool-a"],
+        conversation_id="chat-1",
+    ) == {"started": ["sample.plugin"]}
+    assert facade.stop_plugin_components("sample.plugin") == {
+        "stopped": ["sample.plugin"]
+    }
+    assert facade.force_shutdown_plugin_components("sample.plugin") == {
+        "stopped": ["sample.plugin"]
+    }
+
+    assert client.calls == [
+        ("ping",),
+        ("snapshot",),
+        ("snapshot",),
+        ("auto_start",),
+        ("start", "sample.plugin", {
+            "tool_component_ids": ["tool-a"],
+            "conversation_id": "chat-1",
+            "integration_selections": None,
+        }),
+        ("stop", "sample.plugin"),
+        ("force_shutdown", "sample.plugin"),
+    ]
+
+
+def test_connect_ensures_owner_before_constructing_client(tmp_path):
+    events = []
+    client = _OwnerClient()
+
+    def ensure_owner(state_path, *, timeout):
+        events.append(("ensure", state_path, timeout))
+
+    def client_factory(state_path, *, timeout):
+        events.append(("client", state_path, timeout))
+        return client
+
+    facade = ToolboxRuntimeOwnerFacade.connect(
+        tmp_path / "installation_manager.json",
+        startup_timeout=8.0,
+        request_timeout=3.0,
+        ensure_owner=ensure_owner,
+        client_factory=client_factory,
+    )
+
+    assert facade._client is client
+    assert events == [
+        ("ensure", tmp_path / "installation_manager.json", 8.0),
+        ("client", tmp_path / "installation_manager.json", 3.0),
+    ]
+
+
+def test_connect_does_not_construct_client_when_owner_readiness_fails(tmp_path):
+    events = []
+
+    def ensure_owner(_state_path, *, timeout):
+        events.append(("ensure", timeout))
+        raise RuntimeError("owner readiness failed")
+
+    def client_factory(*_args, **_kwargs):
+        raise AssertionError("client must not be constructed before owner readiness")
+
+    import pytest
+    with pytest.raises(RuntimeError, match="owner readiness failed"):
+        ToolboxRuntimeOwnerFacade.connect(
+            tmp_path / "installation_manager.json",
+            ensure_owner=ensure_owner,
+            client_factory=client_factory,
+        )
+
+    assert events == [("ensure", 15.0)]
