@@ -2202,7 +2202,7 @@ This checks owner dispatch, bounded progress lifecycle, concurrent authenticated
 
 ### Global per-Tool availability through the Runtime Owner
 
-<badge color="info">IMPLEMENTED · USER VALIDATION PENDING</badge>
+<badge color="success">COMPLETE · USER-VALIDATED</badge>
 
 - Added the allowlisted owner operation `toolbox.tools.availability.set`. It accepts exactly `plugin_id`, `component_id`, and an exact boolean `enabled`; chat scope and additional fields are rejected.
 - The operation delegates to the canonical `ToolAvailabilityService.set_global()` inside the owner application. Manifest declaration checks, installation identity, and the persisted availability update therefore use the owner's application context and canonical store.
@@ -2257,7 +2257,6 @@ This checks owner dispatch, bounded progress lifecycle, concurrent authenticated
 - Test-only correction commit `6ad7cf059f568e1c2b1e5675391390d9937cdf82` updates those assertions to follow the current ownership boundaries.
 - **Final user-run validation passed:** the focused Python selection completed with **110 passed in 26.91s** on Python 3.14.4 / pytest 9.2.0. `node --test tests/test_toolbox_navigation.js` completed with **27 passed, 0 failed** in 248.48ms.
 - The two validation suites are green. The per-Tool Auto-start preference migration is closed; no production changes were needed after validation, only the stale Node assertions were corrected.
-- Do not run the full `tests/test_api_server.py` module:
 - Do not run the full `tests/test_api_server.py` module:
 ```bash
 .venv/bin/python -m pytest \\
