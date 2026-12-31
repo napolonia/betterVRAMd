@@ -250,14 +250,17 @@ class RuntimeOwnerUnixConnection:
     def connect_authenticated(
         cls, paths: RuntimeOwnerPaths, *, timeout: float = 2.0, capability: bytes | None = None
     ) -> "RuntimeOwnerUnixConnection":
-        """Connect and prove possession of the owner capability without sending it."""
-        timeout = _validate_timeout(timeout)
+        """Authenticate promptly, then retain the requested RPC response timeout."""
+        timeout = _validate_timeout(timeout, maximum=1800.0)
+        handshake_timeout = min(timeout, 30.0)
         secret = _load_capability(paths) if capability is None else capability
         if not isinstance(secret, bytes) or len(secret) != 32:
             raise RuntimeOwnerTransportError("Runtime-owner capability is invalid.")
-        connection = cls.connect(paths, timeout=timeout)
+        # Connection establishment and capability negotiation stay bounded even
+        # when the subsequent RPC is a long-running package transaction.
+        connection = cls.connect(paths, timeout=handshake_timeout)
         try:
-            connection.socket.settimeout(timeout)
+            connection.socket.settimeout(handshake_timeout)
             challenge = connection.receive()
             if (
                 not isinstance(challenge, dict)
@@ -276,6 +279,7 @@ class RuntimeOwnerUnixConnection:
             result = connection.receive()
             if result != {"type": "authenticated"}:
                 raise RuntimeOwnerTransportError("Runtime-owner capability authentication failed.")
+            connection.socket.settimeout(timeout)
             return connection
         except Exception:
             connection.close()
@@ -313,8 +317,12 @@ class RuntimeOwnerUnixConnection:
         self.close()
 
 
-def _validate_timeout(timeout: float) -> float:
-    if isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or not 0 < timeout <= 30:
+def _validate_timeout(timeout: float, *, maximum: float = 30.0) -> float:
+    if (
+        isinstance(timeout, bool)
+        or not isinstance(timeout, (int, float))
+        or not 0 < timeout <= maximum
+    ):
         raise RuntimeOwnerTransportError("Runtime-owner connection timeout is invalid.")
     return float(timeout)
 
