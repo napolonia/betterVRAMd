@@ -36,6 +36,12 @@ logger = logging.getLogger(__name__)
 class ToolboxApplicationContext:
     """Own canonical Toolbox stores and policy services for one application."""
 
+    def bind_tool_invocation_service(self, service: Any) -> None:
+        """Attach the host's trusted dispatch capability to this application context."""
+        if getattr(self, "tool_invocation_service", None) is not None:
+            raise RuntimeError("Tool invocation service is already bound.")
+        self.tool_invocation_service = service
+
     def bind_runtime_graph(self, runtime_graph: Any) -> None:
         """Attach the canonical runtime graph after its construction."""
         self.runtime_graph = runtime_graph
