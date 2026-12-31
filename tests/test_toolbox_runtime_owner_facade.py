@@ -197,6 +197,24 @@ def test_facade_reads_exact_durable_tool_event():
     assert client.calls == ["d" * 32]
 
 
+def test_facade_delegates_package_update_to_owner_client():
+    class Client:
+        def __init__(self):
+            self.calls = []
+
+        def update_package(self, plugin_id, package_path):
+            self.calls.append((plugin_id, package_path))
+            return {"status": "updated"}
+
+    client = Client()
+    facade = ToolboxRuntimeOwnerFacade(client)
+
+    assert facade.update_package("sample.plugin", "/tmp/package.bvrplugin") == {
+        "status": "updated",
+    }
+    assert client.calls == [("sample.plugin", "/tmp/package.bvrplugin")]
+
+
 def test_facade_delegates_package_uninstall_to_owner_client():
     class Client:
         def __init__(self):
