@@ -516,6 +516,14 @@ The source audit confirms the owner boundary must include all of the following, 
 - The symlink rejection diagnostic fix is validated. Owner identity, bounded protocol, singleton lock, shared package-management service, and API regression coverage are green.
 - This does not yet validate a live owner, IPC, or cross-process runtime lifecycle.
 
+**Implementation checkpoint 5 — per-connection capability authentication:**
+- Extended the POSIX transport with `accept_authenticated()` and `connect_authenticated()`. Every authenticated connection performs a fresh 256-bit server challenge and HMAC-SHA256 proof using the 256-bit owner capability.
+- The capability itself is never sent over the socket. Proof comparison is constant-time; malformed challenges, unavailable capability material, wrong capabilities, and failed handshakes close the connection before application requests can be exchanged.
+- The server loads the capability from the private owner directory; the client loads the same protected material. The optional explicit capability parameter exists for negative-path testing and is validated as exactly 32 bytes.
+- Added tests for successful authenticated exchange, wrong-capability rejection, and missing capability material. Corrected the import formatting in follow-up commit.
+- Commits: `2a13e2e` (authentication), `0604252` (tests), `b65d334` (import correction).
+- **Validation pending.** Next: run transport, lock, identity, and protocol tests. This remains POSIX-only; Windows named pipes are outstanding. No owner process or runtime graph has been started or moved.
+
 **Implementation checkpoint 4 — private POSIX IPC endpoint transport:**
 - Added `vramd/plugins/runtime_owner_transport.py` with a private Unix-domain stream listener/client rooted at the per-installation `.runtime-owner` directory. The socket is mode `0600`; endpoint and peer ownership are checked against the current OS user where peer credentials are available.
 - The transport sends and receives only the existing bounded JSON protocol frames. It does not use pickle, TCP, the WebUI API, or arbitrary object serialization.
