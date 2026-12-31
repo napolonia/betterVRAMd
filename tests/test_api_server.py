@@ -8190,3 +8190,25 @@ def test_force_shutdown_refuses_multiple_active_operations_sharing_one_execution
 
     assert forced == []
     assert owner._force_shutdown_components == set()
+
+
+
+def test_api_exposes_the_single_runtime_graph_and_its_shared_state(tmp_path):
+    manager = FakeManager()
+    manager.conversation_database = ConversationDatabase(tmp_path / "runtime-graph.sqlite3")
+    api = BetterVRAMdAPI(manager, manager.config, port=0, queue_worker=False)
+    graph = api._integration_runtime_graph
+
+    assert api._integration_process_state is graph.process_state
+    assert api._managed_integration_processes is graph.process_state.processes
+    assert api._managed_integration_processes_lock is graph.process_state.lock
+    assert api._managed_component_runtime is graph.managed_component_runtime
+    assert api._integration_component_catalog is graph.integration_component_catalog
+    assert api._integration_process_runtime is graph.integration_process_runtime
+    assert api.integration_connections is graph.integration_connections
+    assert api.integration_adapters is graph.integration_adapters
+    assert api.plugin_runtime_service is graph.plugin_runtime_service
+    assert api._toolbox_application_runtime is graph.toolbox_application_runtime
+    assert api._toolbox_application_runtime.tool_operations_lock is api._tool_operations_lock
+    assert api._toolbox_application_runtime.active_tool_operations is api._active_tool_operations
+    assert api._toolbox_application_runtime.force_shutdown_components is api._force_shutdown_components
