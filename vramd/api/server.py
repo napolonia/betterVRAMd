@@ -1754,28 +1754,16 @@ class BetterVRAMdAPI:
 
     def begin_plugin_integration_mutation(self, plugin_id: str) -> None:
         """Block Integration activation and stop current children before mutation."""
-        if not isinstance(plugin_id, str) or not plugin_id:
-            raise ValueError("Plugin identity is invalid.")
-        self._managed_integration_processes_lock.acquire()
-        entered = False
+        self._integration_process_state.begin_mutation(plugin_id)
         try:
-            if plugin_id in self._integration_mutating_plugins:
-                raise RuntimeError("Integration package mutation is already active.")
-            self._integration_mutating_plugins.add(plugin_id)
-            entered = True
             self.stop_plugin_integration_processes(plugin_id)
         except Exception:
-            if entered:
-                self._integration_mutating_plugins.discard(plugin_id)
-            self._managed_integration_processes_lock.release()
+            self._integration_process_state.end_mutation(plugin_id)
             raise
 
     def end_plugin_integration_mutation(self, plugin_id: str) -> None:
         """Release the package mutation barrier after update/removal completes."""
-        if plugin_id not in self._integration_mutating_plugins:
-            raise RuntimeError("Integration package mutation is not active.")
-        self._integration_mutating_plugins.remove(plugin_id)
-        self._managed_integration_processes_lock.release()
+        self._integration_process_state.end_mutation(plugin_id)
 
     @contextmanager
     def integration_mutation_guard(self, plugin_id: str):
