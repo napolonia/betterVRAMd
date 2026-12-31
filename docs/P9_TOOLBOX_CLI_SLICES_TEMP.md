@@ -1503,3 +1503,12 @@ The runtime graph construction boundary is now user-validated (348 combined runt
     tests/test_runtime_owner_protocol.py
   ```
 - The dispatcher now supports concurrent calls, but the concrete API/CLI RPC operation allowlists and their cross-process semantics remain to be implemented. Do not attach API yet; first define operation contracts for Tool invoke/cancel/Force Quit, Integration lifecycle and leases, durable event delivery, and package mutation/recovery.
+
+
+#### Shutdown retry correction
+
+- User validation of the first concurrent-dispatch implementation: **59 passed, 1 failed in 3.50s**. The failure exposed that a failed shutdown left the owner permanently marked as already shutting down, preventing an explicit retry.
+- Corrected the state machine: a failed shutdown attempt clears only the in-progress marker. The owner remains in draining mode, so ordinary operations stay blocked while ping remains available; a later explicit shutdown request can retry cleanup. Concurrent duplicate shutdown attempts remain rejected.
+- Extended the regression test to verify ordinary operations remain blocked after uncertain cleanup and that a subsequent shutdown retry succeeds.
+- Commits: `1406bf5687f9e0b1de5033333c33d047c841fc69`, `50020543e144b9984c63b309ae258c6a5caaddd8`, `be35eecfb117bf3e9ad6c26f3b9b350c5ddacc4a`.
+- **Validation pending.** Rerun the same Runtime Owner focused suite from the preceding section.
