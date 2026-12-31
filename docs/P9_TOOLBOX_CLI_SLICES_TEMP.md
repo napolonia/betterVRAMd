@@ -2344,7 +2344,7 @@ node --test tests/test_toolbox_navigation.js
 
 ### Sandbox-policy ownership through the Runtime Owner
 
-<badge color="info">IMPLEMENTED · USER VALIDATION PENDING</badge>
+<badge color="success">COMPLETE · USER-VALIDATED</badge>
 
 - Moved all four sandbox-policy store operations behind the authenticated Runtime Owner:
   - `toolbox.sandbox-policy.get`
@@ -2363,7 +2363,7 @@ node --test tests/test_toolbox_navigation.js
   - `620be4cadc0116a5cdb039578513046df417a541` — owner facade.
   - `e385d606f40f3ff1b99aec52a20c5bba967ca5e2`, `8823faf4ae5ae999102be75d5553fb9bc3931ab1` — API adapters and route delegation.
   - `5b2e7eb1bf0f03190b9e74f4970b7733167d8819`, `86834c7ccedae0ae5acd4db35bd7b00dd8573db0`, `8af2a55a09fd757e6a957a55625ecc368bdf7a78`, `aef1cd3e6cc5b150ba1138bfb3e2654a5e845629`, `89984f703af025d67b307018282b04f8b93a961b`, `20918fbe6f23ac0c2e991939fe39bdcbfdf73825`, `03da7a7b7b24bd1f9e5464a5c91dfde89f17b110` — application, context, client, facade, API, and WebUI source regression coverage.
-- Focused user validation is pending. Do not run the full `tests/test_api_server.py` module.
+- **User validation passed:** the bounded Python selection completed with **124 passed in 29.19s** on Python 3.14.4 / pytest 9.2.0. `node --test tests/test_toolbox_navigation.js` completed with **27 passed, 0 failed** in 542.54ms. The Python selection included the sandbox policy behavior tests, owner context/application/client/facade/runtime tests, and three targeted API tests; the full `tests/test_api_server.py` module was not run.
 - Bounded validation commands:
 ```bash
 .venv/bin/python -m pytest \
