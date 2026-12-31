@@ -255,7 +255,11 @@ test("Toolbox Settings separates the global auto-start master from per-Tool sett
   assert.match(server, /summary_enabled_override/);
   assert.match(server, /plugin_tool_summary_preferences\.get_override/);
   assert.match(server, /\/v1\/plugins\/tools\/summary-preference/);
-  assert.match(server, /set_override\(\s*plugin_id, component_id, summary_enabled\s*\)/);
+  assert.match(server, /owner\.set_tool_summary_preference\(/);
+  assert.match(server, /def set_tool_summary_preference\(/);
+  assert.match(toolboxContext, /def set_tool_summary_preference\(/);
+  assert.match(toolboxContext, /tool_summary_preferences\.set_override\(/);
+  assert.doesNotMatch(server, /owner\.plugin_tool_summary_preferences\.set_override\(/);
   assert.match(app, /data-toolbox-summary-enabled/);
   assert.match(app, /data-toolbox-summary-reset/);
   assert.match(app, /setToolboxToolSummaryPreference/);
