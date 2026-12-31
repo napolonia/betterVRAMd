@@ -9099,21 +9099,12 @@ class BetterVRAMdAPI:
                             handle.write(package_bytes)
                             handle.flush()
                             os.fsync(handle.fileno())
-                        progress = getattr(self, "_installation_progress_callback", None)
-                        expected_state_path = owner.plugin_registry.path.parent / "installation_manager.json"
-                        if owner.installation_manager_state_store.path != expected_state_path:
-                            owner.installation_manager_state_store = InstallationManagerStateStore(
-                                expected_state_path
-                            )
+                        operation_id = getattr(
+                            self, "_installation_operation_id", uuid.uuid4().hex
+                        )
                         try:
-                            result = PackageManagementService(
-                                registry=owner.plugin_registry,
-                                plugin_root=owner.plugin_root,
-                                state_store=owner.installation_manager_state_store,
-                                python_executable=sys.executable,
-                            ).install_package(
-                                temporary_path,
-                                progress_callback=progress if callable(progress) else None,
+                            result = owner.install_plugin_package(
+                                temporary_path, operation_id
                             )
                         except PackageManagementServiceError as exc:
                             status = 409 if exc.code in {
@@ -9147,6 +9138,37 @@ class BetterVRAMdAPI:
                         except (PluginRegistryError, OSError) as exc:
                             logger.exception("Plugin installation failed")
                             raise ApiRequestError(500, "Plugin installation could not be completed.", "plugin_install_failed") from exc
+                        except Exception as exc:
+                            code = getattr(exc, "code", None)
+                            if not isinstance(code, str) or not code:
+                                raise
+                            if code in {
+                                "installation_plan_blocked", "already_registered",
+                                "cleanup_pending", "package_already_installed",
+                                "package_target_exists", "stale_graph_snapshot",
+                                "unsupported_provider_strategy", "operation_plan_blocked",
+                                "operation_not_planned", "already_installed", "installation_busy",
+                            }:
+                                status = 409
+                            elif code == "package_too_large":
+                                status = 413
+                            elif code in {
+                                "invalid_zip", "invalid_manifest", "invalid_package_source",
+                                "empty_package", "invalid_version", "invalid_version_range",
+                                "invalid_consumer", "invalid_provider_definitions",
+                                "invalid_state_snapshot", "invalid_requirement",
+                                "invalid_application_capabilities", "invalid_plan_input",
+                                "plan_too_large", "invalid_plan_digest", "invalid_operation_type",
+                                "plan_too_deep", "secret_in_plan", "invalid_source_pin",
+                                "invalid_package_identity", "invalid_component_identity",
+                                "consumer_target_mismatch", "resolution_failed",
+                                "invalid_components", "invalid_active_reference",
+                                "invalid_provider_ownership", "duplicate_provider_ownership",
+                            }:
+                                status = 400
+                            else:
+                                status = 500
+                            raise ApiRequestError(status, str(exc), code) from exc
                     finally:
                         if temporary_path is not None:
                             try:
