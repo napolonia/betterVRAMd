@@ -1446,3 +1446,27 @@ The runtime graph construction boundary is now user-validated (348 combined runt
     tests/test_runtime_owner_protocol.py
   ```
 - API attachment is still not implemented. `BetterVRAMdAPI.__init__` currently calls `create_toolbox_application()` directly, creating its own process graph. The next architectural slice is to introduce an owner-backed runtime facade and then move API startup to authenticated owner attachment. Do not merely add a second owner alongside this local graph; the API must stop constructing the local runtime graph before the one-owner invariant is met.
+
+
+### Runtime Owner client validation and host attachment facade
+
+- User validation on Python 3.14.4 / pytest 9.2.0: the typed-client/application/owner/process/transport/lock/identity/protocol suite completed with **56 passed in 2.50s**.
+- Added `ToolboxRuntimeOwnerFacade` as the host-facing attachment seam. API and CLI code can depend on its stable runtime methods rather than raw RPC operation strings or a locally constructed runtime graph.
+- `ToolboxRuntimeOwnerFacade.connect()` first calls the detached-owner readiness helper, which requires an authenticated ping, and only then constructs the typed client. A readiness failure prevents client construction. The facade exposes ping, runtime snapshot, Auto-start, component start/stop and Force Shutdown.
+- Added focused tests for operation delegation, the compatibility snapshot method name, connection ordering, and fail-closed behavior when owner readiness fails.
+- Commits: facade `b2fe39bb3b468229c5a807c780192bb3cc2b710a`; tests `b6648c32218c98eb8e7be5d01b1ccac68774e5c8`.
+- **Facade validation pending.** Run:
+  ```bash
+  .venv/bin/python -m pytest \
+    tests/test_toolbox_runtime_owner_facade.py \
+    tests/test_toolbox_runtime_owner_client.py \
+    tests/test_toolbox_application.py \
+    tests/test_toolbox_runtime_owner.py \
+    tests/test_runtime_owner_process.py \
+    tests/test_runtime_owner.py \
+    tests/test_runtime_owner_transport.py \
+    tests/test_runtime_owner_lock.py \
+    tests/test_runtime_owner_identity.py \
+    tests/test_runtime_owner_protocol.py
+  ```
+- This is the owner attachment seam, not API attachment. The API still constructs a local Toolbox application and directly uses several canonical stores, Integration/Managed Service runtimes, process registries, and Tool-operation state. Switching only its lifecycle calls to this facade would leave a split-brain owner and is explicitly not acceptable. The next step is to define and test the remaining owner RPC capabilities needed by API endpoints, then replace API graph construction with one authenticated owner attachment. CLI attachment follows the same facade once its package-management operations are covered.
