@@ -942,3 +942,23 @@ The runtime graph construction boundary is now user-validated (348 combined runt
     tests/test_api_server.py
   ```
 - The previous context first-slice focused test passed (**2 passed in 0.30s**). This new state extraction is a separate, unvalidated checkpoint. Do not start the persistent Runtime Owner or attach CLI/API clients yet.
+
+
+#### Shared Tool operation state validation
+
+- User ran the focused shared-state/context/runtime/API suite on Linux, Python 3.14.4, pytest 9.2.0:
+  ```
+  .venv/bin/python -m pytest \
+    tests/test_toolbox_tool_operation_state.py \
+    tests/test_toolbox_application_context.py \
+    tests/test_toolbox_runtime_graph.py \
+    tests/test_toolbox_application_runtime.py \
+    tests/test_integration_process_runtime.py \
+    tests/test_managed_component_runtime.py \
+    tests/test_managed_service_host_factory.py \
+    tests/test_integration_process_state.py \
+    tests/test_api_server.py
+  ```
+  Result: **330 passed in 209.70s (3:29)**.
+- This validates the operation-state extraction and compatibility aliases across the existing runtime graph and API tests. It does not yet validate a separate Runtime Owner process, cross-process client attachment, or standalone CLI mutation.
+- Next bounded slice: move API-bound Toolbox host callbacks and durable Tool-operation/event access behind an API-independent host/service boundary. Preserve trusted Force Quit/cancel semantics and the shared state object identity; do not instantiate a second API or start the persistent owner during this extraction.
