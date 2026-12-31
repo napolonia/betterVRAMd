@@ -16,7 +16,7 @@ import time
 from typing import Any, Callable
 
 from .installation_manager_state import default_installation_manager_state_path
-from .runtime_owner import RuntimeOwnerClient, RuntimeOwnerError
+from .runtime_owner import RuntimeOwnerClient
 from .toolbox_runtime_owner import create_toolbox_runtime_owner
 
 
