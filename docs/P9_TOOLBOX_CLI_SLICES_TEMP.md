@@ -1050,3 +1050,10 @@ The runtime graph construction boundary is now user-validated (348 combined runt
 - User reran all nine previously failing API tests after the discovery callback constructor correction. Result: **9 passed in 4.63s** (Linux, Python 3.14.4, pytest 9.2.0).
 - This confirms the API manifest/configuration paths, partial-API selection adapter cases, and Integration instance/chat-overlay API routes covered by those regressions now pass.
 - The wider focused context/runtime/API suite has not yet been rerun against the corrected constructor and compatibility seams. Do not proceed to the next extraction until that broader suite passes.
+
+
+#### Integration selection extraction full focused validation
+
+- User reran the complete focused context/runtime/API suite after the discovery callback and compatibility corrections. Result: **330 passed in 335.25s (5:35)** (Linux, Python 3.14.4, pytest 9.2.0).
+- This supersedes the earlier failing run and validates the context-owned manifest resolver and Tool Integration instance-selection extraction together with runtime graph wiring and API compatibility.
+- Next bounded slice: extract Tool component startup and catalogue access from API-bound callbacks. Keep durable Tool-event reads and trusted Force Quit/cancel actions separate; do not start the persistent Runtime Owner until the remaining host callbacks are API-independent.
