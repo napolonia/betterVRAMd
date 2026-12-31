@@ -744,3 +744,24 @@ User ran the focused application/runtime/API regression suite locally:
 **Result: 317 passed in 242.38s (4:02)** on Linux, Python 3.14.4, pytest 9.2.0. This validates the new component lifecycle coordinator together with the Integration process runtime, Managed Component Runtime, Service host factory, shared Integration process state, and the complete API server test module for this checkpoint.
 
 This is a focused extraction checkpoint, not full Runtime Owner validation. Force Shutdown's chat-operation coordination remains API-owned; Runtime Owner process startup and standalone CLI update/uninstall remain outstanding.
+
+
+
+### Toolbox Application Runtime: Tool readiness and Auto-start extraction
+
+- Moved recursive Tool dependency/readiness review and Integration selection reporting into `ToolboxApplicationRuntime`. The API retains a thin adapter; the runtime receives a narrow component-catalog builder callback and uses its shared Integration configuration store for selection resolution.
+- Moved Auto-start master-switch evaluation, installed-package discovery, per-package Tool preferences, installation-scoped global availability checks, activation attempts, failure isolation, and startup-failure bookkeeping into the same runtime.
+- The API supplies callbacks for reading the master Auto-start setting, package configuration, and installation-scoped Tool availability. The callbacks are refreshed when the API synchronizes replaceable adapters, preserving existing application/test seams and the established disabled-connection semantics.
+- Auto-start remains sequenced by API startup only after the listener and workers are live. Force Shutdown remains API-owned because it coordinates durable conversation Tool events, active operation cancellation, dependency closure, and shutdown barriers.
+- Added focused tests for nested dependency readiness and selection, fail-closed catalog failure, installation-scoped Auto-start eligibility, per-Tool failure isolation, and the master-switch early exit.
+- **User validation pending.** Suggested command:
+  ```bash
+  .venv/bin/python -m pytest \
+    tests/test_toolbox_application_runtime.py \
+    tests/test_integration_process_runtime.py \
+    tests/test_managed_component_runtime.py \
+    tests/test_managed_service_host_factory.py \
+    tests/test_integration_process_state.py \
+    tests/test_api_server.py
+  ```
+- This is still an API-owned top-level runtime graph. It does not start a persistent Runtime Owner, attach CLI clients, or make standalone CLI update/uninstall ready.
