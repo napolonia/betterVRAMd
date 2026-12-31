@@ -6150,7 +6150,15 @@ def test_tool_summary_preference_api_resolves_manifest_default_and_user_override
             "summary_enabled": True,
         }],
     }
-    monkeypatch.setattr(api, "_resolve_installed_plugin_manifest", lambda plugin_id: manifest)
+    monkeypatch.setattr(
+        api._toolbox_context,
+        "discover_plugins",
+        lambda *_args: SimpleNamespace(plugins=(SimpleNamespace(
+            status="installed",
+            manifest=manifest,
+            entry=SimpleNamespace(plugin_id="sample.plugin"),
+        ),)),
+    )
 
     status, overridden = request_json(
         base + "/v1/plugins/tools/summary-preference",
@@ -8398,6 +8406,42 @@ def test_api_any_chat_authorization_delegates_to_injected_runtime_owner():
     with pytest.raises(ValueError, match="must be a boolean"):
         api.set_tool_any_chat_authorization(
             "sample.plugin", "sample_tool", 1
+        )
+
+
+def test_api_tool_summary_preference_delegates_to_injected_runtime_owner():
+    calls = []
+    owner = SimpleNamespace(
+        set_tool_summary_preference=lambda plugin_id, component_id, enabled: (
+            calls.append((plugin_id, component_id, enabled))
+            or {
+                "plugin_id": plugin_id,
+                "component_id": component_id,
+                "summary_enabled_default": True,
+                "summary_enabled_override": enabled,
+                "summary_enabled": True if enabled is None else enabled,
+            }
+        )
+    )
+    api = object.__new__(BetterVRAMdAPI)
+    api._toolbox_runtime_owner = owner
+    api._toolbox_lifecycle_owner = None
+
+    assert api.set_tool_summary_preference(
+        "sample.plugin", "sample_tool", None
+    ) == {
+        "plugin_id": "sample.plugin",
+        "component_id": "sample_tool",
+        "summary_enabled_default": True,
+        "summary_enabled_override": None,
+        "summary_enabled": True,
+    }
+    assert calls == [("sample.plugin", "sample_tool", None)]
+
+    import pytest
+    with pytest.raises(ValueError, match="boolean or null"):
+        api.set_tool_summary_preference(
+            "sample.plugin", "sample_tool", "true"
         )
 
 
