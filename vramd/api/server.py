@@ -124,6 +124,8 @@ from vramd.plugins.integration_process_runtime import (
 )
 from vramd.plugins.toolbox_application_runtime import ToolboxApplicationRuntime
 from vramd.plugins.toolbox_runtime_graph import create_toolbox_runtime_graph
+from vramd.plugins.linux_integration_launcher import LinuxBubblewrapIntegrationLauncher
+from vramd.plugins.managed_service_runtime import ManagedServiceRuntime
 from vramd.plugins.integration_adapters import (
     IntegrationAdapterError,
     IntegrationAdapterRegistry,
@@ -1462,6 +1464,32 @@ class BetterVRAMdAPI:
             runtime.managed_component_runtime.state_store = value
 
     @property
+    def integration_connections(self):
+        runtime = getattr(self, "_integration_process_runtime", None)
+        if runtime is not None:
+            return runtime.connection_manager
+        return getattr(self, "_integration_connections", None)
+
+    @integration_connections.setter
+    def integration_connections(self, value):
+        self._integration_connections = value
+        runtime = getattr(self, "_integration_process_runtime", None)
+        if runtime is not None:
+            runtime.connection_manager = value
+        adapters = getattr(self, "integration_adapters", None)
+        if adapters is not None:
+            try:
+                registration = adapters.resolve("mcp.stdio")
+            except IntegrationAdapterError:
+                registration = None
+            if registration is not None and registration.adapter is not None:
+                if hasattr(registration.adapter, "_connections"):
+                    registration.adapter._connections = value
+        toolbox_runtime = getattr(self, "_toolbox_application_runtime", None)
+        if toolbox_runtime is not None:
+            toolbox_runtime.integration_connections = value
+
+    @property
     def integration_config_store(self):
         runtime = getattr(self, "_integration_process_runtime", None)
         if runtime is not None:
@@ -1528,28 +1556,64 @@ class BetterVRAMdAPI:
 
     @property
     def _managed_service_launcher(self):
-        return self._managed_component_runtime.launcher
+        runtime = getattr(self, "_managed_component_runtime", None)
+        if runtime is not None:
+            return runtime.launcher
+        return getattr(self, "_legacy_managed_service_launcher", None)
 
     @_managed_service_launcher.setter
     def _managed_service_launcher(self, value):
-        self._managed_component_runtime.launcher = value
+        runtime = getattr(self, "_managed_component_runtime", None)
+        if runtime is not None:
+            runtime.launcher = value
+        else:
+            self._legacy_managed_service_launcher = value
 
     @property
     def managed_service_runtime(self):
-        return self._managed_component_runtime.service_runtime
+        runtime = getattr(self, "_managed_component_runtime", None)
+        if runtime is not None:
+            return runtime.service_runtime
+        return getattr(self, "_legacy_managed_service_runtime", None)
 
     @managed_service_runtime.setter
     def managed_service_runtime(self, value):
-        self._managed_component_runtime.service_runtime = value
+        runtime = getattr(self, "_managed_component_runtime", None)
+        if runtime is not None:
+            runtime.service_runtime = value
+        else:
+            self._legacy_managed_service_runtime = value
 
     def _ensure_managed_component_runtime(self) -> None:
         """Initialize the shared managed Integration and Service runtime."""
-        try:
-            self._managed_component_runtime.ensure()
-        except RuntimeError:
-            if self._managed_component_runtime.platform.startswith("linux"):
-                logger.exception("Managed Integration sandbox runtime initialization failed")
-            raise
+        runtime = getattr(self, "_managed_component_runtime", None)
+        if runtime is not None:
+            try:
+                runtime.ensure()
+            except RuntimeError:
+                if runtime.platform.startswith("linux"):
+                    logger.exception("Managed Integration sandbox runtime initialization failed")
+                raise
+            return
+
+        # Preserve lightweight object.__new__ API harnesses. Fully initialized
+        # applications always use the canonical graph-owned runtime above.
+        if not sys.platform.startswith("linux"):
+            raise RuntimeError("Managed Integration sandbox runtime requires Linux.")
+        lock = getattr(self, "_managed_integration_processes_lock", None)
+        if lock is None:
+            lock = threading.RLock()
+            self._managed_integration_processes_lock = lock
+        with lock:
+            if self._managed_service_launcher is None:
+                self._managed_service_launcher = LinuxBubblewrapIntegrationLauncher(
+                    application_package=Path(__file__).resolve().parents[1],
+                    runtime_roots=tuple(dict.fromkeys((Path(sys.prefix), Path(sys.base_prefix)))),
+                )
+            if self.managed_service_runtime is None:
+                self.managed_service_runtime = ManagedServiceRuntime(
+                    host_factory=self._create_managed_service_host
+                )
 
     def start_integration_service_dependencies(
         self, plugin_id: str, component_id: str,
