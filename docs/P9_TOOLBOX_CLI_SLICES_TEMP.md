@@ -1203,3 +1203,6 @@ The runtime graph construction boundary is now user-validated (348 combined runt
 - The graph-owned catalog/startup bindings remain synchronized, and shared Tool-operation state aliases remain intact.
 - Commit: `fc929c716b62b3bfc87bd221a039d54e2c8058b8`.
 - **Validation pending.** Include this correction in the next focused run.
+
+
+- Added `test_toolbox_runtime_accessor_preserves_application_context_capabilities` to assert that a canonical runtime accessor call does not replace the context/control-owned callbacks. Test commit: `a9b6d0d62bf7e59cd44dd55f7d91c2e0dc005ba4`.
