@@ -274,6 +274,21 @@ class PluginConfigStore:
                         pass
         return dict(normalized)
 
+    def update_config(
+        self, plugin_id: str, updater: Callable[[dict[str, Any]], dict[str, Any]]
+    ) -> dict[str, Any]:
+        """Atomically read, transform, and persist one plugin configuration."""
+        if not callable(updater):
+            raise TypeError("updater must be callable.")
+        with self._lock:
+            current = self.get_config(plugin_id)
+            updated = updater(dict(current))
+            if not isinstance(updated, dict):
+                raise PluginConfigError(
+                    "invalid_config", "Plugin configuration update must return an object."
+                )
+            return self.set_config(plugin_id, updated)
+
     def _delete_plugin_config_after_uninstall(self, plugin_id: str) -> bool:
         """Delete one plugin's ordinary config after uninstall has committed.
 
