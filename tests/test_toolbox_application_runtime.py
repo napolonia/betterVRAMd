@@ -160,3 +160,122 @@ def test_runtime_snapshot_combines_package_and_component_process_state():
         "failure": "previous failure",
         "cleanup_pending": False,
     }
+
+
+
+def test_tool_dependency_review_reports_nested_selection_and_activation_readiness():
+    runtime, _events = _runtime()
+    tool_ref = ComponentRef("consumer.package", "search")
+    integration_ref = ComponentRef("provider.package", "search")
+    service_ref = ComponentRef("service.package", "database")
+
+    def record(name, kind, dependencies=()):
+        return SimpleNamespace(
+            component_name=name,
+            component_type=kind,
+            dependencies=tuple(dependencies),
+        )
+
+    records = {
+        tool_ref: SimpleNamespace(
+            component=record("Search", "tool", (integration_ref,)),
+            status="blocked",
+            error=None,
+        ),
+        integration_ref: SimpleNamespace(
+            component=record("Web Search", "integration", (service_ref,)),
+            status="ready",
+            error=None,
+        ),
+        service_ref: SimpleNamespace(
+            component=record("Database", "service"),
+            status="ready",
+            error=None,
+        ),
+    }
+
+    class Catalog:
+        def get(self, ref):
+            return records.get(ref)
+
+    class SelectionStore:
+        def resolve_selection(self, _catalog, *, tool, integration, chat_id):
+            assert tool == tool_ref
+            assert integration == integration_ref
+            assert chat_id == "chat-1"
+            return SimpleNamespace(
+                status="selected",
+                source="global",
+                selected=SimpleNamespace(instance_id="primary"),
+                error=None,
+            )
+
+    runtime.build_component_catalog = Catalog
+    runtime.integration_config_store = SelectionStore()
+    result = runtime.tool_dependency_review(
+        "consumer.package",
+        "search",
+        {"dependencies": [{"plugin_id": "provider.package", "component_id": "search"}]},
+        "chat-1",
+    )
+
+    assert result["ready"] is False
+    assert result["activation_ready"] is True
+    assert result["selection_ready"] is True
+    assert result["selection_required"] is True
+    assert result["selection_status"] == "selected"
+    integration = result["details"][0]
+    assert integration["selection"] == {
+        "status": "selected",
+        "source": "global",
+        "instance_id": "primary",
+        "error": None,
+    }
+    assert integration["blockers"][0]["name"] == "Database"
+
+
+def test_tool_dependency_review_fails_closed_when_catalog_is_unavailable():
+    runtime, _events = _runtime()
+    runtime.build_component_catalog = lambda: (_ for _ in ()).throw(RuntimeError("offline"))
+
+    result = runtime.tool_dependency_review(
+        "consumer.package", "search", {"dependencies": ["declared"]}, None
+    )
+
+    assert result["ready"] is False
+    assert result["selection_ready"] is False
+    assert result["details"] == [{
+        "status": "unavailable",
+        "error": "component_catalog_unavailable",
+        "blockers": [],
+    }]
+
+
+def test_auto_start_uses_installation_scoped_availability_and_isolates_failures():
+    runtime, _events = _runtime()
+    calls = []
+    runtime.get_auto_start_enabled = lambda: True
+    runtime.get_plugin_config = lambda _plugin_id: {
+        "bettervramd_auto_start_tools": {"search": True}
+    }
+    runtime.review_tool_availability = lambda plugin_id, component_id: {
+        "global_enabled": plugin_id == "consumer.package" and component_id == "search"
+    }
+
+    def start(plugin_id, *, tool_component_ids=None, **_kwargs):
+        calls.append((plugin_id, tool_component_ids))
+        raise RuntimeError("Integration is unavailable")
+
+    runtime.start_plugin_components = start
+    runtime.start_auto_start_tools()
+    assert calls == [("consumer.package", ["search"])]
+    assert runtime.component_plugin_start_failures["consumer.package"] == (
+        "Auto-start failures: search: Integration is unavailable"
+    )
+
+
+def test_auto_start_master_switch_prevents_discovery():
+    runtime, _events = _runtime()
+    runtime.get_auto_start_enabled = lambda: False
+    runtime.discover_plugins = lambda *_args: pytest.fail("discovery must not run")
+    runtime.start_auto_start_tools()
