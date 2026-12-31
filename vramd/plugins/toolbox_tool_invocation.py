@@ -46,6 +46,7 @@ class ToolboxToolInvocationService:
         *,
         approval_token: str | None = None,
         tool_event_id: str | None = None,
+        new_tool_event_id: str | None = None,
         request_id: str | int | None = None,
         tool_call_id: str | None = None,
         tool_name: str | None = None,
@@ -73,14 +74,29 @@ class ToolboxToolInvocationService:
             ) from exc
 
         if tool_event_id is None:
+            if new_tool_event_id is not None and (
+                not isinstance(new_tool_event_id, str)
+                or len(new_tool_event_id) != 32
+                or any(char not in "0123456789abcdef" for char in new_tool_event_id)
+            ):
+                raise ActionAuthorizationError(
+                    "New Tool event identity is invalid.",
+                    code="tool_event_identity_invalid",
+                )
             event = database.create_tool_event(
                 context.scope_id, plugin_id, component_id, action_id,
                 request_id=request_id, arguments=arguments, status="pending",
+                event_id=new_tool_event_id,
                 tool_call_id=tool_call_id, tool_name=tool_name,
             )
             event_id = event["id"]
             event_status = "pending"
         else:
+            if new_tool_event_id is not None:
+                raise ActionAuthorizationError(
+                    "A continued Tool event cannot supply a new event identity.",
+                    code="tool_event_identity_invalid",
+                )
             if (
                 not isinstance(tool_event_id, str)
                 or len(tool_event_id) != 32
