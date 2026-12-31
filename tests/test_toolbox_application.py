@@ -626,6 +626,102 @@ def test_application_returns_bounded_durable_tool_event_projection():
     assert "result" not in snapshot
 
 
+def test_application_installs_package_and_exposes_bounded_progress(monkeypatch):
+    calls = []
+
+    class PackageService:
+        def __init__(self, **kwargs):
+            calls.append(("init", kwargs))
+
+        def install_package(self, package_path, *, progress_callback=None):
+            calls.append(("install", package_path))
+            progress_callback("Validating package")
+            progress_callback("Installing dependencies")
+            return {
+                "id": "sample.plugin",
+                "version": "1.0.0",
+                "installed_at": "2026-12-31T00:00:00Z",
+                "status": "installed",
+            }
+
+    monkeypatch.setattr(application_module, "PackageManagementService", PackageService)
+    monkeypatch.setattr(application_module, "PythonArtifactCache", lambda: "artifact-cache")
+    context = SimpleNamespace(
+        registry="registry",
+        plugin_root=Path("/plugins"),
+        installation_state_store=SimpleNamespace(path=Path("/state/installation_manager.json")),
+        plugin_config_store="config-store",
+    )
+    application = application_module.ToolboxApplication(
+        context=context, runtime_graph=object()
+    )
+    operation_id = "a" * 32
+
+    result = application.dispatch(
+        "toolbox.package.install",
+        {"package_path": "/tmp/upload.bvrplugin", "operation_id": operation_id},
+    )
+    assert result == {
+        "id": "sample.plugin",
+        "version": "1.0.0",
+        "installed_at": "2026-12-31T00:00:00Z",
+        "status": "installed",
+    }
+    assert calls[0][0] == "init"
+    assert calls[1] == ("install", "/tmp/upload.bvrplugin")
+
+    progress = application.dispatch(
+        "toolbox.package.install.progress",
+        {"operation_id": operation_id, "after_sequence": 0},
+    )
+    assert progress == {
+        "started": True,
+        "finished": True,
+        "events": [
+            {"sequence": 1, "message": "Validating package"},
+            {"sequence": 2, "message": "Installing dependencies"},
+        ],
+        "last_sequence": 2,
+    }
+    assert application.dispatch(
+        "toolbox.package.install.progress",
+        {"operation_id": operation_id, "after_sequence": 1},
+    )["events"] == [{"sequence": 2, "message": "Installing dependencies"}]
+    assert application.dispatch(
+        "toolbox.package.install.progress.close",
+        {"operation_id": operation_id},
+    ) == {"closed": True}
+    assert application.dispatch(
+        "toolbox.package.install.progress",
+        {"operation_id": operation_id},
+    )["started"] is False
+
+
+def test_application_package_install_progress_rejects_invalid_id_and_active_close():
+    import pytest
+
+    application = application_module.ToolboxApplication(
+        context=SimpleNamespace(), runtime_graph=object()
+    )
+    with pytest.raises(ValueError, match="operation_id"):
+        application.dispatch(
+            "toolbox.package.install.progress",
+            {"operation_id": "../unsafe"},
+        )
+    operation_id = "b" * 32
+    application._begin_package_install_progress(operation_id)
+    with pytest.raises(RuntimeError, match="still active"):
+        application.dispatch(
+            "toolbox.package.install.progress.close",
+            {"operation_id": operation_id},
+        )
+    application._finish_package_install_progress(operation_id)
+    assert application.dispatch(
+        "toolbox.package.install.progress.close",
+        {"operation_id": operation_id},
+    ) == {"closed": True}
+
+
 def test_application_updates_package_inside_owner_runtime_mutation_guards(monkeypatch):
     from contextlib import contextmanager
     import pytest
