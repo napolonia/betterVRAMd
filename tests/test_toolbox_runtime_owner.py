@@ -332,3 +332,67 @@ def test_authenticated_owner_ipc_controls_exact_running_tool_operations(tmp_path
         ToolboxRuntimeOwnerClient(state_path)._client.call("owner.shutdown")
         server.join(timeout=3)
     assert not server.is_alive()
+
+
+def test_authenticated_owner_ipc_reads_bounded_durable_tool_event(tmp_path):
+    import threading
+    from types import SimpleNamespace
+
+    from vramd.plugins.runtime_owner import RuntimeOwner
+    from vramd.plugins.toolbox_application import ToolboxApplication
+    from vramd.plugins.toolbox_runtime_owner_client import ToolboxRuntimeOwnerClient
+
+    event_id = "9" * 32
+    event = {
+        "id": event_id,
+        "conversation_id": "chat-1",
+        "plugin_id": "sample.plugin",
+        "component_id": "tool",
+        "action_id": "read",
+        "request_id": 41,
+        "tool_call_id": "call-1",
+        "tool_name": "read",
+        "status": "running",
+        "arguments": {"secret": "not-exposed"},
+        "result": {"large": "not-exposed"},
+        "error": None,
+        "created_at": 1.0,
+        "updated_at": 2.0,
+    }
+
+    class Database:
+        def get_tool_event(self, requested_id):
+            assert requested_id == event_id
+            return dict(event)
+
+    application = ToolboxApplication(
+        context=SimpleNamespace(
+            conversation_database_provider=lambda: Database()
+        ),
+        runtime_graph=object(),
+    )
+    state_path = tmp_path / "installation_manager.json"
+    owner = RuntimeOwner(
+        state_path,
+        application_factory=lambda: application,
+        dispatcher=lambda app, operation, payload: app.dispatch(operation, payload),
+        shutdown_callback=lambda _app: None,
+    ).start()
+    server = threading.Thread(target=owner.serve_forever, daemon=True)
+    server.start()
+    try:
+        snapshot = ToolboxRuntimeOwnerClient(state_path).get_tool_event(event_id)
+        assert snapshot == {
+            key: event[key]
+            for key in (
+                "id", "conversation_id", "plugin_id", "component_id",
+                "action_id", "request_id", "tool_call_id", "tool_name",
+                "status", "error", "created_at", "updated_at",
+            )
+        }
+        assert "arguments" not in snapshot
+        assert "result" not in snapshot
+    finally:
+        ToolboxRuntimeOwnerClient(state_path)._client.call("owner.shutdown")
+        server.join(timeout=3)
+    assert not server.is_alive()
