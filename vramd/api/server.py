@@ -6845,7 +6845,7 @@ class BetterVRAMdAPI:
                 self._send_bytes(200, body, content_type)
 
             def _stream_plugin_install(self, payload: dict[str, Any]) -> None:
-                """Stream real installation milestones while the transaction runs."""
+                """Relay owner-recorded installation progress over the existing SSE stream."""
                 self.send_response(200)
                 self.send_header("Content-Type", "text/event-stream; charset=utf-8")
                 self.send_header("Cache-Control", "no-cache, no-transform")
@@ -6853,6 +6853,10 @@ class BetterVRAMdAPI:
                 self.end_headers()
 
                 connected = {"value": True}
+                operation_id = uuid.uuid4().hex
+                self._installation_operation_id = operation_id
+                outcome: dict[str, Any] = {}
+                finished = threading.Event()
 
                 def emit(event: str, data: dict[str, Any]) -> None:
                     if not connected["value"]:
@@ -6865,23 +6869,95 @@ class BetterVRAMdAPI:
                         # A closed browser must not interrupt the installation transaction.
                         connected["value"] = False
 
-                self._installation_progress_callback = lambda message: emit(
-                    "progress", {"message": message}
+                def run_installation() -> None:
+                    try:
+                        outcome["result"] = self._post("/v1/plugins/install", payload)
+                    except Exception as exc:
+                        outcome["error"] = exc
+                    finally:
+                        finished.set()
+
+                install_thread = threading.Thread(
+                    target=run_installation,
+                    name=f"plugin-install-{operation_id[:8]}",
+                    daemon=True,
                 )
                 try:
                     emit("progress", {"message": "Inspecting the plugin package…"})
-                    result = self._post("/v1/plugins/install", payload)
-                    emit("complete", result)
-                except ApiRequestError as exc:
-                    emit("error", {"message": str(exc), "code": exc.code, "status": exc.status})
-                except Exception:
-                    logger.exception("Streaming plugin installation failed")
-                    emit("error", {
-                        "message": "Plugin installation failed. Check the application logs.",
-                        "code": "plugin_install_failed",
-                    })
+                    install_thread.start()
+                    after_sequence = 0
+                    while not finished.is_set():
+                        try:
+                            snapshot = owner.get_package_install_progress(
+                                operation_id, after_sequence=after_sequence
+                            )
+                            for item in snapshot.get("events", []):
+                                sequence = item.get("sequence")
+                                message = item.get("message")
+                                if (
+                                    isinstance(sequence, int) and not isinstance(sequence, bool)
+                                    and sequence > after_sequence
+                                    and isinstance(message, str)
+                                ):
+                                    after_sequence = sequence
+                                    emit("progress", {"message": message})
+                        except Exception:
+                            # The upload thread owns the terminal error. A transient
+                            # poll failure must not abort or cancel an installation.
+                            logger.debug(
+                                "Could not poll Runtime Owner package-install progress.",
+                                exc_info=True,
+                            )
+                        finished.wait(0.1)
+
+                    install_thread.join()
+                    try:
+                        snapshot = owner.get_package_install_progress(
+                            operation_id, after_sequence=after_sequence
+                        )
+                        for item in snapshot.get("events", []):
+                            sequence = item.get("sequence")
+                            message = item.get("message")
+                            if (
+                                isinstance(sequence, int) and not isinstance(sequence, bool)
+                                and sequence > after_sequence
+                                and isinstance(message, str)
+                            ):
+                                after_sequence = sequence
+                                emit("progress", {"message": message})
+                    except Exception:
+                        logger.debug(
+                            "Could not retrieve final Runtime Owner package-install progress.",
+                            exc_info=True,
+                        )
+
+                    error = outcome.get("error")
+                    if isinstance(error, ApiRequestError):
+                        emit("error", {
+                            "message": str(error), "code": error.code, "status": error.status,
+                        })
+                    elif error is not None:
+                        logger.error(
+                            "Streaming plugin installation failed: %s", error,
+                            exc_info=(type(error), error, error.__traceback__),
+                        )
+                        emit("error", {
+                            "message": "Plugin installation failed. Check the application logs.",
+                            "code": getattr(error, "code", "plugin_install_failed"),
+                        })
+                    else:
+                        emit("complete", outcome.get("result", {}))
                 finally:
-                    self._installation_progress_callback = None
+                    if install_thread.is_alive():
+                        install_thread.join()
+                    try:
+                        owner.close_package_install_progress(operation_id)
+                    except Exception:
+                        logger.debug(
+                            "Could not close Runtime Owner package-install progress.",
+                            exc_info=True,
+                        )
+                    self.__dict__.pop("_installation_operation_id", None)
 
             def _stream_context_summary_generation(
                 self, conversation_id: str, payload: dict[str, Any]
