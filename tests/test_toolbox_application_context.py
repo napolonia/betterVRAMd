@@ -340,3 +340,71 @@ def test_application_context_runtime_callbacks_fail_closed_without_graph():
         context.stop_integration_connection("sample", "integration")
     with pytest.raises(RuntimeError, match="Toolbox application runtime"):
         context.stop_package_components("sample")
+
+
+def test_application_context_resolves_integration_component_for_configuration():
+    context = context_module.ToolboxApplicationContext.__new__(
+        context_module.ToolboxApplicationContext
+    )
+    component = {
+        "id": "sample.integration",
+        "type": "integration",
+        "integration_type": "mcp.stdio",
+        "provides": [
+            {"kind": "integration", "instances": {"cardinality": "multiple"}}
+        ],
+    }
+    context.resolve_installed_plugin_manifest = lambda _plugin_id: {
+        "components": [component]
+    }
+    ref = context_module.ComponentRef("sample.plugin", "sample.integration")
+
+    class Catalog:
+        def get(self, requested):
+            assert requested == ref
+            return SimpleNamespace(
+                component=SimpleNamespace(
+                    component_type="integration",
+                    integration_type="mcp.stdio",
+                ),
+                enabled=True,
+                status="ready",
+            )
+
+    context.runtime_graph = SimpleNamespace(
+        integration_component_catalog=SimpleNamespace(build=lambda: Catalog())
+    )
+
+    catalog, resolved, component_ref, integration_type, cardinality = (
+        context.resolve_integration_instance_component(
+            "sample.plugin", "sample.integration"
+        )
+    )
+    assert resolved is component
+    assert component_ref == ref
+    assert integration_type == "mcp.stdio"
+    assert cardinality == "multiple"
+    assert isinstance(catalog, Catalog)
+
+
+def test_application_context_integration_component_resolution_fails_closed():
+    context = context_module.ToolboxApplicationContext.__new__(
+        context_module.ToolboxApplicationContext
+    )
+    context.resolve_installed_plugin_manifest = lambda _plugin_id: {
+        "components": [{
+            "id": "sample.integration",
+            "type": "integration",
+            "integration_type": "mcp.stdio",
+            "provides": [
+                {"kind": "integration", "instances": {"cardinality": "single"}}
+            ],
+        }]
+    }
+    context.runtime_graph = None
+
+    with pytest.raises(context_module.IntegrationConfigError) as error:
+        context.resolve_integration_instance_component(
+            "sample.plugin", "sample.integration"
+        )
+    assert error.value.code == "integration_unavailable"
