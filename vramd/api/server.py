@@ -2288,13 +2288,6 @@ class BetterVRAMdAPI:
         arguments: dict[str, Any],
         tool_event_id: str,
     ) -> None:
-        lock = getattr(self, "_tool_operations_lock", None)
-        if lock is not None:
-            with lock:
-                active = getattr(self, "_active_tool_operations", {}).get(tool_event_id)
-                ready = active.get("ready") if isinstance(active, dict) else None
-                if isinstance(ready, threading.Event):
-                    ready.set()
         if request_id is None:
             return
         request_key = str(request_id)
@@ -2337,65 +2330,6 @@ class BetterVRAMdAPI:
                     "Could not publish resumed Tool activity for event %s",
                     tool_event_id,
                 )
-
-    def _register_tool_operation(
-        self, operation_id: str, conversation_id: str, plugin_id: str,
-        component_id: str, action_id: str, cancel: Any, force_quit: Any = None,
-        request_id: str | int | None = None, tool_call_id: str | None = None,
-        process_scope: str = "operation", process_identity: str | None = None,
-    ) -> None:
-        """Register trusted control callbacks for one executing durable Tool event."""
-        lock = getattr(self, "_tool_operations_lock", None)
-        if lock is None:
-            self._tool_operations_lock = threading.RLock()
-            lock = self._tool_operations_lock
-            self._active_tool_operations = {}
-            self._cancel_requested_tool_events = set()
-            self._force_quit_requested_tool_events = set()
-        with lock:
-            if ComponentRef(plugin_id, component_id) in getattr(self, "_force_shutdown_components", set()):
-                raise ActionAuthorizationError(
-                    "This Tool component is being force-shut down.",
-                    code="component_force_shutdown_in_progress",
-                )
-            if operation_id in self._active_tool_operations:
-                raise ActionAuthorizationError(
-                    "Tool operation identity is already active.",
-                    code="tool_operation_conflict",
-                )
-            if len(self._active_tool_operations) >= 128:
-                raise ActionAuthorizationError(
-                    "Too many Tool operations are active for operation controls.",
-                    code="tool_operation_capacity_reached",
-                )
-            self._active_tool_operations[operation_id] = {
-                "conversation_id": conversation_id,
-                "request_id": str(request_id) if request_id is not None else None,
-                "tool_call_id": tool_call_id,
-                "plugin_id": plugin_id,
-                "component_id": component_id,
-                "action_id": action_id,
-                "cancel": cancel,
-                "force_quit": force_quit,
-                "process_scope": process_scope,
-                "process_identity": process_identity,
-                "ready": threading.Event(),
-                "completed": threading.Event(),
-            }
-
-    def _unregister_tool_operation(self, operation_id: str) -> None:
-        lock = getattr(self, "_tool_operations_lock", None)
-        if lock is None:
-            return
-        with lock:
-            active = self._active_tool_operations.pop(operation_id, None)
-            if active is not None:
-                ready = active.get("ready")
-                if isinstance(ready, threading.Event):
-                    ready.set()
-                completed = active.get("completed")
-                if isinstance(completed, threading.Event):
-                    completed.set()
 
     def cancel_plugin_action(self, conversation_id: str, tool_event_id: str) -> dict[str, Any]:
         """Compatibility adapter to the application-owned Tool operation control."""
