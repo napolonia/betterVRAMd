@@ -1897,6 +1897,11 @@ class BetterVRAMdAPI:
         if getattr(self, "_toolbox_lifecycle_owner", None) is not None:
             # Explicit in-process application seam for API tests only.
             self._get_toolbox_application_runtime()
+            expected_state_path = self.plugin_registry.path.parent / "installation_manager.json"
+            if self.installation_manager_state_store.path != expected_state_path:
+                self.installation_manager_state_store = InstallationManagerStateStore(
+                    expected_state_path
+                )
             context = self._toolbox_context
             context.registry = self.plugin_registry
             context.plugin_root = self.plugin_root
