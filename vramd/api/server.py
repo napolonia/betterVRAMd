@@ -9158,7 +9158,7 @@ class BetterVRAMdAPI:
                                 status = 409
                             elif code == "package_too_large":
                                 status = 413
-                            elif code in {
+                            elif code.startswith("package_") or code in {
                                 "invalid_zip", "invalid_manifest", "invalid_package_source",
                                 "empty_package", "invalid_version", "invalid_version_range",
                                 "invalid_consumer", "invalid_provider_definitions",
