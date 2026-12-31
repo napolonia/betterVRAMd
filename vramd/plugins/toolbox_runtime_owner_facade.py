@@ -55,6 +55,7 @@ class ToolboxRuntimeOwnerFacade:
         request_id: str | int | None = None,
         tool_call_id: str | None = None,
         tool_name: str | None = None,
+        new_tool_event_id: str | None = None,
     ) -> dict[str, Any]:
         return self._client.invoke_tool_action(
             plugin_id,
@@ -65,7 +66,11 @@ class ToolboxRuntimeOwnerFacade:
             request_id=request_id,
             tool_call_id=tool_call_id,
             tool_name=tool_name,
+            new_tool_event_id=new_tool_event_id,
         )
+
+    def get_tool_event(self, tool_event_id: str) -> dict[str, Any]:
+        return self._client.get_tool_event(tool_event_id)
 
     def resolve_tool_approval(
         self, request_id: str, tool_event_id: str, decision: str
