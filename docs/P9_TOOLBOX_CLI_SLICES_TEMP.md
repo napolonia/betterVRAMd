@@ -1012,3 +1012,26 @@ The runtime graph construction boundary is now user-validated (348 combined runt
     tests/test_integration_process_state.py \
     tests/test_api_server.py
   ```
+
+
+#### Compatibility correction after Integration selection validation failures
+
+- User's first run of the Integration-selection extraction exposed 9 API regressions. Root causes were:
+  1. The context-owned manifest resolver bypassed the API module's injectable `discover_installed_plugins` seam and retained stale canonical registry/root references when tests or embedding adapters replaced the API-facing aliases.
+  2. Three focused selection tests intentionally construct `BetterVRamdAPI` with `__new__`, so the compatibility adapter cannot assume `_toolbox_context` exists.
+- Corrected by injecting a discovery callback into `ToolboxApplicationContext` (API passes a late-bound module-level discovery adapter so monkeypatches remain effective), preserving the context module's own discovery monkeypatch seam when no callback is supplied, and synchronizing replaceable API registry/root/config-store references before delegating.
+- The API selection compatibility adapter now uses the context implementation when initialized, and a narrow lightweight shim around the same context method for legacy partial API fixtures. No second selection policy implementation was added.
+- This is a fix for the reported failures, **not yet validated**. User should rerun the previously supplied focused suite, or first rerun the nine failing API tests:
+  ```bash
+  .venv/bin/python -m pytest \
+    tests/test_api_server.py::test_plugin_api_reads_and_replaces_isolated_configuration \
+    tests/test_api_server.py::test_plugin_api_explicit_delete_policy_removes_configuration \
+    tests/test_api_server.py::test_multiple_cardinality_integration_requires_selection_when_multiple_instances_exist \
+    tests/test_api_server.py::test_multiple_cardinality_integration_uses_global_and_chat_instance_selections \
+    tests/test_api_server.py::test_single_cardinality_integration_still_rejects_multiple_instances \
+    tests/test_api_server.py::test_integration_instance_api_create_inspect_update_and_remove \
+    tests/test_api_server.py::test_integration_chat_config_overlay_api_reads_merges_and_resets_paths \
+    tests/test_api_server.py::test_integration_instance_api_enforces_manifest_cardinality_and_component_type \
+    tests/test_api_server.py::test_integration_instance_api_manages_connections_while_blocked_and_guards_active_mutation
+  ```
+- Do not proceed to Tool component startup/catalogue extraction until this correction passes.
