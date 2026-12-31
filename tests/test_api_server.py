@@ -8406,8 +8406,10 @@ def test_tool_auto_start_api_updates_only_reserved_preference_through_owner(
 ):
     from types import SimpleNamespace
     from vramd.plugins.configuration import PluginConfigStore
+    from vramd.plugins.registry import PluginRegistry
 
     _manager, api, base = api_server
+    api.plugin_registry = PluginRegistry(tmp_path / "installed_plugins.json")
     api.plugin_registry.register_installation("sample.plugin", "1.0.0")
     api.plugin_config_store = PluginConfigStore(
         tmp_path / "plugin-config", api.plugin_registry
