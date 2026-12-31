@@ -2152,3 +2152,15 @@ Implementation commits:
 ```
 
 This checks owner dispatch, bounded progress lifecycle, concurrent authenticated polling while installation is active, the existing HTTP install response, SSE progress/completion, upload validation, and the shared journaled install execution. It does not validate standalone CLI install/update/uninstall or the full API server suite.
+
+### Owner-side package install RPC timeout validation
+
+- The first focused run after the owner-side package-install migration reported **156 passed, 1 failed in 45.82s**. The failing test was `test_authenticated_owner_ipc_streams_package_install_progress_concurrently`: the install service was never entered because the client failed before dispatch.
+- Root cause: `RuntimeOwnerClient` correctly used a dedicated 1,800-second install timeout, but `RuntimeOwnerUnixConnection.connect_authenticated()` passed that value into the generic 30-second timeout validator. This rejected the connection before the install RPC could reach the owner.
+- Corrected the authenticated transport to keep connection establishment and capability authentication bounded to at most 30 seconds, then apply the requested (maximum 1,800-second) timeout only after authentication for the RPC response. The default timeout validation remains capped at 30 seconds for ordinary calls.
+- Added a transport regression test asserting the handshake uses 30 seconds while the authenticated RPC socket receives the 1,800-second timeout.
+- Fix commits:
+  - `4cdb3a9f13c077ded8ff5a5d8e67157f04628000` — allow bounded long-running Runtime Owner RPC responses.
+  - `9244929466eef6a312da6be261df1b32a8c04dc9` — test bounded authentication and long Runtime Owner RPC timeout.
+- **User validation passed:** the bounded owner/install/API/package suite, including `tests/test_runtime_owner_transport.py`, completed with **157 passed in 29.35s** on Python 3.14.4 / pytest 9.2.0. This validates the timeout regression, authenticated concurrent install-progress IPC, owner/client/facade/application paths, selected API install/SSE/upload-validation routes, and shared package-management/install execution tests.
+- This checkpoint validates the API-to-owner package-install migration and its long-running RPC transport. It does **not** validate standalone CLI install/update/uninstall, Windows named-pipe transport, or full Runtime Owner lifecycle completion.
