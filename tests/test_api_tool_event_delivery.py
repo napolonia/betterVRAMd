@@ -86,6 +86,10 @@ def test_api_toolbox_lifecycle_adapters_delegate_only_to_persistent_owner():
             calls.append(("auto-start",))
             return {"started": True}
 
+        def uninstall_package(self, plugin_id, *, data_policy):
+            calls.append(("uninstall", plugin_id, data_policy))
+            return {"plugin_id": plugin_id, "status": "removed"}
+
     api = object.__new__(BetterVRAMdAPI)
     api._toolbox_runtime_owner = Owner()
 
@@ -107,6 +111,9 @@ def test_api_toolbox_lifecycle_adapters_delegate_only_to_persistent_owner():
     assert api.stop_plugin_components("sample.plugin") == {"stopped": True}
     assert api.force_shutdown_plugin_components("sample.plugin") == {"forced": True}
     assert api.start_auto_start_tools() is None
+    assert api.uninstall_plugin_package(
+        "sample.plugin", data_policy="delete"
+    ) == {"plugin_id": "sample.plugin", "status": "removed"}
 
     assert calls == [
         ("snapshot",),
@@ -124,4 +131,5 @@ def test_api_toolbox_lifecycle_adapters_delegate_only_to_persistent_owner():
         ("stop", "sample.plugin"),
         ("force-shutdown", "sample.plugin"),
         ("auto-start",),
+        ("uninstall", "sample.plugin", "delete"),
     ]
