@@ -6,8 +6,10 @@ but does not start package, Integration or Managed Service child processes.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
+import threading
+import time
 import sys
 from typing import Any, Callable
 
@@ -25,6 +27,93 @@ class ToolboxApplication:
 
     context: ToolboxApplicationContext
     runtime_graph: ToolboxRuntimeGraph
+    _package_install_progress_lock: threading.RLock = field(
+        default_factory=threading.RLock, init=False, repr=False
+    )
+    _package_install_progress: dict[str, dict[str, Any]] = field(
+        default_factory=dict, init=False, repr=False
+    )
+
+    _MAX_PACKAGE_INSTALL_PROGRESS_OPERATIONS = 16
+    _MAX_PACKAGE_INSTALL_PROGRESS_EVENTS = 512
+
+    def _begin_package_install_progress(self, operation_id: str) -> None:
+        now = time.monotonic()
+        with self._package_install_progress_lock:
+            completed = sorted(
+                (
+                    (key, value.get("finished_at", 0.0))
+                    for key, value in self._package_install_progress.items()
+                    if value.get("finished")
+                ),
+                key=lambda item: item[1],
+            )
+            while len(self._package_install_progress) >= self._MAX_PACKAGE_INSTALL_PROGRESS_OPERATIONS and completed:
+                key, _ = completed.pop(0)
+                self._package_install_progress.pop(key, None)
+            if operation_id in self._package_install_progress:
+                raise ValueError("package install operation_id is already in use.")
+            if len(self._package_install_progress) >= self._MAX_PACKAGE_INSTALL_PROGRESS_OPERATIONS:
+                raise RuntimeError("Too many package installations are already being tracked.")
+            self._package_install_progress[operation_id] = {
+                "started": True,
+                "finished": False,
+                "next_sequence": 1,
+                "events": [],
+                "started_at": now,
+            }
+
+    def _record_package_install_progress(self, operation_id: str, message: str) -> None:
+        safe_message = str(message).strip()[:512]
+        if not safe_message:
+            return
+        with self._package_install_progress_lock:
+            state = self._package_install_progress.get(operation_id)
+            if state is None or state.get("finished"):
+                return
+            sequence = state["next_sequence"]
+            state["next_sequence"] = sequence + 1
+            state["events"].append({"sequence": sequence, "message": safe_message})
+            if len(state["events"]) > self._MAX_PACKAGE_INSTALL_PROGRESS_EVENTS:
+                del state["events"][:-self._MAX_PACKAGE_INSTALL_PROGRESS_EVENTS]
+
+    def _finish_package_install_progress(self, operation_id: str) -> None:
+        with self._package_install_progress_lock:
+            state = self._package_install_progress.get(operation_id)
+            if state is not None:
+                state["finished"] = True
+                state["finished_at"] = time.monotonic()
+
+    def _get_package_install_progress(
+        self, operation_id: str, after_sequence: int
+    ) -> dict[str, Any]:
+        with self._package_install_progress_lock:
+            state = self._package_install_progress.get(operation_id)
+            if state is None:
+                return {
+                    "started": False, "finished": False,
+                    "events": [], "last_sequence": 0,
+                }
+            events = [
+                dict(event) for event in state["events"]
+                if event["sequence"] > after_sequence
+            ]
+            return {
+                "started": True,
+                "finished": bool(state["finished"]),
+                "events": events,
+                "last_sequence": state["next_sequence"] - 1,
+            }
+
+    def _close_package_install_progress(self, operation_id: str) -> dict[str, Any]:
+        with self._package_install_progress_lock:
+            state = self._package_install_progress.get(operation_id)
+            if state is None:
+                return {"closed": False}
+            if not state.get("finished"):
+                raise RuntimeError("Package installation progress is still active.")
+            self._package_install_progress.pop(operation_id, None)
+            return {"closed": True}
 
     def shutdown(self) -> None:
         """Stop the canonical runtime graph before releasing its host owner."""
@@ -491,6 +580,79 @@ class ToolboxApplication:
             if operation == "toolbox.tool.cancel":
                 return control.cancel_plugin_action(conversation_id, tool_event_id)
             return control.force_quit_plugin_action(conversation_id, tool_event_id)
+
+        if operation == "toolbox.package.install":
+            data = self._validate_payload(
+                payload,
+                allowed={"package_path", "operation_id"},
+                required={"package_path", "operation_id"},
+            )
+            package_path = data["package_path"]
+            operation_id = data["operation_id"]
+            if (
+                not isinstance(package_path, str) or not package_path
+                or len(package_path) > 4096 or "\x00" in package_path
+                or not Path(package_path).is_absolute()
+            ):
+                raise ValueError("package_path must be non-empty absolute text of at most 4096 characters.")
+            if (
+                not isinstance(operation_id, str) or len(operation_id) != 32
+                or any(char not in "0123456789abcdef" for char in operation_id)
+            ):
+                raise ValueError("operation_id must be a 32-character lowercase hexadecimal identity.")
+
+            self._begin_package_install_progress(operation_id)
+            try:
+                context = self.context
+                service = PackageManagementService(
+                    registry=context.registry,
+                    plugin_root=context.plugin_root,
+                    state_store=context.installation_state_store,
+                    python_executable=sys.executable,
+                    artifact_cache=PythonArtifactCache(),
+                    config_store=context.plugin_config_store,
+                )
+                result = service.install_package(
+                    package_path,
+                    progress_callback=lambda message: self._record_package_install_progress(
+                        operation_id, message
+                    ),
+                )
+                return result
+            finally:
+                self._finish_package_install_progress(operation_id)
+
+        if operation == "toolbox.package.install.progress":
+            data = self._validate_payload(
+                payload,
+                allowed={"operation_id", "after_sequence"},
+                required={"operation_id"},
+            )
+            operation_id = data["operation_id"]
+            after_sequence = data.get("after_sequence", 0)
+            if (
+                not isinstance(operation_id, str) or len(operation_id) != 32
+                or any(char not in "0123456789abcdef" for char in operation_id)
+            ):
+                raise ValueError("operation_id must be a 32-character lowercase hexadecimal identity.")
+            if (
+                isinstance(after_sequence, bool) or not isinstance(after_sequence, int)
+                or after_sequence < 0 or after_sequence > 2**31 - 1
+            ):
+                raise ValueError("after_sequence must be a non-negative bounded integer.")
+            return self._get_package_install_progress(operation_id, after_sequence)
+
+        if operation == "toolbox.package.install.progress.close":
+            data = self._validate_payload(
+                payload, allowed={"operation_id"}, required={"operation_id"}
+            )
+            operation_id = data["operation_id"]
+            if (
+                not isinstance(operation_id, str) or len(operation_id) != 32
+                or any(char not in "0123456789abcdef" for char in operation_id)
+            ):
+                raise ValueError("operation_id must be a 32-character lowercase hexadecimal identity.")
+            return self._close_package_install_progress(operation_id)
 
         if operation == "toolbox.package.update":
             data = self._validate_payload(
