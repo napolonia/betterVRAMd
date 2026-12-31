@@ -2008,3 +2008,44 @@ Result: **101 passed in 6.23s**. The user also reran the nine-test API lifecycle
 Do not run the full `tests/test_api_server.py` suite for this checkpoint. The user has explicitly asked to avoid it because it takes more than 30 minutes. Use focused API selections and the owner/event suite.
 
 **Remaining in this migration:** the API constructor still eagerly creates a caller-side Toolbox application/runtime graph and exposes transitional local graph adapters. Do not remove that graph until the remaining API Toolbox routes that still depend on its Integration, Managed Service, package mutation, and settings/runtime services have been moved behind the owner or a deliberately shared API-independent service. The next slice must stay on this API-to-owner migration, not add unrelated CLI features.
+
+
+### Owner-side package uninstall operation
+
+The next API-to-owner migration slice moves the uninstall transaction and its runtime safety guards into the persistent Runtime Owner:
+
+- Added the allowlisted `toolbox.package.uninstall` application operation. Its IPC payload contains only `plugin_id` and `data_policy`; package paths, registry state, dependency references, credentials, and runtime callbacks remain owner-side.
+- The owner acquires the Plugin runtime mutation guard first, then the Integration package-mutation barrier, then invokes the existing shared `PackageManagementService.uninstall_package()` transaction. It supplies the owner's active Managed Service references and dependency-release callback, and always releases the Integration barrier after a successful acquisition.
+- Delete-data credential-store creation is lazy and occurs inside the owner. The result is reduced to a bounded JSON-safe uninstall outcome.
+- Added typed client/facade methods. The API DELETE adapter now delegates production uninstall to the persistent owner and maps the returned domain error code to the existing HTTP status contract. API tests that explicitly select the in-process lifecycle seam continue to dispatch through their local test application; production does not use that seam.
+- This slice does not yet move install/update or the remaining Integration instance/configuration routes behind the owner. It does not remove the API's transitional local graph.
+
+Implementation commits:
+- Owner operation: `4d384a09d7cc12a1a19ca57a02248a6437b6ea8c`
+- Typed client: `58620d7283c5489626a1e1fefddbf94163a2b2ba`
+- Facade: `59eca10398945ebab3e9667d2cc6453f626c34b9`
+- Application tests: `8bb4f94c60e98f8a452dd3326e5fd4fa9ca3125c`, `c43ba1064215adb9e69a5cd65fe0da06eaf347dd`
+- Client/facade tests: `9fef9de266ef2516b87703b850443520bb3af4df`, `5f3ca11dc583247c09a43a7c20a2bdc3e935a121`
+- Authenticated IPC test: `41e717da4cb4596593550720973d28a7c116722a`
+- API adapter: `b57dde2124be832527d9378a78404c16ea1092b3`, `42ce6eb9ca32022d9f3350768e1d869461310226`
+- API adapter test: `748c7b86db972ee610eadc16031214a59c0d1598`
+
+**Validation pending.** Run this bounded suite; it deliberately selects only the affected API uninstall tests rather than the full `test_api_server.py` module:
+
+```bash
+.venv/bin/python -m pytest \
+  tests/test_toolbox_application.py \
+  tests/test_toolbox_runtime_owner_client.py \
+  tests/test_toolbox_runtime_owner_facade.py \
+  tests/test_toolbox_runtime_owner.py \
+  tests/test_runtime_owner.py \
+  tests/test_api_tool_event_delivery.py \
+  tests/test_api_server.py::test_plugin_api_uninstalls_registered_package \
+  tests/test_api_server.py::test_plugin_api_explicit_delete_policy_removes_configuration \
+  tests/test_api_server.py::test_plugin_api_rejects_unknown_uninstall_data_policy \
+  tests/test_api_server.py::test_plugin_package_mutations_are_blocked_while_runtime_is_active \
+  tests/test_plugin_uninstallation.py \
+  tests/test_package_management_service.py
+```
+
+This checks direct application orchestration, typed client/facade forwarding, authenticated IPC, the API adapter, existing uninstall behavior, and the shared journaled service. It does not validate the full API server suite or standalone CLI update/uninstall.
