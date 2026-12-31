@@ -152,6 +152,22 @@ class ToolboxRuntimeOwnerFacade:
             plugin_id, component_id, summary_enabled
         )
 
+    def get_sandbox_policy(self) -> dict[str, Any]:
+        return self._client.get_sandbox_policy()
+
+    def set_global_sandbox_policy_defaults(
+        self, global_defaults: Mapping[str, Any]
+    ) -> dict[str, Any]:
+        return self._client.set_global_sandbox_policy_defaults(global_defaults)
+
+    def set_plugin_sandbox_policy_overrides(
+        self, plugin_id: str, overrides: Mapping[str, Any]
+    ) -> dict[str, Any]:
+        return self._client.set_plugin_sandbox_policy_overrides(plugin_id, overrides)
+
+    def clear_plugin_sandbox_policy_overrides(self, plugin_id: str) -> dict[str, Any]:
+        return self._client.clear_plugin_sandbox_policy_overrides(plugin_id)
+
     def runtime_snapshot(self) -> dict[str, Any]:
         return self._client.runtime_snapshot()
 
