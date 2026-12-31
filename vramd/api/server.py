@@ -2120,6 +2120,39 @@ class BetterVRAMdAPI:
                 raise PluginConfigError(exc.code, str(exc)) from exc
             raise
 
+    def set_tool_summary_preference(
+        self, plugin_id: str, component_id: str, summary_enabled: bool | None
+    ) -> dict[str, Any]:
+        """Persist a Tool summary override through the canonical Runtime Owner."""
+        if summary_enabled is not None and type(summary_enabled) is not bool:
+            raise ValueError("summary_enabled must be a boolean or null.")
+        ToolAvailabilityStore._validate(plugin_id, component_id)
+        if getattr(self, "_toolbox_lifecycle_owner", None) is not None:
+            self._get_toolbox_application_runtime()
+            context = self._toolbox_context
+            context.registry = self.plugin_registry
+            context.plugin_root = self.plugin_root
+            context.tool_summary_preferences = self.plugin_tool_summary_preferences
+            return self._toolbox_application.dispatch(
+                "toolbox.tools.summary-preference.set",
+                {
+                    "plugin_id": plugin_id,
+                    "component_id": component_id,
+                    "summary_enabled": summary_enabled,
+                },
+            )
+        try:
+            return self._get_toolbox_runtime_owner().set_tool_summary_preference(
+                plugin_id, component_id, summary_enabled
+            )
+        except Exception as exc:
+            from vramd.plugins.runtime_owner import RuntimeOwnerRemoteError
+            if not isinstance(exc, RuntimeOwnerRemoteError):
+                raise
+            if exc.code in {"plugin_manifest_unavailable", "unknown_plugin_component"}:
+                raise ActionAuthorizationError(str(exc), code=exc.code) from exc
+            raise
+
     def start_plugin_components(
         self, plugin_id: str, *, tool_component_ids: list[str] | None = None,
         conversation_id: str | None = None,
@@ -8891,35 +8924,14 @@ class BetterVRAMdAPI:
                     if summary_enabled is not None and type(summary_enabled) is not bool:
                         raise ApiRequestError(400, "'summary_enabled' must be a boolean or null.")
                     try:
-                        manifest = owner._resolve_installed_plugin_manifest(plugin_id)
-                    except ActionAuthorizationError as exc:
-                        raise ApiRequestError(404, "Installed Tool was not found.", exc.code) from exc
-                    component = next(
-                        (
-                            item for item in manifest.get("components", [])
-                            if isinstance(item, dict)
-                            and item.get("id") == component_id
-                            and item.get("type") == "tool"
-                        ),
-                        None,
-                    )
-                    if component is None:
-                        raise ApiRequestError(404, "Installed Tool was not found.")
-                    try:
-                        override = owner.plugin_tool_summary_preferences.set_override(
+                        state = owner.set_tool_summary_preference(
                             plugin_id, component_id, summary_enabled
                         )
+                    except ActionAuthorizationError as exc:
+                        raise ApiRequestError(404, "Installed Tool was not found.", exc.code) from exc
                     except ValueError as exc:
                         raise ApiRequestError(400, str(exc)) from exc
-                    default = component.get("summary_enabled", False) is True
-                    effective = default if override is None else override
-                    return {"data": {
-                        "plugin_id": plugin_id,
-                        "component_id": component_id,
-                        "summary_enabled_default": default,
-                        "summary_enabled_override": override,
-                        "summary_enabled": effective,
-                    }}
+                    return {"data": state}
                 if path == "/v1/plugins/settings":
                     if set(payload) != {"auto_start_enabled"} or type(payload.get("auto_start_enabled")) is not bool:
                         raise ApiRequestError(400, "Toolbox settings require an auto_start_enabled boolean.")
