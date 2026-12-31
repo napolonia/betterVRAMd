@@ -1351,3 +1351,11 @@ The runtime graph construction boundary is now user-validated (348 combined runt
     tests/test_runtime_owner_protocol.py
   ```
 - This is the concrete in-process Runtime Owner bootstrap. It does not yet provide a detached daemon command, API attachment, CLI attachment, or Windows named-pipe transport. No API or CLI code has been switched over yet.
+
+
+### Concrete Runtime Owner bootstrap validation
+
+- User validation on Python 3.14.4 / pytest 9.2.0: the focused owner/application/context/graph/transport/identity/lock/protocol suite completed with **57 passed in 0.77s**.
+- This confirms the concrete bootstrap imports the correct `VRAMdConfig`, creates the canonical Toolbox application behind the owner lock, and retains the generic POSIX owner lifecycle guarantees. The earlier collection failure was solely the incorrect `VRAMDConfig` symbol; corrected in commit `901ac8a6031d5c04543b1cb09df525128c995296`.
+- Remaining host lifecycle work: detached owner launch/reattachment, API attachment, CLI attachment and Windows named-pipe transport. The concrete owner currently accepts an injected dispatcher but exposes only the generic ping/shutdown operations by default.
+- Next bounded slice: implement and test a POSIX detached-owner process bootstrap with a bounded readiness handshake and safe stale-owner handling. It must not infer ownership from PID/socket/identity-file existence; the kernel singleton lock and authenticated ping remain authoritative. Keep API and CLI attachment as later separate slices.
