@@ -608,3 +608,24 @@ The source audit confirms the owner boundary must include all of the following, 
 - The focused factory test, shared Integration process-state tests, and full API server suite pass after the factory extraction and API adapter repair.
 - This validates the current API adapter path and its existing lifecycle regression coverage. It does not yet validate a separately running Runtime Owner, owner/client IPC attachment, cross-process mutation reservation, Windows named pipes, or standalone CLI update/uninstall.
 - The next bounded slice is to extract the runtime host/launcher and Integration lifecycle callbacks with their complete dependency set as a coherent construction boundary. Keep the API as the sole runtime instantiator until that boundary and its tests are sound.
+
+#### P9 runtime construction extraction: Managed Component Runtime
+
+- Added `vramd/plugins/managed_component_runtime.py` as an API-independent owner of:
+  - lazy Linux Integration sandbox launcher construction;
+  - the single shared `ManagedServiceRuntime` instance;
+  - committed Service-provider resolution for an Integration consumer;
+  - Service dependency start, stop, and lease delegation;
+  - Service host construction through the existing API-independent host factory.
+- `BetterVRAMdAPI` now creates this object with the canonical Installation Manager state store, Plugin registry/root, and the existing shared Integration process lock. Its previous launcher/runtime attributes remain compatibility properties backed by the new object, so current callers and tests continue to address the same single instances.
+- API methods for ensuring the runtime and starting/stopping/leasing Service dependencies are now adapters to this object. Integration child process startup, credential resolution, endpoint validation, process registry, stop/Force Quit behavior, and mutation barrier remain in the API for this checkpoint. They have not yet been extracted as a complete lifecycle host.
+- Added `tests/test_managed_component_runtime.py` for no-dependency lazy behavior, committed provider startup, singleton initialization, dependency stop/lease delegation, non-Linux fail-closed behavior, and launcher initialization failure.
+- **Validation pending.** No local tests have been run for this extraction. Run:
+  ```bash
+  .venv/bin/python -m pytest \
+    tests/test_managed_component_runtime.py \
+    tests/test_managed_service_host_factory.py \
+    tests/test_integration_process_state.py \
+    tests/test_api_server.py
+  ```
+- This is a construction/dependency boundary, not the Runtime Owner itself. API remains the only runtime instantiator. Cross-process owner attachment, mutation reservation, process identity/recovery, and standalone CLI update/uninstall remain outstanding.
