@@ -108,7 +108,7 @@ The current CLI already supports `vramd toolbox package SOURCE_DIR --output FILE
 | Read/update global Auto-start master | `GET/POST /v1/plugins/settings` |
 | Read Tool inventory and readiness | `GET /v1/plugins/tools` |
 | Global Tool availability | `POST /v1/plugins/tools/availability` with `enabled` |
-| Per-Tool Auto-start | Full plugin config through `GET/PUT /v1/plugins/{plugin_id}/config`, reserved `bettervramd_auto_start_tools` key |
+| Per-Tool Auto-start | `POST /v1/plugins/tools/auto-start`; owner updates the reserved `bettervramd_auto_start_tools` key while preserving other plugin config |
 | Manifest-declared Tool settings | Same full-object plugin config API, validated against manifest `config_schema` |
 | Any-chat authorization | `POST /v1/plugins/tools/any-chat-authorization` |
 | Tool-result summarisation preference | `POST /v1/plugins/tools/summary-preference` |
@@ -2228,3 +2228,38 @@ This checks owner dispatch, bounded progress lifecycle, concurrent authenticated
   tests/test_api_server.py::test_api_global_tool_availability_delegates_to_injected_runtime_owner
 ```
 - The global per-Tool availability slice is closed. Per-Tool Auto-start overrides, any-chat authorization, Tool-result summary preferences, sandbox policies, chat-scoped availability, and Integration instance/selection routes remain separate migrations.
+
+
+### Per-Tool Auto-start preference through the Runtime Owner
+
+<badge color="info">IMPLEMENTED · USER VALIDATION PENDING</badge>
+
+- Added the allowlisted owner application operation `toolbox.tools.auto-start.set`, accepting exactly `plugin_id`, `component_id`, and an exact boolean `enabled`. Chat-scoped or extra fields are rejected.
+- The canonical `ToolboxApplicationContext` resolves the installed manifest and requires the target component to be declared as a Tool. It updates only that component's entry in the reserved `bettervramd_auto_start_tools` object; unrelated plugin configuration and other Tool preferences are preserved. A malformed existing preference value fails closed rather than being overwritten.
+- Added `PluginConfigStore.update_config()` for an atomic read/transform/write under the store's re-entrant lock. The Auto-start operation uses this mutation path to avoid lost updates between concurrent owner operations.
+- Added typed Runtime Owner client/facade methods and API adapter delegation. The new `POST /v1/plugins/tools/auto-start` route validates the exact payload and preserves the established API error mapping.
+- Toolbox Manage/Settings now writes this preference through the dedicated owner-backed endpoint instead of reading and replacing the complete plugin config object. Existing config reads remain for rendering and schema-declared Tool settings; their separate write path is not part of this slice.
+- The global Auto-start master switch, global Tool availability, chat-scoped Tool availability, and startup evaluation logic are unchanged.
+- Implementation commits:
+  - `483e8798c71e7db22e9a209c87c2b39e934c34aa` — owner context preference operation.
+  - `86892a56efabd7f7126981e8dd9b9aaf73c7152b`, `a994242ea7cff499a9b81e32fe0a30ca12d59363` — atomic config update and context integration.
+  - `c12958a5a4b033567da80ac1ba5bc638903dda80` — owner application dispatch.
+  - `f80e9bd5b91f49b02420d3f0f24bc4425c19fa20`, `1cc9c97d7c676d000063d773a66b7c22d183f58d` — typed client and facade.
+  - `9ab0e3a929b8916db1c99986e942cc1313b17e5a`, `52634841e49aeacbedc39ef00598b8facc17d3c2` — API adapter and route.
+  - `951b35f41dfa2859364493ca767bb91059e009b8` — WebUI preference write migration.
+  - `45a5fabb4c3a36db3df49712502711d9c57dfde4`, `d2bc359556d4fb1329c849e57e24f5e2db3609d9`, `cab94ccf849e8e09b4895821f890b83ecd24795d`, `07427cf85aace1d63294be960fe1959440acefc5`, `945a764e8e0eaef482085ea18f83eedd5e4f4e7b`, `f611064210660c6aaedd5aec5e982c3d37cb993f`, `327ecb218dd19f9ccc5f3c84d52928067d0a5935`, `93b885ffbc4d85ae11b30b4a8151cf6188f00ca6`, `5701bd96c7da7419934a4999a84d075be01db442`, `3b7278917f807d560ff2c93a64d351321e339e7e` — focused tests and route/UI coverage.
+- **Validation pending.** Run the bounded selection below. Do not run the full `tests/test_api_server.py` module:
+```bash
+.venv/bin/python -m pytest \\
+  tests/test_plugin_configuration.py \\
+  tests/test_toolbox_application_context.py \\
+  tests/test_toolbox_application.py \\
+  tests/test_toolbox_runtime_owner_client.py \\
+  tests/test_toolbox_runtime_owner_facade.py \\
+  tests/test_toolbox_runtime_owner.py \\
+  tests/test_runtime_owner.py \\
+  tests/test_api_server.py::test_tool_auto_start_api_updates_only_reserved_preference_through_owner \\
+  tests/test_api_server.py::test_tool_auto_start_api_rejects_non_tool_and_extra_fields \\
+  tests/test_api_server.py::test_api_tool_auto_start_preference_delegates_to_injected_runtime_owner
+node --test tests/test_toolbox_navigation.js
+```
