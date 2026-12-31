@@ -9093,15 +9093,16 @@ class BetterVRAMdAPI:
                     if not package_bytes or len(package_bytes) > 16 * 1024 * 1024:
                         raise ApiRequestError(413, "Plugin package exceeds the 16 MiB API upload limit.")
                     temporary_path = None
+                    streaming_install = hasattr(self, "_installation_operation_id")
+                    operation_id = getattr(
+                        self, "_installation_operation_id", uuid.uuid4().hex
+                    )
                     try:
                         with tempfile.NamedTemporaryFile(prefix="bettervramd-plugin-", suffix=".bvrplugin", delete=False) as handle:
                             temporary_path = Path(handle.name)
                             handle.write(package_bytes)
                             handle.flush()
                             os.fsync(handle.fileno())
-                        operation_id = getattr(
-                            self, "_installation_operation_id", uuid.uuid4().hex
-                        )
                         try:
                             result = owner.install_plugin_package(
                                 temporary_path, operation_id
@@ -9175,6 +9176,14 @@ class BetterVRAMdAPI:
                                 temporary_path.unlink()
                             except OSError:
                                 logger.warning("Unable to remove temporary plugin upload %s", temporary_path)
+                        if not streaming_install:
+                            try:
+                                owner.close_package_install_progress(operation_id)
+                            except Exception:
+                                logger.debug(
+                                    "Could not close non-streaming package-install progress.",
+                                    exc_info=True,
+                                )
                     return {"data": result}
                 if path == "/v1/config/persist/reset":
                     if set(payload) != {"settings"} or not isinstance(payload.get("settings"), list):
