@@ -124,6 +124,7 @@ from vramd.plugins.integration_process_runtime import (
 )
 from vramd.plugins.toolbox_application_runtime import ToolboxApplicationRuntime
 from vramd.plugins.toolbox_runtime_graph import create_toolbox_runtime_graph
+from vramd.plugins.toolbox_application_context import ToolboxApplicationContext
 from vramd.plugins.linux_integration_launcher import LinuxBubblewrapIntegrationLauncher
 from vramd.plugins.managed_service_runtime import ManagedServiceRuntime
 from vramd.plugins.integration_adapters import (
@@ -1176,14 +1177,33 @@ class BetterVRAMdAPI:
     ):
         self.manager = manager
         self.config = config or manager.config
-        self.plugin_registry = PluginRegistry()
-        self.plugin_root = default_plugin_root()
-        self.installation_manager_state_store = InstallationManagerStateStore()
-        self.plugin_config_store = PluginConfigStore(registry=self.plugin_registry)
-        self.plugin_sandbox_policy_store = SandboxPolicyStore()
-        self._integration_credential_store_state = IntegrationCredentialStoreState(self.plugin_registry)
+        self._toolbox_context = ToolboxApplicationContext(
+            self.config,
+            resolve_plugin_manifest=lambda plugin_id: (
+                self._resolve_installed_plugin_manifest(plugin_id)
+            ),
+            any_chat_authorized=lambda plugin_id, component_id: (
+                self.plugin_tool_availability.any_chat_authorized(
+                    plugin_id, component_id
+                )
+            ),
+            dependency_review=lambda plugin_id, component_id, tool, conversation_id: (
+                self._tool_dependency_review(
+                    plugin_id, component_id, tool, conversation_id
+                )
+            ),
+            runtime_ready=lambda plugin_id, component_id, manifest, tool: (
+                self._tool_runtime_ready(plugin_id, component_id, manifest, tool)
+            ),
+        )
+        self.plugin_registry = self._toolbox_context.registry
+        self.plugin_root = self._toolbox_context.plugin_root
+        self.installation_manager_state_store = self._toolbox_context.installation_state_store
+        self.plugin_config_store = self._toolbox_context.plugin_config_store
+        self.plugin_sandbox_policy_store = self._toolbox_context.sandbox_policy_store
+        self._integration_credential_store_state = self._toolbox_context.credential_store_state
         self.plugin_credential_store = None
-        self.integration_config_store = IntegrationConfigStore()
+        self.integration_config_store = self._toolbox_context.integration_config_store
         plugin_runtime_enabled = bool(getattr(self.config, "plugin_runtime_enabled", False))
         self._tool_operations_lock = threading.RLock()
         self._active_tool_operations: dict[str, dict[str, Any]] = {}
@@ -1252,39 +1272,11 @@ class BetterVRAMdAPI:
         self._component_plugins_started = self._toolbox_application_runtime.component_plugins_started
         self._component_plugin_start_failures = self._toolbox_application_runtime.component_plugin_start_failures
         self._component_service_consumers_started = self._toolbox_application_runtime.component_service_consumers_started
-        approval_root = Path(getattr(
-            self.config, "plugin_data_directory",
-            Path.home() / ".local/share/vramd/plugin-data",
-        )).expanduser()
-        self.plugin_action_approval_store = ActionApprovalStore(
-            approval_root / "action-approvals.sqlite3"
-        )
-        self.plugin_action_authorization = ActionAuthorizationService(
-            approval_store=self.plugin_action_approval_store,
-            manifest_resolver=self._resolve_installed_plugin_manifest,
-            any_chat_authorized=lambda plugin_id, component_id: (
-                self.plugin_tool_availability.any_chat_authorized(
-                    plugin_id, component_id
-                )
-            ),
-        )
-        self.plugin_tool_availability_store = ToolAvailabilityStore(
-            approval_root / "tool-availability.sqlite3"
-        )
-        self.plugin_tool_summary_preferences = ToolSummaryPreferenceStore(
-            approval_root / "tool-summary-preferences.sqlite3"
-        )
-        self.plugin_tool_availability = ToolAvailabilityService(
-            self.plugin_tool_availability_store,
-            self._resolve_installed_plugin_manifest,
-            dependency_review=self._tool_dependency_review,
-            runtime_ready=self._tool_runtime_ready,
-            installation_identity=lambda plugin_id: (
-                self.plugin_registry.get_entry(plugin_id).installed_at
-                if self.plugin_registry.get_entry(plugin_id) is not None
-                else "unregistered"
-            ),
-        )
+        self.plugin_action_approval_store = self._toolbox_context.action_approval_store
+        self.plugin_action_authorization = self._toolbox_context.action_authorization
+        self.plugin_tool_availability_store = self._toolbox_context.tool_availability_store
+        self.plugin_tool_summary_preferences = self._toolbox_context.tool_summary_preferences
+        self.plugin_tool_availability = self._toolbox_context.tool_availability
         # Executable continuation state is intentionally ephemeral and never
         # persisted alongside conversation or approval records.
         self._chat_continuations = ChatContinuationStore()
