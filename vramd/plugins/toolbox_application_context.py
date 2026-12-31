@@ -86,6 +86,53 @@ class ToolboxApplicationContext:
             plugin_id, component_id, tool, conversation_id
         )
 
+    def discover_installed_plugins(self, registry: Any = None, root: Path | None = None):
+        """Discover packages using this context's canonical registry and root."""
+        discovery = self.discover_plugins or discover_installed_plugins
+        return discovery(
+            self.registry if registry is None else registry,
+            self.plugin_root if root is None else root,
+        )
+
+    def get_auto_start_enabled(self) -> bool:
+        return bool(self.tool_availability_store.get_auto_start_enabled())
+
+    def get_plugin_config(self, plugin_id: str) -> Mapping[str, Any]:
+        return self.plugin_config_store.get_config(plugin_id)
+
+    def review_tool_availability(
+        self, plugin_id: str, component_id: str
+    ) -> Mapping[str, Any]:
+        return self.tool_availability.review(plugin_id, component_id)
+
+    def start_service_dependencies(self, plugin_id: str, component_id: str):
+        graph = getattr(self, "runtime_graph", None)
+        runtime = getattr(graph, "managed_component_runtime", None)
+        if runtime is None:
+            raise RuntimeError("Managed Component Runtime is unavailable.")
+        return runtime.start_service_dependencies(plugin_id, component_id)
+
+    def stop_service_dependencies(self, plugin_id: str, component_id: str) -> None:
+        graph = getattr(self, "runtime_graph", None)
+        runtime = getattr(graph, "managed_component_runtime", None)
+        if runtime is None:
+            raise RuntimeError("Managed Component Runtime is unavailable.")
+        runtime.stop_service_dependencies(plugin_id, component_id)
+
+    def stop_integration_connection(self, plugin_id: str, component_id: str) -> None:
+        graph = getattr(self, "runtime_graph", None)
+        connections = getattr(graph, "integration_connections", None)
+        if connections is None:
+            raise RuntimeError("Integration connection runtime is unavailable.")
+        connections.stop(plugin_id, component_id)
+
+    def stop_package_components(self, plugin_id: str) -> dict[str, Any]:
+        graph = getattr(self, "runtime_graph", None)
+        runtime = getattr(graph, "toolbox_application_runtime", None)
+        if runtime is None:
+            raise RuntimeError("Toolbox application runtime is unavailable.")
+        return runtime.stop_plugin_components(plugin_id)
+
     def resolve_installed_plugin_manifest(self, plugin_id: str) -> dict[str, Any]:
         """Resolve a manifest only from a validated registered installation."""
         try:
