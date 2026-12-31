@@ -59,3 +59,69 @@ def test_native_worker_owner_invocation_bridges_durable_event_snapshots_to_host_
         "tool_call_id": "call-1",
         "status": "running",
     }]
+
+
+
+def test_api_toolbox_lifecycle_adapters_delegate_only_to_persistent_owner():
+    calls = []
+
+    class Owner:
+        def runtime_snapshot(self):
+            calls.append(("snapshot",))
+            return {"plugins": [{"plugin_id": "sample.plugin"}]}
+
+        def start_plugin_components(self, plugin_id, **kwargs):
+            calls.append(("start", plugin_id, kwargs))
+            return {"started": True}
+
+        def stop_plugin_components(self, plugin_id):
+            calls.append(("stop", plugin_id))
+            return {"stopped": True}
+
+        def force_shutdown_plugin_components(self, plugin_id):
+            calls.append(("force-shutdown", plugin_id))
+            return {"forced": True}
+
+        def start_auto_start_tools(self):
+            calls.append(("auto-start",))
+            return {"started": True}
+
+    api = object.__new__(BetterVRAMdAPI)
+    api._toolbox_runtime_owner = Owner()
+
+    assert api.plugin_runtime_snapshot() == {
+        "plugins": [{"plugin_id": "sample.plugin"}]
+    }
+    assert api.start_plugin_components(
+        "sample.plugin",
+        tool_component_ids=["search"],
+        conversation_id="chat-1",
+        integration_selections=[{
+            "tool_plugin_id": "sample.plugin",
+            "tool_component_id": "search",
+            "integration_plugin_id": "provider.plugin",
+            "integration_component_id": "provider",
+            "instance_id": "instance-1",
+        }],
+    ) == {"started": True}
+    assert api.stop_plugin_components("sample.plugin") == {"stopped": True}
+    assert api.force_shutdown_plugin_components("sample.plugin") == {"forced": True}
+    assert api.start_auto_start_tools() is None
+
+    assert calls == [
+        ("snapshot",),
+        ("start", "sample.plugin", {
+            "tool_component_ids": ["search"],
+            "conversation_id": "chat-1",
+            "integration_selections": [{
+                "tool_plugin_id": "sample.plugin",
+                "tool_component_id": "search",
+                "integration_plugin_id": "provider.plugin",
+                "integration_component_id": "provider",
+                "instance_id": "instance-1",
+            }],
+        }),
+        ("stop", "sample.plugin"),
+        ("force-shutdown", "sample.plugin"),
+        ("auto-start",),
+    ]
