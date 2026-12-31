@@ -1625,3 +1625,6 @@ Added `tests/test_toolbox_tool_activity.py` for callback delivery, stream fallba
 Commits: service `51458cc943da7b3e06ff45bdbb1d34429da6ab29`; context/API integration `519c2617806e14a7448c31ff46878cc4639d53ec` and `42c69a5d3e1cd33b6227ae00c453c6d8fa7b1ce7`; tests `e37080a13a2e4577343f2fc40c41797df1d5b519`.
 
 Validation pending. Next, inspect the Worker turn registry and request/continuation correlation separately: activity callbacks are now application-owned, but live Worker turn completion and approval continuation routing remain API-owned and must not be moved as arbitrary callbacks across owner IPC.
+
+
+Tool activity service validation: user ran `.venv/bin/python -m pytest tests/test_toolbox_tool_activity.py tests/test_toolbox_tool_operation_state.py tests/test_toolbox_tool_dispatch.py tests/test_toolbox_tool_invocation.py tests/test_api_server.py -k "tool_activity or declared_tool_action or plugin_action_dispatch or confirmed_tool_cancellation or force_quit_terminal_event"` on Python 3.14.4 / pytest 9.2.0. Result: **10 passed, 293 deselected in 10.17s**. This validates application-owned callback correlation and publication through the targeted API dispatch/cancellation/Force Quit paths.
