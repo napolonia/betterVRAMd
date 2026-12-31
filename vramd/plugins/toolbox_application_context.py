@@ -19,7 +19,12 @@ from .integration_config import IntegrationConfigError, IntegrationConfigStore
 from .integration_process_runtime import IntegrationCredentialStoreState
 from .installation_manager_state import InstallationManagerStateStore
 from .registry import PluginRegistry, PluginRegistryError
-from .sandbox_policy_store import SandboxPolicyStore
+from .sandbox_policy_store import (
+    SandboxPolicyStore,
+    SandboxPolicyStoreError,
+    parse_sandbox_policy_overrides,
+    sandbox_policy_overrides_json,
+)
 from .tool_availability import ToolAvailabilityService, ToolAvailabilityStore
 from .tool_summary_preferences import ToolSummaryPreferenceStore
 from .installation import default_plugin_root
@@ -526,6 +531,44 @@ class ToolboxApplicationContext:
                 else "unregistered"
             ),
         )
+
+
+    def sandbox_policy_snapshot(self) -> dict[str, Any]:
+        snapshot = self.sandbox_policy_store.snapshot()
+        return {
+            "global_defaults": sandbox_policy_overrides_json(snapshot["global_defaults"]),
+            "plugin_overrides": {
+                plugin_id: sandbox_policy_overrides_json(overrides)
+                for plugin_id, overrides in snapshot["plugins"].items()
+            },
+        }
+
+    def set_global_sandbox_policy_defaults(self, value: Any) -> dict[str, Any]:
+        overrides = parse_sandbox_policy_overrides(value)
+        stored = self.sandbox_policy_store.set_global_defaults(overrides)
+        return {"global_defaults": sandbox_policy_overrides_json(stored)}
+
+    def _require_registered_sandbox_policy_plugin(self, plugin_id: str) -> str:
+        plugin_id = self.sandbox_policy_store._plugin_id(plugin_id)
+        if self.registry.get_entry(plugin_id) is None:
+            raise SandboxPolicyStoreError("not_registered", "Plugin is not registered.")
+        return plugin_id
+
+    def set_plugin_sandbox_policy_overrides(
+        self, plugin_id: str, value: Any
+    ) -> dict[str, Any]:
+        plugin_id = self._require_registered_sandbox_policy_plugin(plugin_id)
+        overrides = parse_sandbox_policy_overrides(value)
+        stored = self.sandbox_policy_store.set_plugin_overrides(plugin_id, overrides)
+        return {
+            "plugin_id": plugin_id,
+            "overrides": sandbox_policy_overrides_json(stored),
+        }
+
+    def clear_plugin_sandbox_policy_overrides(self, plugin_id: str) -> dict[str, Any]:
+        plugin_id = self._require_registered_sandbox_policy_plugin(plugin_id)
+        cleared = self.sandbox_policy_store.clear_plugin_overrides(plugin_id)
+        return {"plugin_id": plugin_id, "cleared": cleared}
 
 
 __all__ = ["ToolboxApplicationContext"]
