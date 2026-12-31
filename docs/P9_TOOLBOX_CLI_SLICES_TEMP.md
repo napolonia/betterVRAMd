@@ -2164,3 +2164,30 @@ This checks owner dispatch, bounded progress lifecycle, concurrent authenticated
   - `9244929466eef6a312da6be261df1b32a8c04dc9` — test bounded authentication and long Runtime Owner RPC timeout.
 - **User validation passed:** the bounded owner/install/API/package suite, including `tests/test_runtime_owner_transport.py`, completed with **157 passed in 29.35s** on Python 3.14.4 / pytest 9.2.0. This validates the timeout regression, authenticated concurrent install-progress IPC, owner/client/facade/application paths, selected API install/SSE/upload-validation routes, and shared package-management/install execution tests.
 - This checkpoint validates the API-to-owner package-install migration and its long-running RPC transport. It does **not** validate standalone CLI install/update/uninstall, Windows named-pipe transport, or full Runtime Owner lifecycle completion.
+
+### Global Toolbox Auto-start setting through the Runtime Owner
+
+- Began removing the remaining API-local Toolbox settings access with the global Auto-start master switch. Added allowlisted owner operations `toolbox.settings.get` and `toolbox.settings.set`; the canonical `plugin_tool_availability_store` is read and mutated only inside the owner application.
+- Added typed client and host-neutral facade methods for reading Toolbox settings and persisting the Auto-start master switch.
+- The API GET/POST `/v1/plugins/settings` handlers now use those owner-facing methods. Production attaches to the persistent Runtime Owner; the explicit in-process API test seam dispatches through the same `ToolboxApplication` operations.
+- The set operation validates an exact boolean at the owner boundary and rejects unknown payload fields. Existing HTTP request validation and response shape are preserved.
+- Implementation commits:
+  - `bfe696cc445e6c303cf368e28412a51e6d738161` — owner application operations.
+  - `09edfcd074622b789dff8cdb30ce91b5fd3b35ba` — typed owner client.
+  - `150e47d1701f8dd78afdb272ccf0a07487b79737` — owner facade.
+  - `943443b76480752f132d3ee3b0db91d50e4ee7ff` — API delegation.
+  - `487a0f00db4bea2f1ba447525ed550bf015a46b9`, `d06fa3b4e58d8c83afdc9612536c1b780380d2af`, `649ba71bb9e108023f0589ccd3e23b1369668b1e`, `d2014df2d745a8b7845054af3d00bd6b61878fce` — application, client, facade and API adapter tests.
+- **Validation pending.** Run this bounded selection (do not run the full `test_api_server.py` module):
+
+```bash
+.venv/bin/python -m pytest \
+  tests/test_toolbox_application.py \
+  tests/test_toolbox_runtime_owner_client.py \
+  tests/test_toolbox_runtime_owner_facade.py \
+  tests/test_toolbox_runtime_owner.py \
+  tests/test_runtime_owner.py \
+  tests/test_api_server.py::test_toolbox_auto_start_settings_api_reads_and_persists_master_switch \
+  tests/test_api_server.py::test_api_toolbox_settings_delegate_to_injected_runtime_owner
+```
+
+- This slice moves only the global Auto-start master setting. Per-Tool availability, Auto-start overrides, any-chat authorization, Tool-result summary preferences, sandbox policies, and Integration instance/selection routes remain to be migrated. The API's transitional local graph is not yet removable.
