@@ -1117,3 +1117,10 @@ The runtime graph construction boundary is now user-validated (348 combined runt
     tests/test_integration_process_state.py \
     tests/test_api_server.py
   ```
+
+
+#### Trusted Tool operation control validation
+
+- User ran the complete focused operation-control/runtime-graph/application-runtime/context/Integration/Managed Service/API suite after the extraction. Result: **340 passed in 246.09s (4:06)** (Linux, Python 3.14.4, pytest 9.2.0).
+- This validates the extracted durable Tool-event reader and trusted Force Quit capability together with the existing Force Shutdown coordinator and API compatibility paths.
+- The API no longer supplies Force Quit or durable Tool-event reader callbacks to the runtime graph. The remaining Runtime Owner blockers are the other API-bound application-context callbacks and any host capabilities still required by Force Shutdown/Tool invocation. Audit these explicitly before implementing owner startup; do not construct a second API facade in the owner.
