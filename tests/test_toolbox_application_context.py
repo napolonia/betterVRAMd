@@ -536,6 +536,72 @@ def test_application_context_sets_tool_auto_start_without_replacing_other_config
     }
 
 
+def test_application_context_sets_tool_summary_preference_and_restores_manifest_default(monkeypatch):
+    context = context_module.ToolboxApplicationContext.__new__(
+        context_module.ToolboxApplicationContext
+    )
+    manifest = {
+        "components": [{
+            "id": "sample_tool",
+            "type": "tool",
+            "summary_enabled": True,
+        }]
+    }
+    monkeypatch.setattr(
+        context, "resolve_installed_plugin_manifest", lambda _plugin_id: manifest
+    )
+
+    class SummaryStore:
+        def __init__(self):
+            self.override = None
+
+        def set_override(self, plugin_id, component_id, enabled):
+            assert (plugin_id, component_id) == ("sample.plugin", "sample_tool")
+            self.override = enabled
+            return enabled
+
+    store = SummaryStore()
+    context.tool_summary_preferences = store
+
+    assert context.set_tool_summary_preference(
+        "sample.plugin", "sample_tool", False
+    ) == {
+        "plugin_id": "sample.plugin",
+        "component_id": "sample_tool",
+        "summary_enabled_default": True,
+        "summary_enabled_override": False,
+        "summary_enabled": False,
+    }
+    assert context.set_tool_summary_preference(
+        "sample.plugin", "sample_tool", None
+    ) == {
+        "plugin_id": "sample.plugin",
+        "component_id": "sample_tool",
+        "summary_enabled_default": True,
+        "summary_enabled_override": None,
+        "summary_enabled": True,
+    }
+    assert store.override is None
+
+
+def test_application_context_rejects_non_tool_summary_preference(monkeypatch):
+    context = context_module.ToolboxApplicationContext.__new__(
+        context_module.ToolboxApplicationContext
+    )
+    monkeypatch.setattr(
+        context,
+        "resolve_installed_plugin_manifest",
+        lambda _plugin_id: {"components": [{"id": "sample_service", "type": "service"}]},
+    )
+    context.tool_summary_preferences = object()
+
+    with pytest.raises(context_module.ActionAuthorizationError) as error:
+        context.set_tool_summary_preference(
+            "sample.plugin", "sample_service", True
+        )
+    assert error.value.code == "unknown_plugin_component"
+
+
 def test_application_context_rejects_non_tool_auto_start_preference(monkeypatch):
     context = context_module.ToolboxApplicationContext.__new__(
         context_module.ToolboxApplicationContext
