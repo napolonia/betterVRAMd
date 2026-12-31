@@ -12,7 +12,8 @@ from collections.abc import Callable, Mapping
 from typing import Any
 
 from .components import ComponentRef
-from .integrations import IntegrationInstanceRef
+from .integrations import IntegrationInstanceRef, IntegrationInUseError
+from .integration_config import IntegrationConfigError
 
 logger = logging.getLogger(__name__)
 
@@ -35,6 +36,10 @@ class ToolboxApplicationRuntime:
         resolve_tool_integration_instance: Callable[..., Any],
         resolve_plugin_manifest: Callable[[str], Mapping[str, Any]],
         discover_plugins: Callable[[Any, Any], Any],
+        build_component_catalog: Callable[[], Any] | None = None,
+        get_auto_start_enabled: Callable[[], bool] | None = None,
+        get_plugin_config: Callable[[str], Mapping[str, Any]] | None = None,
+        review_tool_availability: Callable[[str, str], Mapping[str, Any]] | None = None,
     ) -> None:
         self.registry = registry
         self.plugin_root = plugin_root
@@ -48,9 +53,374 @@ class ToolboxApplicationRuntime:
         self.resolve_tool_integration_instance = resolve_tool_integration_instance
         self.resolve_plugin_manifest = resolve_plugin_manifest
         self.discover_plugins = discover_plugins
+        self.build_component_catalog = build_component_catalog or (
+            lambda: (_ for _ in ()).throw(RuntimeError("Component catalog is unavailable."))
+        )
+        self.get_auto_start_enabled = get_auto_start_enabled or (lambda: False)
+        self.get_plugin_config = get_plugin_config or (lambda _plugin_id: {})
+        self.review_tool_availability = review_tool_availability or (
+            lambda _plugin_id, _component_id: {}
+        )
         self.component_plugins_started: set[str] = set()
         self.component_plugin_start_failures: dict[str, str] = {}
         self.component_service_consumers_started: set[tuple[str, str]] = set()
+
+    def tool_dependency_review(
+        self,
+        plugin_id: str,
+        component_id: str,
+        tool: Mapping[str, Any],
+        conversation_id: str | None,
+    ) -> dict[str, Any]:
+        """Resolve dependency graph and required Integration selection for one scope."""
+        raw_dependencies = tool.get("dependencies", [])
+        if not raw_dependencies:
+            return {
+                "ready": True,
+                "selection_ready": True,
+                "selection_required": False,
+                "details": [],
+            }
+        try:
+            catalog = self.build_component_catalog()
+        except Exception:
+            logger.warning(
+                "Could not resolve live component dependencies for Tool %s/%s",
+                plugin_id,
+                component_id,
+                exc_info=True,
+            )
+            return {
+                "ready": False,
+                "selection_ready": False,
+                "selection_required": False,
+                "selection_status": "not_required",
+                "details": [{
+                    "status": "unavailable",
+                    "error": "component_catalog_unavailable",
+                    "blockers": [],
+                }],
+            }
+
+        tool_ref = ComponentRef(plugin_id, component_id)
+        tool_resolution = catalog.get(tool_ref)
+        if tool_resolution is None:
+            return {
+                "ready": False,
+                "selection_ready": False,
+                "selection_required": False,
+                "selection_status": "not_required",
+                "details": [{
+                    "plugin_id": plugin_id,
+                    "component_id": component_id,
+                    "status": "missing",
+                    "error": "tool_component_missing",
+                    "blockers": [],
+                }],
+            }
+
+        def describe_component(
+            ref: ComponentRef,
+            parent_tool: ComponentRef,
+            ancestors: frozenset[ComponentRef],
+            depth: int = 0,
+        ) -> dict[str, Any]:
+            resolution = catalog.get(ref)
+            if resolution is None:
+                return {
+                    "plugin_id": ref.plugin_id,
+                    "component_id": ref.component_id,
+                    "name": ref.component_id,
+                    "type": "unknown",
+                    "status": "missing",
+                    "error": "dependency_missing",
+                    "blockers": [],
+                }
+            record = resolution.component
+            item: dict[str, Any] = {
+                "plugin_id": ref.plugin_id,
+                "component_id": ref.component_id,
+                "name": record.component_name,
+                "type": record.component_type,
+                "status": resolution.status,
+                "error": resolution.error,
+                "blockers": [],
+            }
+            if ref in ancestors or depth >= 16:
+                item["status"] = "blocked"
+                item["error"] = "dependency_cycle" if ref in ancestors else "dependency_depth_exceeded"
+                return item
+
+            if record.component_type == "integration":
+                try:
+                    selection = self.integration_config_store.resolve_selection(
+                        catalog,
+                        tool=parent_tool,
+                        integration=ref,
+                        chat_id=conversation_id,
+                    )
+                    item["selection"] = {
+                        "status": selection.status,
+                        "source": selection.source,
+                        "instance_id": (
+                            selection.selected.instance_id
+                            if selection.selected is not None else None
+                        ),
+                        "error": selection.error,
+                    }
+                except (IntegrationConfigError, IntegrationInUseError) as exc:
+                    item["selection"] = {
+                        "status": "unavailable",
+                        "source": None,
+                        "instance_id": None,
+                        "error": str(exc),
+                    }
+
+            next_parent_tool = ref if record.component_type == "tool" else parent_tool
+            next_ancestors = ancestors | {ref}
+            item["blockers"] = [
+                describe_component(dependency, next_parent_tool, next_ancestors, depth + 1)
+                for dependency in record.dependencies
+            ]
+            return item
+
+        details = [
+            describe_component(dependency, tool_ref, frozenset({tool_ref}))
+            for dependency in tool_resolution.component.dependencies
+        ]
+
+        def component_ready(item: Mapping[str, Any]) -> bool:
+            return item.get("status") == "ready" and all(
+                component_ready(blocker)
+                for blocker in item.get("blockers", [])
+                if isinstance(blocker, Mapping)
+            )
+
+        def component_activation_ready(item: Mapping[str, Any]) -> bool:
+            if item.get("status") == "ready":
+                return True
+            if item.get("type") == "service" and item.get("error") == "service_not_running":
+                return True
+            blockers = [
+                blocker for blocker in item.get("blockers", [])
+                if isinstance(blocker, Mapping)
+            ]
+            return (
+                item.get("status") == "blocked"
+                and item.get("error") is None
+                and bool(blockers)
+                and all(component_activation_ready(blocker) for blocker in blockers)
+            )
+
+        activation_ready = (
+            tool_resolution.status == "ready"
+            or (
+                tool_resolution.status == "blocked"
+                and tool_resolution.error is None
+                and bool(details)
+                and all(component_activation_ready(item) for item in details)
+            )
+        )
+
+        def selection_ready(item: Mapping[str, Any]) -> bool:
+            selection = item.get("selection")
+            return (
+                (
+                    not isinstance(selection, Mapping)
+                    or selection.get("status") == "selected"
+                )
+                and all(
+                    selection_ready(blocker)
+                    for blocker in item.get("blockers", [])
+                    if isinstance(blocker, Mapping)
+                )
+            )
+
+        def selection_required(item: Mapping[str, Any]) -> bool:
+            return (
+                isinstance(item.get("selection"), Mapping)
+                or any(
+                    selection_required(blocker)
+                    for blocker in item.get("blockers", [])
+                    if isinstance(blocker, Mapping)
+                )
+            )
+
+        def collect_selection_statuses(item: Mapping[str, Any]) -> list[str]:
+            selection = item.get("selection")
+            statuses = (
+                [selection.get("status", "unavailable")]
+                if isinstance(selection, Mapping) else []
+            )
+            for blocker in item.get("blockers", []):
+                if isinstance(blocker, Mapping):
+                    statuses.extend(collect_selection_statuses(blocker))
+            return statuses
+
+        all_selection_statuses = [
+            status
+            for item in details
+            for status in collect_selection_statuses(item)
+        ]
+        if not all_selection_statuses:
+            selection_status = "not_required"
+        elif "blocked" in all_selection_statuses:
+            selection_status = "blocked"
+        elif any(status in {"unavailable", "invalid_selection"} for status in all_selection_statuses):
+            selection_status = "unavailable"
+        elif "selection_required" in all_selection_statuses:
+            selection_status = "selection_required"
+        else:
+            selection_status = "selected"
+
+        return {
+            "ready": tool_resolution.status == "ready" and all(
+                component_ready(item) for item in details
+            ),
+            "activation_ready": activation_ready,
+            "selection_ready": all(selection_ready(item) for item in details),
+            "selection_required": any(selection_required(item) for item in details),
+            "selection_status": selection_status,
+            "details": details,
+        }
+
+    def start_auto_start_tools(self) -> None:
+        """Activate each installed package with an Auto-start Tool preference.
+
+        Each opted-in Tool starts its required Service dependencies and globally
+        selected managed Integration instance. A failed dependency chain is
+        reported and isolated so other opted-in Tools and packages can still start.
+        """
+        logger.info("Checking Toolbox automatic startup preferences")
+        try:
+            auto_start_enabled = self.get_auto_start_enabled()
+        except Exception:
+            logger.exception("Could not read the global Toolbox Auto-start setting; skipping automatic startup")
+            return
+        if not auto_start_enabled:
+            logger.info("Toolbox automatic startup is disabled by its master switch")
+            return
+        logger.info("Toolbox automatic startup master switch is enabled")
+
+        try:
+            discovery = self.discover_plugins(self.registry, self.plugin_root)
+        except Exception:
+            logger.exception("Could not discover installed plugins for automatic startup")
+            return
+        logger.info(
+            "Tool Auto-start discovered %d plugin installation(s) from %s",
+            len(discovery.plugins), self.plugin_root,
+        )
+
+        eligible_count = 0
+        started_tool_count = 0
+        for plugin in discovery.plugins:
+            if plugin.status != "installed" or not isinstance(plugin.manifest, dict):
+                logger.info(
+                    "Skipping plugin installation %s during Auto-start (discovery status: %s)",
+                    getattr(getattr(plugin, "entry", None), "plugin_id", "<unknown>"),
+                    getattr(plugin, "status", "<unknown>"),
+                )
+                continue
+            plugin_id = plugin.entry.plugin_id
+            components = plugin.manifest.get("components")
+            if not isinstance(components, list):
+                logger.info("Skipping plugin %s during Auto-start: manifest has no components list", plugin_id)
+                continue
+            tool_ids = {
+                component.get("id")
+                for component in components
+                if isinstance(component, dict)
+                and component.get("type") == "tool"
+                and isinstance(component.get("id"), str)
+            }
+            if not tool_ids:
+                logger.info("Skipping plugin %s during Auto-start: no Tool components declared", plugin_id)
+                continue
+            eligible_count += 1
+
+            try:
+                config = self.get_plugin_config(plugin_id)
+            except Exception:
+                logger.exception(
+                    "Could not read Auto-start preferences for plugin %s; skipping it",
+                    plugin_id,
+                )
+                continue
+            preferences = config.get("bettervramd_auto_start_tools") if isinstance(config, dict) else None
+            enabled_tool_ids: list[str] = []
+            for component_id in sorted(tool_ids):
+                auto_start_preference = (
+                    isinstance(preferences, dict)
+                    and preferences.get(component_id) is True
+                )
+                try:
+                    # Tool availability is installation-scoped. The service
+                    # resolves the current installation identity; reading the
+                    # store directly with its default identity silently treats
+                    # every non-default installation as globally disabled.
+                    availability = self.review_tool_availability(
+                        plugin_id, component_id
+                    )
+                    globally_enabled = (
+                        isinstance(availability, Mapping)
+                        and availability.get("global_enabled") is True
+                    )
+                except Exception:
+                    logger.exception(
+                        "Could not resolve global Tool availability for Auto-start: %s/%s",
+                        plugin_id, component_id,
+                    )
+                    continue
+                logger.info(
+                    "Tool Auto-start preference for %s/%s: auto_start=%s global_enabled=%s",
+                    plugin_id, component_id, auto_start_preference, globally_enabled,
+                )
+                if auto_start_preference and globally_enabled:
+                    enabled_tool_ids.append(component_id)
+            if not enabled_tool_ids:
+                logger.info(
+                    "Plugin %s has no globally enabled Tool components marked for Auto-start (declared: %s)",
+                    plugin_id, sorted(tool_ids),
+                )
+                continue
+            logger.info(
+                "Plugin %s has Auto-start enabled for Tool component(s): %s",
+                plugin_id, enabled_tool_ids,
+            )
+
+            failures: list[str] = []
+            for component_id in enabled_tool_ids:
+                try:
+                    self.start_plugin_components(
+                        plugin_id, tool_component_ids=[component_id]
+                    )
+                except Exception as exc:
+                    detail = str(exc).strip() or type(exc).__name__
+                    failures.append(f"{component_id}: {detail}")
+                    logger.exception(
+                        "Auto-start failed for Tool %s/%s; continuing with other Tools",
+                        plugin_id, component_id,
+                    )
+                else:
+                    started_tool_count += 1
+                    logger.info(
+                        "Auto-started Tool %s/%s with its selected Integration chain",
+                        plugin_id, component_id,
+                    )
+            failure_store = getattr(self, "component_plugin_start_failures", None)
+            if not isinstance(failure_store, dict):
+                failure_store = {}
+                self.component_plugin_start_failures = failure_store
+            if failures:
+                failure_store[plugin_id] = "Auto-start failures: " + "; ".join(failures)
+            else:
+                failure_store.pop(plugin_id, None)
+
+        logger.info(
+            "Toolbox automatic startup check complete: %d plugin(s) with Tools, %d Tool component(s) activated",
+            eligible_count, started_tool_count,
+        )
 
     def plugin_component_integrations(
         self, plugin_id: str, manifest: Mapping[str, Any]
