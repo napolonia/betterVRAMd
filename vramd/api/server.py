@@ -2557,7 +2557,10 @@ class BetterVRAMdAPI:
             return owner
 
     def _get_toolbox_lifecycle_owner(self):
-        """Use the persistent owner in production, with a narrow partial-fixture fallback."""
+        """Use the persistent owner in production, with a narrow test/fixture seam."""
+        lifecycle_owner = getattr(self, "_toolbox_lifecycle_owner", None)
+        if lifecycle_owner is not None:
+            return lifecycle_owner
         if getattr(self, "_toolbox_runtime_owner", None) is not None:
             return self._toolbox_runtime_owner
         state_store = getattr(self, "installation_manager_state_store", None)
