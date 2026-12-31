@@ -169,18 +169,20 @@ class ToolboxApplicationContext:
                 code="unknown_plugin_component",
             )
 
-        config = self.plugin_config_store.get_config(plugin_id)
-        key = "bettervramd_auto_start_tools"
-        preferences = config.get(key, {})
-        if not isinstance(preferences, dict):
-            raise PluginConfigError(
-                "invalid_config",
-                "Stored Tool Auto-start preferences must be an object.",
-            )
-        updated_preferences = dict(preferences)
-        updated_preferences[component_id] = enabled
-        config[key] = updated_preferences
-        self.plugin_config_store.set_config(plugin_id, config)
+        def update(config: dict[str, Any]) -> dict[str, Any]:
+            key = "bettervramd_auto_start_tools"
+            preferences = config.get(key, {})
+            if not isinstance(preferences, dict):
+                raise PluginConfigError(
+                    "invalid_config",
+                    "Stored Tool Auto-start preferences must be an object.",
+                )
+            updated_preferences = dict(preferences)
+            updated_preferences[component_id] = enabled
+            config[key] = updated_preferences
+            return config
+
+        self.plugin_config_store.update_config(plugin_id, update)
         return {
             "plugin_id": plugin_id,
             "component_id": component_id,
