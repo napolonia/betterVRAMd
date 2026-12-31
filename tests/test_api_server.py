@@ -254,7 +254,7 @@ def api_server(tmp_path):
     api = BetterVRAMdAPI(manager, manager.config, port=0, queue_worker=False)
     # This fixture exercises API adapters against the in-process application
     # runtime. Persistent-owner attachment is covered by dedicated IPC tests.
-    api._toolbox_runtime_owner = api._get_toolbox_application_runtime()
+    api._toolbox_lifecycle_owner = api._get_toolbox_application_runtime()
     # Keep API tests isolated from the developer's real Toolbox preferences.
     api.plugin_tool_availability_store = ToolAvailabilityStore(tmp_path / "tool-availability.sqlite3")
     api.plugin_tool_summary_preferences = ToolSummaryPreferenceStore(
