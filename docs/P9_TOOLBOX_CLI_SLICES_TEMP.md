@@ -2340,3 +2340,43 @@ node --test tests/test_toolbox_navigation.js
 node --test tests/test_toolbox_navigation.js
 ```
 
+
+
+### Sandbox-policy ownership through the Runtime Owner
+
+<badge color="info">IMPLEMENTED · USER VALIDATION PENDING</badge>
+
+- Moved all four sandbox-policy store operations behind the authenticated Runtime Owner:
+  - `toolbox.sandbox-policy.get`
+  - `toolbox.sandbox-policy.global.set`
+  - `toolbox.sandbox-policy.plugin.set`
+  - `toolbox.sandbox-policy.plugin.clear`
+- `ToolboxApplicationContext` now owns the operation methods and canonical `SandboxPolicyStore` access. Package-scoped set/clear operations require a registered package and validate its identifier before changing policy.
+- Added a shared JSON-safe sparse policy parser/serializer in `sandbox_policy_store.py`. The API retains its existing HTTP parser and response shape; owner RPC receives only JSON-compatible values and reconstructs the policy dataclasses owner-side.
+- Added typed Runtime Owner client and facade methods. The API GET/PUT/DELETE routes now use API adapters that delegate to the persistent owner; the in-process API test seam dispatches through the same owner application operations.
+- Preserved the existing policy inheritance and resolution model, supported fields, filesystem baseline/capability metadata, atomic store writes, fail-closed store checks, endpoint paths and payloads, and HTTP error mapping. The API no longer reads or mutates `plugin_sandbox_policy_store` directly in the sandbox-policy routes.
+- Implementation commits:
+  - `4376aef5fbf8fdada810daf4555b22b0773cb11e` — shared JSON policy parser/serializer.
+  - `16e1707344801ad53430af122027ad2a3e243245`, `edfe1c23c99bd91089da16ae68f8cc1ec71157e0` — canonical context operations and registered-package response preservation.
+  - `f8aa494443d7fb0d7797e916bd913975d315c495` — allowlisted owner application operations.
+  - `c826deb3e5230afc9d74a388032667ae16e9c7f4` — typed owner client.
+  - `620be4cadc0116a5cdb039578513046df417a541` — owner facade.
+  - `e385d606f40f3ff1b99aec52a20c5bba967ca5e2`, `8823faf4ae5ae999102be75d5553fb9bc3931ab1` — API adapters and route delegation.
+  - `5b2e7eb1bf0f03190b9e74f4970b7733167d8819`, `86834c7ccedae0ae5acd4db35bd7b00dd8573db0`, `8af2a55a09fd757e6a957a55625ecc368bdf7a78`, `aef1cd3e6cc5b150ba1138bfb3e2654a5e845629`, `89984f703af025d67b307018282b04f8b93a961b`, `20918fbe6f23ac0c2e991939fe39bdcbfdf73825`, `03da7a7b7b24bd1f9e5464a5c91dfde89f17b110` — application, context, client, facade, API, and WebUI source regression coverage.
+- Focused user validation is pending. Do not run the full `tests/test_api_server.py` module.
+- Bounded validation commands:
+```bash
+.venv/bin/python -m pytest \
+  tests/test_sandbox_policy_store.py \
+  tests/test_toolbox_application_context.py \
+  tests/test_toolbox_application.py \
+  tests/test_toolbox_runtime_owner_client.py \
+  tests/test_toolbox_runtime_owner_facade.py \
+  tests/test_toolbox_runtime_owner.py \
+  tests/test_runtime_owner.py \
+  tests/test_api_server.py::test_plugin_sandbox_policy_api_persists_global_defaults_and_plugin_overrides \
+  tests/test_api_server.py::test_plugin_sandbox_policy_api_rejects_unregistered_and_unsupported_settings \
+  tests/test_api_server.py::test_api_sandbox_policy_adapters_delegate_to_injected_runtime_owner
+
+node --test tests/test_toolbox_navigation.js
+```
