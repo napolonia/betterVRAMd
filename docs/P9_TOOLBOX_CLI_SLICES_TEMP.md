@@ -725,3 +725,22 @@ The source audit confirms the owner boundary must include all of the following, 
     tests/test_api_server.py
   ```
 - This extraction does not start a Runtime Owner process, does not wire CLI clients, and does not make standalone CLI update/uninstall ready.
+
+
+### Toolbox Application Runtime extraction validation
+
+User ran the focused application/runtime/API regression suite locally:
+
+```bash
+.venv/bin/python -m pytest \
+  tests/test_toolbox_application_runtime.py \
+  tests/test_integration_process_runtime.py \
+  tests/test_managed_component_runtime.py \
+  tests/test_managed_service_host_factory.py \
+  tests/test_integration_process_state.py \
+  tests/test_api_server.py
+```
+
+**Result: 317 passed in 242.38s (4:02)** on Linux, Python 3.14.4, pytest 9.2.0. This validates the new component lifecycle coordinator together with the Integration process runtime, Managed Component Runtime, Service host factory, shared Integration process state, and the complete API server test module for this checkpoint.
+
+This is a focused extraction checkpoint, not full Runtime Owner validation. Force Shutdown's chat-operation coordination remains API-owned; Runtime Owner process startup and standalone CLI update/uninstall remain outstanding.
