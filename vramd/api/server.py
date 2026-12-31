@@ -1967,11 +1967,11 @@ class BetterVRAMdAPI:
             runtime = ToolboxApplicationRuntime(
                 registry=self.plugin_registry,
                 plugin_root=self.plugin_root,
-                plugin_runtime=self.plugin_runtime_service,
+                plugin_runtime=getattr(self, "plugin_runtime_service", None),
                 integration_process_runtime=getattr(self, "_integration_process_runtime", None),
-                integration_adapters=self.integration_adapters,
+                integration_adapters=getattr(self, "integration_adapters", None),
                 integration_connections=self.integration_connections,
-                integration_config_store=self.integration_config_store,
+                integration_config_store=getattr(self, "integration_config_store", None),
                 start_service_dependencies=lambda plugin_id, component_id: (
                     self.start_integration_service_dependencies(plugin_id, component_id)
                 ),
@@ -1998,13 +1998,13 @@ class BetterVRAMdAPI:
             self._toolbox_application_runtime = runtime
         runtime.registry = self.plugin_registry
         runtime.plugin_root = self.plugin_root
-        runtime.plugin_runtime = self.plugin_runtime_service
+        runtime.plugin_runtime = getattr(self, "plugin_runtime_service", runtime.plugin_runtime)
         runtime.integration_process_runtime = getattr(
             self, "_integration_process_runtime", runtime.integration_process_runtime
         )
-        runtime.integration_adapters = self.integration_adapters
+        runtime.integration_adapters = getattr(self, "integration_adapters", runtime.integration_adapters)
         runtime.integration_connections = self.integration_connections
-        runtime.integration_config_store = self.integration_config_store
+        runtime.integration_config_store = getattr(self, "integration_config_store", runtime.integration_config_store)
         return runtime
 
     def _plugin_component_integrations(
