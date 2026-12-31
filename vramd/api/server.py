@@ -1604,30 +1604,21 @@ class BetterVRAMdAPI:
 
     def begin_plugin_integration_mutation(self, plugin_id: str) -> None:
         """Block Integration activation and stop current children before mutation."""
-        self._integration_process_state.begin_mutation(plugin_id)
-        try:
-            self.stop_plugin_integration_processes(plugin_id)
-        except Exception:
-            self._integration_process_state.end_mutation(plugin_id)
-            raise
+        self._integration_process_runtime.begin_package_mutation(plugin_id)
 
     def end_plugin_integration_mutation(self, plugin_id: str) -> None:
         """Release the package mutation barrier after update/removal completes."""
-        self._integration_process_state.end_mutation(plugin_id)
+        self._integration_process_runtime.end_package_mutation(plugin_id)
 
     @contextmanager
     def integration_mutation_guard(self, plugin_id: str):
         """Serialize Integration activation against package update/removal."""
-        self.begin_plugin_integration_mutation(plugin_id)
-        try:
+        with self._integration_process_runtime.mutation_guard(plugin_id):
             yield
-        finally:
-            self.end_plugin_integration_mutation(plugin_id)
 
     def stop_plugin_integration_processes(self, plugin_id: str) -> None:
         """Stop every active Integration supplied by one package before mutation."""
-        self.integration_connections.stop_plugin(plugin_id)
-        self._integration_process_runtime.stop_plugin_processes(plugin_id)
+        self._integration_process_runtime.stop_plugin(plugin_id)
 
     def stop_all_integration_processes(self) -> None:
         """Stop all Integration children before the shared Service runtime."""
