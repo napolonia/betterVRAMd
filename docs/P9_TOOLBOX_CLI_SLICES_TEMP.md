@@ -990,3 +990,25 @@ The runtime graph construction boundary is now user-validated (348 combined runt
 - User reran the focused context/runtime/API suite on Linux, Python 3.14.4, pytest 9.2.0. Result: **330 passed in 209.70s (3:29)**.
 - This validates the context-owned installed-manifest resolver, its fail-closed discovery behavior, authorization/availability service wiring, and the existing runtime graph/API compatibility paths.
 - Next bounded extraction: Tool Integration instance selection. Keep the existing API-facing adapter behavior and move the underlying selection logic behind an API-independent context/host boundary. Durable Tool-event reads and trusted Force Quit/cancel actions remain separate, and the persistent Runtime Owner remains unstarted.
+
+
+### Tool Integration instance selection moved into Toolbox Application Context
+
+- Moved the selection policy from `BetterVRamdAPI._resolve_tool_integration_instance()` into `ToolboxApplicationContext.resolve_tool_integration_instance()`. The context now owns interpretation of the registered Integration manifest's instance cardinality, default-instance creation for single-cardinality dependencies, chat override construction, persisted selection resolution, and stable authorization error mapping.
+- `ToolboxRuntimeGraph` now binds the context resolver to the graph-owned Integration component catalog. The graph builds the catalog at resolution time and passes it into the API-independent resolver. This removes the API facade from the Tool runtime's selection callback.
+- Kept the API method as a compatibility adapter that delegates to the context using the same graph catalog.
+- Added tests for single-cardinality default instance creation, chat override propagation, selected-instance return, and graph binding of the catalog to the resolver.
+- No changes were made to Integration connection lifecycle, disabled-connection semantics, or selection precedence.
+- **User validation pending.** Suggested command:
+  ```bash
+  .venv/bin/python -m pytest \
+    tests/test_toolbox_application_context.py \
+    tests/test_toolbox_tool_operation_state.py \
+    tests/test_toolbox_runtime_graph.py \
+    tests/test_toolbox_application_runtime.py \
+    tests/test_integration_process_runtime.py \
+    tests/test_managed_component_runtime.py \
+    tests/test_managed_service_host_factory.py \
+    tests/test_integration_process_state.py \
+    tests/test_api_server.py
+  ```
