@@ -67,13 +67,23 @@ def test_application_context_owns_canonical_stores_and_policy_services(monkeypat
     authorized = lambda _plugin_id, _component_id: True
     dependency_review = lambda *_args: {"ready": True}
     runtime_ready = lambda *_args: True
+    class FakeConversationDatabase:
+        def get_tool_event(self, operation_id):
+            return {"operation_id": operation_id}
+
+    database = FakeConversationDatabase()
     context = context_module.ToolboxApplicationContext(
         SimpleNamespace(plugin_data_directory=tmp_path / "data"),
         any_chat_authorized=authorized,
         dependency_review=dependency_review,
         runtime_ready=runtime_ready,
+        conversation_database_provider=lambda: database,
     )
 
+    assert context.tool_operation_control.state is context.tool_operation_state
+    assert context.tool_operation_control.read_tool_event("event-1") == {
+        "operation_id": "event-1"
+    }
     assert context.credential_store_state.registry is context.registry
     config_store_args, config_store_kwargs = constructed["FakePluginConfigStore"][0]
     assert config_store_kwargs["registry"] is context.registry
