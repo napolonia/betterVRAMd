@@ -126,6 +126,7 @@ from vramd.plugins.toolbox_application_runtime import ToolboxApplicationRuntime
 from vramd.plugins.toolbox_application import create_toolbox_application
 from vramd.plugins.toolbox_application_context import ToolboxApplicationContext
 from vramd.plugins.toolbox_tool_invocation import ToolboxToolInvocationService
+from vramd.plugins.toolbox_tool_dispatch import ToolboxToolDispatchService
 from vramd.plugins.linux_integration_launcher import LinuxBubblewrapIntegrationLauncher
 from vramd.plugins.managed_service_runtime import ManagedServiceRuntime
 from vramd.plugins.integration_adapters import (
@@ -1225,6 +1226,12 @@ class BetterVRAMdAPI:
         self.plugin_tool_availability_store = self._toolbox_context.tool_availability_store
         self.plugin_tool_summary_preferences = self._toolbox_context.tool_summary_preferences
         self.plugin_tool_availability = self._toolbox_context.tool_availability
+        self._toolbox_context.bind_tool_dispatch_service(
+            ToolboxToolDispatchService(
+                context=self._toolbox_context,
+                activity_publisher=self._publish_tool_operation_started,
+            )
+        )
         self._toolbox_context.bind_tool_invocation_service(
             ToolboxToolInvocationService(
                 database_provider=lambda manager=self.manager: getattr(
@@ -2431,198 +2438,22 @@ class BetterVRAMdAPI:
         tool_call_id: str | None = None,
         tool_name: str | None = None,
     ) -> dict[str, Any]:
-        """Dispatch a declared Tool action to its native host or MCP Integration."""
-        manifest = self._resolve_installed_plugin_manifest(plugin_id)
-        components = manifest.get("components", []) if isinstance(manifest, dict) else []
-        tool_component = next(
-            (item for item in components if isinstance(item, dict)
-             and item.get("id") == component_id and item.get("type") == "tool"),
-            None,
-        )
-        actions = tool_component.get("actions", []) if isinstance(tool_component, dict) else []
-        action = next(
-            (item for item in actions if isinstance(item, dict) and item.get("id") == action_id),
-            None,
-        ) if isinstance(actions, list) else None
-        if action is None:
+        """Compatibility adapter to the application-owned Tool dispatcher."""
+        context = getattr(self, "_toolbox_context", None)
+        dispatcher = getattr(context, "tool_dispatch_service", None)
+        if dispatcher is None:
             raise ActionAuthorizationError(
-                "Tool action declaration is unavailable.",
-                code="unknown_plugin_action",
+                "Tool dispatch service is unavailable.",
+                code="tool_dispatch_unavailable",
             )
-
-        settings = self._resolve_tool_component_settings(plugin_id, tool_component)
-        arguments = self._apply_tool_component_settings(arguments, tool_component, settings, action)
-
-        integration = action.get("integration")
-        if integration is None:
-            if operation_id is None:
-                return self.plugin_runtime_service.invoke_action(
-                    plugin_id, component_id, action_id, arguments
-                )
-            self._register_tool_operation(
-                operation_id, conversation_id or "", plugin_id, component_id, action_id,
-                lambda: self.plugin_runtime_service.cancel_action(plugin_id, operation_id),
-                lambda: self.plugin_runtime_service.force_quit(plugin_id, operation_id),
-                request_id=request_id,
-                tool_call_id=tool_call_id,
-                process_scope="plugin",
-                process_identity=f"plugin:{plugin_id}",
-            )
-            try:
-                return self.plugin_runtime_service.invoke_action(
-                    plugin_id, component_id, action_id, arguments,
-                    operation_id=operation_id,
-                    on_started=(
-                        lambda: self._publish_tool_operation_started(
-                            request_id=request_id,
-                            tool_call_id=tool_call_id,
-                            tool_name=tool_name,
-                            plugin_id=plugin_id,
-                            component_id=component_id,
-                            action_id=action_id,
-                            arguments=arguments,
-                            tool_event_id=operation_id,
-                        )
-                    ),
-                )
-            finally:
-                self._unregister_tool_operation(operation_id)
-        if not isinstance(integration, dict):
-            raise ActionAuthorizationError(
-                "Tool Integration mapping is invalid.",
-                code="integration_mapping_invalid",
-            )
-        target_plugin = integration.get("plugin_id")
-        target_component = integration.get("component_id")
-        target_tool = integration.get("tool")
-        target_manifest = self._resolve_installed_plugin_manifest(target_plugin)
-        target_components = target_manifest.get("components", []) if isinstance(target_manifest, dict) else []
-        target = next(
-            (item for item in target_components if isinstance(item, dict)
-             and item.get("id") == target_component and item.get("type") == "integration"),
-            None,
-        )
-        if target is None:
-            raise ActionAuthorizationError(
-                "The declared Integration target is not installed.",
-                code="integration_unavailable",
-            )
-        adapter_type = target.get("adapter_type", "mcp.stdio")
-        adapter_registry = getattr(self, "integration_adapters", None)
-        if adapter_registry is None:
-            # Keep lightweight API harnesses and older embedders working when
-            # they construct the API without running its full initializer.
-            adapter_registry = IntegrationAdapterRegistry(
-                mcp_adapter=MCPStdioIntegrationAdapter(self.integration_connections)
-            )
-        try:
-            adapter_registration = adapter_registry.resolve(adapter_type)
-        except IntegrationAdapterError as exc:
-            raise ActionAuthorizationError(
-                "The declared Integration adapter is not registered.",
-                code="integration_adapter_unavailable",
-            ) from exc
-        if adapter_registration.adapter is None:
-            raise ActionAuthorizationError(
-                "The declared Integration adapter has no executable handler.",
-                code="integration_adapter_unavailable",
-            )
-        schema = action.get("input_schema")
-        if isinstance(schema, dict):
-            try:
-                validate_integration_config(schema, arguments)
-            except ConfigSchemaError as exc:
-                raise ActionAuthorizationError(
-                    "Tool arguments do not match the declared action schema.",
-                    code="tool_arguments_invalid",
-                ) from exc
-        catalog, instance_ref = self._resolve_tool_integration_instance(
-            tool_plugin_id=plugin_id,
-            tool_component_id=component_id,
-            integration_plugin_id=target_plugin,
-            integration_component_id=target_component,
+        return dispatcher.dispatch(
+            plugin_id, component_id, action_id, arguments,
             conversation_id=conversation_id,
+            operation_id=operation_id,
+            request_id=request_id,
+            tool_call_id=tool_call_id,
+            tool_name=tool_name,
         )
-        try:
-            try:
-                effective_config = self.integration_config_store.resolve_effective_config(
-                    catalog, instance_ref, chat_id=conversation_id
-                )
-                config_fingerprint = self.integration_config_store.effective_config_fingerprint(
-                    effective_config
-                )
-                with self.integration_config_store.lease_instance(catalog, instance_ref):
-                    if operation_id is not None:
-                        self._register_tool_operation(
-                            operation_id, conversation_id or "", plugin_id, component_id, action_id,
-                            lambda: self.integration_connections.cancel_tool(operation_id),
-                            lambda: self.integration_connections.force_quit_tool(operation_id),
-                            request_id=request_id,
-                            tool_call_id=tool_call_id,
-                            process_scope="integration",
-                            process_identity=(
-                                f"integration:{target_plugin}/{target_component}/"
-                                f"{instance_ref.instance_id if instance_ref is not None else 'default'}/"
-                                f"{config_fingerprint}"
-                            ),
-                        )
-                    result = adapter_registry.invoke(
-                        adapter_type,
-                        plugin_id=target_plugin,
-                        component_id=target_component,
-                        operation=target_tool,
-                        arguments=arguments,
-                        instance_ref=instance_ref,
-                        config=effective_config,
-                        config_fingerprint=config_fingerprint,
-                        operation_id=operation_id,
-                        on_operation_started=(
-                            lambda: self._publish_tool_operation_started(
-                                request_id=request_id,
-                                tool_call_id=tool_call_id,
-                                tool_name=tool_name,
-                                plugin_id=plugin_id,
-                                component_id=component_id,
-                                action_id=action_id,
-                                arguments=arguments,
-                                tool_event_id=operation_id,
-                            )
-                        ),
-                    )
-            finally:
-                if operation_id is not None:
-                    self._unregister_tool_operation(operation_id)
-        except IntegrationConfigError as exc:
-            raise ActionAuthorizationError(
-                str(exc), code=exc.code
-            ) from exc
-        except Exception as exc:
-            detail = str(exc).strip() or "The Integration returned no error detail."
-            raise ActionAuthorizationError(
-                f"The Integration could not complete the Tool action: {detail[:1000]}",
-                code=getattr(exc, "code", "integration_invocation_failed"),
-            ) from exc
-        if result.get("isError") is True:
-            content = result.get("content")
-            details = [
-                item["text"].strip()
-                for item in content
-                if isinstance(item, dict)
-                and item.get("type") == "text"
-                and isinstance(item.get("text"), str)
-                and item["text"].strip()
-            ] if isinstance(content, list) else []
-            message = "\n".join(details)[:1000] or (
-                "The Integration reported that its Tool operation failed without a text detail."
-            )
-            return {
-                "ok": False,
-                "error": {
-                    "code": "integration_tool_error",
-                    "message": message,
-                },
-            }
-        return {"ok": True, "result": result}
 
     def invoke_plugin_action(
         self,
