@@ -20,9 +20,16 @@ class ToolboxRuntimeOwnerClient:
         state_path: str | Path,
         *,
         timeout: float = 2.0,
+        install_timeout: float = 1800.0,
         client: Any | None = None,
     ) -> None:
         self._client = client or RuntimeOwnerClient(state_path, timeout=timeout)
+        # Package installation may download and prepare provider environments.
+        # Keep its request socket alive independently of short control/status RPCs.
+        self._install_client = (
+            RuntimeOwnerClient(state_path, timeout=install_timeout)
+            if client is None else self._client
+        )
 
     def ping(self) -> dict[str, Any]:
         return self._client.call("owner.ping")
@@ -126,7 +133,7 @@ class ToolboxRuntimeOwnerClient:
         self, package_path: str, operation_id: str
     ) -> dict[str, Any]:
         """Install a staged package inside the owner and retain progress for polling."""
-        result = self._client.call(
+        result = self._install_client.call(
             "toolbox.package.install",
             {"package_path": package_path, "operation_id": operation_id},
         )
