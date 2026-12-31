@@ -2076,6 +2076,8 @@ Implementation commits:
 - API adapter test: `85a8ac3a532e3f793dc9b62c5ef8c2d7d4a14367`
 - Test import correction: `6d1a0ac1bd5c0a67d20db7b28e35d65582d22a19`
 - Explicit in-process API test-seam store synchronization: `23da7c4e6be19998c30ab14905ddddf68a68424c`
+- Preserve package-inspection error codes across owner IPC: `3af876745bdf44bad3b96ef75aa7d38db9291134`
+- Reject NUL and non-absolute package source paths at the owner boundary: `8c63b1dafd8a0919d04ef73e9cf9c858450ee00b`
 
 **Validation pending.** Run this bounded suite; it selects only the two API update tests rather than the full `test_api_server.py` module:
 
