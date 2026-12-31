@@ -21,6 +21,7 @@ from .sandbox_policy_store import SandboxPolicyStore
 from .tool_availability import ToolAvailabilityService, ToolAvailabilityStore
 from .tool_summary_preferences import ToolSummaryPreferenceStore
 from .installation import default_plugin_root
+from .toolbox_tool_operation_state import ToolboxToolOperationState
 
 
 class ToolboxApplicationContext:
@@ -47,6 +48,7 @@ class ToolboxApplicationContext:
         self.sandbox_policy_store = SandboxPolicyStore()
         self.credential_store_state = IntegrationCredentialStoreState(self.registry)
         self.integration_config_store = IntegrationConfigStore()
+        self.tool_operation_state = ToolboxToolOperationState()
 
         approval_root = Path(
             getattr(
