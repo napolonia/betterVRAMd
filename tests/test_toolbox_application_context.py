@@ -250,3 +250,83 @@ def test_application_context_owns_runtime_policy_callbacks():
         "ready": False,
         "reason": "runtime_unavailable",
     }
+
+
+def test_application_context_supplies_runtime_graph_callbacks():
+    context = context_module.ToolboxApplicationContext.__new__(
+        context_module.ToolboxApplicationContext
+    )
+    calls = []
+
+    class Store:
+        def get_auto_start_enabled(self):
+            return True
+
+        def get_config(self, plugin_id):
+            return {"plugin": plugin_id}
+
+    class Availability:
+        def review(self, plugin_id, component_id):
+            return {"plugin_id": plugin_id, "component_id": component_id}
+
+    class ManagedRuntime:
+        def start_service_dependencies(self, plugin_id, component_id):
+            calls.append(("start_service", plugin_id, component_id))
+            return {"service": "started"}
+
+        def stop_service_dependencies(self, plugin_id, component_id):
+            calls.append(("stop_service", plugin_id, component_id))
+
+    class Connections:
+        def stop(self, plugin_id, component_id):
+            calls.append(("stop_integration", plugin_id, component_id))
+
+    class ApplicationRuntime:
+        def stop_plugin_components(self, plugin_id):
+            calls.append(("stop_package", plugin_id))
+            return {"plugin_id": plugin_id, "state": "stopped"}
+
+    context.tool_availability_store = Store()
+    context.plugin_config_store = Store()
+    context.tool_availability = Availability()
+    context.runtime_graph = SimpleNamespace(
+        managed_component_runtime=ManagedRuntime(),
+        integration_connections=Connections(),
+        toolbox_application_runtime=ApplicationRuntime(),
+    )
+
+    assert context.get_auto_start_enabled() is True
+    assert context.get_plugin_config("sample") == {"plugin": "sample"}
+    assert context.review_tool_availability("sample", "tool") == {
+        "plugin_id": "sample", "component_id": "tool"
+    }
+    assert context.start_service_dependencies("sample", "integration") == {
+        "service": "started"
+    }
+    context.stop_service_dependencies("sample", "integration")
+    context.stop_integration_connection("sample", "integration")
+    assert context.stop_package_components("sample") == {
+        "plugin_id": "sample", "state": "stopped"
+    }
+    assert calls == [
+        ("start_service", "sample", "integration"),
+        ("stop_service", "sample", "integration"),
+        ("stop_integration", "sample", "integration"),
+        ("stop_package", "sample"),
+    ]
+
+
+def test_application_context_runtime_callbacks_fail_closed_without_graph():
+    context = context_module.ToolboxApplicationContext.__new__(
+        context_module.ToolboxApplicationContext
+    )
+    context.runtime_graph = None
+
+    with pytest.raises(RuntimeError, match="Managed Component Runtime"):
+        context.start_service_dependencies("sample", "integration")
+    with pytest.raises(RuntimeError, match="Managed Component Runtime"):
+        context.stop_service_dependencies("sample", "integration")
+    with pytest.raises(RuntimeError, match="Integration connection runtime"):
+        context.stop_integration_connection("sample", "integration")
+    with pytest.raises(RuntimeError, match="Toolbox application runtime"):
+        context.stop_package_components("sample")
