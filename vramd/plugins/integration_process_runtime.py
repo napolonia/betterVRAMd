@@ -23,6 +23,7 @@ from .integration_launch import (
 from .integration_process_state import IntegrationProcessState
 from .integration_provider_resolution import resolve_integration_python_provider
 from .integrations import IntegrationInstanceRef
+from .integration_connections import IntegrationConnectionManager
 from .managed_component_runtime import ManagedComponentRuntime
 from .managed_integration_process import (
     ManagedIntegrationProcessHost,
@@ -130,6 +131,18 @@ class IntegrationProcessRuntime:
         self.catalog = catalog
         self.credential_store_state = credential_store_state
         self.python_executable = python_executable
+        self.connection_manager: IntegrationConnectionManager | None = None
+
+    def create_connection_manager(self) -> IntegrationConnectionManager:
+        """Create and retain the MCP connection manager with runtime-owned callbacks."""
+        if self.connection_manager is None:
+            self.connection_manager = IntegrationConnectionManager(
+                start_process=self.start,
+                stop_process=self.stop,
+                usage_tracker=self.config_store.usage_tracker,
+                force_quit_process=self.force_quit,
+            )
+        return self.connection_manager
 
     @staticmethod
     def consumer_id(
