@@ -1816,14 +1816,25 @@ class BetterVRAMdAPI:
             runtime.start_tool_components = lambda plugin_id, **kwargs: self.start_plugin_components(
                 plugin_id, **kwargs
             )
-        runtime.get_auto_start_enabled = lambda: self.plugin_tool_availability_store.get_auto_start_enabled()
-        runtime.get_plugin_config = lambda plugin_id: self.plugin_config_store.get_config(plugin_id)
-        runtime.review_tool_availability = lambda plugin_id, component_id: self.plugin_tool_availability.review(
-            plugin_id, component_id
-        )
-        # Canonical graph runtimes own Tool component startup. Only the
-        # partial-fixture fallback above routes through the API compatibility
-        # adapter; never overwrite the graph-owned bound method here.
+            # Partial-construction test fixtures have no canonical graph. Keep
+            # their compatibility callbacks local to this fallback only.
+            runtime.get_auto_start_enabled = lambda: self.plugin_tool_availability_store.get_auto_start_enabled()
+            runtime.get_plugin_config = lambda plugin_id: self.plugin_config_store.get_config(plugin_id)
+            runtime.review_tool_availability = lambda plugin_id, component_id: self.plugin_tool_availability.review(
+                plugin_id, component_id
+            )
+            runtime.force_quit_tool_operation = lambda conversation_id, operation_id: self.force_quit_plugin_action(
+                conversation_id, operation_id
+            )
+            runtime.read_tool_event = lambda operation_id: self.manager.conversation_database.get_tool_event(
+                operation_id
+            )
+            runtime.stop_integration_connection = lambda plugin_id, component_id: self.integration_connections.stop(
+                plugin_id, component_id
+            )
+            runtime.stop_package_components = lambda plugin_id: self.stop_plugin_components(plugin_id)
+        # Keep shared operation state synchronized for partial-construction
+        # fixtures, but do not replace canonical graph-owned capabilities.
         operation_lock = getattr(self, "_tool_operations_lock", None)
         if operation_lock is None:
             self._tool_operations_lock = runtime.tool_operations_lock
