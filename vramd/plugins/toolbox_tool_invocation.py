@@ -5,8 +5,7 @@ from dataclasses import asdict
 import logging
 from typing import Any, Callable
 
-from .action_authorization import ActionAuthorizationError
-from .components import ActionExecutionContext
+from .action_authorization import ActionAuthorizationError, ActionExecutionContext
 from ..db import ConversationNotFoundError
 
 logger = logging.getLogger(__name__)
