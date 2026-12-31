@@ -7334,7 +7334,7 @@ def _configure_integration_instance_api(api, tmp_path, monkeypatch, *, cardinali
     )
     discovery = SimpleNamespace(plugins=(installed,))
     monkeypatch.setattr(
-        api_server_module,
+        integration_process_runtime_module,
         "discover_installed_plugins",
         lambda *_args: discovery,
     )
