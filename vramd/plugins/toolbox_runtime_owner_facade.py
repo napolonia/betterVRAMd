@@ -43,6 +43,29 @@ class ToolboxRuntimeOwnerFacade:
     def ping(self) -> dict[str, Any]:
         return self._client.ping()
 
+    def invoke_tool_action(
+        self,
+        plugin_id: str,
+        component_id: str,
+        action_id: str,
+        arguments: Mapping[str, Any],
+        conversation_id: str,
+        *,
+        request_id: str | int | None = None,
+        tool_call_id: str | None = None,
+        tool_name: str | None = None,
+    ) -> dict[str, Any]:
+        return self._client.invoke_tool_action(
+            plugin_id,
+            component_id,
+            action_id,
+            arguments,
+            conversation_id,
+            request_id=request_id,
+            tool_call_id=tool_call_id,
+            tool_name=tool_name,
+        )
+
     def runtime_snapshot(self) -> dict[str, Any]:
         return self._client.runtime_snapshot()
 
