@@ -1181,6 +1181,9 @@ class BetterVRAMdAPI:
         self._toolbox_context = ToolboxApplicationContext(
             self.config,
             discover_plugins=discover_installed_plugins,
+            conversation_database_provider=lambda: getattr(
+                self.manager, "conversation_database", None
+            ),
         )
         self.plugin_registry = self._toolbox_context.registry
         self.plugin_root = self._toolbox_context.plugin_root
@@ -1197,10 +1200,7 @@ class BetterVRAMdAPI:
         self._cancel_requested_tool_events = self._tool_operation_state.cancel_requested
         self._force_quit_requested_tool_events = self._tool_operation_state.force_quit_requested
         self._force_shutdown_components = self._tool_operation_state.force_shutdown_components
-        self._tool_operation_control = ToolboxToolOperationControl(
-            database_provider=lambda: getattr(self.manager, "conversation_database", None),
-            state=self._tool_operation_state,
-        )
+        self._tool_operation_control = self._toolbox_context.tool_operation_control
         self._integration_runtime_graph = create_toolbox_runtime_graph(
             config=self.config,
             registry=self.plugin_registry,
