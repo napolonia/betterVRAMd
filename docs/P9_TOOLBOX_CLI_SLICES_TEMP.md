@@ -2125,6 +2125,7 @@ Implementation commits:
 - Route install through owner: `f8fa13f9a91fd0a5ee9d9ab8ade7bb000db53e34`
 - Non-streaming progress cleanup: `a40726a96932c0354c4f312ab113ad0c2198feff`
 - Preserve the existing isolated API-test Installation Manager root when using the in-process seam: `091c3e62c14af0ca218fa72955e3f6777d0ebffe`
+- Preserve package-install validation HTTP statuses for remote owner errors: `aea03d70cddd806c50a1a43a37ab98fe16519663`
 - Authenticated concurrent progress IPC test: `33f44fa16486b5d209ab50183f790f969b68d5de`
 - API SSE progress regression test: `44438c3892f7f0e7929564ca456063197e399081`
 
