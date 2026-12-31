@@ -1899,6 +1899,10 @@ class BetterVRAMdAPI:
             # API tests explicitly opt into the in-process application graph.
             # Production has no lifecycle override and always attaches to owner.
             self._get_toolbox_application_runtime()
+            graph = self._integration_runtime_graph
+            graph.plugin_runtime_service = self.plugin_runtime_service
+            graph.integration_process_runtime = self._integration_process_runtime
+            graph.managed_component_runtime = self._managed_component_runtime
             return self._toolbox_application.dispatch(
                 "toolbox.package.uninstall",
                 {"plugin_id": plugin_id, "data_policy": data_policy},
