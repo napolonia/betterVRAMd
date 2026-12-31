@@ -1324,3 +1324,6 @@ The runtime graph construction boundary is now user-validated (348 combined runt
     tests/test_runtime_owner_protocol.py
   ```
 - This provides the strict application shutdown callback contract. It does not yet start a detached owner or attach API/CLI clients.
+
+
+- Initial shutdown checkpoint result: **45 passed, 2 failed**. Both failures came from the shutdown test helper constructing `process_state` without the lock that the real `IntegrationProcessState` provides. Updated the helper to include a real `threading.RLock`; production lock-protected registry inspection remains unchanged. Test-fixture correction commit: `a1544b90cab22b05a2962a77207bb6181239c1a2`. Rerun pending.
