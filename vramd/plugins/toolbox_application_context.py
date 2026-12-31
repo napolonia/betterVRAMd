@@ -549,10 +549,11 @@ class ToolboxApplicationContext:
         return {"global_defaults": sandbox_policy_overrides_json(stored)}
 
     def _require_registered_sandbox_policy_plugin(self, plugin_id: str) -> str:
-        plugin_id = self.sandbox_policy_store._plugin_id(plugin_id)
+        if not isinstance(plugin_id, str) or not plugin_id:
+            raise SandboxPolicyStoreError("not_registered", "Plugin is not registered.")
         if self.registry.get_entry(plugin_id) is None:
             raise SandboxPolicyStoreError("not_registered", "Plugin is not registered.")
-        return plugin_id
+        return self.sandbox_policy_store._plugin_id(plugin_id)
 
     def set_plugin_sandbox_policy_overrides(
         self, plugin_id: str, value: Any
