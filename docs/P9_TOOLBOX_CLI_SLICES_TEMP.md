@@ -1614,3 +1614,14 @@ Fix commit: `0b21206ddee2f7e39f89c26745c3665246e8ee1c`. Validation pending.
 
 
 Validation for isolated declared Tool dispatch compatibility: user reran the bounded Tool dispatch/invocation/operation-control/API selection after commits `82e71a1` and `0b21206`. Result: **12 passed, 303 deselected in 10.21s** (Python 3.14.4, pytest 9.2.0). This confirms both direct declared MCP dispatch and invalid-argument rejection, along with the related cancellation, Force Quit, and availability paths in the selected tests.
+
+
+### Application-owned Tool activity correlation and publication
+
+Added `ToolboxToolActivityService` in `vramd/plugins/toolbox_tool_activity.py`. The application context now owns this service alongside the shared Tool operation state. It owns live Worker callback registration/removal, callback identity and 128-entry capacity enforcement, construction of the running activity payload, callback delivery, and the fallback stream-event envelope. The API binds only the stream transport callback and keeps compatibility adapters for existing Worker call sites. The declared Tool dispatcher now publishes directly through the application-owned service rather than calling an API method. The canonical service does not depend on `BetterVRamdAPI`.
+
+Added `tests/test_toolbox_tool_activity.py` for callback delivery, stream fallback, missing request identity, duplicate registration and capacity. Existing API coverage also checks durable event ID publication through the compatibility adapter.
+
+Commits: service `51458cc943da7b3e06ff45bdbb1d34429da6ab29`; context/API integration `519c2617806e14a7448c31ff46878cc4639d53ec` and `42c69a5d3e1cd33b6227ae00c453c6d8fa7b1ce7`; tests `e37080a13a2e4577343f2fc40c41797df1d5b519`.
+
+Validation pending. Next, inspect the Worker turn registry and request/continuation correlation separately: activity callbacks are now application-owned, but live Worker turn completion and approval continuation routing remain API-owned and must not be moved as arbitrary callbacks across owner IPC.
