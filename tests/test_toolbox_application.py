@@ -174,3 +174,51 @@ def test_application_dispatch_validates_nested_integration_selections():
             "toolbox.runtime.start",
             {"plugin_id": "sample.plugin", "integration_selections": [{"instance_id": "primary"}]},
         )
+
+
+def test_application_dispatch_validates_and_routes_declared_tool_actions():
+    calls = []
+
+    class Dispatcher:
+        def dispatch(self, *args, **kwargs):
+            calls.append((args, kwargs))
+            return {"ok": True, "result": {"content": "done"}}
+
+    application = application_module.ToolboxApplication(
+        context=SimpleNamespace(tool_dispatch_service=Dispatcher()),
+        runtime_graph=object(),
+    )
+    payload = {
+        "plugin_id": "sample.plugin",
+        "component_id": "web-search",
+        "action_id": "search",
+        "arguments": {"query": "hello"},
+        "conversation_id": "chat-1",
+        "operation_id": "a" * 32,
+        "request_id": 41,
+        "tool_call_id": "call-1",
+        "tool_name": "web_search",
+    }
+    assert application.dispatch("toolbox.tool.dispatch", payload) == {
+        "ok": True, "result": {"content": "done"}
+    }
+    assert calls == [(
+        ("sample.plugin", "web-search", "search", {"query": "hello"}),
+        {
+            "conversation_id": "chat-1",
+            "operation_id": "a" * 32,
+            "request_id": 41,
+            "tool_call_id": "call-1",
+            "tool_name": "web_search",
+        },
+    )]
+
+    import pytest
+    with pytest.raises(ValueError, match="unsupported fields"):
+        application.dispatch(
+            "toolbox.tool.dispatch", {**payload, "arbitrary_method": "stop"}
+        )
+    with pytest.raises(ValueError, match="arguments"):
+        application.dispatch(
+            "toolbox.tool.dispatch", {**payload, "arguments": []}
+        )
