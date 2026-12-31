@@ -508,7 +508,13 @@ class ToolboxApplication:
             integration_runtime = graph.integration_process_runtime
             credential_store = context.credential_store_state.value
             if data_policy == "delete" and credential_store is None:
-                credential_store = context.credential_store_state.get_or_create()
+                try:
+                    credential_store = context.credential_store_state.get_or_create()
+                except Exception:
+                    # Preserve the existing delete-data behavior: unavailable
+                    # native credential storage remains a reported cleanup
+                    # failure rather than aborting package removal up front.
+                    credential_store = None
 
             # Keep the canonical package-runtime reservation before the
             # Integration mutation barrier and Installation Manager lock.
