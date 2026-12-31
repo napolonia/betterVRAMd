@@ -2274,6 +2274,19 @@ This checks owner dispatch, bounded progress lifecycle, concurrent authenticated
   - `8a901c5894f47850c5445d79ae821a90545ab829`, `26cb8999cb2aef9e46d5c0b095a09a6fa8c1c010`, `e6afa63295ae348895a1c51c7661ade4ceed24ec` — API adapter and route delegation.
   - `8e97399d52123316a8294429f9388d74c991921e`, `244edf5fd90a6de7bab57137b12728aa7c402f92`, `e8205d4e8d33797b3990ef1c55284c2f59670c41`, `d0160246a36eb275ea54e3ae92d5d74b8da0f578`, `eec088cef7048f9a501c3679b68816d1ea8d0e94` — application, client, facade, API and WebUI source regression coverage.
 - Focused user validation is pending. The existing API availability integration test exercises enabling and disabling this permission while global availability and chat-scoped selection remain independent.
+- Bounded validation commands (do not run the full `tests/test_api_server.py` module):
+```bash
+.venv/bin/python -m pytest \\
+  tests/test_toolbox_application.py \\
+  tests/test_toolbox_runtime_owner_client.py \\
+  tests/test_toolbox_runtime_owner_facade.py \\
+  tests/test_toolbox_runtime_owner.py \\
+  tests/test_runtime_owner.py \\
+  tests/test_api_server.py::test_api_any_chat_authorization_delegates_to_injected_runtime_owner \\
+  tests/test_api_server.py::test_plugin_tool_availability_api_persists_global_and_chat_state
+node --test tests/test_toolbox_navigation.js
+```
+
 
 - Do not run the full `tests/test_api_server.py` module:
 ```bash
