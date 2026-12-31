@@ -983,3 +983,10 @@ The runtime graph construction boundary is now user-validated (348 combined runt
     tests/test_integration_process_state.py \
     tests/test_api_server.py
   ```
+
+
+#### Installed manifest resolver validation
+
+- User reran the focused context/runtime/API suite on Linux, Python 3.14.4, pytest 9.2.0. Result: **330 passed in 209.70s (3:29)**.
+- This validates the context-owned installed-manifest resolver, its fail-closed discovery behavior, authorization/availability service wiring, and the existing runtime graph/API compatibility paths.
+- Next bounded extraction: Tool Integration instance selection. Keep the existing API-facing adapter behavior and move the underlying selection logic behind an API-independent context/host boundary. Durable Tool-event reads and trusted Force Quit/cancel actions remain separate, and the persistent Runtime Owner remains unstarted.
