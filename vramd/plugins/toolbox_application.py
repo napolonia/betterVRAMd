@@ -22,6 +22,10 @@ class ToolboxApplication:
     context: ToolboxApplicationContext
     runtime_graph: ToolboxRuntimeGraph
 
+    def shutdown(self) -> None:
+        """Stop the canonical runtime graph before releasing its host owner."""
+        self.runtime_graph.shutdown()
+
 
 def create_toolbox_application(
     config: Any,
