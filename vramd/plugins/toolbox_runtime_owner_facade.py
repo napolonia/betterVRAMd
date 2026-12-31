@@ -1,0 +1,78 @@
+"""Stable host-facing attachment facade for the persistent Toolbox Runtime Owner.
+
+API and CLI hosts should depend on this facade rather than constructing a local
+Toolbox runtime graph or speaking raw owner RPC operations.
+"""
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any, Callable, Mapping
+
+from .runtime_owner_process import ensure_runtime_owner
+from .toolbox_runtime_owner_client import ToolboxRuntimeOwnerClient
+
+
+class ToolboxRuntimeOwnerFacade:
+    """Expose the owner-managed runtime through a host-neutral interface."""
+
+    def __init__(self, client: ToolboxRuntimeOwnerClient) -> None:
+        if not callable(getattr(client, "runtime_snapshot", None)):
+            raise TypeError("client must provide the Toolbox Runtime Owner client contract.")
+        self._client = client
+
+    @classmethod
+    def connect(
+        cls,
+        state_path: str | Path,
+        *,
+        startup_timeout: float = 15.0,
+        request_timeout: float = 2.0,
+        ensure_owner: Callable[..., Any] = ensure_runtime_owner,
+        client_factory: Callable[..., ToolboxRuntimeOwnerClient] = ToolboxRuntimeOwnerClient,
+    ) -> "ToolboxRuntimeOwnerFacade":
+        """Ensure the persistent owner is ready, then attach an authenticated client.
+
+        Readiness is established by ensure_runtime_owner's authenticated ping.
+        This method does not infer ownership from PID, socket, or identity-file
+        existence and does not create an application graph in the caller.
+        """
+        ensure_owner(state_path, timeout=startup_timeout)
+        client = client_factory(state_path, timeout=request_timeout)
+        return cls(client)
+
+    def ping(self) -> dict[str, Any]:
+        return self._client.ping()
+
+    def runtime_snapshot(self) -> dict[str, Any]:
+        return self._client.runtime_snapshot()
+
+    def plugin_runtime_snapshot(self) -> dict[str, Any]:
+        """Compatibility spelling used by Toolbox application runtime callers."""
+        return self.runtime_snapshot()
+
+    def start_auto_start_tools(self) -> dict[str, Any]:
+        return self._client.start_auto_start_tools()
+
+    def start_plugin_components(
+        self,
+        plugin_id: str,
+        *,
+        tool_component_ids: list[str] | None = None,
+        conversation_id: str | None = None,
+        integration_selections: list[Mapping[str, str]] | None = None,
+    ) -> dict[str, Any]:
+        return self._client.start_plugin_components(
+            plugin_id,
+            tool_component_ids=tool_component_ids,
+            conversation_id=conversation_id,
+            integration_selections=integration_selections,
+        )
+
+    def stop_plugin_components(self, plugin_id: str) -> dict[str, Any]:
+        return self._client.stop_plugin_components(plugin_id)
+
+    def force_shutdown_plugin_components(self, plugin_id: str) -> dict[str, Any]:
+        return self._client.force_shutdown_plugin_components(plugin_id)
+
+
+__all__ = ["ToolboxRuntimeOwnerFacade"]
