@@ -25,8 +25,6 @@ def _graph_args():
         "resolve_tool_integration_instance": lambda **kwargs: kwargs,
         "resolve_plugin_manifest": lambda _plugin_id: {},
         "discover_plugins": lambda *_args: SimpleNamespace(plugins=[]),
-        "start_tool_components": lambda *_args, **_kwargs: None,
-        "build_component_catalog": lambda: object(),
         "get_auto_start_enabled": lambda: False,
         "get_plugin_config": lambda _plugin_id: {},
         "review_tool_availability": lambda *_args: {},
@@ -134,6 +132,9 @@ def test_runtime_graph_builds_one_shared_process_and_dependency_graph(monkeypatc
     assert graph.toolbox_application_runtime.kwargs["tool_operations_lock"] is args["tool_operations_lock"]
     assert graph.toolbox_application_runtime.kwargs["active_tool_operations"] is args["active_tool_operations"]
     assert graph.toolbox_application_runtime.kwargs["force_shutdown_components"] is args["force_shutdown_components"]
+    assert "start_tool_components" not in graph.toolbox_application_runtime.kwargs
+    catalog_builder = graph.toolbox_application_runtime.kwargs["build_component_catalog"]
+    assert catalog_builder.__self__ is graph.integration_component_catalog
     resolved = graph.toolbox_application_runtime.kwargs["resolve_tool_integration_instance"](
         tool_plugin_id="tool",
         tool_component_id="search",
