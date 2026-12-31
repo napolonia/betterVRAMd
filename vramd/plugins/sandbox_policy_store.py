@@ -149,6 +149,18 @@ def _parse_overrides(value: Any) -> SandboxPolicyOverrides:
         ) from exc
 
 
+def parse_sandbox_policy_overrides(value: Any) -> SandboxPolicyOverrides:
+    """Parse the bounded JSON representation used by API and owner RPC."""
+    return _parse_overrides(value)
+
+
+def sandbox_policy_overrides_json(value: SandboxPolicyOverrides) -> dict[str, Any]:
+    """Return a JSON-safe sparse representation of one policy override."""
+    if not isinstance(value, SandboxPolicyOverrides):
+        raise SandboxPolicyStoreError("invalid_policy", "Sandbox policy overrides are invalid.")
+    return _serialize_overrides(value)
+
+
 class SandboxPolicyStore:
     """Atomically persist global defaults and sparse per-plugin overrides."""
 
@@ -387,4 +399,6 @@ __all__ = [
     "SandboxPolicyStore",
     "SandboxPolicyStoreError",
     "default_sandbox_policy_path",
+    "parse_sandbox_policy_overrides",
+    "sandbox_policy_overrides_json",
 ]
