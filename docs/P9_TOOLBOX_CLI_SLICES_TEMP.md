@@ -1270,3 +1270,25 @@ The runtime graph construction boundary is now user-validated (348 combined runt
 - Corrected the fake context to define those two capabilities as class methods. No production code change was needed; the application composition already passes the real context's bound methods.
 - Test correction commit: `300e5e22c0d0c7ba9aa021e3a9eb039625221d89`.
 - **Validation of the corrected test is pending.** Rerun the same focused composition/context/runtime/API suite before proceeding to Runtime Owner startup work.
+
+
+### Persistent Runtime Owner lifecycle and authenticated request host
+
+- Added `vramd/plugins/runtime_owner.py` with `RuntimeOwner` and `RuntimeOwnerClient`.
+- Startup order is fail-closed and serialized: acquire the per-installation kernel singleton lock; create or validate the persistent 256-bit capability; remove only a validated same-user private stale Unix socket; construct the application exactly once; bind the private endpoint; atomically publish the PID/start-identity/endpoint record.
+- The owner retains the kernel lock and canonical application for its serving lifetime. Its initial protocol surface is deliberately narrow: authenticated `owner.ping`, explicit `owner.shutdown`, and an injected operation dispatcher for later API/CLI service operations. The client sends one versioned request per authenticated connection and verifies the response request ID.
+- Capability material is reused across owner restarts and never overwritten. The owner identity is replaced after each successful startup. The identity record remains as stale diagnostic state after shutdown; the kernel lock and authenticated endpoint, not record existence, represent current ownership.
+- Shutdown requires an explicit host callback to stop all owned child processes. If that callback fails, the owner returns a structured `shutdown_failed` response and keeps both its endpoint and singleton lock, allowing retry while preventing a second owner from starting against uncertain children. A successful shutdown then closes the endpoint and releases the lock.
+- Added safe stale-socket cleanup to `runtime_owner_transport.py`. It only removes a same-user private socket after the caller has acquired the singleton lock; ordinary files, symlinks, foreign-owned sockets and non-private sockets are rejected.
+- Listener polling distinguishes idle accept timeouts from failed connections so an idle owner does not emit periodic warning logs.
+- Commits: stale endpoint cleanup `79a343bd5bc0c116a628ede31e541e9b09efc87a`; owner lifecycle `5c26cb351583d4a9cfd11ab484601d20d03cb7ab`; lifecycle tests `cee980e296ccc5e4eb4aefdf2974dc5b61f1919a`; idle timeout handling `8a707dc921eab87d6e23764cd1a01000214a6792` and `1139113b94f3c150976dc68604cc0e07f0e1e005`; required/fail-closed shutdown `594cdd248e73c81bdabfbf141a77a093b683b372`; test hardening `5b3a0ae919ead57b59fb759c1d87e33ccaf2c351` and `865de7bff7cea6b4017f34dfa9079e2de8c2ced1`; uncertain-shutdown regression test `b81e171fdd30180080e265e36242038c11e70186`.
+- **Validation pending.** Run:
+  ```bash
+  .venv/bin/python -m pytest \\
+    tests/test_runtime_owner.py \\
+    tests/test_runtime_owner_transport.py \\
+    tests/test_runtime_owner_lock.py \\
+    tests/test_runtime_owner_identity.py \\
+    tests/test_runtime_owner_protocol.py
+  ```
+- This is the in-process owner lifecycle/IPC host, not yet a detached daemon launcher or API/CLI attachment. The dispatcher is intentionally injectable and does not yet expose runtime graph operations. Windows named-pipe transport and a platform-specific detached process bootstrap remain outstanding. The host that instantiates a real Toolbox application must supply a strict shutdown callback that stops package runtimes, Integration processes and Managed Services without weakening active Tool-operation/Force Shutdown guarantees.
