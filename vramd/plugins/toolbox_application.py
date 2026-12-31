@@ -502,7 +502,7 @@ class ToolboxApplication:
             package_path = data["package_path"]
             if (
                 not isinstance(package_path, str) or not package_path
-                or len(package_path) > 4096 or "\\x00" in package_path
+                or len(package_path) > 4096 or "\x00" in package_path
                 or not Path(package_path).is_absolute()
             ):
                 raise ValueError("package_path must be non-empty text of at most 4096 characters.")
