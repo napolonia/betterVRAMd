@@ -131,6 +131,13 @@ class ToolboxRuntimeOwnerFacade:
             plugin_id, component_id, enabled
         )
 
+    def set_tool_any_chat_authorization(
+        self, plugin_id: str, component_id: str, enabled: bool
+    ) -> dict[str, Any]:
+        return self._client.set_tool_any_chat_authorization(
+            plugin_id, component_id, enabled
+        )
+
     def set_tool_auto_start_preference(
         self, plugin_id: str, component_id: str, enabled: bool
     ) -> dict[str, Any]:
