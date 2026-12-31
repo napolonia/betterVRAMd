@@ -8219,3 +8219,22 @@ def test_api_exposes_the_single_runtime_graph_and_its_shared_state(tmp_path):
     assert api._toolbox_application_runtime.force_shutdown_components is api._force_shutdown_components
     runtime = api._get_toolbox_application_runtime()
     assert runtime.start_tool_components.__self__ is runtime
+
+
+def test_toolbox_runtime_accessor_preserves_application_context_capabilities(api_server):
+    _manager, api, _base = api_server
+    context = api._toolbox_context
+    runtime = api._toolbox_application_runtime
+    control = context.tool_operation_control
+
+    api._get_toolbox_application_runtime()
+
+    assert runtime.get_auto_start_enabled.__self__ is context
+    assert runtime.get_plugin_config.__self__ is context
+    assert runtime.review_tool_availability.__self__ is context
+    assert runtime.resolve_plugin_manifest.__self__ is context
+    assert runtime.discover_plugins.__self__ is context
+    assert runtime.force_quit_tool_operation.__self__ is control
+    assert runtime.read_tool_event.__self__ is control
+    assert runtime.stop_integration_connection.__self__ is context
+    assert runtime.stop_package_components.__self__ is context
