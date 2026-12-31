@@ -119,13 +119,6 @@ from vramd.plugins.installation_manager_resolver import ProviderResolutionError,
 from vramd.plugins.runtime_service import PluginRuntimeServiceError
 from vramd.plugins.installation_manager_lock import installation_manager_operation_lock
 from vramd.plugins.package_management import PackageManagementService, PackageManagementServiceError
-from vramd.plugins.integration_launch import (
-    resolve_integration_launch_spec,
-    resolve_provider_backed_integration_launch_spec,
-)
-from vramd.plugins.integration_provider_resolution import resolve_integration_python_provider
-from vramd.plugins.managed_integration_process import ManagedIntegrationProcessHost, ManagedIntegrationProcessState
-from vramd.plugins.integration_connections import IntegrationConnectionManager
 from vramd.plugins.integration_process_state import IntegrationProcessState
 from vramd.plugins.managed_component_runtime import ManagedComponentRuntime
 from vramd.plugins.integration_process_runtime import (
@@ -138,7 +131,7 @@ from vramd.plugins.integration_adapters import (
     IntegrationAdapterRegistry,
     MCPStdioIntegrationAdapter,
 )
-from vramd.plugins.components import ComponentRef, resolve_components
+from vramd.plugins.components import ComponentRef
 from vramd.plugins.integration_config import IntegrationConfigError, IntegrationConfigStore
 from vramd.plugins.integrations import IntegrationInUseError, IntegrationInstanceRef
 from vramd.plugins.config_schema import (
