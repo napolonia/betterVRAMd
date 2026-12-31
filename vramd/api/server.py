@@ -89,7 +89,6 @@ from vramd.plugins import (
     default_plugin_root,
     discover_installed_plugins,
     install_and_register,
-    PluginRuntimeService,
     ManagedServiceHost,
     SandboxPolicy,
     SandboxPolicyOverrides,
@@ -119,14 +118,12 @@ from vramd.plugins.installation_manager_resolver import ProviderResolutionError,
 from vramd.plugins.runtime_service import PluginRuntimeServiceError
 from vramd.plugins.installation_manager_lock import installation_manager_operation_lock
 from vramd.plugins.package_management import PackageManagementService, PackageManagementServiceError
-from vramd.plugins.integration_process_state import IntegrationProcessState
-from vramd.plugins.managed_component_runtime import ManagedComponentRuntime
 from vramd.plugins.integration_process_runtime import (
-    IntegrationComponentCatalog,
     IntegrationCredentialStoreState,
     IntegrationProcessRuntime,
 )
 from vramd.plugins.toolbox_application_runtime import ToolboxApplicationRuntime
+from vramd.plugins.toolbox_runtime_graph import create_toolbox_runtime_graph
 from vramd.plugins.integration_adapters import (
     IntegrationAdapterError,
     IntegrationAdapterRegistry,
@@ -1184,65 +1181,20 @@ class BetterVRAMdAPI:
         self.plugin_sandbox_policy_store = SandboxPolicyStore()
         self._integration_credential_store_state = IntegrationCredentialStoreState(self.plugin_registry)
         self.plugin_credential_store = None
-        plugin_runtime_enabled = bool(getattr(self.config, "plugin_runtime_enabled", False))
-        self._integration_process_state = IntegrationProcessState()
-        self._managed_integration_processes = self._integration_process_state.processes
-        self._managed_integration_processes_lock = self._integration_process_state.lock
-        self._integration_mutating_plugins = self._integration_process_state.mutating_plugins
-        self._managed_component_runtime = ManagedComponentRuntime(
-            config=self.config,
-            state_store=self.installation_manager_state_store,
-            registry=self.plugin_registry,
-            plugin_root=self.plugin_root,
-            process_lock=self._managed_integration_processes_lock,
-            consumer_id_factory=IntegrationProcessRuntime.consumer_id,
-            python_executable=sys.executable,
-            application_package=Path(__file__).resolve().parents[1],
-            runtime_roots=tuple(dict.fromkeys((Path(sys.prefix), Path(sys.base_prefix)))),
-        )
-        self._component_plugins_started: set[str] = set()
         self.integration_config_store = IntegrationConfigStore()
-        self._integration_component_catalog = IntegrationComponentCatalog(
+        plugin_runtime_enabled = bool(getattr(self.config, "plugin_runtime_enabled", False))
+        self._integration_runtime_graph = create_toolbox_runtime_graph(
+            config=self.config,
             registry=self.plugin_registry,
             plugin_root=self.plugin_root,
-            state_store=self.installation_manager_state_store,
-            managed_component_runtime=self._managed_component_runtime,
-        )
-        self._integration_process_runtime = IntegrationProcessRuntime(
-            process_state=self._integration_process_state,
-            managed_component_runtime=self._managed_component_runtime,
-            config_store=self.integration_config_store,
-            registry=self.plugin_registry,
-            plugin_root=self.plugin_root,
-            state_store=self.installation_manager_state_store,
-            catalog=self._integration_component_catalog,
+            installation_state_store=self.installation_manager_state_store,
+            integration_config_store=self.integration_config_store,
             credential_store_state=self._integration_credential_store_state,
-            python_executable=sys.executable,
-        )
-        self.integration_connections = self._integration_process_runtime.create_connection_manager()
-        self.integration_adapters = IntegrationAdapterRegistry(
-            mcp_adapter=MCPStdioIntegrationAdapter(self.integration_connections)
-        )
-        self.plugin_runtime_service = PluginRuntimeService.from_application(
-            enabled=plugin_runtime_enabled,
-            registry=self.plugin_registry,
-            plugin_root=self.plugin_root,
+            sandbox_policy_store=self.plugin_sandbox_policy_store,
+            plugin_runtime_enabled=plugin_runtime_enabled,
             python_executable=sys.executable,
             application_package=Path(__file__).resolve().parents[1],
             runtime_roots=tuple(dict.fromkeys((Path(sys.prefix), Path(sys.base_prefix)))),
-            data_root=getattr(self.config, "plugin_data_directory", Path.home() / ".local/share/vramd/plugin-data"),
-            workspace_root=getattr(self.config, "plugin_workspace_directory", Path.home() / ".local/share/vramd/plugin-workspaces"),
-            cgroup_root=getattr(self.config, "plugin_cgroup_root", None),
-            policy_store=self.plugin_sandbox_policy_store,
-        )
-        self._toolbox_application_runtime = ToolboxApplicationRuntime(
-            registry=self.plugin_registry,
-            plugin_root=self.plugin_root,
-            plugin_runtime=self.plugin_runtime_service,
-            integration_process_runtime=self._integration_process_runtime,
-            integration_adapters=self.integration_adapters,
-            integration_connections=self.integration_connections,
-            integration_config_store=self.integration_config_store,
             start_service_dependencies=lambda plugin_id, component_id: (
                 self.start_integration_service_dependencies(plugin_id, component_id)
             ),
@@ -1265,7 +1217,31 @@ class BetterVRAMdAPI:
             review_tool_availability=lambda plugin_id, component_id: self.plugin_tool_availability.review(
                 plugin_id, component_id
             ),
+            tool_operations_lock=self._tool_operations_lock,
+            active_tool_operations=self._active_tool_operations,
+            force_shutdown_components=self._force_shutdown_components,
+            force_quit_tool_operation=lambda conversation_id, operation_id: self.force_quit_plugin_action(
+                conversation_id, operation_id
+            ),
+            read_tool_event=lambda operation_id: self.manager.conversation_database.get_tool_event(
+                operation_id
+            ),
+            stop_integration_connection=lambda plugin_id, component_id: self.integration_connections.stop(
+                plugin_id, component_id
+            ),
+            stop_package_components=lambda plugin_id: self.stop_plugin_components(plugin_id),
         )
+        self._integration_process_state = self._integration_runtime_graph.process_state
+        self._managed_integration_processes = self._integration_process_state.processes
+        self._managed_integration_processes_lock = self._integration_process_state.lock
+        self._integration_mutating_plugins = self._integration_process_state.mutating_plugins
+        self._managed_component_runtime = self._integration_runtime_graph.managed_component_runtime
+        self._integration_component_catalog = self._integration_runtime_graph.integration_component_catalog
+        self._integration_process_runtime = self._integration_runtime_graph.integration_process_runtime
+        self.integration_connections = self._integration_runtime_graph.integration_connections
+        self.integration_adapters = self._integration_runtime_graph.integration_adapters
+        self.plugin_runtime_service = self._integration_runtime_graph.plugin_runtime_service
+        self._toolbox_application_runtime = self._integration_runtime_graph.toolbox_application_runtime
         self._component_plugins_started = self._toolbox_application_runtime.component_plugins_started
         self._component_plugin_start_failures = self._toolbox_application_runtime.component_plugin_start_failures
         self._component_service_consumers_started = self._toolbox_application_runtime.component_service_consumers_started
