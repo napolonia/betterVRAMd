@@ -110,6 +110,18 @@ class ToolboxRuntimeOwnerClient:
             raise RuntimeError("Runtime Owner returned an invalid Tool Force Quit result.")
         return result
 
+    def uninstall_package(
+        self, plugin_id: str, *, data_policy: str = "retain"
+    ) -> dict[str, Any]:
+        """Run the journaled package uninstall under owner-held runtime guards."""
+        result = self._client.call(
+            "toolbox.package.uninstall",
+            {"plugin_id": plugin_id, "data_policy": data_policy},
+        )
+        if not isinstance(result, dict):
+            raise RuntimeError("Runtime Owner returned an invalid package uninstall result.")
+        return result
+
     def runtime_snapshot(self) -> dict[str, Any]:
         result = self._client.call("toolbox.runtime.snapshot")
         if not isinstance(result, dict):
