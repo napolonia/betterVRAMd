@@ -118,6 +118,11 @@ class ToolboxRuntimeOwnerFacade:
     ) -> dict[str, Any]:
         return self._client.update_package(plugin_id, package_path)
 
+    def get_toolbox_settings(self) -> dict[str, Any]:
+        return self._client.get_toolbox_settings()
+
+    def set_auto_start_enabled(self, enabled: bool) -> dict[str, Any]:
+        return self._client.set_auto_start_enabled(enabled)
     def runtime_snapshot(self) -> dict[str, Any]:
         return self._client.runtime_snapshot()
 
