@@ -2195,19 +2195,12 @@ class BetterVRAMdAPI:
                 targets = self._plugin_component_integrations(plugin_id, installed.manifest)
             except Exception:
                 continue
-            active = []
-            for target_plugin, target_component in targets:
-                prefix = f"{target_plugin}/{target_component}/"
-                with self._managed_integration_processes_lock:
-                    hosts = [
-                        host for consumer_id, host in self._managed_integration_processes.items()
-                        if consumer_id.startswith(prefix)
-                    ]
-                    active.append(any(
-                        (process := getattr(host, "process", None)) is not None
-                        and process.poll() is None
-                        for host in hosts
-                    ))
+            active = [
+                self._integration_process_runtime.has_active_process(
+                    target_plugin, target_component
+                )
+                for target_plugin, target_component in targets
+            ]
             logically_started = plugin_id in getattr(
                 self, "_component_plugins_started", set()
             )
