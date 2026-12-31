@@ -75,7 +75,8 @@ def test_application_context_owns_canonical_stores_and_policy_services(monkeypat
     )
 
     assert context.credential_store_state.registry is context.registry
-    assert context.plugin_config_store.registry is context.registry
+    config_store_args, config_store_kwargs = constructed["FakePluginConfigStore"][0]
+    assert config_store_kwargs["registry"] is context.registry
     assert constructed["authorization"]["manifest_resolver"] is resolve_manifest
     assert constructed["authorization"]["any_chat_authorized"] is authorized
     args, kwargs = constructed["availability"]
