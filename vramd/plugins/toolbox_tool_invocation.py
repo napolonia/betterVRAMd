@@ -181,7 +181,7 @@ class ToolboxToolInvocationService:
                         code = "tool_action_failed"
                     safe_error = {
                         "code": code[:128],
-                        "message": "Tool action reported failure.",
+                        "message": "Tool action failed.",
                     }
                     database.update_tool_event(
                         context.scope_id, event_id, "failed", error=safe_error,
