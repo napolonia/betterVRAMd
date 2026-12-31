@@ -9113,6 +9113,10 @@ class BetterVRAMdAPI:
                                 temporary_path, operation_id
                             )
                         except PackageManagementServiceError as exc:
+                            if exc.code.startswith("inspection_"):
+                                raise ApiRequestError(
+                                    400, str(exc), exc.code[len("inspection_"):]
+                                ) from exc
                             status = 409 if exc.code in {
                                 "installation_plan_blocked", "already_registered", "cleanup_pending"
                             } else (
