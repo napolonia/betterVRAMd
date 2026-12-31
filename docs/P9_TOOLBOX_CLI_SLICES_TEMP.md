@@ -1724,3 +1724,31 @@ User validation on Python 3.14.4 / pytest 9.2.0:
 The Toolbox suite included `tests/test_toolbox_application_context.py`, `tests/test_toolbox_application.py`, `tests/test_toolbox_tool_invocation.py`, `tests/test_plugin_approval_resolution.py`, `tests/test_plugin_invocation_events.py`, and `tests/test_api_server.py`. This closes the compatibility regressions from the canonical context and invocation-service composition. It validates the existing API-local adapter behavior and the application-owned invocation service, but does not validate an owner RPC invocation path or API attachment.
 
 Next bounded slice: expose the context-owned `ToolboxToolInvocationService` through a strict `toolbox.tool.invoke` Runtime Owner operation and typed client method. The owner must construct trusted `ActionExecutionContext` values from a validated conversation identity, never accept caller-supplied authorization flags, and keep approval tokens, durable event state, Plugin/Integration dispatch, and Service leases inside the owner. The initial operation should create a new event and return the existing safe approval/result envelope. Approval continuation and cancellation/Force Quit must be separate explicit owner operations, tested over independent authenticated connections before API attachment.
+
+
+### Runtime Owner Tool invocation RPC contract
+
+Added the first owner-side RPC for the canonical durable Tool invocation service:
+- `ToolboxApplication.dispatch()` now exposes `toolbox.tool.invoke` with an explicit field allowlist for declared action identity, JSON arguments, conversation identity, and optional Worker request/Tool-call metadata.
+- The owner constructs `ActionExecutionContext("chat", conversation_id, True, True)` locally. Callers cannot supply authorization flags, an approval token, or an existing Tool-event ID. Approval capability material and durable event state remain owner-side.
+- The operation calls the one context-owned `ToolboxToolInvocationService`, preserving existing availability checks, durable event creation, authorization, Plugin/Integration dispatch and Service leases.
+- Approval-request permission tuples are normalized to JSON arrays for the bounded owner protocol. Failures return a safe structured envelope and preserve the exact durable Tool-event ID when the invocation service attached one; unexpected exception text is not returned.
+- Added typed `ToolboxRuntimeOwnerClient.invoke_tool_action()` and `ToolboxRuntimeOwnerFacade.invoke_tool_action()`.
+- Added application dispatch validation/authorization-context tests, typed-client/facade mapping tests, safe failure identity coverage, and an authenticated Runtime Owner IPC round-trip test.
+
+Commits: application operation `79ba61cb2d0166a7499e78bf816a5fadcd841fc2`; typed client `e395e44c9ef7f3e38f7c1f13fe544af37ee7965c`; facade `e9a5b09c5db944f38704cf74fee4381ed27db189`; application/client/facade tests `23c8fcb9519b5f372bdc6909fb4f59b5da40ea4a`, `c22533620f4bd0f2b60781deb2ac4dfd66f800a1`, `db4df3d98b859d4db5f5f158731e8562e0fa6a7d`; safe failure envelope `dd7259b2805fbef5fcb629f95b68372d1d418c14`; additional tests `16f39b31cf89475e8b5f74bd46c2ae887a24ac28`, `0dace5b7a98a35370abdcc1a5710309953db068e`.
+
+**Validation pending.** Run:
+```bash
+.venv/bin/python -m pytest \
+  tests/test_toolbox_application.py \
+  tests/test_toolbox_runtime_owner_client.py \
+  tests/test_toolbox_runtime_owner_facade.py \
+  tests/test_toolbox_runtime_owner.py \
+  tests/test_runtime_owner.py \
+  tests/test_toolbox_tool_invocation.py \
+  tests/test_plugin_approval_resolution.py \
+  tests/test_plugin_invocation_events.py
+```
+
+This adds the owner RPC boundary only. It does not move API attachment, approval continuation, cancellation/Force Quit, or Worker turn callbacks across IPC. Those remain explicit follow-up operations; do not attach the API yet.
