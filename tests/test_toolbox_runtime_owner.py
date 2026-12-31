@@ -396,3 +396,99 @@ def test_authenticated_owner_ipc_reads_bounded_durable_tool_event(tmp_path):
         ToolboxRuntimeOwnerClient(state_path)._client.call("owner.shutdown")
         server.join(timeout=3)
     assert not server.is_alive()
+
+
+def test_authenticated_owner_ipc_runs_package_uninstall_under_owner_guards(monkeypatch, tmp_path):
+    from contextlib import contextmanager
+    from vramd.plugins import toolbox_application as application_module
+    from vramd.plugins.runtime_owner import RuntimeOwner
+    from vramd.plugins.toolbox_application import ToolboxApplication
+    from vramd.plugins.toolbox_runtime_owner_client import ToolboxRuntimeOwnerClient
+
+    calls = []
+
+    class PluginRuntime:
+        @contextmanager
+        def mutation_guard(self, plugin_id):
+            calls.append(("plugin-enter", plugin_id))
+            try:
+                yield
+            finally:
+                calls.append(("plugin-exit", plugin_id))
+
+    class IntegrationRuntime:
+        def begin_package_mutation(self, plugin_id):
+            calls.append(("integration-begin", plugin_id))
+
+        def end_package_mutation(self, plugin_id):
+            calls.append(("integration-end", plugin_id))
+
+    class ManagedComponentRuntime:
+        service_runtime = None
+
+        def stop_service_dependencies(self, plugin_id, component_id):
+            calls.append(("release-service", plugin_id, component_id))
+
+    class PackageService:
+        def __init__(self, **kwargs):
+            calls.append(("service", kwargs["registry"], kwargs["plugin_root"]))
+
+        def uninstall_package(self, plugin_id, **kwargs):
+            calls.append(("uninstall", plugin_id, kwargs["data_policy"]))
+            return {
+                "result": SimpleNamespace(
+                    plugin_id=plugin_id, status="removed", cleanup_path=None,
+                    data_policy=kwargs["data_policy"],
+                    configuration_cleanup="retained", credentials_cleanup="retained",
+                ),
+                "cleanup_pending": False,
+                "service_cleanup_failed": False,
+                "operation_id": "operation-ipc",
+            }
+
+    monkeypatch.setattr(application_module, "PackageManagementService", PackageService)
+    monkeypatch.setattr(application_module, "PythonArtifactCache", lambda: None)
+    application = ToolboxApplication(
+        context=SimpleNamespace(
+            registry="registry", plugin_root=Path("/plugins"),
+            installation_state_store=object(), plugin_config_store="config",
+            credential_store_state=SimpleNamespace(value=None),
+        ),
+        runtime_graph=SimpleNamespace(
+            plugin_runtime_service=PluginRuntime(),
+            integration_process_runtime=IntegrationRuntime(),
+            managed_component_runtime=ManagedComponentRuntime(),
+        ),
+    )
+    state_path = tmp_path / "installation_manager.json"
+    owner = RuntimeOwner(
+        state_path,
+        application_factory=lambda: application,
+        dispatcher=lambda app, operation, payload: app.dispatch(operation, payload),
+        shutdown_callback=lambda _app: None,
+    ).start()
+    server = threading.Thread(target=owner.serve_forever, daemon=True)
+    server.start()
+    try:
+        result = ToolboxRuntimeOwnerClient(state_path).uninstall_package(
+            "sample.plugin", data_policy="retain"
+        )
+        assert result == {
+            "plugin_id": "sample.plugin",
+            "status": "removed",
+            "cleanup_pending": False,
+            "cleanup_name": None,
+            "data_policy": "retain",
+            "configuration_cleanup": "retained",
+            "credentials_cleanup": "retained",
+            "service_cleanup_failed": False,
+            "operation_id": "operation-ipc",
+        }
+        assert [item[0] for item in calls] == [
+            "plugin-enter", "integration-begin", "service",
+            "uninstall", "integration-end", "plugin-exit",
+        ]
+    finally:
+        ToolboxRuntimeOwnerClient(state_path)._client.call("owner.shutdown")
+        server.join(timeout=3)
+    assert not server.is_alive()
