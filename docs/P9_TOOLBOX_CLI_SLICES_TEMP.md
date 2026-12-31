@@ -1767,3 +1767,29 @@ This adds the owner RPC boundary only. It does not move API attachment, approval
   tests/test_plugin_invocation_events.py
 ```
 Result: **45 passed in 10.04s**. This confirms the new dispatch operation, typed client/facade mapping, existing approval and invocation behavior, and the focused Runtime Owner IPC tests. It does not validate API attachment or the outstanding approval-continuation/cancellation/Force Quit RPCs.
+
+
+### Runtime Owner Tool approval-continuation RPC
+
+Added the owner-side `toolbox.tool.approval.resolve` operation:
+- IPC accepts only `request_id`, exact durable `tool_event_id`, and the allowlisted decision (`allow_once`, `remember`, `deny`). Plugin/action identity and arguments are loaded exclusively from the durable event.
+- The owner validates the event is still awaiting approval, reconstructs the trusted chat execution context, rechecks current Tool availability for approval continuation, and resolves the pending authorization against the exact event.
+- `allow_once` obtains the one-use approval capability inside the owner; `remember` persists the existing scoped approval and continues the same event; `deny` closes the exact event as cancelled without invoking the Tool.
+- The same `ToolboxToolInvocationService` resumes an approved event, retaining its event identity, request metadata, normal availability/authorization gates, and dispatch lifecycle. Approval mismatch remains an error and does not consume/close the pending event. Other continuation failures close the pending event with a safe error.
+- Added typed owner client/facade methods, application-level tests for allow-once, remember, deny, mismatch, safe failure and payload allowlisting, plus an authenticated IPC round-trip test.
+
+Commits: application operation `3c86b09fd4c1e8ea2aab02a8a528370eebfe44d5`; typed client `62bee15aee43375ba2933d65173ab33917a64c76`; facade `66336f03d82ac42a08bca56844827f6ddd5c8190`; application tests `558cda84dad14d5fbbee49b38d9e066a0eb5e0ae` and `ce52bb2cd1aa4c69c0949a2a7848dbef6f94a9ec`; client/facade tests `49d3135a8e9e767af098a92c97ab887532d8ee8b`, `cc05f53858918a08c1323d8ad07a1c4f49351599`; authenticated IPC test `108df54cc0e037399b95c95cc9320fa6ed1626a0`.
+
+**Validation pending.** Run:
+```bash
+.venv/bin/python -m pytest \
+  tests/test_toolbox_application.py \
+  tests/test_toolbox_runtime_owner_client.py \
+  tests/test_toolbox_runtime_owner_facade.py \
+  tests/test_toolbox_runtime_owner.py \
+  tests/test_runtime_owner.py \
+  tests/test_plugin_approval_resolution.py \
+  tests/test_plugin_invocation_events.py
+```
+
+This RPC returns the owner-resolved durable event/outcome but does not yet deliver the result into the API process's live Worker-turn/native Tool-protocol continuation registries. That callback handoff remains an explicit API adapter concern. Active operation cancellation and Force Quit are the next owner RPC slice; API attachment remains blocked until both control paths and Worker-turn delivery are safely represented.
