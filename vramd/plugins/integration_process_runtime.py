@@ -10,6 +10,7 @@ import json
 import re
 import sys
 import threading
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -379,6 +380,33 @@ class IntegrationProcessRuntime:
                 self.managed_component_runtime.stop_service_dependencies(
                     plugin_id, component_id, instance_ref, config_fingerprint
                 )
+
+    def begin_package_mutation(self, plugin_id: str) -> None:
+        """Block activation and stop all current connections/children before mutation."""
+        self.process_state.begin_mutation(plugin_id)
+        try:
+            self.stop_plugin(plugin_id)
+        except Exception:
+            self.process_state.end_mutation(plugin_id)
+            raise
+
+    def end_package_mutation(self, plugin_id: str) -> None:
+        """Release a previously acquired package-mutation barrier."""
+        self.process_state.end_mutation(plugin_id)
+
+    @contextmanager
+    def mutation_guard(self, plugin_id: str):
+        self.begin_package_mutation(plugin_id)
+        try:
+            yield
+        finally:
+            self.end_package_mutation(plugin_id)
+
+    def stop_plugin(self, plugin_id: str) -> None:
+        """Stop protocol sessions and all remaining child processes for a package."""
+        if self.connection_manager is not None:
+            self.connection_manager.stop_plugin(plugin_id)
+        self.stop_plugin_processes(plugin_id)
 
     def stop_plugin_processes(self, plugin_id: str) -> None:
         prefix = f"{plugin_id}/"
