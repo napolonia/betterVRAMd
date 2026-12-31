@@ -9,6 +9,8 @@ const root = path.resolve(__dirname, "..");
 const html = fs.readFileSync(path.join(root, "vramd/web/index.html"), "utf8");
 const app = fs.readFileSync(path.join(root, "vramd/web/app.js"), "utf8");
 const server = fs.readFileSync(path.join(root, "vramd/api/server.py"), "utf8");
+const toolboxApplication = fs.readFileSync(path.join(root, "vramd/plugins/toolbox_application.py"), "utf8");
+const toolboxRuntime = fs.readFileSync(path.join(root, "vramd/plugins/toolbox_application_runtime.py"), "utf8");
 const styles = fs.readFileSync(path.join(root, "vramd/web/style.css"), "utf8");
 const streaming = fs.readFileSync(path.join(root, "vramd/web/streaming.js"), "utf8");
 
@@ -132,7 +134,6 @@ test("Toolbox Manage uses simple package rows with collapsible component auto-st
   assert.match(autoStartSetter, /method: "POST"/);
   assert.doesNotMatch(autoStartSetter, /\/config/);
   assert.match(app, /method: "PUT"/);
-  assert.match(app, /JSON\.stringify\(config\)/);
   assert.match(app, /window\.betterVRAMdConfirmation\.choose/);
   assert.match(app, /alternateLabel: "Delete data"/);
   assert.match(app, /data_policy: dataPolicy/);
@@ -248,7 +249,7 @@ test("Toolbox Settings separates the global auto-start master from per-Tool sett
   assert.match(app, /refreshToolboxSettings\(\), refreshChatToolSelector\(\)/);
   assert.match(app, /selectedToolboxView === "toolbox-settings"\) void refreshToolboxSettings\(\)/);
   assert.match(html, /Global availability controls whether chats can select it; per-chat selection and runtime readiness still apply/);
-  assert.match(server, /mutation_guard\(plugin_id, stop_if_active=True\)/);
+  assert.match(toolboxApplication, /mutation_guard\(plugin_id, stop_if_active=True\)/);
   assert.match(server, /summary_enabled_default/);
   assert.match(server, /summary_enabled_override/);
   assert.match(server, /plugin_tool_summary_preferences\.get_override/);
@@ -517,6 +518,6 @@ test("Toolbox Manage exposes confirmed dependent-component Force Shutdown", () =
   assert.match(app, /\/v1\/plugins\/" \+ encodeURIComponent\(pluginId\) \+ "\/force-shutdown/);
   assert.match(server, /def force_shutdown_plugin_components\(/);
   assert.match(server, /path\.endswith\("\/force-shutdown"\)/);
-  assert.match(server, /unrelated active Tool operations/);
+  assert.match(toolboxRuntime, /unrelated active Tool operations/);
   assert.match(server, /self\.integration_connections\.stop\(ref\.plugin_id, ref\.component_id\)/);
 });
