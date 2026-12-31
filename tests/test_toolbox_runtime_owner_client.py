@@ -352,6 +352,39 @@ def test_typed_owner_client_rejects_non_object_any_chat_authorization_result():
         client.set_tool_any_chat_authorization("sample.plugin", "sample_tool", True)
 
 
+def test_typed_owner_client_maps_tool_summary_preference_to_allowlisted_rpc():
+    transport = _Client()
+    client = ToolboxRuntimeOwnerClient("installation_manager.json", client=transport)
+
+    assert client.set_tool_summary_preference(
+        "sample.plugin", "sample_tool", None
+    ) == {"ok": True}
+    assert transport.calls == [
+        (
+            "toolbox.tools.summary-preference.set",
+            {
+                "plugin_id": "sample.plugin",
+                "component_id": "sample_tool",
+                "summary_enabled": None,
+            },
+        )
+    ]
+
+
+def test_typed_owner_client_rejects_non_object_tool_summary_preference_result():
+    import pytest
+
+    class InvalidClient:
+        def call(self, *_args, **_kwargs):
+            return []
+
+    client = ToolboxRuntimeOwnerClient(
+        "installation_manager.json", client=InvalidClient()
+    )
+    with pytest.raises(RuntimeError, match="invalid Tool summary preference"):
+        client.set_tool_summary_preference("sample.plugin", "sample_tool", None)
+
+
 def test_typed_owner_client_maps_tool_auto_start_to_allowlisted_rpc():
     transport = _Client()
     client = ToolboxRuntimeOwnerClient("installation_manager.json", client=transport)
