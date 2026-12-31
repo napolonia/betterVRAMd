@@ -978,3 +978,32 @@ def test_application_uninstall_delete_policy_uses_owner_credential_store(monkeyp
     )
 
     assert calls == [("credential-store",), ("service-init", credential_store)]
+
+def test_application_reads_and_updates_global_toolbox_auto_start_setting():
+    values = {"enabled": False}
+    store = SimpleNamespace(
+        get_auto_start_enabled=lambda: values["enabled"],
+        set_auto_start_enabled=lambda enabled: values.update(enabled=enabled) or enabled,
+    )
+    application = application_module.ToolboxApplication(
+        context=SimpleNamespace(plugin_tool_availability_store=store),
+        runtime_graph=SimpleNamespace(),
+    )
+
+    assert application.dispatch("toolbox.settings.get", {}) == {
+        "auto_start_enabled": False
+    }
+    assert application.dispatch(
+        "toolbox.settings.set", {"auto_start_enabled": True}
+    ) == {"auto_start_enabled": True}
+    assert application.dispatch("toolbox.settings.get", {}) == {
+        "auto_start_enabled": True
+    }
+
+    import pytest
+    with pytest.raises(ValueError, match="must be a boolean"):
+        application.dispatch("toolbox.settings.set", {"auto_start_enabled": "true"})
+    with pytest.raises(ValueError, match="unsupported fields"):
+        application.dispatch("toolbox.settings.set", {
+            "auto_start_enabled": False, "extra": True
+        })
