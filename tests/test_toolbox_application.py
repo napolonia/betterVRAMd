@@ -736,6 +736,8 @@ def test_application_uninstalls_package_inside_owner_runtime_mutation_guards(mon
 
 
 def test_application_uninstall_delete_policy_uses_owner_credential_store(monkeypatch):
+    from contextlib import contextmanager
+
     calls = []
     credential_store = object()
 
@@ -751,8 +753,6 @@ def test_application_uninstall_delete_policy_uses_owner_credential_store(monkeyp
         @contextmanager
         def mutation_guard(self, _plugin_id):
             yield
-
-    from contextlib import contextmanager
 
     class IntegrationRuntime:
         def begin_package_mutation(self, _plugin_id):
