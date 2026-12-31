@@ -1520,3 +1520,29 @@ The runtime graph construction boundary is now user-validated (348 combined runt
 - The shutdown retry fix is now validated: after uncertain child cleanup, the owner retains its lock and endpoint, keeps ordinary operations blocked while remaining pingable, and accepts a later explicit shutdown retry. Successful retry then permits normal owner teardown.
 - No API or CLI attachment is implied by this result. The API still constructs a local Toolbox application, and the owner RPC surface remains limited to lifecycle operations.
 - Next bounded slice: define and test the owner-side Tool execution RPC contract, starting with the existing PluginRuntimeService invocation API and shared ToolOperationControl lifecycle. Preserve operation IDs, callbacks/durable events, cancellation, Force Quit, and Integration/Managed Service leases. Do not route API requests through the owner until the required API capability matrix is covered.
+
+### Owner RPC coverage matrix before API attachment
+
+The current owner dispatcher is intentionally insufficient for API attachment. The following capabilities must be owned and callable through the authenticated owner before BetterVRamdAPI can stop constructing a local graph. This matrix is a sequencing guard, not permission to expose raw store methods indiscriminately.
+
+| Capability area | Required owner-side behavior | Safety/consistency requirement |
+| --- | --- | --- |
+| Package/runtime discovery | Installed package inventory, validated manifest/component resolution, runtime snapshot | Read from the owner's canonical registry/root; no client-supplied filesystem paths |
+| Tool policy | Availability review and updates, chat authorization/approval, summary preferences, Tool settings | Preserve installation identity and existing authorization checks; secrets never cross IPC |
+| Integration configuration | Instance CRUD, effective config, chat selection overrides, credential resolution | Credential bytes stay owner-side; preserve leases and config fingerprinting |
+| Tool execution | Authorized action invocation, operation registration, durable event transitions, result delivery | Operation IDs and Tool-call identity remain exact; no bypass of authorization or durable event ordering |
+| Tool cancellation/control | Cancel, operation-specific Force Quit, status/event reads | Validate conversation + durable event against exact live process handle; preserve uncertain-child fail-closed behavior |
+| Integration runtime | Start/stop/restart, connection status, tool invocation, cancellation | Keep process registry, mutation barrier, config leases and Managed Service leases owner-side |
+| Managed Services | Dependency start/stop/lease and status | Preserve committed provider graph and consumer leases; no API-side shadow runtime |
+| Package management | Install/update/uninstall, recovery, cleanup reconciliation, mutation reservation | Owner serializes package mutations and follows reservation/Installation Manager lock order |
+| Durable chat/tool events | Read and publish Tool event/activity transitions required by API streaming | Canonical database remains owner-owned; event delivery must not lose terminal states |
+
+Implementation order for the next slices:
+
+1. Extract the API's declared Tool action execution path into an API-independent application service. Move authorization, Tool/Integration selection, config and Service leases, operation registration, durable event transitions and result/error mapping together; do not split the execution transaction across API and owner.
+2. Add focused in-process tests for that service while the API still delegates locally. Preserve existing HTTP behavior and current Tool event semantics.
+3. Add a bounded owner RPC for that application service, with strict payload/result validation and no arbitrary callbacks or host objects crossing IPC. The concurrent owner executor permits independent cancel/status calls while invocation runs.
+4. Add cancellation and operation inspection RPCs against the same canonical ToolboxToolOperationControl and durable database. Verify cross-connection cancellation/Force Quit while invocation is blocked.
+5. Only after these contracts are tested should API attachment replace local graph construction. Then cover the remaining canonical store/configuration and Integration/package-management capabilities before CLI attachment.
+
+Explicit non-goals for this stage: no raw generic database query RPC, no credential material in request/response payloads, no second API-owned process registry, no fallback local runtime after owner attachment, and no weakening of Integration or Managed Service lease semantics.
