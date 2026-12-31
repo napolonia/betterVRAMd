@@ -63,8 +63,7 @@ def create_toolbox_runtime_graph(
     tool_operations_lock: Any,
     active_tool_operations: dict[str, dict[str, Any]],
     force_shutdown_components: set[Any],
-    force_quit_tool_operation: Callable[[str, str], Any],
-    read_tool_event: Callable[[str], Mapping[str, Any] | None],
+    tool_operation_control: Any,
     stop_integration_connection: Callable[[str, str], Any],
     stop_package_components: Callable[[str], dict[str, Any]],
 ) -> ToolboxRuntimeGraph:
@@ -154,8 +153,8 @@ def create_toolbox_runtime_graph(
         tool_operations_lock=tool_operations_lock,
         active_tool_operations=active_tool_operations,
         force_shutdown_components=force_shutdown_components,
-        force_quit_tool_operation=force_quit_tool_operation,
-        read_tool_event=read_tool_event,
+        force_quit_tool_operation=tool_operation_control.force_quit_plugin_action,
+        read_tool_event=tool_operation_control.read_tool_event,
         stop_integration_connection=stop_integration_connection,
         stop_package_components=stop_package_components,
     )
