@@ -62,13 +62,11 @@ def test_application_context_owns_canonical_stores_and_policy_services(monkeypat
     monkeypatch.setattr(context_module, "ActionAuthorizationService", FakeAuthorizationService)
     monkeypatch.setattr(context_module, "ToolAvailabilityService", FakeAvailabilityService)
 
-    resolve_manifest = lambda _plugin_id: {}
     authorized = lambda _plugin_id, _component_id: True
     dependency_review = lambda *_args: {"ready": True}
     runtime_ready = lambda *_args: True
     context = context_module.ToolboxApplicationContext(
         SimpleNamespace(plugin_data_directory=tmp_path / "data"),
-        resolve_plugin_manifest=resolve_manifest,
         any_chat_authorized=authorized,
         dependency_review=dependency_review,
         runtime_ready=runtime_ready,
@@ -77,15 +75,29 @@ def test_application_context_owns_canonical_stores_and_policy_services(monkeypat
     assert context.credential_store_state.registry is context.registry
     config_store_args, config_store_kwargs = constructed["FakePluginConfigStore"][0]
     assert config_store_kwargs["registry"] is context.registry
-    assert constructed["authorization"]["manifest_resolver"] is resolve_manifest
+    assert constructed["authorization"]["manifest_resolver"].__self__ is context
+    assert constructed["authorization"]["manifest_resolver"].__func__ is context_module.ToolboxApplicationContext.resolve_installed_plugin_manifest
     assert constructed["authorization"]["any_chat_authorized"] is authorized
     args, kwargs = constructed["availability"]
     assert args[0] is context.tool_availability_store
-    assert args[1] is resolve_manifest
+    assert args[1].__self__ is context
+    assert args[1].__func__ is context_module.ToolboxApplicationContext.resolve_installed_plugin_manifest
     assert kwargs["dependency_review"] is dependency_review
     assert kwargs["runtime_ready"] is runtime_ready
     assert kwargs["installation_identity"]("missing") == "unregistered"
     assert context.plugin_root == tmp_path / "plugins"
+
+    manifest = {"plugin": {"id": "sample"}}
+    installed = SimpleNamespace(
+        entry=SimpleNamespace(plugin_id="sample"),
+        manifest=manifest,
+    )
+    monkeypatch.setattr(
+        context_module,
+        "discover_installed_plugins",
+        lambda registry, root: SimpleNamespace(plugins=(installed,)),
+    )
+    assert context.resolve_installed_plugin_manifest("sample") is manifest
 
 
 def test_application_context_uses_one_data_root_for_tool_policy_stores(monkeypatch, tmp_path):
@@ -123,7 +135,6 @@ def test_application_context_uses_one_data_root_for_tool_policy_stores(monkeypat
     root = tmp_path / "toolbox-data"
     context_module.ToolboxApplicationContext(
         SimpleNamespace(plugin_data_directory=root),
-        resolve_plugin_manifest=lambda _plugin_id: {},
         any_chat_authorized=lambda *_args: True,
         dependency_review=lambda *_args: {},
         runtime_ready=lambda *_args: True,
