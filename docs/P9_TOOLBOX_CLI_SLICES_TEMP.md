@@ -609,6 +609,13 @@ The source audit confirms the owner boundary must include all of the following, 
 - This validates the current API adapter path and its existing lifecycle regression coverage. It does not yet validate a separately running Runtime Owner, owner/client IPC attachment, cross-process mutation reservation, Windows named pipes, or standalone CLI update/uninstall.
 - The next bounded slice is to extract the runtime host/launcher and Integration lifecycle callbacks with their complete dependency set as a coherent construction boundary. Keep the API as the sole runtime instantiator until that boundary and its tests are sound.
 
+#### Validation checkpoint: Managed Component Runtime extraction
+
+- User validation: `.venv/bin/python -m pytest tests/test_managed_component_runtime.py tests/test_managed_service_host_factory.py tests/test_integration_process_state.py tests/test_api_server.py` → **301 passed in 234.37s** (Python 3.14.4, pytest 9.2.0).
+- The focused Managed Component Runtime tests, API-independent Managed Service host factory test, shared Integration process-state tests, and complete API server suite pass after the extraction.
+- This validates the current API adapter path and existing lifecycle regression coverage. It does not validate a separate Runtime Owner process, IPC dispatch/reattachment, cross-process mutation reservation, Windows named pipes, or standalone CLI update/uninstall.
+- Next bounded slice: move Integration child-process startup/stop/Force Quit and process registry access behind an API-independent lifecycle runtime, injecting the canonical stores, shared mutation/process state, Managed Component Runtime, and Integration catalogue/credential callbacks. Preserve exact stop/reap/lease-release semantics. Keep API as the only runtime instantiator until that boundary and its focused/API tests are sound.
+
 #### P9 runtime construction extraction: Managed Component Runtime
 
 - Added `vramd/plugins/managed_component_runtime.py` as an API-independent owner of:
