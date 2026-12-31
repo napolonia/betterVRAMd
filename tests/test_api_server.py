@@ -8212,3 +8212,5 @@ def test_api_exposes_the_single_runtime_graph_and_its_shared_state(tmp_path):
     assert api._toolbox_application_runtime.tool_operations_lock is api._tool_operations_lock
     assert api._toolbox_application_runtime.active_tool_operations is api._active_tool_operations
     assert api._toolbox_application_runtime.force_shutdown_components is api._force_shutdown_components
+    runtime = api._get_toolbox_application_runtime()
+    assert runtime.start_tool_components.__self__ is runtime
