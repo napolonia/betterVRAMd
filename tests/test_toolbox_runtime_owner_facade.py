@@ -137,3 +137,18 @@ def test_connect_does_not_construct_client_when_owner_readiness_fails(tmp_path):
         )
 
     assert events == [("ensure", 15.0)]
+
+
+def test_facade_resolves_tool_approval_through_owner_client():
+    class Client:
+        def __init__(self):
+            self.calls = []
+        def resolve_tool_approval(self, *args):
+            self.calls.append(args)
+            return {"status": "cancelled"}
+    client = Client()
+    facade = ToolboxRuntimeOwnerFacade(client)
+    assert facade.resolve_tool_approval("approval-1", "a" * 32, "deny") == {
+        "status": "cancelled"
+    }
+    assert client.calls == [("approval-1", "a" * 32, "deny")]
