@@ -189,6 +189,43 @@ class ToolboxApplicationContext:
             "auto_start": enabled,
         }
 
+    def set_tool_summary_preference(
+        self, plugin_id: str, component_id: str, summary_enabled: bool | None
+    ) -> dict[str, Any]:
+        """Persist a Tool summary override, or restore its manifest default."""
+        ToolAvailabilityStore._validate(plugin_id, component_id)
+        if summary_enabled is not None and type(summary_enabled) is not bool:
+            raise ValueError("summary_enabled must be a boolean or null.")
+
+        manifest = self.resolve_installed_plugin_manifest(plugin_id)
+        component = next(
+            (
+                item for item in manifest.get("components", [])
+                if isinstance(item, dict)
+                and item.get("id") == component_id
+                and item.get("type") == "tool"
+            ),
+            None,
+        )
+        if component is None:
+            raise ActionAuthorizationError(
+                "Installed Tool component was not found.",
+                code="unknown_plugin_component",
+            )
+
+        override = self.tool_summary_preferences.set_override(
+            plugin_id, component_id, summary_enabled
+        )
+        default = component.get("summary_enabled", False) is True
+        effective = default if override is None else override
+        return {
+            "plugin_id": plugin_id,
+            "component_id": component_id,
+            "summary_enabled_default": default,
+            "summary_enabled_override": override,
+            "summary_enabled": effective,
+        }
+
     def start_service_dependencies(self, plugin_id: str, component_id: str):
         graph = getattr(self, "runtime_graph", None)
         runtime = getattr(graph, "managed_component_runtime", None)
