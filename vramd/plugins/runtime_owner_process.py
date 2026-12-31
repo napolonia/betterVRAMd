@@ -108,6 +108,16 @@ def ensure_runtime_owner(
         if ping():
             return client
 
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            # Do not terminate or otherwise inspect an unconfirmed process after
+            # the readiness deadline. It may still be completing startup or may
+            # have won a race whose endpoint is not yet reachable.
+            raise RuntimeOwnerBootstrapError(
+                "Timed out waiting for an authenticated Runtime Owner readiness response; "
+                "the launched process was left untouched."
+            )
+
         try:
             last_exit_code = process.poll()
         except Exception:
@@ -123,14 +133,6 @@ def ensure_runtime_owner(
                 f"(exit code {last_exit_code})."
             )
 
-        remaining = deadline - time.monotonic()
-        if remaining <= 0:
-            # Do not terminate an unconfirmed process. It may still be completing
-            # startup or may have won a race whose endpoint is not yet reachable.
-            raise RuntimeOwnerBootstrapError(
-                "Timed out waiting for an authenticated Runtime Owner readiness response; "
-                "the launched process was left untouched."
-            )
         time.sleep(min(float(poll_interval), remaining))
 
 
