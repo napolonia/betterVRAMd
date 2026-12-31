@@ -10639,7 +10639,16 @@ class BetterVRAMdAPI:
                                     "Unable to remove temporary plugin update upload %s",
                                     temporary_path,
                                 )
-                    return {"data": result}
+                    return {
+                        "data": {
+                            "id": result["plugin_id"],
+                            "version": result["version"],
+                            "installed_at": result["installed_at"],
+                            "status": result["status"],
+                            "cleanup_pending": bool(result["cleanup_pending"]),
+                            "cleanup_name": result.get("cleanup_name"),
+                        }
+                    }
                 if path.startswith("/v1/plugins/") and path.endswith("/config"):
                     plugin_id = unquote(path[len("/v1/plugins/"):-len("/config")].rstrip("/"))
                     if not plugin_id or "/" in plugin_id:
