@@ -869,3 +869,5 @@ This is a focused extraction checkpoint, not full Runtime Owner validation. Forc
     tests/test_integration_process_state.py \
     tests/test_api_server.py
   ```
+
+- User reran all three previously failing regression tests after the compatibility fixes: **3 passed in 6.20s** (Python 3.14.4, pytest 9.2.0). This confirms the MCP dispatch callback signature, connection-manager replacement propagation, and partial API-construction fallback fixes. The broader combined suite remains pending.
