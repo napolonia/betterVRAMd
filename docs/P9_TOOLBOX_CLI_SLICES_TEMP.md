@@ -511,6 +511,19 @@ The source audit confirms the owner boundary must include all of the following, 
 - Follow-up fix: map `ELOOP` to the explicit “lock target must be a regular file” error while retaining `O_NOFOLLOW`. Commit: `2e344cb`.
 - **Retest pending.** This is a diagnostic-path correction; the lock/identity/protocol suites and package-management/API suites still need a clean rerun before the private IPC endpoint slice.
 
+**User validation (2026-12-31):**
+- Reran the focused lock/identity/protocol plus package-management/API regression command: **328 passed in 344.70s** (Python 3.14.4, pytest 9.2.0).
+- The symlink rejection diagnostic fix is validated. Owner identity, bounded protocol, singleton lock, shared package-management service, and API regression coverage are green.
+- This does not yet validate a live owner, IPC, or cross-process runtime lifecycle.
+
+**Implementation checkpoint 4 — private POSIX IPC endpoint transport:**
+- Added `vramd/plugins/runtime_owner_transport.py` with a private Unix-domain stream listener/client rooted at the per-installation `.runtime-owner` directory. The socket is mode `0600`; endpoint and peer ownership are checked against the current OS user where peer credentials are available.
+- The transport sends and receives only the existing bounded JSON protocol frames. It does not use pickle, TCP, the WebUI API, or arbitrary object serialization.
+- Existing endpoint files and symlinks are rejected rather than overwritten. Listener cleanup is limited to the exact socket inode it created, and rejected peer connections are closed.
+- Added `tests/test_runtime_owner_transport.py` for private directory placement, endpoint collision/symlink rejection, protocol round-trip, endpoint cleanup, connect validation, and backlog bounds.
+- Commits: `81d1a36` (transport), `bf93fd4` (tests), `3e0bbd2` (endpoint cleanup hardening).
+- **Validation pending.** Next: run the transport/lock/identity/protocol tests. This is the POSIX transport slice only: Windows named-pipe transport and per-connection capability handshake are not implemented yet. No owner process or runtime graph has been started or moved.
+
 **Implementation checkpoint 3 — owner singleton lock (2026-12-30):**
 - Added `vramd/plugins/runtime_owner_lock.py`. The owner acquires a per-installation kernel lock at `.runtime-owner/owner.lock`, using non-blocking `flock(LOCK_EX|LOCK_NB)` on POSIX and non-blocking `msvcrt.locking` on Windows.
 - Lock-file existence is deliberately not treated as ownership. The file persists after release; the OS lock alone represents a live owner. A competing process receives `RuntimeOwnerAlreadyRunning` immediately.
