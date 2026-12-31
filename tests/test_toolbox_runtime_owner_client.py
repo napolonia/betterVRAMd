@@ -225,3 +225,35 @@ def test_typed_owner_client_rejects_non_object_package_uninstall_result():
     client = ToolboxRuntimeOwnerClient("installation_manager.json", client=InvalidClient())
     with pytest.raises(RuntimeError, match="invalid package uninstall result"):
         client.uninstall_package("sample.plugin")
+
+
+def test_typed_owner_client_installs_package_and_polls_progress():
+    transport = _Client()
+    client = ToolboxRuntimeOwnerClient("installation_manager.json", client=transport)
+
+    assert client.install_package("/tmp/package.bvrplugin", "a" * 32) == {"ok": True}
+    assert client.get_package_install_progress("a" * 32, after_sequence=3) == {"ok": True}
+    assert client.close_package_install_progress("a" * 32) == {"ok": True}
+    assert transport.calls == [
+        ("toolbox.package.install", {
+            "package_path": "/tmp/package.bvrplugin", "operation_id": "a" * 32,
+        }),
+        ("toolbox.package.install.progress", {
+            "operation_id": "a" * 32, "after_sequence": 3,
+        }),
+        ("toolbox.package.install.progress.close", {"operation_id": "a" * 32}),
+    ]
+
+
+def test_typed_owner_client_rejects_non_object_package_install_progress():
+    import pytest
+
+    class InvalidClient:
+        def call(self, *_args, **_kwargs):
+            return []
+
+    client = ToolboxRuntimeOwnerClient("installation_manager.json", client=InvalidClient())
+    with pytest.raises(RuntimeError, match="invalid package install result"):
+        client.install_package("/tmp/package.bvrplugin", "a" * 32)
+    with pytest.raises(RuntimeError, match="invalid package install progress"):
+        client.get_package_install_progress("a" * 32)
