@@ -77,3 +77,55 @@ def test_typed_owner_client_rejects_non_object_snapshot():
     import pytest
     with pytest.raises(RuntimeError, match="invalid runtime snapshot"):
         client.runtime_snapshot()
+
+
+
+def test_typed_owner_client_invokes_tool_with_only_owner_safe_fields():
+    transport = _Client()
+    client = ToolboxRuntimeOwnerClient("installation_manager.json", client=transport)
+
+    result = client.invoke_tool_action(
+        "sample.plugin",
+        "web-search",
+        "search",
+        {"query": "hello"},
+        "chat-1",
+        request_id=41,
+        tool_call_id="call-1",
+        tool_name="web_search",
+    )
+
+    assert result == {"ok": True}
+    assert transport.calls == [(
+        "toolbox.tool.invoke",
+        {
+            "plugin_id": "sample.plugin",
+            "component_id": "web-search",
+            "action_id": "search",
+            "arguments": {"query": "hello"},
+            "conversation_id": "chat-1",
+            "request_id": 41,
+            "tool_call_id": "call-1",
+            "tool_name": "web_search",
+        },
+    )]
+
+
+def test_typed_owner_client_omits_optional_tool_metadata():
+    transport = _Client()
+    client = ToolboxRuntimeOwnerClient("installation_manager.json", client=transport)
+
+    client.invoke_tool_action(
+        "sample.plugin", "web-search", "search", {"query": "hello"}, "chat-1"
+    )
+
+    assert transport.calls == [(
+        "toolbox.tool.invoke",
+        {
+            "plugin_id": "sample.plugin",
+            "component_id": "web-search",
+            "action_id": "search",
+            "arguments": {"query": "hello"},
+            "conversation_id": "chat-1",
+        },
+    )]
