@@ -1652,3 +1652,25 @@ The first wider regression run after the application-owned Tool activity/dispatc
 - Isolated approval/invocation fixtures bypass the API constructor and therefore do not have a pre-bound `ToolboxToolInvocationService`. `invoke_plugin_action` now constructs the application service lazily only for that compatibility path; the normal API/application path continues to use the single context-bound service.
 
 Fix commit: 545165a9571e12f7c8fc3229a13caaa0430a7319. **Validation pending.** Rerun the previously failing focused sets: `tests/test_plugin_approval_resolution.py`, `tests/test_plugin_integration_dispatch.py`, `tests/test_plugin_invocation_events.py`, plus the four API Tool-operation registry tests (`tool_operation_registry_completion_signal_is_set_on_unregister`, `tool_operation_registration_is_blocked_during_dependent_force_shutdown`, `plugin_operation_cancel_api_requires_exact_active_conversation_event`, and `plugin_operation_force_quit_api_requires_exact_active_conversation_event`). If those pass, run the full plugin suite to verify the transitional adapters did not alter canonical owner behavior.
+
+
+#### Follow-up: native Tool dispatch and legacy operation-registration compatibility
+
+The first user rerun after the Tool execution compatibility correction exposed a remaining issue in the isolated API fallback: it eagerly constructed an MCP adapter even for native Tool actions, so fixtures without an Integration connection manager failed before native dispatch. The fallback now binds an MCP executor only when the supplied connection manager exposes `call_tool()`; Integration actions still fail closed when no executable MCP adapter exists. The legacy `_register_tool_operation()` adapter again accepts an omitted Force Quit callback, representing that operation as unavailable for Force Quit rather than inventing a callback. Restored the established hyphenated “force-shut down” error wording. Also restored the established safe plugin-declared failure message while preserving its validated error code and never persisting untrusted plugin text.
+
+Commits: API compatibility `e6fe230e0c9f9eaa4db47f66dce478aa9ac74e6a`; safe failure wording `fec2945caee4be7be6fd8f4c50ee03f9e5d3de19`.
+
+Validation pending. User's latest focused run had 9 failures in approval/invocation tests and 2 failures in API operation-registry tests. Rerun those exact selections before recording this correction as validated:
+```bash
+.venv/bin/python -m pytest \
+  tests/test_plugin_approval_resolution.py \
+  tests/test_plugin_integration_dispatch.py \
+  tests/test_plugin_invocation_events.py \
+  tests/test_toolbox_tool_dispatch.py \
+  tests/test_toolbox_tool_invocation.py \
+  tests/test_toolbox_tool_activity.py \
+  tests/test_toolbox_tool_operation_state.py
+
+.venv/bin/python -m pytest tests/test_api_server.py -k \
+'tool_operation_registry_completion_signal_is_set_on_unregister or tool_operation_registration_is_blocked_during_dependent_force_shutdown or plugin_operation_cancel_api_requires_exact_active_conversation_event or plugin_operation_force_quit_api_requires_exact_active_conversation_event'
+```
