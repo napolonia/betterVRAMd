@@ -1823,3 +1823,27 @@ Implementation commits: application dispatch `d4c3e4423bff33f3b89111c64ddc2ec706
 ```
 
 This adds owner-side process control, but does not yet solve API-to-owner attachment or Worker-turn delivery. In particular, a cancellation/Force Quit response only confirms the owner's request was accepted; the API host still needs a safe way to observe the durable terminal Tool event and resume/close the corresponding Worker turn without passing callable callbacks across IPC. Keep API attachment blocked until that result-delivery boundary is designed and tested.
+
+
+### Runtime Owner Tool operation-control IPC validation
+
+The owner-side exact-event cancellation and Force Quit slice is now user-validated. On Python 3.14.4 / pytest 9.2.0, the user reran the complete focused suite:
+
+```bash
+.venv/bin/python -m pytest \
+  tests/test_toolbox_application.py \
+  tests/test_toolbox_runtime_owner_client.py \
+  tests/test_toolbox_runtime_owner_facade.py \
+  tests/test_toolbox_runtime_owner.py \
+  tests/test_runtime_owner.py \
+  tests/test_toolbox_tool_operation_control.py \
+  tests/test_toolbox_tool_operation_state.py \
+  tests/test_toolbox_tool_dispatch.py \
+  tests/test_toolbox_tool_invocation.py \
+  tests/test_plugin_approval_resolution.py \
+  tests/test_plugin_invocation_events.py
+```
+
+Result: **84 passed in 5.52s**. This validates the operation-control service, typed client/facade methods, exact-event payload checks, authenticated IPC round-trip, and the adjacent invocation/approval paths. It does not validate API attachment or Worker-turn delivery.
+
+Next bounded slice: define and test the owner-to-API durable Tool-event/activity delivery contract. The owner must retain authority over event creation, dispatch and terminal state; the API host must correlate those durable events with its own live Worker-turn continuation without sending callbacks or Worker objects over IPC. The contract must cover running activity, approval-pending state, terminal result/error, cancellation/Force Quit, bounded polling/notification behavior, and recovery when the API stream disconnects or reconnects. Do not attach the API or move CLI lifecycle commands to the owner until this boundary is validated.
