@@ -2646,6 +2646,20 @@ class BetterVRAMdAPI:
                 "Tool invocation service is unavailable.",
                 code="tool_invocation_unavailable",
             )
+        # Keep the legacy API-facing capability seams synchronized during the
+        # transition to a fully owner-hosted dispatch runtime. The invocation
+        # transaction remains application-owned; these aliases may be replaced
+        # by API integrations and tests, so refresh the trusted capabilities at
+        # the boundary rather than retaining stale constructor-time references.
+        availability = getattr(self, "plugin_tool_availability", None)
+        if availability is not None:
+            service.availability = availability
+        authorization = getattr(self, "plugin_action_authorization", None)
+        if authorization is not None:
+            service.authorization = authorization
+        dispatch = getattr(self, "_invoke_declared_tool_action", None)
+        if callable(dispatch):
+            service.dispatch = dispatch
         return service.invoke(
             plugin_id, component_id, action_id, arguments, context,
             approval_token=approval_token,
