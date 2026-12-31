@@ -2177,6 +2177,7 @@ This checks owner dispatch, bounded progress lifecycle, concurrent authenticated
   - `150e47d1701f8dd78afdb272ccf0a07487b79737` — owner facade.
   - `943443b76480752f132d3ee3b0db91d50e4ee7ff` — API delegation.
   - `487a0f00db4bea2f1ba447525ed550bf015a46b9`, `d06fa3b4e58d8c83afdc9612536c1b780380d2af`, `649ba71bb9e108023f0589ccd3e23b1369668b1e`, `d2014df2d745a8b7845054af3d00bd6b61878fce` — application, client, facade and API adapter tests.
+  - `fa39425cf44d7d0e4f8a85bb8e399fa18fff0b43` — bind owner settings to the canonical `tool_availability_store` field.
 - **Validation pending.** Run this bounded selection (do not run the full `test_api_server.py` module):
 
 ```bash
