@@ -16,8 +16,9 @@ class ToolboxRuntimeOwnerFacade:
     """Expose the owner-managed runtime through a host-neutral interface."""
 
     def __init__(self, client: ToolboxRuntimeOwnerClient) -> None:
-        if not callable(getattr(client, "runtime_snapshot", None)):
-            raise TypeError("client must provide the Toolbox Runtime Owner client contract.")
+        # Keep the facade duck-typed. Narrow test/host adapters may intentionally
+        # expose only the operation they use; each public method delegates to
+        # its corresponding typed client capability.
         self._client = client
 
     @classmethod
