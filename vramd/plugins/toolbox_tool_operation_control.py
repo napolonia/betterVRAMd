@@ -15,12 +15,21 @@ from .action_authorization import ActionAuthorizationError
 class ToolboxToolOperationControl:
     """Validate durable Tool identity before invoking an exact live process handle."""
 
-    def __init__(self, *, database: Any, state: Any) -> None:
+    def __init__(
+        self, *, database: Any = None, database_provider: Any = None, state: Any
+    ) -> None:
+        if database is not None and database_provider is not None:
+            raise ValueError("Provide database or database_provider, not both.")
         self.database = database
+        self.database_provider = database_provider
         self.state = state
 
+    def _database(self):
+        provider = self.database_provider
+        return provider() if callable(provider) else self.database
+
     def read_tool_event(self, operation_id: str):
-        database = self.database
+        database = self._database()
         if database is None:
             raise RuntimeError("Persistent conversation history is unavailable.")
         return database.get_tool_event(operation_id)
@@ -37,7 +46,7 @@ class ToolboxToolOperationControl:
             raise ActionAuthorizationError(
                 "Tool operation identity is invalid.", code="tool_event_identity_invalid"
             )
-        database = self.database
+        database = self._database()
         if database is None:
             raise ActionAuthorizationError(
                 "Persistent conversation history is required.",
