@@ -1563,3 +1563,15 @@ Validation pending. Suggested bounded test command:
 ```
 
 This slice does not yet move action authorization/invocation or the durable Tool event transaction. Those remain the next extraction boundary before adding an owner-side Tool invocation RPC.
+
+### Durable Tool invocation lifecycle extraction
+
+Validated the cooperative cancellation control extraction: 19 focused tests passed in 6.04s, including the existing API cancellation endpoint.
+
+Added ToolboxToolInvocationService as an application-owned service. It now owns trusted chat-context validation, Tool availability enforcement, durable event creation/continuation checks, pending-to-running transition, authorization, dispatch wrapping, and terminal event persistence for completed, failed, cancelled and interrupted operations. It preserves the safe-error boundary for plugin-declared failures and attaches the durable event ID to exceptions for Worker correlation.
+BetterVRamdAPI.invoke_plugin_action() is now a compatibility adapter. During the transitional API-host phase, the service is bound into ToolboxApplicationContext with the canonical conversation database provider, authorization and availability services, cancellation controls, and the trusted dispatch callback. No second database or runtime graph is created.
+Added focused service tests for successful completion, safe failure persistence, and pre-dispatch authorization rejection.
+Commits: service `3096c4a5b5f9f858ff014168c05d4609196e5272`; import correction `c6fb19489c64b83cd511646ac0339fc73f2e040e`; context binding `5b95b6b62cf64de822331c5fb4ef364731455ff9`; API delegation `9a233a92510e9fe698a92720d052f0ec3940c2ba`; tests `0602f857ec53ca974dc350ae014f8721217f5ca1`.
+Validation pending. Run the new service tests and the existing API tests that exercise approval, durable event creation/continuation, cancellation and Force Quit before proceeding to dispatch extraction.
+
+Next boundary: move `_invoke_declared_tool_action`, active-operation registration/unregistration and Worker activity publication into an API-independent dispatch host. The service currently receives the trusted dispatch callback from the API host, so the complete Tool execution path is not yet owner-independent.
