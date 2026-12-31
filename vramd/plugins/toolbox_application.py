@@ -11,6 +11,7 @@ from pathlib import Path
 import sys
 from typing import Any, Callable
 
+from .action_authorization import ActionExecutionContext
 from .toolbox_application_context import ToolboxApplicationContext
 from .toolbox_runtime_graph import ToolboxRuntimeGraph, create_toolbox_runtime_graph
 
@@ -106,6 +107,76 @@ class ToolboxApplication:
                 tool_call_id=data.get("tool_call_id"),
                 tool_name=data.get("tool_name"),
             )
+
+        if operation == "toolbox.tool.invoke":
+            data = self._validate_payload(
+                payload,
+                allowed={
+                    "plugin_id", "component_id", "action_id", "arguments",
+                    "conversation_id", "request_id", "tool_call_id", "tool_name",
+                },
+                required={
+                    "plugin_id", "component_id", "action_id", "arguments",
+                    "conversation_id",
+                },
+            )
+            plugin_id = self._plugin_id(data)
+            for field in ("component_id", "action_id", "conversation_id"):
+                value = data.get(field)
+                if not isinstance(value, str) or not value.strip() or len(value) > 128:
+                    raise ValueError(f"{field} must be non-empty text of at most 128 characters.")
+            arguments = data.get("arguments")
+            if not isinstance(arguments, dict):
+                raise ValueError("arguments must be an object.")
+            request_id = data.get("request_id")
+            if request_id is not None and (
+                isinstance(request_id, bool)
+                or not isinstance(request_id, (str, int))
+                or not str(request_id)
+                or len(str(request_id)) > 128
+            ):
+                raise ValueError("request_id must be null or bounded string/integer identity.")
+            for field in ("tool_call_id", "tool_name"):
+                value = data.get(field)
+                if value is not None and (
+                    not isinstance(value, str) or not value or len(value) > 256
+                ):
+                    raise ValueError(f"{field} must be null or non-empty text of at most 256 characters.")
+
+            # Authorization flags and approval tokens are deliberately absent
+            # from the IPC contract. The owner creates the trusted context and
+            # retains all approval capability material locally.
+            try:
+                execution_context = ActionExecutionContext(
+                    "chat", data["conversation_id"], True, True
+                )
+            except ValueError as exc:
+                raise ValueError("conversation_id is not a valid chat identity.") from exc
+            service = getattr(self.context, "tool_invocation_service", None)
+            if service is None:
+                raise RuntimeError("Tool invocation service is unavailable.")
+            result = service.invoke(
+                plugin_id,
+                data["component_id"],
+                data["action_id"],
+                arguments,
+                execution_context,
+                request_id=request_id,
+                tool_call_id=data.get("tool_call_id"),
+                tool_name=data.get("tool_name"),
+            )
+            if not isinstance(result, dict):
+                raise RuntimeError("Tool invocation service returned an invalid result.")
+            # asdict(ActionApprovalRequest) contains a tuple for permissions;
+            # IPC accepts JSON arrays only, so normalize this public envelope.
+            approval = result.get("approval_request")
+            if isinstance(approval, dict) and isinstance(approval.get("permissions"), tuple):
+                result = dict(result)
+                result["approval_request"] = {
+                    **approval,
+                    "permissions": list(approval["permissions"]),
+                }
+            return result
 
         if operation == "toolbox.runtime.snapshot":
             self._validate_payload(payload, allowed=set(), required=set())
