@@ -122,6 +122,37 @@ class ToolboxRuntimeOwnerClient:
             raise RuntimeError("Runtime Owner returned an invalid package uninstall result.")
         return result
 
+    def install_package(
+        self, package_path: str, operation_id: str
+    ) -> dict[str, Any]:
+        """Install a staged package inside the owner and retain progress for polling."""
+        result = self._client.call(
+            "toolbox.package.install",
+            {"package_path": package_path, "operation_id": operation_id},
+        )
+        if not isinstance(result, dict):
+            raise RuntimeError("Runtime Owner returned an invalid package install result.")
+        return result
+
+    def get_package_install_progress(
+        self, operation_id: str, *, after_sequence: int = 0
+    ) -> dict[str, Any]:
+        result = self._client.call(
+            "toolbox.package.install.progress",
+            {"operation_id": operation_id, "after_sequence": after_sequence},
+        )
+        if not isinstance(result, dict):
+            raise RuntimeError("Runtime Owner returned invalid package install progress.")
+        return result
+
+    def close_package_install_progress(self, operation_id: str) -> dict[str, Any]:
+        result = self._client.call(
+            "toolbox.package.install.progress.close", {"operation_id": operation_id}
+        )
+        if not isinstance(result, dict):
+            raise RuntimeError("Runtime Owner returned an invalid progress cleanup result.")
+        return result
+
     def update_package(
         self, plugin_id: str, package_path: str
     ) -> dict[str, Any]:
