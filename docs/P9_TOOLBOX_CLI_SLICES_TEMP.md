@@ -1512,3 +1512,11 @@ The runtime graph construction boundary is now user-validated (348 combined runt
 - Extended the regression test to verify ordinary operations remain blocked after uncertain cleanup and that a subsequent shutdown retry succeeds.
 - Commits: `1406bf5687f9e0b1de5033333c33d047c841fc69`, `50020543e144b9984c63b309ae258c6a5caaddd8`, `be35eecfb117bf3e9ad6c26f3b9b350c5ddacc4a`.
 - **Validation pending.** Rerun the same Runtime Owner focused suite from the preceding section.
+
+
+### Runtime Owner concurrent-dispatch and shutdown-retry validation
+
+- User validation on Python 3.14.4 / pytest 9.2.0: the focused Runtime Owner suite completed with **60 passed in 4.04s**. This includes the concurrent request/cancellation regression and the shutdown retry regression.
+- The shutdown retry fix is now validated: after uncertain child cleanup, the owner retains its lock and endpoint, keeps ordinary operations blocked while remaining pingable, and accepts a later explicit shutdown retry. Successful retry then permits normal owner teardown.
+- No API or CLI attachment is implied by this result. The API still constructs a local Toolbox application, and the owner RPC surface remains limited to lifecycle operations.
+- Next bounded slice: define and test the owner-side Tool execution RPC contract, starting with the existing PluginRuntimeService invocation API and shared ToolOperationControl lifecycle. Preserve operation IDs, callbacks/durable events, cancellation, Force Quit, and Integration/Managed Service leases. Do not route API requests through the owner until the required API capability matrix is covered.
