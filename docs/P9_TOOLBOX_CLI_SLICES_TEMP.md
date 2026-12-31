@@ -579,3 +579,11 @@ The source audit confirms the owner boundary must include all of the following, 
 - This is deliberately an intermediate extraction: Integration lifecycle callbacks and Managed Service runtime construction are still methods/state on `BetterVRAMdAPI`. No persistent owner, owner IPC dispatch, API reattachment, or standalone CLI update/uninstall support is claimed by this checkpoint.
 - Commits: `58e63aa` (shared state), `4a5cbb1` (API wiring), `bb5da04` (API mutation barrier delegation), `47a8a76` (tests).
 - **User validation pending.** Next: verify this focused state extraction and the existing API Integration lifecycle tests before extracting the lifecycle host itself.
+
+
+#### Validation checkpoint: shared Integration process coordination state
+
+- User validation: `.venv/bin/python -m pytest tests/test_integration_process_state.py tests/test_api_server.py` → **294 passed in 369.88s** (Python 3.14.4, pytest 9.2.0).
+- The focused state tests and existing API server suite pass with the shared registry/barrier wiring.
+- This validates the extraction against the current API test coverage. It does not yet validate a separate Runtime Owner process, IPC dispatch/reattachment, or standalone CLI update/uninstall.
+- Next bounded implementation: extract the Integration/Managed Service lifecycle host and its complete dependency set from `BetterVRAMdAPI`, keeping API behavior unchanged until the host boundary has dedicated tests.
