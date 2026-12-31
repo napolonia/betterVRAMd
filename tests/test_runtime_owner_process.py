@@ -113,7 +113,7 @@ def test_ensure_runtime_owner_rechecks_ping_when_spawned_child_exits(
 def test_ensure_runtime_owner_reports_child_startup_failure(tmp_path):
     client = _Client(
         tmp_path / "installation_manager.json",
-        [OSError("not ready"), OSError("endpoint unavailable")],
+        [OSError("not ready"), OSError("endpoint unavailable"), OSError("endpoint still unavailable")],
     )
     process = _Process(exit_code=7)
 
@@ -133,7 +133,7 @@ def test_ensure_runtime_owner_does_not_terminate_unconfirmed_child(
 ):
     client = _Client(
         tmp_path / "installation_manager.json",
-        [OSError("not ready"), OSError("still not ready")],
+        [OSError("not ready")] + [OSError("still not ready") for _ in range(10)],
     )
     process = _Process()
 
