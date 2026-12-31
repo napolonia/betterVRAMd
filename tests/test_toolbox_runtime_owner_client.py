@@ -193,6 +193,17 @@ def test_typed_owner_client_reads_exact_durable_tool_event():
     )]
 
 
+def test_typed_owner_client_updates_package_with_owner_local_source_path():
+    transport = _Client()
+    client = ToolboxRuntimeOwnerClient("installation_manager.json", client=transport)
+
+    assert client.update_package("sample.plugin", "/tmp/package.bvrplugin") == {"ok": True}
+    assert transport.calls == [(
+        "toolbox.package.update",
+        {"plugin_id": "sample.plugin", "package_path": "/tmp/package.bvrplugin"},
+    )]
+
+
 def test_typed_owner_client_uninstalls_package_with_explicit_data_policy():
     transport = _Client()
     client = ToolboxRuntimeOwnerClient("installation_manager.json", client=transport)
