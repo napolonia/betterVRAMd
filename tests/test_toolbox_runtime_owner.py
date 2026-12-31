@@ -120,7 +120,6 @@ def test_toolbox_runtime_owner_uses_application_dispatcher_for_authenticated_req
     assert not server.is_alive()
 
 
-
 def test_toolbox_runtime_owner_transfers_tool_invocation_over_authenticated_ipc(
     tmp_path,
 ):
@@ -188,6 +187,8 @@ def test_toolbox_runtime_owner_transfers_tool_invocation_over_authenticated_ipc(
 
 
 def test_authenticated_owner_ipc_resolves_tool_approval_inside_owner(tmp_path):
+    import threading
+
     from vramd.plugins.action_authorization import ActionExecutionContext
     from vramd.plugins.runtime_owner import RuntimeOwner
     from vramd.plugins.toolbox_application import ToolboxApplication
@@ -262,6 +263,7 @@ def test_authenticated_owner_ipc_resolves_tool_approval_inside_owner(tmp_path):
 def test_authenticated_owner_ipc_controls_exact_running_tool_operations(tmp_path):
     from types import SimpleNamespace
 
+    from vramd.plugins.runtime_owner import RuntimeOwner
     from vramd.plugins.toolbox_application import ToolboxApplication
     from vramd.plugins.toolbox_runtime_owner_client import ToolboxRuntimeOwnerClient
     from vramd.plugins.toolbox_tool_operation_control import ToolboxToolOperationControl
