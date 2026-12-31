@@ -10,7 +10,7 @@ import threading
 from pathlib import Path
 from typing import Any, Callable, Mapping
 
-from vramd.core.config import VRAMDConfig, load_config
+from vramd.core.config import VRAMdConfig, load_config
 from vramd.db import ConversationDatabase
 
 from .installation_manager_state import default_installation_manager_state_path
@@ -34,7 +34,7 @@ class _ConversationDatabaseProvider:
 
 
 def create_toolbox_runtime_owner(
-    config: VRAMDConfig | None = None,
+    config: VRAMdConfig | None = None,
     *,
     state_path: str | Path | None = None,
     conversation_database_provider: Callable[[], Any] | None = None,
