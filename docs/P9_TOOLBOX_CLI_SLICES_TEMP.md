@@ -1686,3 +1686,6 @@ Validation pending:
 ```bash
 .venv/bin/python -m pytest tests/test_plugin_invocation_events.py
 ```
+
+
+Final compatibility validation: user reran `tests/test_plugin_invocation_events.py` after the persisted plugin-failure wording correction: **5 passed in 0.64s** (Python 3.14.4, pytest 9.2.0). Together with the immediately preceding user results, the focused Tool approval/dispatch/invocation suite passed 39/39 and the API operation-registry selection passed 4/4. The compatibility correction checkpoint is validated.
