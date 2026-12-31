@@ -1873,6 +1873,7 @@ Implementation commits:
 - Pending-state suppression: 9f842ba6e3d79a9f16453e6975a4e745a11d1670
 - Optional local event-reader injection: 3f09f426995702c272650f1830fc88031d37fcb9
 - Local event-reader regression test: 283e65143aea0c4446d3e8223bac9559229e4ad6
+- Event-reader constructor wiring fix: 115b232883fde4a6838f2fb5363ddd58e0e1346b
 - Optional invocation-kwargs compatibility: 739ad627c0ca92dcce065aae145441eab026b34f
 - Optional facade-kwargs compatibility: e747e918f0dc962521371289ef0270b6ff3b158d
 - Facade event-identity forwarding assertion: 4a7082abab95e60467f496f475796e8f98944847
