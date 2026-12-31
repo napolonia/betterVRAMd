@@ -585,3 +585,97 @@ def test_authenticated_owner_ipc_runs_package_uninstall_under_owner_guards(monke
         ToolboxRuntimeOwnerClient(state_path)._client.call("owner.shutdown")
         server.join(timeout=3)
     assert not server.is_alive()
+
+
+def test_authenticated_owner_ipc_streams_package_install_progress_concurrently(
+    tmp_path, monkeypatch
+):
+    from vramd.plugins import toolbox_application as application_module
+    from vramd.plugins.runtime_owner import RuntimeOwner
+    from vramd.plugins.toolbox_application import ToolboxApplication
+    from vramd.plugins.toolbox_runtime_owner_client import ToolboxRuntimeOwnerClient
+
+    entered = threading.Event()
+    release = threading.Event()
+
+    class PackageService:
+        def __init__(self, **_kwargs):
+            pass
+
+        def install_package(self, package_path, *, progress_callback):
+            assert package_path == "/tmp/upload.bvrplugin"
+            progress_callback("Inspecting package")
+            entered.set()
+            assert release.wait(3)
+            progress_callback("Committing installation")
+            return {
+                "id": "sample.plugin",
+                "version": "1.0.0",
+                "installed_at": "2026-12-31T00:00:00Z",
+                "status": "installed",
+            }
+
+    monkeypatch.setattr(application_module, "PackageManagementService", PackageService)
+    application = ToolboxApplication(
+        context=SimpleNamespace(
+            registry=object(),
+            plugin_root=tmp_path / "plugins",
+            installation_state_store=SimpleNamespace(
+                path=tmp_path / "installation_manager.json"
+            ),
+            plugin_config_store=object(),
+        ),
+        runtime_graph=object(),
+    )
+    state_path = tmp_path / "installation_manager.json"
+    owner = RuntimeOwner(
+        state_path,
+        application_factory=lambda: application,
+        dispatcher=lambda app, operation, payload: app.dispatch(operation, payload),
+        shutdown_callback=lambda _app: None,
+    ).start()
+    server = threading.Thread(target=owner.serve_forever, daemon=True)
+    server.start()
+    client = ToolboxRuntimeOwnerClient(state_path)
+    operation_id = "c" * 32
+    outcome = {}
+
+    def install():
+        try:
+            outcome["result"] = client.install_package(
+                "/tmp/upload.bvrplugin", operation_id
+            )
+        except Exception as exc:
+            outcome["error"] = exc
+
+    install_thread = threading.Thread(target=install, daemon=True)
+    install_thread.start()
+    try:
+        assert entered.wait(3)
+        first = client.get_package_install_progress(operation_id)
+        assert first["started"] is True
+        assert first["finished"] is False
+        assert first["events"] == [
+            {"sequence": 1, "message": "Inspecting package"}
+        ]
+        release.set()
+        install_thread.join(timeout=3)
+        assert not install_thread.is_alive()
+        assert "error" not in outcome
+        assert outcome["result"]["id"] == "sample.plugin"
+        final = client.get_package_install_progress(
+            operation_id, after_sequence=1
+        )
+        assert final["finished"] is True
+        assert final["events"] == [
+            {"sequence": 2, "message": "Committing installation"}
+        ]
+        assert client.close_package_install_progress(operation_id) == {
+            "closed": True
+        }
+    finally:
+        release.set()
+        install_thread.join(timeout=3)
+        client._client.call("owner.shutdown")
+        server.join(timeout=3)
+    assert not server.is_alive()
