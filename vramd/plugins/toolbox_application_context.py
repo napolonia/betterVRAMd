@@ -14,7 +14,7 @@ from .action_authorization import (
     ActionAuthorizationService,
 )
 from .configuration import PluginConfigStore
-from .integration_config import IntegrationConfigStore
+from .integration_config import IntegrationConfigError, IntegrationConfigStore
 from .integration_process_runtime import IntegrationCredentialStoreState
 from .installation_manager_state import InstallationManagerStateStore
 from .registry import PluginRegistry, PluginRegistryError
@@ -24,6 +24,8 @@ from .tool_summary_preferences import ToolSummaryPreferenceStore
 from .installation import default_plugin_root
 from .discovery import PluginDiscoveryError, discover_installed_plugins
 from .toolbox_tool_operation_state import ToolboxToolOperationState
+from .components import ComponentRef
+from .integrations import IntegrationInstanceRef
 
 
 class ToolboxApplicationContext:
@@ -48,6 +50,119 @@ class ToolboxApplicationContext:
                 code="plugin_manifest_unavailable",
             )
         return installed.manifest
+
+    @staticmethod
+    def _integration_instance_cardinality(component: Mapping[str, Any]) -> str | None:
+        for provided in component.get("provides", []):
+            if not isinstance(provided, Mapping) or provided.get("kind") != "integration":
+                continue
+            instances = provided.get("instances")
+            if isinstance(instances, Mapping):
+                cardinality = instances.get("cardinality")
+                if cardinality in {"single", "multiple"}:
+                    return cardinality
+        return None
+
+    def resolve_tool_integration_instance(
+        self,
+        *,
+        catalog: Any,
+        tool_plugin_id: str,
+        tool_component_id: str,
+        integration_plugin_id: str,
+        integration_component_id: str,
+        conversation_id: str | None,
+        instance_override_id: str | None = None,
+    ):
+        """Resolve the selected configured instance for a declared Tool dependency."""
+        tool_ref = ComponentRef(tool_plugin_id, tool_component_id)
+        integration_ref = ComponentRef(integration_plugin_id, integration_component_id)
+        integration_resolution = catalog.get(integration_ref)
+        if integration_resolution is None:
+            raise ActionAuthorizationError(
+                "The declared Integration component is not installed.",
+                code="integration_unavailable",
+            )
+        component = next(
+            (item for item in catalog.components if item.ref == integration_ref),
+            None,
+        )
+        if component is None:
+            raise ActionAuthorizationError(
+                "The declared Integration component is unavailable.",
+                code="integration_unavailable",
+            )
+
+        try:
+            target_manifest = self.resolve_installed_plugin_manifest(integration_plugin_id)
+            raw_components = target_manifest.get("components", [])
+            raw_component = next(
+                (
+                    item for item in raw_components
+                    if isinstance(item, Mapping)
+                    and item.get("id") == integration_component_id
+                    and item.get("type") == "integration"
+                ),
+                None,
+            )
+            if raw_component is None:
+                raise ActionAuthorizationError(
+                    "The declared Integration component is unavailable.",
+                    code="integration_unavailable",
+                )
+            cardinality = self._integration_instance_cardinality(raw_component)
+            records = self.integration_config_store.list_instances_for_component(
+                catalog, integration_ref
+            )
+            if cardinality not in {"single", "multiple"}:
+                raise ActionAuthorizationError(
+                    "The Integration must declare single or multiple instance cardinality.",
+                    code="integration_instance_cardinality_invalid",
+                )
+            if cardinality == "single":
+                if len(records) > 1:
+                    raise ActionAuthorizationError(
+                        "A single-cardinality Integration has multiple configured instances.",
+                        code="integration_instance_cardinality_invalid",
+                    )
+                if not records:
+                    default_ref = IntegrationInstanceRef(integration_ref, "default")
+                    self.integration_config_store.put_instance(
+                        catalog,
+                        default_ref,
+                        component.integration_type or "",
+                    )
+            chat_override = (
+                IntegrationInstanceRef(integration_ref, instance_override_id)
+                if isinstance(instance_override_id, str) and instance_override_id
+                else None
+            )
+            selection = self.integration_config_store.resolve_selection(
+                catalog,
+                tool=tool_ref,
+                integration=integration_ref,
+                chat_id=conversation_id,
+                chat_override=chat_override,
+            )
+        except (IntegrationConfigError, StopIteration, KeyError, TypeError) as exc:
+            code = getattr(exc, "code", "integration_selection_failed")
+            raise ActionAuthorizationError(
+                "The configured Integration instance could not be resolved.",
+                code=code,
+            ) from exc
+
+        if selection.status != "selected" or selection.selected is None:
+            code = {
+                "selection_required": "integration_selection_required",
+                "invalid_selection": "integration_selection_invalid",
+                "unavailable": "integration_instance_unavailable",
+                "blocked": "integration_unavailable",
+            }.get(selection.status, "integration_selection_failed")
+            raise ActionAuthorizationError(
+                "The Tool's Integration dependency has no usable selected instance.",
+                code=code,
+            )
+        return catalog, selection.selected
 
     def __init__(
         self,
