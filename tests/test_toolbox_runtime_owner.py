@@ -257,3 +257,76 @@ def test_authenticated_owner_ipc_resolves_tool_approval_inside_owner(tmp_path):
         ToolboxRuntimeOwnerClient(state_path)._client.call("owner.shutdown")
         server.join(timeout=3)
     assert not server.is_alive()
+
+
+def test_authenticated_owner_ipc_controls_exact_running_tool_operations(tmp_path):
+    from types import SimpleNamespace
+
+    from vramd.plugins.toolbox_application import ToolboxApplication
+    from vramd.plugins.toolbox_runtime_owner_client import ToolboxRuntimeOwnerClient
+    from vramd.plugins.toolbox_tool_operation_control import ToolboxToolOperationControl
+    from vramd.plugins.toolbox_tool_operation_state import ToolboxToolOperationState
+
+    cancel_id = "e" * 32
+    force_id = "f" * 32
+    events = {
+        cancel_id: {
+            "conversation_id": "chat-1", "status": "running",
+            "plugin_id": "sample.plugin", "component_id": "tool",
+            "action_id": "read", "request_id": None, "tool_call_id": None,
+        },
+        force_id: {
+            "conversation_id": "chat-1", "status": "running",
+            "plugin_id": "sample.plugin", "component_id": "tool",
+            "action_id": "read", "request_id": None, "tool_call_id": None,
+        },
+    }
+
+    class Database:
+        def get_tool_event(self, event_id):
+            return dict(events[event_id])
+
+    state = ToolboxToolOperationState()
+    calls = []
+    state.active_operations[cancel_id] = {
+        **events[cancel_id], "cancel": lambda: calls.append(("cancel", cancel_id)),
+    }
+    state.active_operations[force_id] = {
+        **events[force_id], "force_quit": lambda: calls.append(("force-quit", force_id)),
+    }
+    control = ToolboxToolOperationControl(database=Database(), state=state)
+    application = ToolboxApplication(
+        context=SimpleNamespace(tool_operation_control=control),
+        runtime_graph=object(),
+    )
+    state_path = tmp_path / "installation_manager.json"
+    owner = RuntimeOwner(
+        state_path,
+        application_factory=lambda: application,
+        dispatcher=lambda app, operation, payload: app.dispatch(operation, payload),
+        shutdown_callback=lambda _app: None,
+    ).start()
+    server = threading.Thread(target=owner.serve_forever, daemon=True)
+    server.start()
+    try:
+        client = ToolboxRuntimeOwnerClient(state_path)
+        assert client.cancel_tool_action("chat-1", cancel_id) == {
+            "tool_event_id": cancel_id,
+            "conversation_id": "chat-1",
+            "cancel_requested": True,
+        }
+        assert client.force_quit_tool_action("chat-1", force_id) == {
+            "tool_event_id": force_id,
+            "conversation_id": "chat-1",
+            "force_quit": True,
+        }
+        assert calls == [
+            ("cancel", cancel_id),
+            ("force-quit", force_id),
+        ]
+        assert cancel_id in state.cancel_requested
+        assert force_id in state.force_quit_requested
+    finally:
+        ToolboxRuntimeOwnerClient(state_path)._client.call("owner.shutdown")
+        server.join(timeout=3)
+    assert not server.is_alive()
