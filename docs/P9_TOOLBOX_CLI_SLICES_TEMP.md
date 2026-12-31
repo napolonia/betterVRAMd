@@ -2100,3 +2100,48 @@ Implementation commits:
 ```
 
 This validates the owner operation, mutation guard ordering, typed transport/facade, API delegation, and the shared update transaction. It does not validate standalone CLI update, package install owner migration, or full API server behavior.
+
+
+### Owner-side package install operation with live SSE progress bridge
+
+The next package-mutation slice moves **package installation** into the persistent Runtime Owner while preserving the existing WebUI Server-Sent Events contract:
+
+- Added the allowlisted `toolbox.package.install` operation. The API still validates and decodes the upload, writes a private temporary package file, and sends only its absolute path plus a random 128-bit operation identity over authenticated IPC. The package bytes are not sent through the owner frame.
+- The owner constructs `PackageManagementService` from its canonical registry, package root, Installation Manager state, and Plugin configuration store, then runs the existing journaled `install_package()` transaction.
+- Added bounded, in-memory progress tracking to the owner application: at most 16 tracked install operations, 512 retained progress events per operation, monotonically increasing sequence numbers, and 512-character message bounds. Progress polling is read-only; records can only be closed after the install operation is terminal.
+- Added typed client/facade methods for install, progress polling, and progress cleanup.
+- The API SSE handler now runs the installation request on a background thread and polls the owner concurrently. It relays the same `progress`, `complete`, and `error` SSE event names. A disconnected browser does not cancel or interrupt the owner transaction. Non-streaming install requests close their progress record after completion.
+- The direct API installation transaction has been removed. The API retains upload validation, temporary-file staging/removal, HTTP error mapping, and SSE presentation. The in-process lifecycle path remains an explicit test seam only.
+
+Implementation commits:
+- Owner progress state and install operation: `66bf4868d7a4749afb1c475b216030dc960f1aaf`
+- Owner application progress tests: `620edb8d6d95946425fdb44a9399a985acad2d27`
+- Typed owner client: `3ebd939e576a93b4f2a9b6df5cdaac0e38962a21`
+- Typed client tests: `705cc6ff9e74a86c0aa1d62d7a7795f5db6a7e08`
+- Owner facade: `d22cba19bb9928941a9ab937ab32588f3c1e5c2e`
+- Facade tests: `720f45afab6a65e4be84bcd191bae8bfff1201c3`
+- API owner install adapter: `2be4adf9e534d0cfadea3518c77763b5a5e2f040`
+- Concurrent SSE progress relay: `5a2c2fd289eedb6e2c7bad5f266edb1d052de859`
+- Route install through owner: `f8fa13f9a91fd0a5ee9d9ab8ade7bb000db53e34`
+- Non-streaming progress cleanup: `a40726a96932c0354c4f312ab113ad0c2198feff`
+- Authenticated concurrent progress IPC test: `33f44fa16486b5d209ab50183f790f969b68d5de`
+- API SSE progress regression test: `44438c3892f7f0e7929564ca456063197e399081`
+
+**Validation pending.** Start with this bounded suite. It avoids running the full `test_api_server.py` module:
+
+```bash
+.venv/bin/python -m pytest \
+  tests/test_toolbox_application.py \
+  tests/test_toolbox_runtime_owner_client.py \
+  tests/test_toolbox_runtime_owner_facade.py \
+  tests/test_toolbox_runtime_owner.py \
+  tests/test_runtime_owner.py \
+  tests/test_api_tool_event_delivery.py \
+  tests/test_api_server.py::test_plugin_api_installs_registers_lists_and_looks_up_package \
+  tests/test_api_server.py::test_plugin_install_sse_relays_owner_progress_and_completion \
+  tests/test_api_server.py::test_plugin_api_rejects_duplicate_and_invalid_package_uploads \
+  tests/test_package_management_service.py \
+  tests/test_plugin_installation_manager_execution.py
+```
+
+This checks owner dispatch, bounded progress lifecycle, concurrent authenticated polling while installation is active, the existing HTTP install response, SSE progress/completion, upload validation, and the shared journaled install execution. It does not validate standalone CLI install/update/uninstall or the full API server suite.
