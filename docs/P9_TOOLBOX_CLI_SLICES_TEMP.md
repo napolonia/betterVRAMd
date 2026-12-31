@@ -1213,15 +1213,16 @@ The runtime graph construction boundary is now user-validated (348 combined runt
 
 #### Follow-up: repair six regressions from the extended context/runtime run
 
-- User's extended focused run reported **340 passed, 6 failed in 2485.85s (41:25)**. The failures were traced to four implementation issues:
+- User's extended focused run reported **340 passed, 6 failed in 2485.85s (41:25)**. The failures were traced to three implementation issues, plus one unresolved Service-release regression:
   1. Auto-start's context-bound config and availability callbacks continued reading the context's original stores when an embedding/API adapter deliberately replaced the public compatibility attributes. `_get_toolbox_application_runtime()` now synchronizes those replaceable aliases into the canonical context before invoking the runtime.
-  2. Stopping an Integration connection already releases its exact Service dependency lease through `IntegrationProcessRuntime` and the managed Integration host. `ToolboxApplicationRuntime.stop_plugin_components()` then released the same lease again. It now only clears logical consumer bookkeeping after the connection stop, avoiding the duplicate release.
-  3. `_tool_dependency_review()` returned a generic unavailable result for legacy partial API objects created with `__new__`. It now delegates those cases to the same `ToolboxApplicationRuntime.tool_dependency_review()` algorithm using the fixture's catalog/config store. The runtime's early unavailable/missing results now explicitly include `activation_ready=False`.
-  4. `_get_toolbox_application_runtime()` still unconditionally replaced Force Quit, durable Tool-event read, Integration stop, and package-stop capabilities with API-bound lambdas after selecting the canonical graph. Those assignments are removed; the graph's context/control-bound methods remain intact. The API lambdas remain confined to the partial-construction fallback branch.
+  2. `_tool_dependency_review()` returned a generic unavailable result for legacy partial API objects created with `__new__`. It now delegates those cases to the same `ToolboxApplicationRuntime.tool_dependency_review()` algorithm using the fixture's catalog/config store. The runtime's early unavailable/missing results now explicitly include `activation_ready=False`.
+  3. `_get_toolbox_application_runtime()` still unconditionally replaced Force Quit, durable Tool-event read, Integration stop, and package-stop capabilities with API-bound lambdas after selecting the canonical graph. Those assignments are removed; the graph's context/control-bound methods remain intact. The API lambdas remain confined to the partial-construction fallback branch.
+  4. The Integration-mutation test still reports two Service dependency release callbacks for one directly started Integration process. An attempted change to `ToolboxApplicationRuntime.stop_plugin_components()` was found unrelated to this test path and has been reverted to preserve explicit component lease cleanup. The duplicate callback's actual source remains under investigation; do not treat it as fixed.
 - Commits:
-  - Runtime corrections: `68c0bb86a6b0e5018fd36b06210727d6db23be57`.
+  - Initial runtime correction (activation readiness only after the lease-loop revert): `d8eae56b7ce95d8c3cfad77f63d1629d14829937`.
   - API compatibility/capability corrections: `4197c1fef2a4663d8b6197dc4af61389d9e82e64`.
-- **Validation pending.** Start with these focused regressions rather than the full API suite:
+  - Reverted unrelated component lease change: `d8eae56b7ce95d8c3cfad77f63d1629d14829937`.
+- **Validation pending.** Run the five regressions expected to be corrected separately from the still-unresolved Integration-mutation test:
   ```bash
   .venv/bin/python -m pytest \
     tests/test_api_server.py::test_application_startup_autostarts_each_eligible_tool_and_continues_after_failure \
