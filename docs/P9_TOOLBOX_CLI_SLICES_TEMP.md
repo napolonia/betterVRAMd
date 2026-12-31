@@ -1424,3 +1424,25 @@ The runtime graph construction boundary is now user-validated (348 combined runt
     tests/test_runtime_owner_protocol.py
   ```
 - This is an owner-side RPC boundary only. The WebUI API does not yet attach to the owner; existing API construction still creates a local Toolbox application. CLI attachment and the broader Toolbox store/configuration RPC surface are also outstanding.
+
+
+### Runtime Owner dispatcher validation and typed client adapter
+
+- User validation: `.venv/bin/python -m pytest tests/test_toolbox_application.py tests/test_toolbox_runtime_owner.py tests/test_runtime_owner_process.py tests/test_runtime_owner.py tests/test_runtime_owner_transport.py tests/test_runtime_owner_lock.py tests/test_runtime_owner_identity.py tests/test_runtime_owner_protocol.py` → **53 passed in 1.86s** (Python 3.14.4, pytest 9.2.0).
+- Added `ToolboxRuntimeOwnerClient` as the application-level typed adapter over the authenticated generic `RuntimeOwnerClient`. It maps runtime snapshot, Auto-start, component start/stop, and Force Shutdown to the allowlisted RPC operations. Optional start fields are omitted when not supplied; Integration selections are copied into JSON-safe dictionaries. The adapter rejects malformed snapshot results rather than silently accepting them.
+- Added focused tests for every operation mapping, optional payload handling, and invalid snapshot responses.
+- Commits: user-validated dispatcher checkpoint `e743707df60d052045343b3672b0d1e364577c5a`; typed client `c50f4c43c35dd16eca6f636fec15d9fa1b75e668`; typed client tests `01932729ceb7cc8ac9e2e1e21eb50114b267670c`.
+- **Validation pending** for the new typed client:
+  ```bash
+  .venv/bin/python -m pytest \
+    tests/test_toolbox_runtime_owner_client.py \
+    tests/test_toolbox_application.py \
+    tests/test_toolbox_runtime_owner.py \
+    tests/test_runtime_owner_process.py \
+    tests/test_runtime_owner.py \
+    tests/test_runtime_owner_transport.py \
+    tests/test_runtime_owner_lock.py \
+    tests/test_runtime_owner_identity.py \
+    tests/test_runtime_owner_protocol.py
+  ```
+- API attachment is still not implemented. `BetterVRAMdAPI.__init__` currently calls `create_toolbox_application()` directly, creating its own process graph. The next architectural slice is to introduce an owner-backed runtime facade and then move API startup to authenticated owner attachment. Do not merely add a second owner alongside this local graph; the API must stop constructing the local runtime graph before the one-owner invariant is met.
