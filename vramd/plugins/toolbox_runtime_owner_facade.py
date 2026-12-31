@@ -145,6 +145,13 @@ class ToolboxRuntimeOwnerFacade:
             plugin_id, component_id, enabled
         )
 
+    def set_tool_summary_preference(
+        self, plugin_id: str, component_id: str, summary_enabled: bool | None
+    ) -> dict[str, Any]:
+        return self._client.set_tool_summary_preference(
+            plugin_id, component_id, summary_enabled
+        )
+
     def runtime_snapshot(self) -> dict[str, Any]:
         return self._client.runtime_snapshot()
 
