@@ -146,6 +146,15 @@ class ToolboxApplication:
                 or len(str(request_id)) > 128
             ):
                 raise ValueError("request_id must be null or bounded string/integer identity.")
+            new_tool_event_id = data.get("new_tool_event_id")
+            if new_tool_event_id is not None and (
+                not isinstance(new_tool_event_id, str)
+                or len(new_tool_event_id) != 32
+                or any(char not in "0123456789abcdef" for char in new_tool_event_id)
+            ):
+                raise ValueError(
+                    "new_tool_event_id must be a 32-character lowercase hexadecimal identity."
+                )
             for field in ("tool_call_id", "tool_name"):
                 value = data.get(field)
                 if value is not None and (
