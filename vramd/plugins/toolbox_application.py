@@ -11,7 +11,7 @@ from pathlib import Path
 import sys
 from typing import Any, Callable
 
-from .action_authorization import ActionExecutionContext
+from .action_authorization import ActionAuthorizationError, ActionExecutionContext
 from .toolbox_application_context import ToolboxApplicationContext
 from .toolbox_runtime_graph import ToolboxRuntimeGraph, create_toolbox_runtime_graph
 
@@ -155,16 +155,41 @@ class ToolboxApplication:
             service = getattr(self.context, "tool_invocation_service", None)
             if service is None:
                 raise RuntimeError("Tool invocation service is unavailable.")
-            result = service.invoke(
-                plugin_id,
-                data["component_id"],
-                data["action_id"],
-                arguments,
-                execution_context,
-                request_id=request_id,
-                tool_call_id=data.get("tool_call_id"),
-                tool_name=data.get("tool_name"),
-            )
+            try:
+                result = service.invoke(
+                    plugin_id,
+                    data["component_id"],
+                    data["action_id"],
+                    arguments,
+                    execution_context,
+                    request_id=request_id,
+                    tool_call_id=data.get("tool_call_id"),
+                    tool_name=data.get("tool_name"),
+                )
+            except Exception as exc:
+                error_code = getattr(exc, "code", "tool_invocation_failed")
+                if not isinstance(error_code, str) or not error_code:
+                    error_code = "tool_invocation_failed"
+                error_message = (
+                    str(exc)
+                    if isinstance(exc, ActionAuthorizationError)
+                    else "Tool action could not be invoked."
+                )
+                failure = {
+                    "ok": False,
+                    "error": {
+                        "code": error_code[:128],
+                        "message": error_message[:512],
+                    },
+                }
+                event_id = getattr(exc, "tool_event_id", None)
+                if (
+                    isinstance(event_id, str)
+                    and len(event_id) == 32
+                    and all(char in "0123456789abcdef" for char in event_id)
+                ):
+                    failure["tool_event_id"] = event_id
+                return failure
             if not isinstance(result, dict):
                 raise RuntimeError("Tool invocation service returned an invalid result.")
             # asdict(ActionApprovalRequest) contains a tuple for permissions;
