@@ -1391,3 +1391,9 @@ The runtime graph construction boundary is now user-validated (348 combined runt
 - Corrected the readiness loop to check the authenticated ping and deadline before polling the child. Once the deadline has expired, the launcher returns the timeout without another child-process inspection or termination.
 - Fix commit: `8d2991293e5009f09a5292ec8bdd9a7c9717b043`.
 - **Validation pending:** rerun the focused Runtime Owner bootstrap suite above.
+
+
+#### Detached Runtime Owner bootstrap validation
+
+- User reran the focused bootstrap/owner/transport/lock/identity/protocol suite after the deadline correction: **49 passed in 1.26s** (Python 3.14.4, pytest 9.2.0).
+- The timeout regression is closed. POSIX detached startup and authenticated attachment primitives are validated; Windows named-pipe transport and API/CLI attachment remain outstanding.
