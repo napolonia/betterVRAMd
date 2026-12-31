@@ -1992,6 +1992,23 @@ class BetterVRAMdAPI:
             plugin_id, data_policy=data_policy
         )
 
+    def get_toolbox_settings(self) -> dict[str, Any]:
+        """Read global Toolbox settings from the persistent Runtime Owner."""
+        if getattr(self, "_toolbox_lifecycle_owner", None) is not None:
+            self._get_toolbox_application_runtime()
+            return self._toolbox_application.dispatch("toolbox.settings.get", {})
+        return self._get_toolbox_runtime_owner().get_toolbox_settings()
+
+    def set_toolbox_auto_start_enabled(self, enabled: bool) -> dict[str, Any]:
+        """Persist the global Tool Auto-start switch inside the Runtime Owner."""
+        if type(enabled) is not bool:
+            raise ValueError("auto_start_enabled must be a boolean.")
+        if getattr(self, "_toolbox_lifecycle_owner", None) is not None:
+            self._get_toolbox_application_runtime()
+            return self._toolbox_application.dispatch(
+                "toolbox.settings.set", {"auto_start_enabled": enabled}
+            )
+        return self._get_toolbox_runtime_owner().set_auto_start_enabled(enabled)
     def start_plugin_components(
         self, plugin_id: str, *, tool_component_ids: list[str] | None = None,
         conversation_id: str | None = None,
@@ -8223,9 +8240,7 @@ class BetterVRAMdAPI:
                     except (IntegrationConfigError, IntegrationInUseError) as exc:
                         owner._raise_integration_instance_api_error(exc)
                 if path == "/v1/plugins/settings":
-                    return {"data": {
-                        "auto_start_enabled": owner.plugin_tool_availability_store.get_auto_start_enabled()
-                    }}
+                    return {"data": owner.get_toolbox_settings()}
                 if path == "/v1/plugins/tools":
                     parameters = parse_qs(query, keep_blank_values=True)
                     conversation_ids = parameters.get("conversation_id", [])
@@ -8797,8 +8812,10 @@ class BetterVRAMdAPI:
                 if path == "/v1/plugins/settings":
                     if set(payload) != {"auto_start_enabled"} or type(payload.get("auto_start_enabled")) is not bool:
                         raise ApiRequestError(400, "Toolbox settings require an auto_start_enabled boolean.")
-                    enabled = owner.plugin_tool_availability_store.set_auto_start_enabled(payload["auto_start_enabled"])
-                    return {"data": {"auto_start_enabled": enabled}}
+                    try:
+                        return {"data": owner.set_toolbox_auto_start_enabled(payload["auto_start_enabled"])}
+                    except ValueError as exc:
+                        raise ApiRequestError(400, str(exc)) from exc
                 if path == "/v1/plugins/tools/test":
                     required = {
                         "plugin_id", "component_id", "action_id",
