@@ -2124,6 +2124,7 @@ Implementation commits:
 - Concurrent SSE progress relay: `5a2c2fd289eedb6e2c7bad5f266edb1d052de859`
 - Route install through owner: `f8fa13f9a91fd0a5ee9d9ab8ade7bb000db53e34`
 - Non-streaming progress cleanup: `a40726a96932c0354c4f312ab113ad0c2198feff`
+- Preserve the existing isolated API-test Installation Manager root when using the in-process seam: `091c3e62c14af0ca218fa72955e3f6777d0ebffe`
 - Authenticated concurrent progress IPC test: `33f44fa16486b5d209ab50183f790f969b68d5de`
 - API SSE progress regression test: `44438c3892f7f0e7929564ca456063197e399081`
 
