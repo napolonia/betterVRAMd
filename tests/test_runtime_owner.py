@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 import os
 from pathlib import Path
 import socket
@@ -83,6 +84,60 @@ def test_runtime_owner_holds_singleton_lock_and_serves_authenticated_requests(tm
     # Shutdown releases the kernel lock even though the identity record remains.
     replacement = acquire_runtime_owner_lock(owner.paths)
     replacement.release()
+
+
+
+def test_runtime_owner_serves_cancellation_and_status_while_tool_operation_is_running(tmp_path):
+    state_path = _state_path(tmp_path)
+    operation_started = threading.Event()
+    cancellation_received = threading.Event()
+    operation_finished = threading.Event()
+
+    def dispatch(_application, operation, _payload):
+        if operation == "tool.invoke":
+            operation_started.set()
+            assert cancellation_received.wait(timeout=3)
+            operation_finished.set()
+            return {"completed": True}
+        if operation == "tool.cancel":
+            cancellation_received.set()
+            return {"cancelled": True}
+        raise AssertionError(f"Unexpected operation: {operation}")
+
+    owner = RuntimeOwner(
+        state_path,
+        application_factory=object,
+        dispatcher=dispatch,
+        shutdown_callback=_noop_shutdown,
+    ).start()
+    server = threading.Thread(target=owner.serve_forever)
+    server.start()
+    client = RuntimeOwnerClient(state_path)
+    invocation_result = {}
+
+    def invoke():
+        invocation_result.update(client.call("tool.invoke"))
+
+    invocation = threading.Thread(target=invoke)
+    invocation.start()
+    try:
+        assert operation_started.wait(timeout=3)
+        # A long-running dispatch must not monopolize the accept loop.
+        status = client.call("owner.ping")
+        assert status["application_ready"] is True
+        assert client.call("tool.cancel") == {"cancelled": True}
+        invocation.join(timeout=3)
+        assert not invocation.is_alive()
+        assert operation_finished.is_set()
+        assert invocation_result == {"completed": True}
+    finally:
+        if invocation.is_alive():
+            cancellation_received.set()
+            invocation.join(timeout=3)
+        client.call("owner.shutdown")
+        server.join(timeout=3)
+        assert not server.is_alive()
+
 
 
 def test_runtime_owner_reuses_capability_and_replaces_stale_identity(tmp_path):
