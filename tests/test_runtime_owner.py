@@ -31,6 +31,10 @@ def _state_path(tmp_path: Path) -> Path:
     return tmp_path / "installation_manager.json"
 
 
+def _noop_shutdown(_application):
+    return None
+
+
 def test_runtime_owner_holds_singleton_lock_and_serves_authenticated_requests(tmp_path):
     state_path = _state_path(tmp_path)
     application = object()
@@ -52,7 +56,7 @@ def test_runtime_owner_holds_singleton_lock_and_serves_authenticated_requests(tm
     capability = read_owner_capability(owner.paths)
 
     with pytest.raises(RuntimeOwnerAlreadyRunning):
-        RuntimeOwner(state_path, application_factory=object).start()
+        RuntimeOwner(state_path, application_factory=object, shutdown_callback=_noop_shutdown).start()
 
     server = threading.Thread(target=owner.serve_forever)
     server.start()
@@ -106,7 +110,7 @@ def test_runtime_owner_removes_only_a_stale_private_socket_after_lock(tmp_path):
     os.chmod(paths.directory / "owner.sock", 0o600)
     stale.close()
 
-    owner = RuntimeOwner(state_path, application_factory=object).start()
+    owner = RuntimeOwner(state_path, application_factory=object, shutdown_callback=_noop_shutdown).start()
     try:
         assert owner.paths.identity_file.exists()
         assert (owner.paths.directory / "owner.sock").exists()
@@ -136,7 +140,7 @@ def test_runtime_owner_application_factory_failure_releases_singleton_lock(tmp_p
     def fail():
         raise ValueError("fixture failure")
 
-    owner = RuntimeOwner(state_path, application_factory=fail)
+    owner = RuntimeOwner(state_path, application_factory=fail, shutdown_callback=_noop_shutdown)
     with pytest.raises(RuntimeError, match="startup failed"):
         owner.start()
 
@@ -152,7 +156,8 @@ def test_runtime_owner_returns_structured_dispatch_errors(tmp_path):
         raise RuntimeOwnerRemoteError("fixture_rejected", "Fixture rejected request.")
 
     owner = RuntimeOwner(
-        state_path, application_factory=object, dispatcher=dispatch
+        state_path, application_factory=object, dispatcher=dispatch,
+        shutdown_callback=_noop_shutdown
     ).start()
     server = threading.Thread(target=owner.serve_forever)
     server.start()
