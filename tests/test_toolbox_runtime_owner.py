@@ -52,7 +52,7 @@ def test_toolbox_runtime_owner_uses_installation_manager_default_state_path(monk
     )
 
     owner = owner_module.create_toolbox_runtime_owner(config)
-    assert owner.paths.state_path == expected
+    assert owner.paths.directory == expected.parent / ".runtime-owner"
 
 
 def test_conversation_database_provider_opens_one_shared_database(monkeypatch, tmp_path):
