@@ -88,6 +88,7 @@ class RuntimeOwner:
         self._request_condition = threading.Condition()
         self._active_requests = 0
         self._draining = False
+        self._shutdown_in_progress = False
         self._request_executor: ThreadPoolExecutor | None = None
         self._started = False
         self._closed = False
@@ -221,13 +222,9 @@ class RuntimeOwner:
                     try:
                         self._shutdown_application()
                     except Exception:
-                        # Keep the owner alive after uncertain cleanup, but
-                        # permit an explicit retry once the host has resolved
-                        # the child-process uncertainty.
-                        with self._request_condition:
-                            self._draining = False
-                            self._request_condition.notify_all()
+                        self._finish_shutdown_attempt(success=False)
                         raise
+                    self._finish_shutdown_attempt(success=True)
                     result = {"stopping": True}
                     stopping = True
                 else:
@@ -280,13 +277,21 @@ class RuntimeOwner:
     def _begin_draining(self) -> None:
         """Reject new mutations and wait for accepted work before shutdown."""
         with self._request_condition:
-            if self._draining:
+            if self._shutdown_in_progress:
                 raise RuntimeOwnerRemoteError(
                     "owner_stopping", "Runtime Owner shutdown is already in progress."
                 )
             self._draining = True
+            self._shutdown_in_progress = True
             while self._active_requests:
                 self._request_condition.wait()
+
+    def _finish_shutdown_attempt(self, *, success: bool) -> None:
+        with self._request_condition:
+            self._shutdown_in_progress = False
+            if success:
+                self._draining = True
+            self._request_condition.notify_all()
 
     def _shutdown_application(self) -> None:
         """Run the host's strict child-process cleanup exactly once."""
