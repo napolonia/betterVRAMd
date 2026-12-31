@@ -2018,7 +2018,7 @@ The next API-to-owner migration slice moves the uninstall transaction and its ru
 - The owner acquires the Plugin runtime mutation guard first, then the Integration package-mutation barrier, then invokes the existing shared `PackageManagementService.uninstall_package()` transaction. It supplies the owner's active Managed Service references and dependency-release callback, and always releases the Integration barrier after a successful acquisition.
 - Delete-data credential-store creation is lazy and occurs inside the owner. The result is reduced to a bounded JSON-safe uninstall outcome.
 - Added typed client/facade methods. The API DELETE adapter now delegates production uninstall to the persistent owner and maps the returned domain error code to the existing HTTP status contract. API tests that explicitly select the in-process lifecycle seam continue to dispatch through their local test application; production does not use that seam.
-- This slice does not yet move install/update or the remaining Integration instance/configuration routes behind the owner. It does not remove the API's transitional local graph.
+- At this checkpoint, package install and the remaining Integration instance/configuration routes were still outside the owner. Package update is moved in the following slice below. The API's transitional local graph remains.
 
 Implementation commits:
 - Owner operation: `4d384a09d7cc12a1a19ca57a02248a6437b6ea8c`
