@@ -1,0 +1,118 @@
+"""Trusted control operations for active Toolbox Tool executions.
+
+The control service is independent of the HTTP API. It operates on the
+canonical conversation database and the shared live Tool-operation state.
+"""
+from __future__ import annotations
+
+from typing import Any
+
+from vramd.db import ConversationNotFoundError
+
+from .action_authorization import ActionAuthorizationError
+
+
+class ToolboxToolOperationControl:
+    """Validate durable Tool identity before invoking an exact live process handle."""
+
+    def __init__(self, *, database: Any, state: Any) -> None:
+        self.database = database
+        self.state = state
+
+    def read_tool_event(self, operation_id: str):
+        database = self.database
+        if database is None:
+            raise RuntimeError("Persistent conversation history is unavailable.")
+        return database.get_tool_event(operation_id)
+
+    def force_quit_plugin_action(
+        self, conversation_id: str, tool_event_id: str
+    ) -> dict[str, Any]:
+        """Force-quit the execution process for one exact active Tool event."""
+        if (
+            not isinstance(conversation_id, str) or not conversation_id.strip()
+            or not isinstance(tool_event_id, str) or len(tool_event_id) != 32
+            or any(char not in "0123456789abcdef" for char in tool_event_id)
+        ):
+            raise ActionAuthorizationError(
+                "Tool operation identity is invalid.", code="tool_event_identity_invalid"
+            )
+        database = self.database
+        if database is None:
+            raise ActionAuthorizationError(
+                "Persistent conversation history is required.",
+                code="tool_event_storage_unavailable",
+            )
+        try:
+            event = database.get_tool_event(tool_event_id)
+        except (ConversationNotFoundError, ValueError) as exc:
+            raise ActionAuthorizationError(
+                "Tool event was not found.", code="tool_event_not_found"
+            ) from exc
+        if event.get("conversation_id") != conversation_id or event.get("status") != "running":
+            raise ActionAuthorizationError(
+                "Tool event is not an active operation in this conversation.",
+                code="tool_operation_not_active",
+            )
+        state = self.state
+        lock = getattr(state, "lock", None)
+        if lock is None:
+            raise ActionAuthorizationError(
+                "Tool operation is no longer active.", code="tool_operation_not_active"
+            )
+        with lock:
+            active_operations = getattr(state, "active_operations", {})
+            active = active_operations.get(tool_event_id)
+            if (
+                active is None
+                or active.get("conversation_id") != conversation_id
+                or active.get("plugin_id") != event.get("plugin_id")
+                or active.get("component_id") != event.get("component_id")
+                or active.get("action_id") != event.get("action_id")
+                or active.get("request_id") != (
+                    str(event.get("request_id")) if event.get("request_id") is not None else None
+                )
+                or active.get("tool_call_id") != event.get("tool_call_id")
+                or not callable(active.get("force_quit"))
+            ):
+                raise ActionAuthorizationError(
+                    "Operation-specific Force Quit is unavailable for this Tool operation.",
+                    code="tool_operation_force_quit_unavailable",
+                )
+            force_quit = active["force_quit"]
+            requested = state.force_quit_requested
+            if tool_event_id in requested:
+                raise ActionAuthorizationError(
+                    "Force Quit has already been requested for this Tool operation.",
+                    code="tool_operation_force_quit_pending",
+                )
+            requested.add(tool_event_id)
+        try:
+            force_quit()
+        except Exception as exc:
+            with lock:
+                requested.discard(tool_event_id)
+            raise ActionAuthorizationError(
+                "The Tool operation process could not be force-quit and reaped.",
+                code=getattr(exc, "code", "tool_force_quit_failed"),
+            ) from exc
+        return {
+            "tool_event_id": tool_event_id,
+            "conversation_id": conversation_id,
+            "force_quit": True,
+        }
+
+    def consume_force_quit_request(self, tool_event_id: str) -> bool:
+        state = self.state
+        lock = getattr(state, "lock", None)
+        if lock is None:
+            return False
+        with lock:
+            requested = getattr(state, "force_quit_requested", set())
+            if tool_event_id not in requested:
+                return False
+            requested.discard(tool_event_id)
+            return True
+
+
+__all__ = ["ToolboxToolOperationControl"]
