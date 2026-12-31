@@ -1871,6 +1871,7 @@ Implementation commits:
 - Client/facade/invocation tests: ead4ef41eb38894a669baed506e7a5ec319d7f00, 0eae737a67d7bb0d1ed0f18c318f31cf29611869, c18093de6a01310c9e974bc16f41adf452b3ab36
 - Authenticated IPC test: b2e91f0ebf4b2e88737c3e9ef92096aa64068ac5
 - Pending-state suppression: 9f842ba6e3d79a9f16453e6975a4e745a11d1670
+- Optional local event-reader injection: 3f09f426995702c272650f1830fc88031d37fcb9
 - Optional invocation-kwargs compatibility: 739ad627c0ca92dcce065aae145441eab026b34f
 - Optional facade-kwargs compatibility: e747e918f0dc962521371289ef0270b6ff3b158d
 - Facade event-identity forwarding assertion: 4a7082abab95e60467f496f475796e8f98944847
