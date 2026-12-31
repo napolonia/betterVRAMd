@@ -598,3 +598,6 @@ The source audit confirms the owner boundary must include all of the following, 
 - This does not yet move ManagedServiceRuntime ownership, Integration process lifecycle callbacks, or the shared runtime graph. No standalone CLI update/uninstall support is claimed.
 - Commits: `408dccb` (factory extraction), `52ef507` (API adapter), `ce2119a` (factory implementation correction), `pending` (factory test).
 - **User validation pending.** Next: run the focused factory test and API server suite; after that, extract the runtime host/launcher and its Integration lifecycle callbacks as one coherent unit.
+
+
+- Source review caught an incorrect range-based edit that had temporarily spliced the new adapter into the preceding method. This was corrected in `630e3b0`; the current API method boundaries were re-read from the branch. Treat the factory/API extraction as unvalidated until the user's tests pass.
