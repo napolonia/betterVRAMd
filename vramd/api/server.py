@@ -1211,7 +1211,7 @@ class BetterVRAMdAPI:
         self._force_quit_requested_tool_events = self._tool_operation_state.force_quit_requested
         self._force_shutdown_components = self._tool_operation_state.force_shutdown_components
         self._tool_operation_control = ToolboxToolOperationControl(
-            database=getattr(self.manager, "conversation_database", None),
+            database_provider=lambda: getattr(self.manager, "conversation_database", None),
             state=self._tool_operation_state,
         )
         self._integration_runtime_graph = create_toolbox_runtime_graph(
