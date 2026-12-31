@@ -1230,10 +1230,6 @@ class BetterVRAMdAPI:
             resolve_tool_integration_instance=self._toolbox_context.resolve_tool_integration_instance,
             resolve_plugin_manifest=self._toolbox_context.resolve_installed_plugin_manifest,
             discover_plugins=lambda registry, root: discover_installed_plugins(registry, root),
-            start_tool_components=lambda plugin_id, **kwargs: self.start_plugin_components(
-                plugin_id, **kwargs
-            ),
-            build_component_catalog=lambda: self._build_integration_component_catalog(),
             get_auto_start_enabled=lambda: self.plugin_tool_availability_store.get_auto_start_enabled(),
             get_plugin_config=lambda plugin_id: self.plugin_config_store.get_config(plugin_id),
             review_tool_availability=lambda plugin_id, component_id: self.plugin_tool_availability.review(
@@ -1837,7 +1833,15 @@ class BetterVRAMdAPI:
         runtime.integration_adapters = getattr(self, "integration_adapters", runtime.integration_adapters)
         runtime.integration_connections = getattr(self, "integration_connections", runtime.integration_connections)
         runtime.integration_config_store = getattr(self, "integration_config_store", runtime.integration_config_store)
-        runtime.build_component_catalog = lambda: self._build_integration_component_catalog()
+        runtime_graph = getattr(self, "_integration_runtime_graph", None)
+        if runtime_graph is not None:
+            runtime.build_component_catalog = runtime_graph.integration_component_catalog.build
+            runtime.start_tool_components = runtime.start_plugin_components
+        else:
+            runtime.build_component_catalog = lambda: self._build_integration_component_catalog()
+            runtime.start_tool_components = lambda plugin_id, **kwargs: self.start_plugin_components(
+                plugin_id, **kwargs
+            )
         runtime.get_auto_start_enabled = lambda: self.plugin_tool_availability_store.get_auto_start_enabled()
         runtime.get_plugin_config = lambda plugin_id: self.plugin_config_store.get_config(plugin_id)
         runtime.review_tool_availability = lambda plugin_id, component_id: self.plugin_tool_availability.review(
