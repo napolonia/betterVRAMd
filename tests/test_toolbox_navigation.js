@@ -124,6 +124,13 @@ test("Toolbox Manage uses simple package rows with collapsible component auto-st
   assert.match(app, /toolboxElement\("summary", "", "Advanced"\)/);
   assert.match(app, /input\.dataset\.toolboxAutoStart = "true"/);
   assert.match(app, /bettervramd_auto_start_tools/);
+  assert.match(app, /\/v1\/plugins\/tools\/auto-start/);
+  const autoStartSetter = app.slice(
+    app.indexOf("async function setToolboxToolAutoStart"),
+    app.indexOf("async function setToolboxPluginRuntime")
+  );
+  assert.match(autoStartSetter, /method: "POST"/);
+  assert.doesNotMatch(autoStartSetter, /\/config/);
   assert.match(app, /method: "PUT"/);
   assert.match(app, /JSON\.stringify\(config\)/);
   assert.match(app, /window\.betterVRAMdConfirmation\.choose/);
