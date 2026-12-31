@@ -77,9 +77,12 @@ class ToolboxRuntimeGraph:
             self.integration_process_runtime.stop_all()
         except Exception as exc:
             integration_errors.append(f"Integration processes: {exc}")
-        if self.process_state.processes:
+        with self.process_state.lock:
+            remaining_processes = tuple(self.process_state.processes)
+        if remaining_processes:
             integration_errors.append(
-                "Integration process registry still contains owned child processes."
+                "Integration process registry still contains owned child processes: "
+                + ", ".join(sorted(remaining_processes))
             )
         if integration_errors:
             raise RuntimeError("; ".join(integration_errors))
