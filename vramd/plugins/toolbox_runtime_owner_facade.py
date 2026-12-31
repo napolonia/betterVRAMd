@@ -93,6 +93,11 @@ class ToolboxRuntimeOwnerFacade:
     ) -> dict[str, Any]:
         return self._client.force_quit_tool_action(conversation_id, tool_event_id)
 
+    def uninstall_package(
+        self, plugin_id: str, *, data_policy: str = "retain"
+    ) -> dict[str, Any]:
+        return self._client.uninstall_package(plugin_id, data_policy=data_policy)
+
     def runtime_snapshot(self) -> dict[str, Any]:
         return self._client.runtime_snapshot()
 
