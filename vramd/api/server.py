@@ -1814,7 +1814,7 @@ class BetterVRAMdAPI:
             self, "_integration_process_runtime", runtime.integration_process_runtime
         )
         runtime.integration_adapters = getattr(self, "integration_adapters", runtime.integration_adapters)
-        runtime.integration_connections = self.integration_connections
+        runtime.integration_connections = getattr(self, "integration_connections", runtime.integration_connections)
         runtime.integration_config_store = getattr(self, "integration_config_store", runtime.integration_config_store)
         runtime.build_component_catalog = lambda: self._build_integration_component_catalog()
         runtime.get_auto_start_enabled = lambda: self.plugin_tool_availability_store.get_auto_start_enabled()
