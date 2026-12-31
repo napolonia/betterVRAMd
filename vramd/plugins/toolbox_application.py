@@ -394,6 +394,37 @@ class ToolboxApplication:
                 "tool_event": updated,
             }
 
+        if operation in {"toolbox.tool.cancel", "toolbox.tool.force-quit"}:
+            data = self._validate_payload(
+                payload,
+                allowed={"conversation_id", "tool_event_id"},
+                required={"conversation_id", "tool_event_id"},
+            )
+            conversation_id = data["conversation_id"]
+            tool_event_id = data["tool_event_id"]
+            if (
+                not isinstance(conversation_id, str)
+                or not conversation_id.strip()
+                or len(conversation_id) > 256
+            ):
+                raise ValueError(
+                    "conversation_id must be non-empty text of at most 256 characters."
+                )
+            if (
+                not isinstance(tool_event_id, str)
+                or len(tool_event_id) != 32
+                or any(char not in "0123456789abcdef" for char in tool_event_id)
+            ):
+                raise ValueError(
+                    "tool_event_id must be a 32-character lowercase hexadecimal identity."
+                )
+            control = getattr(self.context, "tool_operation_control", None)
+            if control is None:
+                raise RuntimeError("Tool operation control is unavailable.")
+            if operation == "toolbox.tool.cancel":
+                return control.cancel_plugin_action(conversation_id, tool_event_id)
+            return control.force_quit_plugin_action(conversation_id, tool_event_id)
+
         if operation == "toolbox.runtime.snapshot":
             self._validate_payload(payload, allowed=set(), required=set())
             return self.runtime_graph.toolbox_application_runtime.plugin_runtime_snapshot()
