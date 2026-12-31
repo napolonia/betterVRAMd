@@ -1,6 +1,7 @@
 """Cross-process singleton lock for the local runtime owner."""
 from __future__ import annotations
 
+import errno
 import os
 from pathlib import Path
 import stat
@@ -117,6 +118,10 @@ def acquire_runtime_owner_lock(paths: RuntimeOwnerPaths) -> RuntimeOwnerLock:
     except (RuntimeOwnerLockError, RuntimeOwnerAlreadyRunning):
         raise
     except OSError as exc:
+        if exc.errno == errno.ELOOP:
+            raise RuntimeOwnerLockError(
+                "Runtime-owner lock target must be a regular file."
+            ) from exc
         raise RuntimeOwnerLockError("Runtime-owner singleton lock is unavailable.") from exc
     finally:
         if descriptor >= 0 and not locked:
