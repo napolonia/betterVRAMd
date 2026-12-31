@@ -1847,3 +1847,44 @@ The owner-side exact-event cancellation and Force Quit slice is now user-validat
 Result: **84 passed in 5.52s**. This validates the operation-control service, typed client/facade methods, exact-event payload checks, authenticated IPC round-trip, and the adjacent invocation/approval paths. It does not validate API attachment or Worker-turn delivery.
 
 Next bounded slice: define and test the owner-to-API durable Tool-event/activity delivery contract. The owner must retain authority over event creation, dispatch and terminal state; the API host must correlate those durable events with its own live Worker-turn continuation without sending callbacks or Worker objects over IPC. The contract must cover running activity, approval-pending state, terminal result/error, cancellation/Force Quit, bounded polling/notification behavior, and recovery when the API stream disconnects or reconnects. Do not attach the API or move CLI lifecycle commands to the owner until this boundary is validated.
+
+
+### Durable Tool-event delivery contract: first implementation slice
+
+The first API-host delivery contract is now implemented, with user validation pending:
+
+- ToolboxToolInvocationService.invoke() accepts a separate, optional new_tool_event_id for a new invocation. It validates the 32-character lowercase hexadecimal identity and passes it to ConversationDatabase.create_tool_event(event_id=...). This is deliberately separate from tool_event_id, which continues to mean an existing awaiting_approval event being resumed. Supplying both is rejected.
+- toolbox.tool.invoke accepts the optional new_tool_event_id, validates it at the owner boundary, and forwards it only to the canonical invocation service. The API/host can therefore know the durable event identity before execution begins.
+- Added toolbox.tool.event.get, accepting only the exact 32-character event identity. It returns a bounded projection containing event/conversation/action correlation, request and Tool-call metadata, status, safe error, and timestamps. Arguments and result payloads are intentionally excluded; the invocation response remains the result channel.
+- Added typed client/facade get_tool_event() methods and optional new_tool_event_id forwarding.
+- Added ToolboxToolEventDeliveryService, a host-side adapter that generates the event identity, starts the owner invocation on a worker thread, polls durable event snapshots while the invocation runs, and notifies a host callback when status/timestamp changes. It suppresses the initial pre-dispatch pending state, delivers running, awaiting_approval, and terminal changes, tolerates the expected not-yet-created event response, and fails closed on mismatched/invalid event snapshots. Callback exceptions do not alter the owner invocation.
+- Added tests for host-generated event identity persistence, strict owner payload validation, bounded event projection, typed client/facade lookup, authenticated IPC lookup, live running-to-terminal delivery, fast approval-pending delivery, missing-event handling, and identity mismatch rejection.
+
+Implementation commits:
+- Invocation identity: cb859adc891fab7fc46514c265d7c6e561f8ecbc
+- Owner event projection: 76f6692e167357238ad817fcdcc7b218e23df892
+- Typed client: cc6711eadd30137d1fdcc97c102784b10b3f8837
+- Host facade: 4d84bc6486929d7e3fd0e5249d1f870c7c0b6692
+- Delivery adapter: 04b8854799f9d2adaf1e57539f6201dfa1a07cd1
+- Delivery integrity handling: a681a6f2bb0ebd1deec094972389acc1eae538d8
+- Application tests: 5fb03086758220faa33defea0ec6e9a7557ed5bc
+- Client/facade/invocation tests: ead4ef41eb38894a669baed506e7a5ec319d7f00, 0eae737a67d7bb0d1ed0f18c318f31cf29611869, c18093de6a01310c9e974bc16f41adf452b3ab36
+- Authenticated IPC test: b2e91f0ebf4b2e88737c3e9ef92096aa64068ac5
+- Pending-state suppression: 9f842ba6e3d79a9f16453e6975a4e745a11d1670
+
+Validation pending. Run:
+
+```bash
+.venv/bin/python -m pytest \
+  tests/test_toolbox_tool_event_delivery.py \
+  tests/test_toolbox_tool_invocation.py \
+  tests/test_toolbox_application.py \
+  tests/test_toolbox_runtime_owner_client.py \
+  tests/test_toolbox_runtime_owner_facade.py \
+  tests/test_toolbox_runtime_owner.py \
+  tests/test_runtime_owner.py \
+  tests/test_plugin_approval_resolution.py \
+  tests/test_plugin_invocation_events.py
+```
+
+This establishes the durable event identity and retrieval contract plus a reusable host-side polling adapter. It does not yet wire that adapter into BetterVRamdAPI, move Worker-turn continuation registries, or attach the API to the separate owner. The next step after this validation is to integrate the delivery adapter with the API's native Worker Tool-call path and approval continuation, preserving the existing Worker-thread callback/turn ownership in the API process. API attachment remains blocked until that integration is tested end-to-end.
