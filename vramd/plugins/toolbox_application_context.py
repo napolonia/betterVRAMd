@@ -34,7 +34,8 @@ class ToolboxApplicationContext:
     def resolve_installed_plugin_manifest(self, plugin_id: str) -> dict[str, Any]:
         """Resolve a manifest only from a validated registered installation."""
         try:
-            discovered = self.discover_plugins(self.registry, self.plugin_root)
+            discovery = self.discover_plugins or discover_installed_plugins
+            discovered = discovery(self.registry, self.plugin_root)
         except (PluginRegistryError, PluginDiscoveryError) as exc:
             raise ActionAuthorizationError(
                 "Installed plugin manifest is unavailable.",
