@@ -540,3 +540,9 @@ The source audit confirms the owner boundary must include all of the following, 
 - Added `tests/test_runtime_owner_lock.py` for exclusivity, busy reporting, release/reacquisition, context cleanup, symlink rejection, and POSIX permissions.
 - Commits: `5f6b298` (lock implementation), `7bab239` (tests).
 - **User validation pending.** Next: run focused identity/lock/protocol tests plus the package-management/API regression suites. This still does not create IPC endpoints, authenticate socket clients, start a persistent owner, or attach API/CLI.
+
+
+**Test collection correction (2026-12-31):**
+- The first capability-handshake validation attempt did not reach test execution: tests/test_runtime_owner_transport.py contained literal escaped newline characters in the runtime_owner_identity import, producing a SyntaxError during collection.
+- Corrected the import into a normal parenthesized multiline import. Commit: 3890598.
+- The failed collection is not a behavioral test failure and provides no validation of the capability handshake. Rerun the same focused transport/lock/identity/protocol command before proceeding.
