@@ -8425,7 +8425,8 @@ def test_tool_auto_start_api_updates_only_reserved_preference_through_owner(
         ],
     }
     monkeypatch.setattr(
-        "vramd.api.server.discover_installed_plugins",
+        api._toolbox_context,
+        "discover_plugins",
         lambda *_args: SimpleNamespace(plugins=(SimpleNamespace(
             status="installed",
             manifest=manifest,
