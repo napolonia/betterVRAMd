@@ -1256,6 +1256,9 @@ class BetterVRAMdAPI:
                 self._resolve_installed_plugin_manifest(plugin_id)
             ),
             discover_plugins=lambda registry, root: discover_installed_plugins(registry, root),
+            start_tool_components=lambda plugin_id, **kwargs: self.start_plugin_components(
+                plugin_id, **kwargs
+            ),
             build_component_catalog=lambda: self._build_integration_component_catalog(),
             get_auto_start_enabled=lambda: self.plugin_tool_availability_store.get_auto_start_enabled(),
             get_plugin_config=lambda plugin_id: self.plugin_config_store.get_config(plugin_id),
@@ -1764,12 +1767,12 @@ class BetterVRAMdAPI:
         runtime = getattr(self, "_toolbox_application_runtime", None)
         if runtime is None:
             runtime = ToolboxApplicationRuntime(
-                registry=self.plugin_registry,
-                plugin_root=self.plugin_root,
+                registry=getattr(self, "plugin_registry", None),
+                plugin_root=getattr(self, "plugin_root", None),
                 plugin_runtime=getattr(self, "plugin_runtime_service", None),
                 integration_process_runtime=getattr(self, "_integration_process_runtime", None),
                 integration_adapters=getattr(self, "integration_adapters", None),
-                integration_connections=self.integration_connections,
+                integration_connections=getattr(self, "integration_connections", None),
                 integration_config_store=getattr(self, "integration_config_store", None),
                 start_service_dependencies=lambda plugin_id, component_id: (
                     self.start_integration_service_dependencies(plugin_id, component_id)
@@ -1784,6 +1787,9 @@ class BetterVRAMdAPI:
                     self._resolve_installed_plugin_manifest(plugin_id)
                 ),
                 discover_plugins=lambda registry, root: discover_installed_plugins(registry, root),
+            start_tool_components=lambda plugin_id, **kwargs: self.start_plugin_components(
+                plugin_id, **kwargs
+            ),
                 build_component_catalog=lambda: self._build_integration_component_catalog(),
                 get_auto_start_enabled=lambda: self.plugin_tool_availability_store.get_auto_start_enabled(),
                 get_plugin_config=lambda plugin_id: self.plugin_config_store.get_config(plugin_id),
@@ -1801,8 +1807,8 @@ class BetterVRAMdAPI:
                     setattr(runtime, runtime_attribute, existing)
                 setattr(self, attribute, getattr(runtime, runtime_attribute))
             self._toolbox_application_runtime = runtime
-        runtime.registry = self.plugin_registry
-        runtime.plugin_root = self.plugin_root
+        runtime.registry = getattr(self, "plugin_registry", runtime.registry)
+        runtime.plugin_root = getattr(self, "plugin_root", runtime.plugin_root)
         runtime.plugin_runtime = getattr(self, "plugin_runtime_service", runtime.plugin_runtime)
         runtime.integration_process_runtime = getattr(
             self, "_integration_process_runtime", runtime.integration_process_runtime
@@ -1815,6 +1821,9 @@ class BetterVRAMdAPI:
         runtime.get_plugin_config = lambda plugin_id: self.plugin_config_store.get_config(plugin_id)
         runtime.review_tool_availability = lambda plugin_id, component_id: self.plugin_tool_availability.review(
             plugin_id, component_id
+        )
+        runtime.start_tool_components = lambda plugin_id, **kwargs: self.start_plugin_components(
+            plugin_id, **kwargs
         )
         return runtime
 
