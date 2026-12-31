@@ -220,7 +220,7 @@ class ToolboxApplication:
                 or any(char not in "0123456789abcdef" for char in tool_event_id)
             ):
                 raise ValueError("tool_event_id must be a 32-character lowercase hexadecimal identity.")
-            if decision not in {"allow_once", "remember", "deny"}:
+            if not isinstance(decision, str) or decision not in {"allow_once", "remember", "deny"}:
                 raise ValueError("decision must be allow_once, remember, or deny.")
 
             context = self.context
@@ -292,20 +292,19 @@ class ToolboxApplication:
             context.tool_availability.require_available(
                 plugin_id, component_id, conversation_id
             )
-            approval_token = None
-            if decision == "allow_once":
-                approval_token = authorization.approve_once_for_context(
-                    request_id, plugin_id, component_id, action_id, execution_context
-                )
-            else:
-                authorization.remember_for_context(
-                    request_id, plugin_id, component_id, action_id, execution_context
-                )
-
-            service = getattr(context, "tool_invocation_service", None)
-            if service is None:
-                raise RuntimeError("Tool invocation service is unavailable.")
             try:
+                approval_token = None
+                if decision == "allow_once":
+                    approval_token = authorization.approve_once_for_context(
+                        request_id, plugin_id, component_id, action_id, execution_context
+                    )
+                else:
+                    authorization.remember_for_context(
+                        request_id, plugin_id, component_id, action_id, execution_context
+                    )
+                service = getattr(context, "tool_invocation_service", None)
+                if service is None:
+                    raise RuntimeError("Tool invocation service is unavailable.")
                 outcome = service.invoke(
                     plugin_id,
                     component_id,
