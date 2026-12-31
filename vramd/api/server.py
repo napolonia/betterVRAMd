@@ -1434,6 +1434,39 @@ class BetterVRAMdAPI:
         )
 
     @property
+    def installation_manager_state_store(self):
+        runtime = getattr(self, "_integration_process_runtime", None)
+        if runtime is not None:
+            return runtime.state_store
+        return getattr(self, "_installation_manager_state_store", None)
+
+    @installation_manager_state_store.setter
+    def installation_manager_state_store(self, value):
+        self._installation_manager_state_store = value
+        runtime = getattr(self, "_integration_process_runtime", None)
+        if runtime is not None:
+            runtime.state_store = value
+            runtime.catalog.state_store = value
+            runtime.managed_component_runtime.state_store = value
+
+    @property
+    def integration_config_store(self):
+        runtime = getattr(self, "_integration_process_runtime", None)
+        if runtime is not None:
+            return runtime.config_store
+        return getattr(self, "_integration_config_store", None)
+
+    @integration_config_store.setter
+    def integration_config_store(self, value):
+        self._integration_config_store = value
+        runtime = getattr(self, "_integration_process_runtime", None)
+        if runtime is not None:
+            runtime.config_store = value
+            manager = runtime.connection_manager
+            if manager is not None and hasattr(value, "usage_tracker"):
+                manager._usage_tracker = value.usage_tracker
+
+    @property
     def plugin_registry(self):
         runtime = getattr(self, "_integration_process_runtime", None)
         if runtime is not None:
