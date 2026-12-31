@@ -42,6 +42,9 @@ def test_application_composes_one_context_and_graph_without_starting_children(mo
         def bind_runtime_graph(self, graph):
             self.bound_graph = graph
 
+        def bind_tool_dispatch_service(self, service):
+            self.tool_dispatch_service = service
+
     graph = object()
 
     def create_graph(**kwargs):
