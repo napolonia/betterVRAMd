@@ -35,6 +35,7 @@ from .runtime_owner_protocol import (
     validate_response,
 )
 from .runtime_owner_transport import (
+    RuntimeOwnerAcceptTimeout,
     RuntimeOwnerTransportError,
     RuntimeOwnerUnixConnection,
     RuntimeOwnerUnixListener,
@@ -153,6 +154,8 @@ class RuntimeOwner:
             while not self._stop_requested.is_set():
                 try:
                     self.serve_once()
+                except RuntimeOwnerAcceptTimeout:
+                    continue
                 except RuntimeOwnerTransportError:
                     if not self._stop_requested.is_set():
                         logger.warning("Rejected or failed Runtime Owner IPC connection.", exc_info=True)
