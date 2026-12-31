@@ -398,6 +398,99 @@ def test_authenticated_owner_ipc_reads_bounded_durable_tool_event(tmp_path):
     assert not server.is_alive()
 
 
+def test_authenticated_owner_ipc_runs_package_update_under_owner_guards(monkeypatch, tmp_path):
+    from contextlib import contextmanager
+    import threading
+
+    from vramd.plugins import toolbox_application as application_module
+    from vramd.plugins.runtime_owner import RuntimeOwner
+    from vramd.plugins.toolbox_application import ToolboxApplication
+    from vramd.plugins.toolbox_runtime_owner_client import ToolboxRuntimeOwnerClient
+
+    calls = []
+
+    class PluginRuntime:
+        @contextmanager
+        def mutation_guard(self, plugin_id, *, stop_if_active=False):
+            calls.append(("plugin-enter", plugin_id, stop_if_active))
+            try:
+                yield
+            finally:
+                calls.append(("plugin-exit", plugin_id))
+
+    class IntegrationRuntime:
+        def begin_package_mutation(self, plugin_id):
+            calls.append(("integration-begin", plugin_id))
+
+        def end_package_mutation(self, plugin_id):
+            calls.append(("integration-end", plugin_id))
+
+    class ServiceRuntime:
+        def active_references(self):
+            calls.append(("active-references",))
+            return [{"provider_installation_id": "service-1"}]
+
+    class PackageService:
+        def __init__(self, **kwargs):
+            calls.append(("service", kwargs["registry"], kwargs["plugin_root"]))
+
+        def update_package(self, plugin_id, package_path, **kwargs):
+            calls.append(("update", plugin_id, package_path, kwargs["active_references"]))
+            return SimpleNamespace(
+                plugin_id=plugin_id,
+                plugin_version="2.0.0",
+                installed_at="2026-12-31T00:00:00Z",
+            )
+
+    monkeypatch.setattr(application_module, "PackageManagementService", PackageService)
+    monkeypatch.setattr(application_module, "PythonArtifactCache", lambda: None)
+    application = ToolboxApplication(
+        context=SimpleNamespace(
+            registry="registry", plugin_root=Path("/plugins"),
+            installation_state_store=object(), plugin_config_store="config",
+        ),
+        runtime_graph=SimpleNamespace(
+            plugin_runtime_service=PluginRuntime(),
+            integration_process_runtime=IntegrationRuntime(),
+            managed_component_runtime=SimpleNamespace(service_runtime=ServiceRuntime()),
+        ),
+    )
+    state_path = tmp_path / "installation_manager.json"
+    owner = RuntimeOwner(
+        state_path,
+        application_factory=lambda: application,
+        dispatcher=lambda app, operation, payload: app.dispatch(operation, payload),
+        shutdown_callback=lambda _app: None,
+    ).start()
+    server = threading.Thread(target=owner.serve_forever, daemon=True)
+    server.start()
+    try:
+        result = ToolboxRuntimeOwnerClient(state_path).update_package(
+            "sample.plugin", "/tmp/package.bvrplugin"
+        )
+        assert result == {
+            "plugin_id": "sample.plugin",
+            "version": "2.0.0",
+            "installed_at": "2026-12-31T00:00:00Z",
+            "status": "updated",
+            "cleanup_pending": False,
+            "cleanup_name": None,
+        }
+        assert [item[0] for item in calls] == [
+            "plugin-enter", "integration-begin", "active-references",
+            "service", "update", "integration-end", "plugin-exit",
+        ]
+        assert calls[0] == ("plugin-enter", "sample.plugin", True)
+        assert calls[4] == (
+            "update", "sample.plugin", "/tmp/package.bvrplugin",
+            [{"provider_installation_id": "service-1"}],
+        )
+    finally:
+        ToolboxRuntimeOwnerClient(state_path)._client.call("owner.shutdown")
+        server.join(timeout=3)
+    assert not server.is_alive()
+
+
 def test_authenticated_owner_ipc_runs_package_uninstall_under_owner_guards(monkeypatch, tmp_path):
     from contextlib import contextmanager
     from vramd.plugins import toolbox_application as application_module
