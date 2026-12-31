@@ -27,6 +27,91 @@ class ToolboxApplication:
         self.runtime_graph.shutdown()
 
 
+    @staticmethod
+    def _plugin_id(payload: dict[str, Any]) -> str:
+        plugin_id = payload.get("plugin_id")
+        if not isinstance(plugin_id, str) or not plugin_id.strip() or len(plugin_id) > 128:
+            raise ValueError("plugin_id must be a non-empty string of at most 128 characters.")
+        return plugin_id
+
+    @staticmethod
+    def _validate_payload(
+        payload: Any, *, allowed: set[str], required: set[str]
+    ) -> dict[str, Any]:
+        if not isinstance(payload, dict):
+            raise ValueError("Toolbox Runtime Owner payload must be an object.")
+        if set(payload) - allowed:
+            raise ValueError("Toolbox Runtime Owner payload contains unsupported fields.")
+        if required - set(payload):
+            raise ValueError("Toolbox Runtime Owner payload is missing required fields.")
+        return payload
+
+    def dispatch(self, operation: str, payload: dict[str, Any]) -> dict[str, Any]:
+        """Dispatch the deliberately small, versioned Toolbox owner operation set."""
+        if operation == "toolbox.runtime.snapshot":
+            self._validate_payload(payload, allowed=set(), required=set())
+            return self.runtime_graph.toolbox_application_runtime.plugin_runtime_snapshot()
+
+        if operation == "toolbox.runtime.auto-start":
+            self._validate_payload(payload, allowed=set(), required=set())
+            self.runtime_graph.toolbox_application_runtime.start_auto_start_tools()
+            return {"started": True}
+
+        if operation == "toolbox.runtime.start":
+            data = self._validate_payload(
+                payload,
+                allowed={"plugin_id", "tool_component_ids", "conversation_id", "integration_selections"},
+                required={"plugin_id"},
+            )
+            plugin_id = self._plugin_id(data)
+            tool_ids = data.get("tool_component_ids")
+            if tool_ids is not None and (
+                not isinstance(tool_ids, list)
+                or any(not isinstance(item, str) or not item or len(item) > 128 for item in tool_ids)
+                or len(set(tool_ids)) != len(tool_ids)
+            ):
+                raise ValueError("tool_component_ids must be a list of unique non-empty component IDs.")
+            conversation_id = data.get("conversation_id")
+            if conversation_id is not None and (
+                not isinstance(conversation_id, str) or not conversation_id or len(conversation_id) > 256
+            ):
+                raise ValueError("conversation_id must be null or a non-empty string of at most 256 characters.")
+            selections = data.get("integration_selections")
+            if selections is not None:
+                if not isinstance(selections, list):
+                    raise ValueError("integration_selections must be a list.")
+                for item in selections:
+                    if not isinstance(item, dict) or set(item) != {
+                        "tool_plugin_id", "tool_component_id", "integration_plugin_id",
+                        "integration_component_id", "instance_id",
+                    } or any(not isinstance(value, str) or not value or len(value) > 128 for value in item.values()):
+                        raise ValueError("integration_selections contains an invalid selection.")
+            return self.runtime_graph.toolbox_application_runtime.start_plugin_components(
+                plugin_id,
+                tool_component_ids=tool_ids,
+                conversation_id=conversation_id,
+                integration_selections=selections,
+            )
+
+        if operation == "toolbox.runtime.stop":
+            data = self._validate_payload(
+                payload, allowed={"plugin_id"}, required={"plugin_id"}
+            )
+            return self.runtime_graph.toolbox_application_runtime.stop_plugin_components(
+                self._plugin_id(data)
+            )
+
+        if operation == "toolbox.runtime.force-shutdown":
+            data = self._validate_payload(
+                payload, allowed={"plugin_id"}, required={"plugin_id"}
+            )
+            return self.runtime_graph.toolbox_application_runtime.force_shutdown_plugin_components(
+                self._plugin_id(data)
+            )
+
+        raise ValueError(f"Unsupported Toolbox Runtime Owner operation: {operation!r}.")
+
+
 def create_toolbox_application(
     config: Any,
     *,
