@@ -624,3 +624,175 @@ def test_application_returns_bounded_durable_tool_event_projection():
     }
     assert "arguments" not in snapshot
     assert "result" not in snapshot
+
+
+def test_application_uninstalls_package_inside_owner_runtime_mutation_guards(monkeypatch):
+    from contextlib import contextmanager
+    import pytest
+
+    calls = []
+
+    class PluginRuntime:
+        @contextmanager
+        def mutation_guard(self, plugin_id):
+            calls.append(("plugin-guard-enter", plugin_id))
+            try:
+                yield
+            finally:
+                calls.append(("plugin-guard-exit", plugin_id))
+
+    class IntegrationRuntime:
+        def begin_package_mutation(self, plugin_id):
+            calls.append(("integration-begin", plugin_id))
+
+        def end_package_mutation(self, plugin_id):
+            calls.append(("integration-end", plugin_id))
+
+    class ServiceRuntime:
+        def active_references(self):
+            calls.append(("active-references",))
+            return [{"provider_installation_id": "service-1"}]
+
+    class ManagedComponentRuntime:
+        service_runtime = ServiceRuntime()
+
+        def stop_service_dependencies(self, plugin_id, component_id):
+            calls.append(("release-service", plugin_id, component_id))
+
+    class PackageService:
+        def __init__(self, **kwargs):
+            calls.append(("service-init", kwargs))
+
+        def uninstall_package(self, plugin_id, **kwargs):
+            calls.append(("uninstall", plugin_id, kwargs))
+            return {
+                "result": SimpleNamespace(
+                    plugin_id=plugin_id,
+                    status="removed",
+                    cleanup_path=None,
+                    data_policy=kwargs["data_policy"],
+                    configuration_cleanup="retained",
+                    credentials_cleanup="retained",
+                ),
+                "cleanup_pending": False,
+                "service_cleanup_failed": False,
+                "operation_id": "operation-1",
+            }
+
+    monkeypatch.setattr(application_module, "PackageManagementService", PackageService)
+    monkeypatch.setattr(application_module, "PythonArtifactCache", lambda: "artifact-cache")
+    context = SimpleNamespace(
+        registry="registry",
+        plugin_root=Path("/plugins"),
+        installation_state_store=SimpleNamespace(path=Path("/state/installation_manager.json")),
+        plugin_config_store="config-store",
+        credential_store_state=SimpleNamespace(value=None),
+    )
+    graph = SimpleNamespace(
+        plugin_runtime_service=PluginRuntime(),
+        integration_process_runtime=IntegrationRuntime(),
+        managed_component_runtime=ManagedComponentRuntime(),
+    )
+    application = application_module.ToolboxApplication(context=context, runtime_graph=graph)
+
+    result = application.dispatch(
+        "toolbox.package.uninstall",
+        {"plugin_id": "sample.plugin", "data_policy": "retain"},
+    )
+
+    assert result == {
+        "plugin_id": "sample.plugin",
+        "status": "removed",
+        "cleanup_pending": False,
+        "cleanup_name": None,
+        "data_policy": "retain",
+        "configuration_cleanup": "retained",
+        "credentials_cleanup": "retained",
+        "service_cleanup_failed": False,
+        "operation_id": "operation-1",
+    }
+    assert [item[0] for item in calls] == [
+        "plugin-guard-enter",
+        "integration-begin",
+        "active-references",
+        "service-init",
+        "uninstall",
+        "integration-end",
+        "plugin-guard-exit",
+    ]
+    uninstall = next(item for item in calls if item[0] == "uninstall")
+    assert uninstall[2]["active_references"] == [
+        {"provider_installation_id": "service-1"}
+    ]
+    assert uninstall[2]["release_service_dependencies"] == (
+        graph.managed_component_runtime.stop_service_dependencies
+    )
+
+    with pytest.raises(ValueError, match="data_policy"):
+        application.dispatch(
+            "toolbox.package.uninstall",
+            {"plugin_id": "sample.plugin", "data_policy": "discard"},
+        )
+
+
+def test_application_uninstall_delete_policy_uses_owner_credential_store(monkeypatch):
+    calls = []
+    credential_store = object()
+
+    class CredentialState:
+        value = None
+
+        def get_or_create(self):
+            calls.append(("credential-store",))
+            self.value = credential_store
+            return credential_store
+
+    class PluginRuntime:
+        @contextmanager
+        def mutation_guard(self, _plugin_id):
+            yield
+
+    from contextlib import contextmanager
+
+    class IntegrationRuntime:
+        def begin_package_mutation(self, _plugin_id):
+            pass
+
+        def end_package_mutation(self, _plugin_id):
+            pass
+
+    class PackageService:
+        def __init__(self, **kwargs):
+            calls.append(("service-init", kwargs["credential_store"]))
+
+        def uninstall_package(self, plugin_id, **kwargs):
+            return {
+                "result": SimpleNamespace(
+                    plugin_id=plugin_id, status="removed", cleanup_path=None,
+                    data_policy=kwargs["data_policy"],
+                    configuration_cleanup="deleted", credentials_cleanup="deleted",
+                ),
+                "cleanup_pending": False, "service_cleanup_failed": False,
+                "operation_id": "operation-2",
+            }
+
+    monkeypatch.setattr(application_module, "PackageManagementService", PackageService)
+    monkeypatch.setattr(application_module, "PythonArtifactCache", lambda: None)
+    context = SimpleNamespace(
+        registry="registry", plugin_root=Path("/plugins"),
+        installation_state_store=object(), plugin_config_store="config",
+        credential_store_state=CredentialState(),
+    )
+    graph = SimpleNamespace(
+        plugin_runtime_service=PluginRuntime(),
+        integration_process_runtime=IntegrationRuntime(),
+        managed_component_runtime=SimpleNamespace(service_runtime=None, stop_service_dependencies=lambda *_: None),
+    )
+    application = application_module.ToolboxApplication(context=context, runtime_graph=graph)
+
+    application.dispatch(
+        "toolbox.package.uninstall",
+        {"plugin_id": "sample.plugin", "data_policy": "delete"},
+    )
+
+    assert calls == [("credential-store",), ("service-init", credential_store)]
