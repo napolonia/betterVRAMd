@@ -8381,7 +8381,7 @@ def test_api_tool_auto_start_preference_delegates_to_injected_runtime_owner():
             }
         )
     )
-    api = object.__new__(BetterVRamdAPI)
+    api = object.__new__(BetterVRAMdAPI)
     api._toolbox_runtime_owner = owner
     api._toolbox_lifecycle_owner = None
 
