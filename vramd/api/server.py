@@ -2046,6 +2046,46 @@ class BetterVRAMdAPI:
                 raise ActionAuthorizationError(str(exc), code=exc.code) from exc
             raise
 
+    def set_tool_auto_start_preference(
+        self, plugin_id: str, component_id: str, enabled: bool
+    ) -> dict[str, Any]:
+        """Persist one Tool Auto-start override inside the Runtime Owner."""
+        if type(enabled) is not bool:
+            raise ValueError("enabled must be a boolean.")
+        ToolAvailabilityStore._validate(plugin_id, component_id)
+        if getattr(self, "_toolbox_lifecycle_owner", None) is not None:
+            self._get_toolbox_application_runtime()
+            context = self._toolbox_context
+            context.registry = self.plugin_registry
+            context.plugin_root = self.plugin_root
+            context.plugin_config_store = self.plugin_config_store
+            return self._toolbox_application.dispatch(
+                "toolbox.tools.auto-start.set",
+                {
+                    "plugin_id": plugin_id,
+                    "component_id": component_id,
+                    "enabled": enabled,
+                },
+            )
+        try:
+            return self._get_toolbox_runtime_owner().set_tool_auto_start_preference(
+                plugin_id, component_id, enabled
+            )
+        except Exception as exc:
+            from vramd.plugins.runtime_owner import RuntimeOwnerRemoteError
+            if not isinstance(exc, RuntimeOwnerRemoteError):
+                raise
+            if exc.code in {"plugin_manifest_unavailable", "unknown_plugin_component"}:
+                raise ActionAuthorizationError(str(exc), code=exc.code) from exc
+            if exc.code in {
+                "not_registered", "invalid_plugin_id", "config_too_large",
+                "invalid_config", "config_too_deep", "config_corrupt",
+                "config_unavailable", "config_write_failed", "unsafe_config_directory",
+                "unsafe_config_file",
+            }:
+                raise PluginConfigError(exc.code, str(exc)) from exc
+            raise
+
     def start_plugin_components(
         self, plugin_id: str, *, tool_component_ids: list[str] | None = None,
         conversation_id: str | None = None,
