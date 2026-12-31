@@ -337,6 +337,32 @@ def test_facade_forwards_any_chat_authorization_to_owner_client():
     assert client.calls == [("sample.plugin", "sample_tool", True)]
 
 
+def test_facade_forwards_tool_summary_preference_to_owner_client():
+    class Client:
+        def __init__(self):
+            self.calls = []
+
+        def set_tool_summary_preference(self, plugin_id, component_id, enabled):
+            self.calls.append((plugin_id, component_id, enabled))
+            return {
+                "plugin_id": plugin_id,
+                "component_id": component_id,
+                "summary_enabled_override": enabled,
+            }
+
+    client = Client()
+    facade = ToolboxRuntimeOwnerFacade(client)
+
+    assert facade.set_tool_summary_preference(
+        "sample.plugin", "sample_tool", None
+    ) == {
+        "plugin_id": "sample.plugin",
+        "component_id": "sample_tool",
+        "summary_enabled_override": None,
+    }
+    assert client.calls == [("sample.plugin", "sample_tool", None)]
+
+
 def test_facade_forwards_tool_auto_start_preference_to_owner_client():
     class Client:
         def __init__(self):
