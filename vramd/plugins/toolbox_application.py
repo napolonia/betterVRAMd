@@ -12,7 +12,8 @@ import sys
 from typing import Any, Callable
 
 from .action_authorization import ActionAuthorizationError, ActionExecutionContext
-from .package_management import PackageManagementService
+from .package import PackageInspectionError
+from .package_management import PackageManagementService, PackageManagementServiceError
 from .python_artifact_cache import PythonArtifactCache
 from .toolbox_application_context import ToolboxApplicationContext
 from .toolbox_runtime_graph import ToolboxRuntimeGraph, create_toolbox_runtime_graph
@@ -501,7 +502,8 @@ class ToolboxApplication:
             package_path = data["package_path"]
             if (
                 not isinstance(package_path, str) or not package_path
-                or len(package_path) > 4096
+                or len(package_path) > 4096 or "\\x00" in package_path
+                or not Path(package_path).is_absolute()
             ):
                 raise ValueError("package_path must be non-empty text of at most 4096 characters.")
 
@@ -527,11 +529,18 @@ class ToolboxApplication:
                         artifact_cache=PythonArtifactCache(),
                         config_store=context.plugin_config_store,
                     )
-                    result = service.update_package(
-                        plugin_id,
-                        package_path,
-                        active_references=active_references,
-                    )
+                    try:
+                        result = service.update_package(
+                            plugin_id,
+                            package_path,
+                            active_references=active_references,
+                        )
+                    except PackageInspectionError as exc:
+                        # Keep the existing HTTP package_* error namespace
+                        # across the owner RPC boundary.
+                        raise PackageManagementServiceError(
+                            f"package_{exc.code}", str(exc)
+                        ) from exc
                 finally:
                     integration_runtime.end_package_mutation(plugin_id)
 
