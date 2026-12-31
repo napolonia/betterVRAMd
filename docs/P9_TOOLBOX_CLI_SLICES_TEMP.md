@@ -1922,7 +1922,8 @@ Implementation commits:
 - Activity publication tests: `dbac1f7ca8f20acaeba776638152c61a1eb9f001`
 - API Worker bridge test: `41c31c1c87a9234942fcd86b225897f77833da0c`
 
-**Validation pending.** Run:
+**Validation passed:** user ran the exact focused suite on Python 3.14.4 / pytest 9.2.0:
+
 ```bash
 .venv/bin/python -m pytest \
   tests/test_api_tool_event_delivery.py \
@@ -1940,4 +1941,6 @@ Implementation commits:
   tests/test_plugin_invocation_events.py
 ```
 
-This validates the new host bridge and owner RPC boundary. It does not yet mean the whole API is attached to the owner: existing Toolbox Manage/runtime lifecycle routes still need to be moved from the API-local graph to the facade, and the API constructor still has transitional local composition. Do not mark API attachment complete until those lifecycle operations and end-to-end Worker approval/cancel/Force Quit flows are validated.
+Result: **100 passed in 11.07s**. This validates the host activity bridge, native Worker owner invocation adapter, approval/cancel/Force Quit owner RPCs, and the adjacent event/invocation tests.
+
+It does not yet mean the whole API is attached to the owner: existing Toolbox Manage/runtime lifecycle routes still need to be moved from the API-local graph to the facade, and the API constructor still has transitional local composition. Do not mark API attachment complete until those lifecycle operations and end-to-end Worker approval/cancel/Force Quit flows are validated.
