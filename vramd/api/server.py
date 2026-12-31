@@ -126,7 +126,6 @@ from vramd.plugins.toolbox_application_runtime import ToolboxApplicationRuntime
 from vramd.plugins.toolbox_application import create_toolbox_application
 from vramd.plugins.toolbox_application_context import ToolboxApplicationContext
 from vramd.plugins.toolbox_tool_invocation import ToolboxToolInvocationService
-from vramd.plugins.toolbox_tool_dispatch import ToolboxToolDispatchService
 from vramd.plugins.linux_integration_launcher import LinuxBubblewrapIntegrationLauncher
 from vramd.plugins.managed_service_runtime import ManagedServiceRuntime
 from vramd.plugins.integration_adapters import (
@@ -1229,12 +1228,7 @@ class BetterVRAMdAPI:
         self._toolbox_context.tool_activity.bind_stream_publisher(
             lambda request_id, event: self._publish_stream_event(request_id, event)
         )
-        self._toolbox_context.bind_tool_dispatch_service(
-            ToolboxToolDispatchService(
-                context=self._toolbox_context,
-                activity_publisher=self._toolbox_context.tool_activity.publish_started,
-            )
-        )
+        self._tool_dispatch_service = self._toolbox_context.tool_dispatch_service
         self._toolbox_context.bind_tool_invocation_service(
             ToolboxToolInvocationService(
                 database_provider=lambda manager=self.manager: getattr(
