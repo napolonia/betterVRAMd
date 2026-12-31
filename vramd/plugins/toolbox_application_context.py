@@ -176,8 +176,10 @@ class ToolboxApplicationContext:
         runtime_ready: Callable[
             [str, str, Mapping[str, Any], Mapping[str, Any]], bool
         ],
+        discover_plugins: Callable[[Any, Path], Any] | None = None,
     ) -> None:
         self.config = config
+        self.discover_plugins = discover_plugins
         self.registry = PluginRegistry()
         self.plugin_root = default_plugin_root()
         self.installation_state_store = InstallationManagerStateStore()
