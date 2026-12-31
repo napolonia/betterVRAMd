@@ -72,8 +72,8 @@ class RuntimeOwner:
             raise TypeError("application_factory must be callable.")
         if dispatcher is not None and not callable(dispatcher):
             raise TypeError("dispatcher must be callable.")
-        if shutdown_callback is not None and not callable(shutdown_callback):
-            raise TypeError("shutdown_callback must be callable.")
+        if not callable(shutdown_callback):
+            raise TypeError("shutdown_callback is required to stop owned child processes safely.")
         self.paths = RuntimeOwnerPaths.for_state_path(state_path)
         self.application_factory = application_factory
         self.dispatcher = dispatcher
@@ -85,6 +85,8 @@ class RuntimeOwner:
         self._stop_requested = threading.Event()
         self._started = False
         self._closed = False
+        self._shutdown_complete = False
+        self._shutdown_lock = threading.Lock()
         self._close_lock = threading.Lock()
 
     @property
@@ -185,6 +187,7 @@ class RuntimeOwner:
                 elif operation == "owner.shutdown":
                     if payload:
                         raise RuntimeOwnerError("owner.shutdown does not accept a payload.")
+                    self._shutdown_application()
                     result = {"stopping": True}
                     stopping = True
                 elif self.dispatcher is None:
@@ -220,11 +223,34 @@ class RuntimeOwner:
             self._stop_requested.set()
         return True
 
+    def _shutdown_application(self) -> None:
+        """Run the host's strict child-process cleanup exactly once."""
+        with self._shutdown_lock:
+            if self._shutdown_complete or self.application is None:
+                return
+            try:
+                self.shutdown_callback(self.application)
+            except Exception as exc:
+                logger.exception("Runtime Owner application shutdown did not complete cleanly.")
+                raise RuntimeOwnerRemoteError(
+                    "shutdown_failed",
+                    "Runtime Owner could not safely stop all owned child processes.",
+                ) from exc
+            self._shutdown_complete = True
+
     def close(self) -> None:
-        """Stop accepting requests, release application resources, then unlock."""
+        """Stop accepting requests only after application cleanup succeeds.
+
+        If child-process cleanup fails, the listener and singleton lock remain
+        owned so a second Runtime Owner cannot start against uncertain children.
+        """
         with self._close_lock:
             if self._closed:
                 return
+            try:
+                self._shutdown_application()
+            except RuntimeOwnerRemoteError as exc:
+                raise RuntimeOwnerError(str(exc)) from exc
             self._closed = True
             self._stop_requested.set()
             failure: Exception | None = None
@@ -234,12 +260,6 @@ class RuntimeOwner:
                     listener.close()
                 except Exception as exc:
                     failure = exc
-            if self.application is not None and self.shutdown_callback is not None:
-                try:
-                    self.shutdown_callback(self.application)
-                except Exception as exc:
-                    failure = failure or exc
-                    logger.exception("Runtime Owner application shutdown did not complete cleanly.")
             lock, self._lock = self._lock, None
             if lock is not None:
                 try:
@@ -247,7 +267,7 @@ class RuntimeOwner:
                 except Exception as exc:
                     failure = failure or exc
             if failure is not None:
-                raise RuntimeOwnerError("Runtime Owner shutdown did not complete cleanly.") from failure
+                raise RuntimeOwnerError("Runtime Owner endpoint or lock cleanup failed.") from failure
 
     def __enter__(self) -> "RuntimeOwner":
         return self.start()
