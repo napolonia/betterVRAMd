@@ -282,7 +282,9 @@ test("Toolbox Settings separates the global auto-start master from per-Tool sett
   assert.match(app, /\/v1\/plugins\/tools\/any-chat-authorization/);
   assert.match(server, /\/v1\/plugins\/tools\/any-chat-authorization/);
   assert.match(toolboxContext, /def any_chat_authorized\(self, plugin_id: str, component_id: str\)/);
-  assert.match(server, /owner\.plugin_tool_availability\.set_any_chat_authorized\(/);
+  assert.match(server, /owner\.set_tool_any_chat_authorization\(/);
+  assert.match(server, /def set_tool_any_chat_authorization\(/);
+  assert.match(server, /set_tool_any_chat_authorization\(\s*plugin_id, component_id, enabled\s*\)/);
   assert.match(html, /whether it can run in any chat without repeated approval/);
 });
 
