@@ -2380,6 +2380,26 @@ class BetterVRAMdAPI:
                 "Tool dispatch service is unavailable.",
                 code="tool_dispatch_unavailable",
             )
+        # Transitional compatibility aliases remain writable by existing API
+        # integrations. Refresh the canonical context/graph references before
+        # entering the application-owned dispatcher.
+        for attribute in ("plugin_registry", "plugin_root", "plugin_config_store", "integration_config_store"):
+            if hasattr(self, attribute):
+                context_value = {
+                    "plugin_registry": "registry",
+                    "plugin_root": "plugin_root",
+                    "plugin_config_store": "plugin_config_store",
+                    "integration_config_store": "integration_config_store",
+                }[attribute]
+                setattr(context, context_value, getattr(self, attribute))
+        graph = getattr(context, "runtime_graph", None)
+        if graph is not None:
+            for attribute in (
+                "plugin_runtime_service", "integration_connections",
+                "integration_adapters", "integration_component_catalog",
+            ):
+                if hasattr(self, attribute):
+                    setattr(graph, attribute, getattr(self, attribute))
         return dispatcher.dispatch(
             plugin_id, component_id, action_id, arguments,
             conversation_id=conversation_id,
