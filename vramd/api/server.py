@@ -1787,9 +1787,9 @@ class BetterVRAMdAPI:
                     self._resolve_installed_plugin_manifest(plugin_id)
                 ),
                 discover_plugins=lambda registry, root: discover_installed_plugins(registry, root),
-            start_tool_components=lambda plugin_id, **kwargs: self.start_plugin_components(
-                plugin_id, **kwargs
-            ),
+                start_tool_components=lambda plugin_id, **kwargs: self.start_plugin_components(
+                    plugin_id, **kwargs
+                ),
                 build_component_catalog=lambda: self._build_integration_component_catalog(),
                 get_auto_start_enabled=lambda: self.plugin_tool_availability_store.get_auto_start_enabled(),
                 get_plugin_config=lambda plugin_id: self.plugin_config_store.get_config(plugin_id),
