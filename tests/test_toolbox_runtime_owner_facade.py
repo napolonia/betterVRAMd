@@ -234,3 +234,36 @@ def test_facade_delegates_package_uninstall_to_owner_client():
         "status": "removed", "cleanup_pending": False,
     }
     assert client.calls == [("sample.plugin", "delete")]
+
+
+def test_facade_delegates_package_install_and_progress_lifecycle():
+    class Client:
+        def __init__(self):
+            self.calls = []
+
+        def install_package(self, package_path, operation_id):
+            self.calls.append(("install", package_path, operation_id))
+            return {"status": "installed"}
+
+        def get_package_install_progress(self, operation_id, *, after_sequence):
+            self.calls.append(("progress", operation_id, after_sequence))
+            return {"finished": False, "events": []}
+
+        def close_package_install_progress(self, operation_id):
+            self.calls.append(("close", operation_id))
+            return {"closed": True}
+
+    client = Client()
+    facade = ToolboxRuntimeOwnerFacade(client)
+    assert facade.install_package("/tmp/package.bvrplugin", "a" * 32) == {
+        "status": "installed",
+    }
+    assert facade.get_package_install_progress("a" * 32, after_sequence=4) == {
+        "finished": False, "events": [],
+    }
+    assert facade.close_package_install_progress("a" * 32) == {"closed": True}
+    assert client.calls == [
+        ("install", "/tmp/package.bvrplugin", "a" * 32),
+        ("progress", "a" * 32, 4),
+        ("close", "a" * 32),
+    ]
