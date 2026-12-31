@@ -299,3 +299,21 @@ def test_typed_owner_client_maps_toolbox_settings_to_allowlisted_rpc():
         ("toolbox.settings.get", None),
         ("toolbox.settings.set", {"auto_start_enabled": True}),
     ]
+
+def test_typed_owner_client_maps_global_tool_availability_to_allowlisted_rpc():
+    transport = _Client()
+    client = ToolboxRuntimeOwnerClient("installation_manager.json", client=transport)
+
+    assert client.set_tool_global_availability("sample.plugin", "sample_tool", True) == {
+        "ok": True
+    }
+    assert transport.calls == [
+        (
+            "toolbox.tools.availability.set",
+            {
+                "plugin_id": "sample.plugin",
+                "component_id": "sample_tool",
+                "enabled": True,
+            },
+        )
+    ]
