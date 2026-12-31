@@ -7,7 +7,11 @@ import threading
 
 import pytest
 
-from vramd.plugins.runtime_owner_identity import (\n    RuntimeOwnerPaths, create_owner_capability, ensure_private_runtime_directory,\n)
+from vramd.plugins.runtime_owner_identity import (
+    RuntimeOwnerPaths,
+    create_owner_capability,
+    ensure_private_runtime_directory,
+)
 from vramd.plugins.runtime_owner_transport import (
     RuntimeOwnerTransportError,
     RuntimeOwnerUnixConnection,
@@ -101,7 +105,6 @@ def test_unix_transport_rejects_non_socket_endpoint_on_connect(tmp_path):
 def test_unix_listener_rejects_invalid_backlog(tmp_path):
     with pytest.raises(RuntimeOwnerTransportError, match="backlog"):
         RuntimeOwnerUnixListener.bind(_paths(tmp_path), backlog=0)
-
 
 
 def test_authenticated_unix_transport_accepts_valid_capability(tmp_path):
