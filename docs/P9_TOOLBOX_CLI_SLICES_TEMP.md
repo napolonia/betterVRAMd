@@ -2227,7 +2227,7 @@ This checks owner dispatch, bounded progress lifecycle, concurrent authenticated
   tests/test_api_server.py::test_plugin_tool_availability_api_rejects_chat_enable_when_global_disabled \\
   tests/test_api_server.py::test_api_global_tool_availability_delegates_to_injected_runtime_owner
 ```
-- The global per-Tool availability slice is closed. Per-Tool Auto-start overrides, any-chat authorization, Tool-result summary preferences, sandbox policies, chat-scoped availability, and Integration instance/selection routes remain separate migrations.
+- The global per-Tool availability slice is closed. Per-Tool Auto-start overrides and any-chat authorization have since been migrated in their own slices. Tool-result summary preferences, sandbox policies, chat-scoped availability, and Integration instance/selection routes remain separate migrations.
 
 
 ### Per-Tool Auto-start preference through the Runtime Owner
@@ -2257,6 +2257,24 @@ This checks owner dispatch, bounded progress lifecycle, concurrent authenticated
 - Test-only correction commit `6ad7cf059f568e1c2b1e5675391390d9937cdf82` updates those assertions to follow the current ownership boundaries.
 - **Final user-run validation passed:** the focused Python selection completed with **110 passed in 26.91s** on Python 3.14.4 / pytest 9.2.0. `node --test tests/test_toolbox_navigation.js` completed with **27 passed, 0 failed** in 248.48ms.
 - The two validation suites are green. The per-Tool Auto-start preference migration is closed; no production changes were needed after validation, only the stale Node assertions were corrected.
+
+### Per-Tool any-chat authorization through the Runtime Owner
+
+<badge color="info">IMPLEMENTED · USER VALIDATION PENDING</badge>
+
+- Added the allowlisted owner application operation `toolbox.tools.any-chat-authorization.set`. It accepts exactly `plugin_id`, `component_id`, and an exact boolean `enabled`; chat scope and additional fields are rejected.
+- The owner delegates to the canonical `ToolAvailabilityService.set_any_chat_authorized()`, which verifies the installed manifest and Tool component, keys the stored permission to the current installation identity, and returns the existing availability/authorization review. The permission remains independent of global availability, per-chat selection, and Auto-start.
+- Added the typed Runtime Owner client and facade method. The API adapter now delegates the existing `POST /v1/plugins/tools/any-chat-authorization` route to the persistent owner; the explicit in-process API test seam dispatches through the same application operation.
+- The read-side authorization callback remains in `ToolboxApplicationContext.any_chat_authorized()` and continues to consult the canonical owner-side availability service. Tool invocation authorization semantics are unchanged.
+- Toolbox Settings UI and endpoint payload are unchanged. This slice changes ownership of the preference write, not the meaning or reach of the permission.
+- Implementation commits:
+  - `22b39ce8fa46e84fc9a15226bb8e16a415bdeb4f` — owner application operation.
+  - `dc38c03b36a810ebe46d301b0c18b28b0a769179` — typed owner client.
+  - `388d72fa5228dc637cca6f103853e98ab5ed2e3a` — owner facade.
+  - `8a901c5894f47850c5445d79ae821a90545ab829`, `26cb8999cb2aef9e46d5c0b095a09a6fa8c1c010`, `e6afa63295ae348895a1c51c7661ade4ceed24ec` — API adapter and route delegation.
+  - `8e97399d52123316a8294429f9388d74c991921e`, `244edf5fd90a6de7bab57137b12728aa7c402f92`, `e8205d4e8d33797b3990ef1c55284c2f59670c41`, `d0160246a36eb275ea54e3ae92d5d74b8da0f578`, `eec088cef7048f9a501c3679b68816d1ea8d0e94` — application, client, facade, API and WebUI source regression coverage.
+- Focused user validation is pending. The existing API availability integration test exercises enabling and disabling this permission while global availability and chat-scoped selection remain independent.
+
 - Do not run the full `tests/test_api_server.py` module:
 ```bash
 .venv/bin/python -m pytest \\
