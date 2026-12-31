@@ -1628,3 +1628,14 @@ Validation pending. Next, inspect the Worker turn registry and request/continuat
 
 
 Tool activity service validation: user ran `.venv/bin/python -m pytest tests/test_toolbox_tool_activity.py tests/test_toolbox_tool_operation_state.py tests/test_toolbox_tool_dispatch.py tests/test_toolbox_tool_invocation.py tests/test_api_server.py -k "tool_activity or declared_tool_action or plugin_action_dispatch or confirmed_tool_cancellation or force_quit_terminal_event"` on Python 3.14.4 / pytest 9.2.0. Result: **10 passed, 293 deselected in 10.17s**. This validates application-owned callback correlation and publication through the targeted API dispatch/cancellation/Force Quit paths.
+
+
+### Canonical Tool dispatcher composition and owner operation boundary
+
+The validated Tool activity service is now the activity publisher for the canonical declared-Tool dispatcher. `ToolboxApplicationContext.bind_runtime_graph()` constructs and binds exactly one `ToolboxToolDispatchService` after the graph is attached; API no longer constructs the normal dispatcher. The API still binds its local stream transport callback to `ToolboxToolActivityService`, while the dispatcher itself depends only on the canonical context/graph. This keeps the dispatch service constructible inside a standalone Runtime Owner without passing API callbacks across IPC; the host-specific activity publisher is a local transport capability.
+
+`ToolboxApplication.dispatch()` now exposes `toolbox.tool.dispatch` with an explicit field allowlist and validation for plugin/component/action identity, arguments object, conversation/operation/request IDs, and optional Tool-call metadata. It routes only to the context-owned dispatcher. This is the first owner-protocol boundary for actual Tool execution. Durable Tool-event creation/authorization and Worker turn handoff remain separate: `ToolboxToolInvocationService` still requires the canonical conversation database and local cancellation/Force Quit control, and `LiveWorkerTurnRegistry` retains callable Worker IPC submitters. Those objects must remain host-side or be redesigned around explicit owner requests/results rather than serializing callbacks.
+
+Commits: application composition `173dedb9ba5f75f1ed9f6e6b86ae640a977207cb`, API adapter `860bf01c50e60906de43beea9395c61e2a3942c8`, owner dispatch operation `00c5b7701c5fd45ba341cef6532d626fd2d5a1d7`, tests `22ec194c452280644441f06aecb40380bade920b` and `aced19b363be30c025dc10d42124907859e66afd`, final context binding `67b7da66762e1f2af33c290101c9d67cb1a1d912` and application cleanup `ba782f5d73ff35fc9c049e120ec41596770db106`.
+
+Validation pending. Verify context graph binding, application dispatch payload validation, existing direct API Tool dispatch, activity publication, cancellation and Force Quit paths before expanding Runtime Owner operation support.
