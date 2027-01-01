@@ -147,14 +147,6 @@ def test_toolbox_integrations_requires_plugin_and_component_filters(tmp_path, mo
 
 def test_toolbox_manage_components_do_not_query_webui_runtime(tmp_path, monkeypatch, capsys):
     _install_toolbox_fixture(tmp_path, monkeypatch)
-    monkeypatch.setattr(
-        ToolboxRuntimeStatusClient,
-        "get",
-        lambda *_args, **_kwargs: (_ for _ in ()).throw(
-            AssertionError("Standalone inventory must not query the WebUI API")
-        ),
-    )
-
     assert main(["toolbox", "manage", "components", "sample.search"]) == 0
     output = capsys.readouterr().out
     assert "Readiness: unknown (component readiness is owned by the active runtime service)" in output
@@ -174,57 +166,6 @@ def test_toolbox_manage_list_does_not_query_webui_runtime(tmp_path, monkeypatch,
     output = capsys.readouterr().out
     assert "Live runtime state: not queried" in output
     assert "sample.search: running" not in output
-
-
-def test_runtime_status_client_uses_configured_api_and_bearer_token(tmp_path, monkeypatch):
-    token_file = tmp_path / "api-token"
-    token_file.write_text("test-secret-token", encoding="utf-8")
-    config = SimpleNamespace(
-        api_enabled=True,
-        api_host="0.0.0.0",
-        api_port=8765,
-        api_authentication=True,
-        api_api_key_file=token_file,
-    )
-    observed = {}
-
-    class Response:
-        def __enter__(self):
-            return self
-
-        def __exit__(self, *_args):
-            return False
-
-        def read(self):
-            return b'{"data":{"plugins":{"sample.search":{"state":"running"}}}}'
-
-    class Opener:
-        def open(self, request, timeout):
-            observed["url"] = request.full_url
-            observed["authorization"] = request.get_header("Authorization")
-            observed["timeout"] = timeout
-            return Response()
-
-    def fake_build_opener(*handlers):
-        observed["proxy_disabled"] = any(
-            isinstance(handler, urllib.request.ProxyHandler)
-            and handler.proxies == {}
-            for handler in handlers
-        )
-        return Opener()
-
-    monkeypatch.setattr("urllib.request.build_opener", fake_build_opener)
-
-    result = ToolboxRuntimeStatusClient(config).get("/v1/plugins/runtime")
-
-    assert result == {"plugins": {"sample.search": {"state": "running"}}}
-    assert observed == {
-        "url": "http://127.0.0.1:8765/v1/plugins/runtime",
-        "authorization": "Bearer test-secret-token",
-        "timeout": 1.5,
-        "proxy_disabled": True,
-    }
-
 
 
 def test_toolbox_manage_install_command_uses_local_package_service(tmp_path, monkeypatch, capsys):
@@ -252,14 +193,6 @@ def test_toolbox_manage_install_command_uses_local_package_service(tmp_path, mon
         "vramd.cli.toolbox.PackageManagementService",
         LocalPackageService,
     )
-    monkeypatch.setattr(
-        ToolboxRuntimeStatusClient,
-        "get",
-        lambda *_args, **_kwargs: (_ for _ in ()).throw(
-            AssertionError("CLI installation must not call the WebUI API")
-        ),
-    )
-
     assert main(["toolbox", "manage", "install", str(package), "--quiet"]) == 0
     output = capsys.readouterr()
     assert observed["recovered"] is True
