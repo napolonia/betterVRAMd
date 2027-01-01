@@ -2282,6 +2282,112 @@ class BetterVRAMdAPI:
                 ) from exc
             raise PluginConfigError(exc.code, str(exc)) from exc
 
+    def list_integration_instances(
+        self, plugin_id: str | None = None, component_id: str | None = None
+    ) -> dict[str, Any]:
+        if getattr(self, "_toolbox_lifecycle_owner", None) is not None:
+            self._get_toolbox_application_runtime()
+            context = self._toolbox_context
+            context.registry = self.plugin_registry
+            context.plugin_root = self.plugin_root
+            context.integration_config_store = self.integration_config_store
+            return self._toolbox_application.dispatch(
+                "toolbox.integration-instances.list",
+                {
+                    **({"plugin_id": plugin_id} if plugin_id is not None else {}),
+                    **({"component_id": component_id} if component_id is not None else {}),
+                },
+            )
+        try:
+            return self._get_toolbox_runtime_owner().list_integration_instances(
+                plugin_id, component_id
+            )
+        except Exception as exc:
+            from vramd.plugins.runtime_owner import RuntimeOwnerRemoteError
+            if not isinstance(exc, RuntimeOwnerRemoteError):
+                raise
+            raise IntegrationConfigError(exc.code, str(exc)) from exc
+
+    def create_integration_instance(
+        self, plugin_id: str, component_id: str, instance_id: str,
+        config: Mapping[str, Any], enabled: bool,
+    ) -> dict[str, Any]:
+        payload = {
+            "plugin_id": plugin_id, "component_id": component_id,
+            "instance_id": instance_id, "config": dict(config), "enabled": enabled,
+        }
+        if getattr(self, "_toolbox_lifecycle_owner", None) is not None:
+            self._get_toolbox_application_runtime()
+            context = self._toolbox_context
+            context.registry = self.plugin_registry
+            context.plugin_root = self.plugin_root
+            context.integration_config_store = self.integration_config_store
+            return self._toolbox_application.dispatch(
+                "toolbox.integration-instances.create", payload
+            )
+        try:
+            return self._get_toolbox_runtime_owner().create_integration_instance(
+                plugin_id, component_id, instance_id, config, enabled
+            )
+        except Exception as exc:
+            from vramd.plugins.runtime_owner import RuntimeOwnerRemoteError
+            if not isinstance(exc, RuntimeOwnerRemoteError):
+                raise
+            raise IntegrationConfigError(exc.code, str(exc)) from exc
+
+    def update_integration_instance(
+        self, plugin_id: str, component_id: str, instance_id: str,
+        config: Mapping[str, Any], enabled: bool,
+    ) -> dict[str, Any]:
+        payload = {
+            "plugin_id": plugin_id, "component_id": component_id,
+            "instance_id": instance_id, "config": dict(config), "enabled": enabled,
+        }
+        if getattr(self, "_toolbox_lifecycle_owner", None) is not None:
+            self._get_toolbox_application_runtime()
+            context = self._toolbox_context
+            context.registry = self.plugin_registry
+            context.plugin_root = self.plugin_root
+            context.integration_config_store = self.integration_config_store
+            return self._toolbox_application.dispatch(
+                "toolbox.integration-instances.update", payload
+            )
+        try:
+            return self._get_toolbox_runtime_owner().update_integration_instance(
+                plugin_id, component_id, instance_id, config, enabled
+            )
+        except Exception as exc:
+            from vramd.plugins.runtime_owner import RuntimeOwnerRemoteError
+            if not isinstance(exc, RuntimeOwnerRemoteError):
+                raise
+            raise IntegrationConfigError(exc.code, str(exc)) from exc
+
+    def remove_integration_instance(
+        self, plugin_id: str, component_id: str, instance_id: str
+    ) -> dict[str, Any]:
+        payload = {
+            "plugin_id": plugin_id, "component_id": component_id,
+            "instance_id": instance_id,
+        }
+        if getattr(self, "_toolbox_lifecycle_owner", None) is not None:
+            self._get_toolbox_application_runtime()
+            context = self._toolbox_context
+            context.registry = self.plugin_registry
+            context.plugin_root = self.plugin_root
+            context.integration_config_store = self.integration_config_store
+            return self._toolbox_application.dispatch(
+                "toolbox.integration-instances.remove", payload
+            )
+        try:
+            return self._get_toolbox_runtime_owner().remove_integration_instance(
+                plugin_id, component_id, instance_id
+            )
+        except Exception as exc:
+            from vramd.plugins.runtime_owner import RuntimeOwnerRemoteError
+            if not isinstance(exc, RuntimeOwnerRemoteError):
+                raise
+            raise IntegrationConfigError(exc.code, str(exc)) from exc
+
     def start_plugin_components(
         self, plugin_id: str, *, tool_component_ids: list[str] | None = None,
         conversation_id: str | None = None,
