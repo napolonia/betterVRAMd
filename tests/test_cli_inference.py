@@ -962,3 +962,27 @@ def test_cli_tool_invocation_recovers_terminal_result_after_owner_rpc_timeout():
         "result": {"done": True},
         "tool_event_id": "f" * 32,
     }
+
+
+def test_cli_approval_continuation_recovers_after_owner_rpc_timeout():
+    class Session:
+        def resolve_tool_approval(self, *_args):
+            raise TimeoutError("approval continuation RPC timed out")
+
+        def get_tool_event(self, event_id):
+            return {
+                "tool_event_id": event_id,
+                "session_id": "cli-session",
+                "status": "completed",
+                "result": {"approved": True},
+            }
+
+    result = inference._resolve_cli_tool_approval_interruptibly(
+        Session(), "approval-1", "a" * 32, "allow_once"
+    )
+
+    assert result == {
+        "ok": True,
+        "result": {"approved": True},
+        "tool_event_id": "a" * 32,
+    }
