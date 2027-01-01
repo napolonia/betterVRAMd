@@ -165,4 +165,3 @@ def test_cli_invocation_and_approval_continuation_use_only_session_memory(tmp_pa
     assert dispatch_calls[0][1]["operation_id"] == event_id
 
     assert service.clear_cli_scope(scope_id) == 1
-    authorization.clear_scope("cli", scope_id)
