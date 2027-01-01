@@ -31,6 +31,7 @@ from vramd.plugins.tool_summary_preferences import ToolSummaryPreferenceStore
 from vramd.plugins.package import inspect_package
 from vramd.plugins.package_builder import build_package
 from vramd.plugins.package_management import PackageManagementService
+from vramd.plugins.toolbox_runtime_owner_facade import ToolboxRuntimeOwnerFacade
 
 
 class ToolboxRuntimeStatusUnavailable(RuntimeError):
@@ -551,11 +552,81 @@ def register_commands(subparsers) -> None:
     integration_show = integration_commands.add_parser("show", help="Show one Integration instance's non-secret configuration.")
     integration_show.add_argument("reference", metavar="PLUGIN/COMPONENT/INSTANCE")
     integration_show.set_defaults(handler=handle_integrations_show, requires_manager=False)
+    integration_add = integration_commands.add_parser("add", help="Create a named Integration connection.")
+    integration_add.add_argument("component", metavar="PLUGIN/COMPONENT")
+    integration_add.add_argument("--instance", required=True, metavar="INSTANCE")
+    integration_add.add_argument("--config-file", type=Path, metavar="FILE")
+    integration_add.add_argument("--disabled", action="store_true", help="Create the connection disabled.")
+    integration_add.set_defaults(handler=handle_integrations_add, requires_manager=False)
+    integration_update = integration_commands.add_parser("update", help="Replace connection configuration and optionally change enabled state.")
+    integration_update.add_argument("reference", metavar="PLUGIN/COMPONENT/INSTANCE")
+    integration_update.add_argument("--config-file", type=Path, metavar="FILE")
+    integration_state = integration_update.add_mutually_exclusive_group()
+    integration_state.add_argument("--enable", action="store_true")
+    integration_state.add_argument("--disable", action="store_true")
+    integration_update.set_defaults(handler=handle_integrations_update, requires_manager=False)
+    for action, help_text in (
+        ("enable", "Enable a named Integration connection."),
+        ("disable", "Disable a named Integration connection."),
+        ("remove", "Remove a named Integration connection."),
+    ):
+        command_parser = integration_commands.add_parser(action, help=help_text)
+        command_parser.add_argument("reference", metavar="PLUGIN/COMPONENT/INSTANCE")
+        command_parser.set_defaults(
+            handler={
+                "enable": handle_integrations_enable,
+                "disable": handle_integrations_disable,
+                "remove": handle_integrations_remove,
+            }[action],
+            requires_manager=False,
+        )
 
     settings = commands.add_parser("settings", help="Inspect global Toolbox settings.")
     settings_commands = settings.add_subparsers(dest="toolbox_settings_command")
     settings_show = settings_commands.add_parser("show", help="Show global settings and per-Tool preferences.")
     settings_show.set_defaults(handler=handle_settings_show, requires_manager=False)
+
+
+def _runtime_owner() -> ToolboxRuntimeOwnerFacade:
+    """Attach the CLI to the installation's persistent Runtime Owner."""
+    state_path = PackageManagementService().state_store.path
+    return ToolboxRuntimeOwnerFacade.connect(state_path)
+
+
+def _parse_integration_reference(reference: str, *, instance_required: bool = True):
+    parts = reference.split("/")
+    expected = 3 if instance_required else 2
+    if len(parts) != expected or not all(part.strip() for part in parts):
+        suffix = "/INSTANCE" if instance_required else ""
+        raise ValueError(f"Integration reference must be PLUGIN/COMPONENT{suffix}.")
+    return tuple(part.strip() for part in parts)
+
+
+def _read_integration_config(path: Path | None, *, current=None) -> dict:
+    if path is None:
+        return dict(current or {})
+    try:
+        value = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise ValueError(f"Unable to read Integration config file '{path}': {exc}") from exc
+    if not isinstance(value, dict):
+        raise ValueError("Integration config file must contain a JSON object.")
+    return value
+
+
+def _integration_owner_record(owner, reference: str) -> tuple[dict, dict | None]:
+    plugin_id, component_id, instance_id = _parse_integration_reference(reference)
+    inventory = owner.list_integration_instances(plugin_id, component_id)
+    records = inventory.get("data") if isinstance(inventory, dict) else None
+    if not isinstance(records, list):
+        raise ToolboxRuntimeStatusUnavailable("Runtime Owner returned an invalid Integration inventory.")
+    record = next(
+        (item for item in records if isinstance(item, dict) and item.get("instance_id") == instance_id),
+        None,
+    )
+    if record is None:
+        raise ValueError(f"Integration instance '{reference}' was not found.")
+    return record, inventory.get("readiness") if isinstance(inventory, dict) else None
 
 
 def _service() -> ToolboxReadOnlyService:
@@ -850,58 +921,124 @@ def handle_manage_components(args: argparse.Namespace) -> int:
 
 
 def handle_integrations_list(args: argparse.Namespace) -> int:
-    service = _service()
-    records = service.integration_records(args.plugin, args.component)
+    if (args.plugin is None) != (args.component is None):
+        raise ValueError("Specify both --plugin and --component, or neither.")
+    inventory = _runtime_owner().list_integration_instances(args.plugin, args.component)
+    records = inventory.get("data") if isinstance(inventory, dict) else None
+    if not isinstance(records, list):
+        raise ToolboxRuntimeStatusUnavailable("Runtime Owner returned an invalid Integration inventory.")
     if not records:
         print("No configured Integration instances found.")
         return 0
-    live, error = service.live_component_statuses()
-    for component, record in records:
-        instance = record.instance
+    readiness = inventory.get("readiness")
+    for record in records:
+        reference = f"{record['plugin_id']}/{record['component_id']}/{record['instance_id']}"
         print(
-            f"{component.component_name} "
-            f"({component.ref.plugin_id}/{component.ref.component_id}/{instance.ref.instance_id}) "
-            f"[{'enabled' if instance.enabled else 'disabled'}]"
+            f"{record.get('plugin_id')}/{record.get('component_id')} "
+            f"({reference}) [{'enabled' if record.get('enabled') else 'disabled'}]"
         )
-        if not record.config_valid:
-            print("  Configuration: invalid or migration required")
-        state = live.get((component.ref.plugin_id, component.ref.component_id))
-        if state is not None:
-            readiness = state.get("status", "unknown")
-            detail = state.get("error")
-            print(f"  Component readiness: {readiness}" + (f" ({detail})" if detail else ""))
+        print(
+            "  Configuration: "
+            + ("valid" if record.get("config_valid") else "invalid or migration required")
+        )
+        if readiness is not None:
+            detail = readiness.get("error")
+            print(
+                f"  Component readiness: {readiness.get('status', 'unknown')}"
+                + (f" ({detail})" if detail else "")
+            )
         else:
-            print(f"  Component readiness: unknown ({error or 'not reported by the active API'})")
+            print("  Component readiness: reported by Runtime Owner inventory")
     return 0
 
 
 def handle_integrations_show(args: argparse.Namespace) -> int:
-    service = _service()
-    component, record = service.integration_record(args.reference)
-    instance = record.instance
+    owner = _runtime_owner()
+    record, readiness = _integration_owner_record(owner, args.reference)
     print(
-        f"{component.component_name} "
-        f"({component.ref.plugin_id}/{component.ref.component_id}/{instance.ref.instance_id})"
+        f"{record['plugin_id']}/{record['component_id']} "
+        f"({record['plugin_id']}/{record['component_id']}/{record['instance_id']})"
     )
-    print(f"Integration type: {instance.integration_type}")
-    print(f"Adapter: {component.adapter_type or 'mcp.stdio'}")
-    print(f"Enabled: {'yes' if instance.enabled else 'no'}")
-    print(f"Configuration valid: {'yes' if record.config_valid else 'no'}")
-    print(f"Migration required: {'yes' if record.config_needs_migration else 'no'}")
-    live, error = service.live_component_statuses()
-    state = live.get((component.ref.plugin_id, component.ref.component_id))
-    if state is not None:
-        readiness = state.get("status", "unknown")
-        detail = state.get("error")
-        print(f"Component readiness: {readiness}" + (f" ({detail})" if detail else ""))
-    else:
-        print(f"Component readiness: unknown ({error or 'not reported by the active API'})")
-    if record.config_issues:
-        for issue in record.config_issues:
-            print(f"  Configuration issue: {getattr(issue, 'message', issue)}")
+    print(f"Integration type: {record.get('integration_type', 'unknown')}")
+    print(f"Adapter: {record.get('adapter_type', 'mcp.stdio')}")
+    print(f"Enabled: {'yes' if record.get('enabled') else 'no'}")
+    print(f"Configuration valid: {'yes' if record.get('config_valid') else 'no'}")
+    print(f"Migration required: {'yes' if record.get('config_needs_migration') else 'no'}")
+    if readiness is not None:
+        detail = readiness.get("error")
+        print(
+            f"Component readiness: {readiness.get('status', 'unknown')}"
+            + (f" ({detail})" if detail else "")
+        )
+    for issue in record.get("config_issues", []):
+        print(f"  Configuration issue: {issue}")
     print("Non-secret configuration:")
-    print(json.dumps(record.config, ensure_ascii=False, indent=2, sort_keys=True))
+    print(json.dumps(record.get("config", {}), ensure_ascii=False, indent=2, sort_keys=True))
     print("Credential values and bindings are not displayed.")
+    return 0
+
+
+def handle_integrations_add(args: argparse.Namespace) -> int:
+    plugin_id, component_id = _parse_integration_reference(
+        args.component, instance_required=False
+    )
+    config = _read_integration_config(args.config_file)
+    result = _runtime_owner().create_integration_instance(
+        plugin_id, component_id, args.instance, config, not args.disabled
+    )
+    print(
+        f"Created Integration connection "
+        f"{plugin_id}/{component_id}/{args.instance} "
+        f"[{'enabled' if result.get('enabled') else 'disabled'}]."
+    )
+    return 0
+
+
+def handle_integrations_update(args: argparse.Namespace) -> int:
+    owner = _runtime_owner()
+    current, _readiness = _integration_owner_record(owner, args.reference)
+    config = _read_integration_config(args.config_file, current=current.get("config", {}))
+    enabled = current.get("enabled") is True
+    if args.enable:
+        enabled = True
+    elif args.disable:
+        enabled = False
+    plugin_id, component_id, instance_id = _parse_integration_reference(args.reference)
+    result = owner.update_integration_instance(
+        plugin_id, component_id, instance_id, config, enabled
+    )
+    print(
+        f"Updated Integration connection {args.reference} "
+        f"[{'enabled' if result.get('enabled') else 'disabled'}]."
+    )
+    return 0
+
+
+def _set_integration_enabled(args: argparse.Namespace, enabled: bool) -> int:
+    owner = _runtime_owner()
+    current, _readiness = _integration_owner_record(owner, args.reference)
+    plugin_id, component_id, instance_id = _parse_integration_reference(args.reference)
+    result = owner.update_integration_instance(
+        plugin_id, component_id, instance_id, current.get("config", {}), enabled
+    )
+    print(
+        f"{'Enabled' if enabled else 'Disabled'} Integration connection {args.reference}."
+    )
+    return 0
+
+
+def handle_integrations_enable(args: argparse.Namespace) -> int:
+    return _set_integration_enabled(args, True)
+
+
+def handle_integrations_disable(args: argparse.Namespace) -> int:
+    return _set_integration_enabled(args, False)
+
+
+def handle_integrations_remove(args: argparse.Namespace) -> int:
+    plugin_id, component_id, instance_id = _parse_integration_reference(args.reference)
+    _runtime_owner().remove_integration_instance(plugin_id, component_id, instance_id)
+    print(f"Removed Integration connection {args.reference}.")
     return 0
 
 
