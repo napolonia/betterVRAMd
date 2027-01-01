@@ -410,6 +410,19 @@ class ToolboxApplication:
                 }
             return result
 
+        if operation == "toolbox.cli.tool.event.get":
+            data = self._validate_payload(
+                payload,
+                allowed={"session_id", "tool_event_id"},
+                required={"session_id", "tool_event_id"},
+            )
+            service = getattr(self.context, "tool_invocation_service", None)
+            if service is None:
+                raise RuntimeError("Tool invocation service is unavailable.")
+            return service.get_cli_tool_event(
+                data["session_id"], data["tool_event_id"]
+            )
+
         if operation == "toolbox.cli.tool.approval.resolve":
             data = self._validate_payload(
                 payload,
