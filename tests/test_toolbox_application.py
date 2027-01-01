@@ -1630,9 +1630,9 @@ def test_application_dispatches_component_catalog_read():
     application = application_module.ToolboxApplication(
         context=context, runtime_graph=SimpleNamespace()
     )
-    assert application.dispatch("toolbox.components.catalog", {}) == [
-        {"plugin_id": "sample.plugin", "component_id": "sample.tool"}
-    ]
+    assert application.dispatch("toolbox.components.catalog", {}) == {
+        "items": [{"plugin_id": "sample.plugin", "component_id": "sample.tool"}]
+    }
     with pytest.raises(ValueError, match="unsupported fields"):
         application.dispatch("toolbox.components.catalog", {"plugin_id": "sample.plugin"})
 
@@ -1689,10 +1689,10 @@ def test_application_dispatches_tool_inventory_reads():
         context=context, runtime_graph=object()
     )
 
-    assert application.dispatch("toolbox.tools.list", {}) == []
+    assert application.dispatch("toolbox.tools.list", {}) == {"items": []}
     assert application.dispatch(
         "toolbox.tools.list", {"conversation_id": "chat-123"}
-    ) == inventory
+    ) == {"items": inventory}
 
     import pytest
     with pytest.raises(ValueError, match="unsupported fields"):
