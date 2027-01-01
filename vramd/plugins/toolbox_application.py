@@ -419,10 +419,28 @@ class ToolboxApplication:
             service = getattr(self.context, "tool_invocation_service", None)
             if service is None:
                 raise RuntimeError("Tool invocation service is unavailable.")
-            return service.resolve_cli_approval(
-                data["session_id"], data["request_id"],
-                data["tool_event_id"], data["decision"],
-            )
+            try:
+                return service.resolve_cli_approval(
+                    data["session_id"], data["request_id"],
+                    data["tool_event_id"], data["decision"],
+                )
+            except Exception as exc:
+                code = getattr(exc, "code", "tool_invocation_failed")
+                if not isinstance(code, str) or not code:
+                    code = "tool_invocation_failed"
+                failure = {
+                    "ok": False,
+                    "error": {
+                        "code": code[:128],
+                        "message": (
+                            str(exc)[:512]
+                            if isinstance(exc, ActionAuthorizationError)
+                            else "Approved CLI Tool action could not be continued."
+                        ),
+                    },
+                    "tool_event_id": data["tool_event_id"],
+                }
+                return failure
 
         if operation == "toolbox.cli.tool.session.close":
             data = self._validate_payload(
