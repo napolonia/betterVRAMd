@@ -627,7 +627,8 @@ def test_typed_owner_client_maps_installed_plugin_inventory_reads_to_rpc():
             if operation == "toolbox.plugins.list":
                 return {"plugins": [{"id": "sample.plugin"}], "orphans": []}
             if operation == "toolbox.plugins.get":
-                return {"id": "sample.plugin"}
+                plugin_id = (payload or {}).get("plugin_id")
+                return {"id": plugin_id} if plugin_id == "sample.plugin" else None
             return None
 
     fake = InventoryClient()
