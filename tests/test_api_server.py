@@ -5421,7 +5421,8 @@ def test_plugin_tool_availability_api_persists_global_and_chat_state(api_server,
     api._toolbox_application.context.tool_availability = availability
     assert availability.review("sample.plugin", "sample_tool")["plugin_id"] == "sample.plugin"
     monkeypatch.setattr(
-        "vramd.plugins.toolbox_application_context.discover_installed_plugins",
+        api._toolbox_context,
+        "discover_plugins",
         lambda *_args: SimpleNamespace(plugins=(SimpleNamespace(
             status="installed",
             manifest=manifest,
@@ -6298,7 +6299,8 @@ def test_tool_list_exposes_manifest_default_effective_value_and_override(api_ser
         manifest=manifest,
     )
     monkeypatch.setattr(
-        "vramd.plugins.toolbox_application_context.discover_installed_plugins",
+        api._toolbox_context,
+        "discover_plugins",
         lambda *_args: SimpleNamespace(plugins=(installed,)),
     )
     api.plugin_tool_availability = SimpleNamespace(
