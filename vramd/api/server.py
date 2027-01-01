@@ -2238,6 +2238,7 @@ class BetterVRAMdAPI:
             context = self._toolbox_context
             context.registry = self.plugin_registry
             context.plugin_root = self.plugin_root
+            context.integration_component_catalog_provider = self._build_integration_component_catalog
             return self._toolbox_application.dispatch("toolbox.components.catalog", {})
         try:
             return self._get_toolbox_runtime_owner().list_component_catalog()
