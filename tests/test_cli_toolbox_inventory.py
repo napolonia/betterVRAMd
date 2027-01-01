@@ -396,6 +396,121 @@ def test_toolbox_manage_update_yes_allows_deliberate_noninteractive_owner_call(
     assert "Plugin sample.search v2.0.0: updated." in capsys.readouterr().out
 
 
+def test_toolbox_manage_update_guides_active_integration_use_and_retries_once(
+    monkeypatch, tmp_path, capsys
+):
+    package = tmp_path / "replacement.bvrplugin"
+    package.write_bytes(b"replacement")
+    monkeypatch.setattr(sys, "stdin", SimpleNamespace(isatty=lambda: True))
+    answers = iter(["yes", "yes"])
+    prompts = []
+    monkeypatch.setattr(
+        "builtins.input",
+        lambda prompt: prompts.append(prompt) or next(answers),
+    )
+    calls = []
+    _mock_manage_package_recovery(monkeypatch, calls)
+
+    class ActiveUseError(RuntimeError):
+        code = "integration_in_use"
+
+    class Owner:
+        def update_package(self, plugin_id, package_path):
+            calls.append(("update", plugin_id, package_path))
+            if len([item for item in calls if item[0] == "update"]) == 1:
+                raise ActiveUseError(
+                    "Integration cannot be stopped while an operation is using its instance."
+                )
+            return {
+                "plugin_id": plugin_id, "version": "2.0.0",
+                "status": "updated", "cleanup_pending": False,
+            }
+
+    monkeypatch.setattr("vramd.cli.toolbox._runtime_owner", lambda: Owner())
+
+    assert main([
+        "toolbox", "manage", "update", "sample.search", str(package)
+    ]) == 0
+    assert len(prompts) == 2
+    assert "resolved the blocker" in prompts[1]
+    assert len([item for item in calls if item[0] == "update"]) == 2
+    error_output = capsys.readouterr().err
+    assert "leased by an active operation" in error_output
+    assert "normal lifecycle controls" in error_output
+
+
+def test_toolbox_manage_update_guides_dependency_blocker_without_forced_stop(
+    monkeypatch, tmp_path, capsys
+):
+    package = tmp_path / "replacement.bvrplugin"
+    package.write_bytes(b"replacement")
+    monkeypatch.setattr(sys, "stdin", SimpleNamespace(isatty=lambda: True))
+    answers = iter(["yes", "yes"])
+    prompts = []
+    monkeypatch.setattr(
+        "builtins.input",
+        lambda prompt: prompts.append(prompt) or next(answers),
+    )
+    calls = []
+    _mock_manage_package_recovery(monkeypatch, calls)
+
+    class DependencyBlocker(RuntimeError):
+        code = "dependency_removal_blocked"
+
+    class Owner:
+        def update_package(self, plugin_id, package_path):
+            calls.append(("update", plugin_id, package_path))
+            if len([item for item in calls if item[0] == "update"]) == 1:
+                raise DependencyBlocker(
+                    "Package update is blocked: supplier_provider_active_use "
+                    "[service-1]: Stop the consumer before replacing this provider."
+                )
+            return {
+                "plugin_id": plugin_id, "version": "2.0.0",
+                "status": "updated", "cleanup_pending": False,
+            }
+
+    monkeypatch.setattr("vramd.cli.toolbox._runtime_owner", lambda: Owner())
+
+    assert main([
+        "toolbox", "manage", "update", "sample.search", str(package)
+    ]) == 0
+    assert len([item for item in calls if item[0] == "update"]) == 2
+    error_output = capsys.readouterr().err
+    assert "service-1" in error_output
+    assert "dependent consumer(s)" in error_output
+    assert "No dependent package or process was force-stopped." in error_output
+
+
+def test_toolbox_manage_update_noninteractive_blocker_does_not_retry(
+    monkeypatch, tmp_path, capsys
+):
+    package = tmp_path / "replacement.bvrplugin"
+    package.write_bytes(b"replacement")
+    monkeypatch.setattr(sys, "stdin", SimpleNamespace(isatty=lambda: False))
+    calls = []
+    _mock_manage_package_recovery(monkeypatch, calls)
+
+    class ActiveUseError(RuntimeError):
+        code = "integration_in_use"
+
+    class Owner:
+        def update_package(self, plugin_id, package_path):
+            calls.append(("update", plugin_id, package_path))
+            raise ActiveUseError("Integration is in use.")
+
+    monkeypatch.setattr("vramd.cli.toolbox._runtime_owner", lambda: Owner())
+
+    assert main([
+        "toolbox", "manage", "update", "sample.search",
+        str(package), "--yes",
+    ]) == 1
+    assert len([item for item in calls if item[0] == "update"]) == 1
+    error_output = capsys.readouterr().err
+    assert "Resolve the blocker, then rerun" in error_output
+    assert "never automatic" in error_output
+
+
 def test_toolbox_manage_update_fails_closed_without_terminal_or_yes(
     monkeypatch, capsys, tmp_path
 ):
