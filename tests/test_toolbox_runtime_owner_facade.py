@@ -284,6 +284,21 @@ def test_facade_forwards_approval_listing_to_owner_client():
     ]
     assert client.calls == [("chat", "chat-1")]
 
+def test_facade_forwards_per_plugin_runtime_status_to_owner_client():
+    class Client:
+        def __init__(self):
+            self.calls = []
+        def plugin_runtime_status(self, plugin_id):
+            self.calls.append(plugin_id)
+            return {"plugin_id": plugin_id, "state": "stopped"}
+
+    client = Client()
+    facade = ToolboxRuntimeOwnerFacade(client)
+    assert facade.plugin_runtime_status("sample.plugin") == {
+        "plugin_id": "sample.plugin", "state": "stopped"
+    }
+    assert client.calls == ["sample.plugin"]
+
 def test_facade_forwards_global_toolbox_settings_to_owner_client():
     class Client:
         def __init__(self):
