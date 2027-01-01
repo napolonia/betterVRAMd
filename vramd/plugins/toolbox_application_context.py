@@ -34,7 +34,7 @@ from .toolbox_tool_operation_state import ToolboxToolOperationState
 from .toolbox_tool_operation_control import ToolboxToolOperationControl
 from .toolbox_tool_activity import ToolboxToolActivityService
 from .components import ComponentRef
-from .integrations import IntegrationInstanceRef
+from .integrations import IntegrationInUseError, IntegrationInstanceRef
 
 
 logger = logging.getLogger(__name__)
@@ -539,10 +539,16 @@ class ToolboxApplicationContext:
                 "Single-cardinality Integration has multiple configured instances.",
             )
         ref = IntegrationInstanceRef(component_ref, instance_id)
-        stored = self.integration_config_store.put_instance(
-            catalog, ref, integration_type, config=dict(config), enabled=enabled,
-            require_ready=False,
-        )
+        try:
+            stored = self.integration_config_store.put_instance(
+                catalog, ref, integration_type, config=dict(config), enabled=enabled,
+                require_ready=False,
+            )
+        except IntegrationInUseError as exc:
+            raise IntegrationConfigError(
+                "integration_instance_in_use",
+                "Integration instance is currently in use.",
+            ) from exc
         return self._integration_instance_data(
             stored, adapter_type=component.get("adapter_type", "mcp.stdio")
         )
