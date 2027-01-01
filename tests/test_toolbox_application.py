@@ -1432,3 +1432,16 @@ def test_application_dispatches_bounded_plugin_configuration_operations():
             "toolbox.plugin-config.set",
             {"plugin_id": "sample.plugin", "config": []},
         )
+
+def test_application_dispatches_component_catalog_read():
+    context = SimpleNamespace(component_catalog_snapshot=lambda: [
+        {"plugin_id": "sample.plugin", "component_id": "sample.tool"}
+    ])
+    application = application_module.ToolboxApplication(
+        context=context, runtime_graph=SimpleNamespace()
+    )
+    assert application.dispatch("toolbox.components.catalog", {}) == [
+        {"plugin_id": "sample.plugin", "component_id": "sample.tool"}
+    ]
+    with pytest.raises(ValueError, match="unsupported fields"):
+        application.dispatch("toolbox.components.catalog", {"plugin_id": "sample.plugin"})
