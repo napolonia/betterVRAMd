@@ -11,62 +11,11 @@
 
 Temporary next-session checklist. Implement remaining items in small slices, validate, then reconcile or remove this file.
 
-## Current handover — P9 CLI completion (2027-01-01)
+## P9 CLI work
 
-**Start here in the next session.** The active task is finishing and validating the CLI Toolbox update workflow, then running the broader CLI regression/acceptance pass. The user has successfully tested:
+The active P9 roadmap and handover live in **`docs/P9_REMAINING_WORK_TEMP.md`**. Start there for every P9 session; it contains the current status, latest test result, next actions, lifecycle decisions, and links to the detailed implementation history in `docs/P9_TOOLBOX_CLI_SLICES_TEMP.md`.
 
-- `toolbox manage install`
-- `toolbox manage uninstall --keep-data`
-- `toolbox manage uninstall --delete-data`
-
-The user confirmed the resulting package changes are reflected in the WebUI. CLI update is more complex: when an Integration or Tool package is currently in use / owns a dependency payload, the Runtime Owner returns a typed blocked error (previous observed code: `provider_payload_package_owned`). The agreed UX is not to leave this as an opaque failure: tell the user which Integration/Tool must be stopped first, provide the relevant stop instruction, and let them retry the update. This applies to both Integration and Tool updates when the same ownership/active-use protection is encountered. Preserve the safeguards; do not silently stop or force-stop a runtime as part of update.
-
-The user also confirmed the earlier duplicate Tool-result presentation in WebUI is fixed. Do not reopen it.
-
-### Active issue: CLI chat Tools Runtime Owner lifecycle
-
-The user found that `vramd chat` → `/tools` failed with `RuntimeOwnerBootstrapError: The application manager has not started the Toolbox Runtime Owner`, because the interactive chat path created/used a manager without registering the Runtime Owner component.
-
-The intended lifecycle is an application-wide rule: the app is one application, not independently managed components. Starting the app starts every required component; exiting the app stops them all. The Runtime Owner must not be a detached, self-starting service. Its lifetime belongs to the application manager.
-
-Changes already made on `vmm-sleep-wake`:
-- `vramd/cli/main.py`: `command_requires_toolbox_runtime_owner()` now includes `chat`; main passes `register_runtime_owner_component` as `configure_manager` for these commands.
-- `vramd/cli/shell.py`: shell manager is configured with `register_runtime_owner_component` before startup; shell dispatch routes commands requiring the Runtime Owner through the existing shared manager.
-- Regression coverage was added/adjusted in CLI shell/inventory tests, and lifecycle documentation was appended to `docs/P9_REMAINING_WORK_TEMP.md`.
-
-**Latest user test result (2027-01-01):**
-```
-.venv/bin/python -m pytest \
-  tests/test_cli_inference.py \
-  tests/test_cli_shell.py \
-  tests/test_cli_toolbox_inventory.py \
-  tests/test_cli_execution.py \
-  -q --tb=short
-
-82 collected
-78 passed
-4 failed
-```
-
-All four failures are in `tests/test_cli_inference.py`:
-- `test_non_tty_chat_omits_banner_and_prompt`
-- `test_chat_without_model_flag_preserves_manager_active_then_default_resolution`
-- `test_chat_prompt_interrupt_returns_130`
-- `test_non_tty_chat_reports_file_bearing_inference_progress`
-
-The other 78 pass, including all 25 shell tests, all 30 Toolbox inventory tests, and all 7 CLI execution tests. All four failing tests return 1 before their expected chat result (including the prompt-interrupt test, which expected 130). Inspect the captured exception / traceback and the fake Manager fixtures. A likely interaction is the newly unconditional CLI Tool session startup (`CLIToolSession.start_auto_start_tools()` → `BetterVRAMdAPI.prepare_plugin_tool_inventory()`) now running in unit tests whose minimal fake Managers do not provide the manager-owned Runtime Owner component. Confirm this from the actual failure output before changing code. Do not weaken production lifecycle ownership or skip Auto-start for real CLI chat. Prefer adapting the tests to explicitly stub/inject the Tool session or provide the required manager component, unless the traceback reveals a genuine production defect.
-
-### Next steps
-
-1. Inspect current branch head and actual diffs for the CLI chat Runtime Owner registration changes. Keep working on `vmm-sleep-wake`; do not create a branch.
-2. Diagnose the four inference-test failures from their complete tracebacks. Make the smallest production/test correction that preserves manager-owned Runtime Owner startup and shutdown.
-3. Re-run the four focused CLI modules above. User runs tests locally; do not claim validation until their results arrive.
-4. Ask the user to test both standalone `vramd chat` and `vramd shell` → `chat` → `/tools`, including exit. Confirm `pgrep -af 'vramd.plugins.runtime_owner_process'` is empty after the application exits.
-5. Continue CLI update handling for both Integration and Tool packages, including the actionable stop-first message for active-use/dependency-ownership blocks.
-6. Once focused tests and live update acceptance are green, run the broader Python and JavaScript suites. Triage genuine regressions separately from demonstrably stale tests. Then address the small CLI usability annoyances the user will identify.
-7. Update `docs/P9_REMAINING_WORK_TEMP.md` and relevant permanent documentation only as slices are validated. Keep the WebUI duplicate-presentation fix closed.
-
-**Workflow constraints:** Use GitHub for repository inspection and edits; do not use Desktop Commander. The user runs local tests/builds/live-model checks. Stay on the current branch, keep edits bounded, and provide copyable shell commands in `wl-copy` blocks when useful.
+Do not maintain a second P9 checklist or duplicate the P9 handover in this general TODO file. Update the P9 roadmap directly as work progresses. This file remains the general project handover for non-P9 work.
 
 ## 1. Chat model configuration
 
