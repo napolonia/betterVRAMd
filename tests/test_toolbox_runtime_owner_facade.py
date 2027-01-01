@@ -268,6 +268,22 @@ def test_facade_delegates_package_install_and_progress_lifecycle():
         ("close", "a" * 32),
     ]
 
+def test_facade_forwards_approval_listing_to_owner_client():
+    class Client:
+        def __init__(self):
+            self.calls = []
+
+        def list_plugin_approvals(self, scope_type, scope_id):
+            self.calls.append((scope_type, scope_id))
+            return [{"plugin_id": "sample.plugin"}]
+
+    client = Client()
+    facade = ToolboxRuntimeOwnerFacade(client)
+    assert facade.list_plugin_approvals("chat", "chat-1") == [
+        {"plugin_id": "sample.plugin"}
+    ]
+    assert client.calls == [("chat", "chat-1")]
+
 def test_facade_forwards_global_toolbox_settings_to_owner_client():
     class Client:
         def __init__(self):
