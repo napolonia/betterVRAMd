@@ -310,6 +310,17 @@ class ToolboxRuntimeOwnerClient:
             raise RuntimeError("Runtime Owner returned invalid plugin configuration.")
         return result
 
+    def list_plugin_approvals(
+        self, scope_type: str, scope_id: str
+    ) -> list[dict[str, Any]]:
+        result = self._client.call(
+            "toolbox.approvals.list",
+            {"scope_type": scope_type, "scope_id": scope_id},
+        )
+        if not isinstance(result, list) or any(not isinstance(item, dict) for item in result):
+            raise RuntimeError("Runtime Owner returned invalid approval records.")
+        return result
+
     def get_toolbox_settings(self) -> dict[str, Any]:
         result = self._client.call("toolbox.settings.get")
         if not isinstance(result, dict):
