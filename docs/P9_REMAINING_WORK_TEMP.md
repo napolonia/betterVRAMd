@@ -316,6 +316,15 @@ Historical details: `P9_TOOLBOX_CLI_SLICES_TEMP.md`, **P9.2.4** and Runtime Owne
 
 ### D. Finish P9.1 inventory/readiness consistency
 
+**Synchronous Tool invocation RPC timeout correction (2027-01-01, implementation pending focused validation):**
+
+The first live WebUI Tool invocation after the inventory fix timed out in the Runtime Owner IPC receive path while waiting for toolbox.tool.invoke. The typed client was sending this synchronous owner operation through its ordinary 2-second control-RPC client. The owner-side authorization/dispatch path can take longer (the invocation service's default authorization timeout is 30 seconds), while the API-side event-delivery loop polls the durable event separately.
+
+- Added a dedicated tool_invocation_timeout client, defaulting to 60 seconds, and routed only toolbox.tool.invoke through it.
+- Ordinary event reads, approval resolution, cancellation, Force Quit, status/control RPCs retain the short default timeout. Package operations and Auto-start retain their existing independent timeout clients.
+- Added regression coverage asserting the Tool invocation request uses the dedicated timeout and does not change the other operation timeouts.
+- Implementation/test commits are recorded in the latest branch history; focused validation is pending.
+
 **Runtime Owner inventory response-envelope correction (2027-01-01, implementation pending user validation):**
 
 Live API startup exposed that the component readiness catalogue and Tool inventory dispatcher operations returned raw lists, while the Runtime Owner IPC success contract requires a JSON object/Mapping. The owner therefore rejected both operations with `Runtime Owner operation returned an invalid result`, making `GET /v1/plugins/components` and `GET /v1/plugins/tools` unavailable.
