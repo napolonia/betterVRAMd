@@ -872,8 +872,15 @@ class ToolboxApplication:
             )
 
         if operation == "toolbox.integration-selections.list":
-            self._validate_payload(payload, allowed=set(), required=set())
-            return self.context.list_global_integration_selections()
+            data = self._validate_payload(
+                payload, allowed={"conversation_id"}, required=set()
+            )
+            conversation_id = data.get("conversation_id")
+            if conversation_id is not None and (
+                not isinstance(conversation_id, str) or not conversation_id.strip()
+            ):
+                raise ValueError("conversation_id must be non-empty text.")
+            return self.context.list_global_integration_selections(conversation_id)
 
         if operation == "toolbox.integration-selections.set":
             data = self._validate_payload(
@@ -914,6 +921,103 @@ class ToolboxApplication:
             return self.context.clear_global_integration_selection(
                 data["tool_plugin_id"], data["tool_component_id"],
                 data["integration_plugin_id"], data["integration_component_id"],
+            )
+
+        if operation == "toolbox.integration-selections.chat-set":
+            data = self._validate_payload(
+                payload,
+                allowed={
+                    "tool_plugin_id", "tool_component_id",
+                    "integration_plugin_id", "integration_component_id",
+                    "instance_id", "conversation_id",
+                },
+                required={
+                    "tool_plugin_id", "tool_component_id",
+                    "integration_plugin_id", "integration_component_id",
+                    "instance_id", "conversation_id",
+                },
+            )
+            for field, value in data.items():
+                if not isinstance(value, str) or not value.strip():
+                    raise ValueError(f"{field} must be non-empty text.")
+            return self.context.set_chat_integration_selection(
+                data["tool_plugin_id"], data["tool_component_id"],
+                data["integration_plugin_id"], data["integration_component_id"],
+                data["instance_id"], data["conversation_id"],
+            )
+
+        if operation == "toolbox.integration-selections.chat-clear":
+            data = self._validate_payload(
+                payload,
+                allowed={
+                    "tool_plugin_id", "tool_component_id",
+                    "integration_plugin_id", "integration_component_id",
+                    "conversation_id",
+                },
+                required={
+                    "tool_plugin_id", "tool_component_id",
+                    "integration_plugin_id", "integration_component_id",
+                    "conversation_id",
+                },
+            )
+            for field, value in data.items():
+                if not isinstance(value, str) or not value.strip():
+                    raise ValueError(f"{field} must be non-empty text.")
+            return self.context.clear_chat_integration_selection(
+                data["tool_plugin_id"], data["tool_component_id"],
+                data["integration_plugin_id"], data["integration_component_id"],
+                data["conversation_id"],
+            )
+
+        if operation == "toolbox.integration-config-overlay.get":
+            data = self._validate_payload(
+                payload,
+                allowed={"plugin_id", "component_id", "instance_id", "conversation_id"},
+                required={"plugin_id", "component_id", "instance_id", "conversation_id"},
+            )
+            for field, value in data.items():
+                if not isinstance(value, str) or not value.strip():
+                    raise ValueError(f"{field} must be non-empty text.")
+            return self.context.get_chat_integration_config_overlay(
+                data["plugin_id"], data["component_id"], data["instance_id"],
+                data["conversation_id"],
+            )
+
+        if operation == "toolbox.integration-config-overlay.put":
+            data = self._validate_payload(
+                payload,
+                allowed={"plugin_id", "component_id", "instance_id", "conversation_id", "overlay"},
+                required={"plugin_id", "component_id", "instance_id", "conversation_id", "overlay"},
+            )
+            for field in ("plugin_id", "component_id", "instance_id", "conversation_id"):
+                if not isinstance(data[field], str) or not data[field].strip():
+                    raise ValueError(f"{field} must be non-empty text.")
+            if not isinstance(data["overlay"], dict):
+                raise ValueError("overlay must be an object.")
+            return self.context.put_chat_integration_config_overlay(
+                data["plugin_id"], data["component_id"], data["instance_id"],
+                data["conversation_id"], data["overlay"],
+            )
+
+        if operation == "toolbox.integration-config-overlay.clear":
+            data = self._validate_payload(
+                payload,
+                allowed={"plugin_id", "component_id", "instance_id", "conversation_id", "path"},
+                required={"plugin_id", "component_id", "instance_id", "conversation_id"},
+            )
+            for field in ("plugin_id", "component_id", "instance_id", "conversation_id"):
+                if not isinstance(data[field], str) or not data[field].strip():
+                    raise ValueError(f"{field} must be non-empty text.")
+            override_path = data.get("path")
+            if override_path is not None and (
+                not isinstance(override_path, list) or not override_path
+                or any(not isinstance(part, str) or not part for part in override_path)
+            ):
+                raise ValueError("path must be a non-empty array of configuration object keys.")
+            return self.context.clear_chat_integration_config_overlay(
+                data["plugin_id"], data["component_id"], data["instance_id"],
+                data["conversation_id"],
+                path=tuple(override_path) if override_path is not None else None,
             )
 
         if operation == "toolbox.components.catalog":
