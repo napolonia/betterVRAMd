@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import json
 
+from pathlib import Path
+
 from vramd.cli.main import main
 
 
@@ -100,3 +102,36 @@ def test_toolbox_package_inspect_rejects_invalid_archive(tmp_path, capsys):
     assert main(["toolbox", "package", "inspect", str(invalid)]) == 1
     captured = capsys.readouterr()
     assert "package" in captured.err.lower()
+
+
+def test_manage_install_runs_local_recovery_before_install_without_api(
+    tmp_path, monkeypatch, capsys
+):
+    from types import SimpleNamespace
+    import vramd.cli.toolbox as toolbox
+
+    package = tmp_path / "sample.bvrplugin"
+    package.write_bytes(b"package")
+    calls = []
+
+    class _PackageService:
+        def recover(self):
+            calls.append("recover")
+            return []
+
+        def install_package(self, package_path, *, progress_callback=None):
+            calls.append(("install", Path(package_path)))
+            return {
+                "id": "sample.search",
+                "version": "1.0.0",
+                "status": "installed",
+            }
+
+    monkeypatch.setattr(toolbox, "PackageManagementService", _PackageService)
+    result = toolbox.handle_manage_install(
+        SimpleNamespace(package_file=package, quiet=True)
+    )
+
+    assert result == 0
+    assert calls == ["recover", ("install", package)]
+    assert "Plugin sample.search v1.0.0: installed." in capsys.readouterr().out
