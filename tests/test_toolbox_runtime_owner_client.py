@@ -504,6 +504,31 @@ def test_typed_owner_client_maps_integration_instance_operations_to_rpc():
     ]
 
 
+def test_typed_owner_client_maps_global_integration_selection_operations_to_rpc():
+    transport = _Client()
+    client = ToolboxRuntimeOwnerClient("installation_manager.json", client=transport)
+
+    assert client.list_global_integration_selections() == {"ok": True}
+    assert client.set_global_integration_selection(
+        "sample.tool", "search", "sample.integration", "provider", "personal"
+    ) == {"ok": True}
+    assert client.clear_global_integration_selection(
+        "sample.tool", "search", "sample.integration", "provider"
+    ) == {"ok": True}
+    assert transport.calls == [
+        ("toolbox.integration-selections.list", {}),
+        ("toolbox.integration-selections.set", {
+            "tool_plugin_id": "sample.tool", "tool_component_id": "search",
+            "integration_plugin_id": "sample.integration",
+            "integration_component_id": "provider", "instance_id": "personal",
+        }),
+        ("toolbox.integration-selections.clear", {
+            "tool_plugin_id": "sample.tool", "tool_component_id": "search",
+            "integration_plugin_id": "sample.integration", "integration_component_id": "provider",
+        }),
+    ]
+
+
 def test_typed_owner_client_maps_plugin_config_operations_to_rpc():
     transport = _Client()
     client = ToolboxRuntimeOwnerClient("installation_manager.json", client=transport)
