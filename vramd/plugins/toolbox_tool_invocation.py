@@ -353,6 +353,7 @@ class ToolboxToolInvocationService:
             or not isinstance(request_id, str) or not request_id
             or not isinstance(tool_event_id, str) or len(tool_event_id) != 32
             or any(char not in "0123456789abcdef" for char in tool_event_id)
+            or not isinstance(decision, str)
             or decision not in {"allow_once", "remember", "deny"}
         ):
             raise ActionAuthorizationError(
