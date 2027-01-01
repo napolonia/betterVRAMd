@@ -14,7 +14,7 @@ from .action_authorization import ActionAuthorizationError
 
 
 class ToolboxToolOperationControl:
-    """Validate durable Tool identity before invoking an exact live process handle."""
+    """Validate scoped Tool identity before invoking an exact live process handle."""
 
     def __init__(
         self, *, database: Any = None, database_provider: Any = None,
