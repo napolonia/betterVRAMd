@@ -431,6 +431,52 @@ def test_facade_forwards_sandbox_policy_operations():
     ]
 
 
+def test_facade_forwards_integration_instance_operations():
+    class Client:
+        def __init__(self):
+            self.calls = []
+
+        def list_integration_instances(self, plugin_id=None, component_id=None):
+            self.calls.append(("list", plugin_id, component_id))
+            return {"data": [], "readiness": None}
+
+        def get_integration_instance(self, plugin_id, component_id, instance_id):
+            self.calls.append(("get", plugin_id, component_id, instance_id))
+            return {"instance_id": instance_id}
+
+        def create_integration_instance(self, *args):
+            self.calls.append(("create", *args))
+            return {"created": True}
+
+        def update_integration_instance(self, *args):
+            self.calls.append(("update", *args))
+            return {"updated": True}
+
+        def remove_integration_instance(self, *args):
+            self.calls.append(("remove", *args))
+            return {"removed": True}
+
+    client = Client()
+    facade = ToolboxRuntimeOwnerFacade(client)
+    config = {"region": "eu"}
+    assert facade.list_integration_instances() == {"data": [], "readiness": None}
+    assert facade.get_integration_instance(
+        "sample.plugin", "sample.integration", "personal"
+    ) == {"instance_id": "personal"}
+    assert facade.create_integration_instance(
+        "sample.plugin", "sample.integration", "personal", config
+    ) == {"created": True}
+    assert facade.update_integration_instance(
+        "sample.plugin", "sample.integration", "personal", config, False
+    ) == {"updated": True}
+    assert facade.remove_integration_instance(
+        "sample.plugin", "sample.integration", "personal"
+    ) == {"removed": True}
+    assert [call[0] for call in client.calls] == [
+        "list", "get", "create", "update", "remove"
+    ]
+
+
 def test_facade_forwards_plugin_config_operations():
     class Client:
         def __init__(self):
