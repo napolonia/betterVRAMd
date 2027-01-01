@@ -954,9 +954,11 @@ class ToolboxApplication:
                 raise ValueError("scope_type must be non-empty text.")
             if not isinstance(scope_id, str) or not scope_id:
                 raise ValueError("scope_id must be non-empty text.")
-            return self.context.action_authorization.list_approvals(
-                scope_type, scope_id
-            )
+            return {
+                "approvals": self.context.action_authorization.list_approvals(
+                    scope_type, scope_id
+                )
+            }
 
         if operation == "toolbox.settings.get":
             self._validate_payload(payload, allowed=set(), required=set())
