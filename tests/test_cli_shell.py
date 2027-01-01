@@ -619,3 +619,37 @@ def test_readline_completion_uses_command_context_for_home_and_nested_paths(
     fake_readline.buffer = "model register main.gguf --mmproj ~/models/ne"
     fake_readline.begin = len("model register main.gguf --mmproj ")
     assert fake_readline.completer("~/models/ne", 0) == "~/models/nested.gguf"
+
+
+
+def test_shell_registers_runtime_owner_before_manager_start(monkeypatch):
+    import builtins
+    from types import SimpleNamespace
+
+    events = []
+
+    class Config:
+        debug = False
+
+        def model_copy(self, update):
+            return self
+
+    class Manager:
+        def stop(self):
+            events.append(("stop",))
+
+    manager = Manager()
+
+    def create_application(_config, *, configure_manager):
+        events.append(("configure",))
+        configure_manager(manager)
+        events.append(("start",))
+        return manager
+
+    monkeypatch.setattr(shell, "load_config", lambda: Config())
+    monkeypatch.setattr(shell, "create_application", create_application)
+    monkeypatch.setattr(shell, "_configure_readline", lambda _parser: None)
+    monkeypatch.setattr(builtins, "input", lambda _prompt="": "exit")
+
+    assert shell.handle_shell(SimpleNamespace(debug=None, quiet=True)) == 0
+    assert events == [("configure",), ("start",), ("stop",)]
