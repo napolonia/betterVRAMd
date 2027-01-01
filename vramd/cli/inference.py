@@ -906,15 +906,35 @@ def handle_chat(args: argparse.Namespace, manager=None) -> int:
                         progress.finish()
                     stream.on_event(channel, value)
     
+                protocol_messages = []
                 try:
-                    result = app.run(
-                        model=args.model,
-                        messages=pending_messages,
-                        max_tokens=args.predict,
-                        force=args.force,
-                        on_event=on_event,
-                        on_progress=report_progress,
+                    catalog_builder = getattr(
+                        tool_session, "build_model_tool_catalog", None
                     )
+                    catalog = catalog_builder() if callable(catalog_builder) else None
+                    if catalog is not None and catalog.definitions:
+                        result = _run_cli_native_tool_turn(
+                            app,
+                            model=args.model,
+                            messages=pending_messages,
+                            max_tokens=args.predict,
+                            force=args.force,
+                            catalog=catalog,
+                            session=tool_session,
+                            on_event=on_event,
+                            on_progress=report_progress,
+                            interactive=interactive,
+                            protocol_messages=protocol_messages,
+                        )
+                    else:
+                        result = app.run(
+                            model=args.model,
+                            messages=pending_messages,
+                            max_tokens=args.predict,
+                            force=args.force,
+                            on_event=on_event,
+                            on_progress=report_progress,
+                        )
                     progress.finish()
                     stream.finish(result)
                     print()
@@ -943,6 +963,7 @@ def handle_chat(args: argparse.Namespace, manager=None) -> int:
                 response = result.text
                 history.extend((
                     {"role": "user", "content": user_content},
+                    *protocol_messages,
                     {"role": "assistant", "content": response},
                 ))
                 history_document_count += len(turn_documents)
