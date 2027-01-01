@@ -132,6 +132,60 @@ class ToolboxApplicationContext:
             plugin_id, component_id, tool, conversation_id
         )
 
+    def component_catalog_snapshot(self) -> list[dict[str, Any]]:
+        """Return the bounded, JSON-safe component readiness catalogue."""
+        runtime_graph = getattr(self, "runtime_graph", None)
+        catalog_builder = getattr(
+            getattr(runtime_graph, "integration_component_catalog", None),
+            "build",
+            None,
+        )
+        if not callable(catalog_builder):
+            raise RuntimeError("Component readiness catalogue is unavailable.")
+        catalog = catalog_builder()
+
+        def component_data(ref, ancestors=frozenset(), depth=0):
+            resolution = catalog.get(ref)
+            if resolution is None:
+                return {
+                    "plugin_id": ref.plugin_id,
+                    "component_id": ref.component_id,
+                    "name": ref.component_id,
+                    "type": "unknown",
+                    "status": "missing",
+                    "error": "dependency_missing",
+                    "dependencies": [],
+                }
+            record = resolution.component
+            if ref in ancestors or depth >= 16:
+                return {
+                    "plugin_id": ref.plugin_id,
+                    "component_id": ref.component_id,
+                    "name": record.component_name,
+                    "type": record.component_type,
+                    "status": "blocked",
+                    "error": "dependency_cycle" if ref in ancestors else "dependency_depth_exceeded",
+                    "dependencies": [],
+                }
+            next_ancestors = ancestors | {ref}
+            return {
+                "plugin_id": ref.plugin_id,
+                "component_id": ref.component_id,
+                "name": record.component_name,
+                "type": record.component_type,
+                "status": resolution.status,
+                "error": resolution.error,
+                "dependencies": [
+                    component_data(dependency, next_ancestors, depth + 1)
+                    for dependency in record.dependencies
+                ],
+            }
+
+        return [
+            component_data(resolution.component.ref)
+            for resolution in catalog.resolutions
+        ]
+
     def discover_installed_plugins(self, registry: Any = None, root: Path | None = None):
         """Discover packages using this context's canonical registry and root."""
         discovery = self.discover_plugins or discover_installed_plugins
