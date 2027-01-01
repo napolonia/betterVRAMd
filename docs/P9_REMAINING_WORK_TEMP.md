@@ -166,6 +166,32 @@ Focused validation:
 
 Preserve the established behavior: conversation existence/deletion remains API/database work; cleanup is owner-held and best-effort. Do not change disabled-connection behavior.
 
+**Approval mutation boundary identified and implemented (2027-01-01)**
+
+The three approval mutation routes (`approve-once`, `remember`, and `revoke`) previously invoked `owner.plugin_action_authorization` directly in the API process. These operations mutate pending approval state or persistent authorization records, so they belong to the canonical Runtime Owner.
+
+- Added `toolbox.approvals.approve-once`, `toolbox.approvals.remember`, and `toolbox.approvals.revoke` application operations.
+- Added typed Runtime Owner client and facade methods.
+- Added API adapters for persistent-owner and explicit in-process compatibility execution; remote authorization errors are translated back to `ActionAuthorizationError` to preserve HTTP status/error mapping.
+- Replaced direct authorization-service access in the three HTTP routes. Request validation and HTTP response shaping remain in the API.
+- Added application, client, API adapter, and route delegation tests.
+- Commits: application `bdd90b3`; client `bb8f6fe`; facade `018caa1`; API `0dac21f`, `8e5ca8f`; tests `c168520`, `d135166`, `9814c9c`, `75bd6c2`.
+- **Local validation pending.**
+
+Focused validation:
+```bash
+.venv/bin/python -m pytest \
+  tests/test_api_server.py::test_plugin_approval_mutation_routes_delegate_to_runtime_owner_adapters \
+  tests/test_api_server.py::test_api_approval_mutation_adapters_delegate_to_injected_runtime_owner \
+  tests/test_api_server.py::test_plugin_approval_api_reviews_chat_scope_and_revokes_exact_action \
+  tests/test_api_server.py::test_plugin_approval_api_rejects_unknown_pending_requests \
+  tests/test_toolbox_application.py::test_application_dispatches_plugin_approval_mutations \
+  tests/test_toolbox_runtime_owner_client.py::test_typed_owner_client_maps_approval_mutations_to_rpc \
+  -q --tb=short
+```
+
+Preserve owner-only pending approval state and existing `ActionAuthorizationError` mapping. Do not move API-side conversation/tool-event continuation orchestration as part of this slice.
+
 Next: continue Section 4A audit for any remaining normal-path API access to Toolbox-owned state or lifecycle.
 
 1. Continue auditing `vramd/api/server.py` for normal-path Toolbox domain logic that still belongs to the Runtime Owner/application context.
