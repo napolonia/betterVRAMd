@@ -102,7 +102,7 @@ The remaining direct API-to-store paths are:
 - `PUT /v1/plugins/integrations/instances/{plugin}/{component}/{instance}/config-overlay`: validates/persists the overlay and resolves the effective config directly in the API process.
 - `DELETE /v1/plugins/integrations/instances/{plugin}/{component}/{instance}/config-overlay`: clears the whole overlay or one path and resolves the effective config directly in the API process.
 
-The typed Runtime Owner surface currently has Integration instance CRUD and global selection list/set/clear operations only. `ToolboxApplicationContext` owns the Integration config store and already has the catalog-resolution and response-shaping logic for global selections, but has no chat-scoped selection or overlay application operations. The Runtime Owner client/facade likewise have no chat-scoped methods.
+The typed Runtime Owner surface initially had only Integration instance CRUD and global selection list/set/clear operations. The focused implementation below extends the canonical owner surface with chat-scoped selection and overlay operations.
 
 **Adjacent API boundary regression-test cleanup (2027-01-01):** a subsequent focused run exposed two stale test expectations, unrelated to the chat-scoped Integration routes:
 - The in-process application runtime deliberately receives an API adapter callback for Tool Auto-start, so `start_tool_components` is not a method bound to the runtime object. Updated the runtime-graph test to assert the callback delegates to the API adapter.
@@ -111,17 +111,23 @@ The typed Runtime Owner surface currently has Integration instance CRUD and glob
 - Follow-up local result: the snapshot fixture correction passed; the first revised graph test still failed because it invoked real plugin discovery without an installed-plugin fixture. Corrected it again to stub `runtime.start_plugin_components` and verify the graph callback delegates to that runtime operation. Test commit: `91413951285493703697a537bf6128c0236b8a13`. Validation remains pending.
 - **User validation pending** for the two corrected tests.
 
-**Boundary conclusion:** these are normal-path domain operations, not HTTP adaptation. The API should retain request-shape validation, conversation existence checks, URL/path parsing, and HTTP error/status mapping. Catalog construction, instance lookup, selection resolution/mutation, overlay validation/persistence, effective-config resolution, and fingerprinting should execute inside the Runtime Owner.
+**Boundary conclusion:** these are normal-path domain operations, not HTTP adaptation. The API retains request-shape validation, conversation existence checks, URL/path parsing, and HTTP error/status mapping. Catalog construction, instance lookup, selection resolution/mutation, overlay validation/persistence, effective-config resolution, and fingerprinting now execute inside the Runtime Owner/application context.
 
-The smallest coherent owner-operation slice should add:
-1. selection listing with optional `conversation_id`, returning the existing response shape with global/effective selection and `chat_override_active`;
-2. chat selection set and clear operations;
-3. overlay get, put, and clear operations, preserving the existing response fields (`base_config`, `config_schema`, sparse `overlay`, `effective_config`, and `effective_config_fingerprint`);
-4. typed client/facade/API adapters and regression tests proving the HTTP routes delegate rather than touch the API-local store.
+**Implementation checkpoint (2027-01-01):**
+- Extended `ToolboxApplicationContext` with chat-scoped selection set/clear and overlay get/put/clear operations. Chat selection listing now returns the existing global/effective response shape and `chat_override_active`.
+- Added owner application dispatch operations, typed Runtime Owner client methods, and facade methods.
+- Added API adapters for both the persistent owner and the explicitly injected in-process compatibility path.
+- Replaced all six direct API-local selection/overlay paths with those adapters. The API still validates request shape and conversation existence, parses the instance URL, and maps Integration errors to HTTP responses.
+- Preserved blocked-dependency selection readability and overlay resolution with `allow_unready=True`; no disabled-connection behavior was changed.
+- Added route-delegation, API-adapter, application-dispatch, and typed-client tests.
+- Implementation commits: `ba7ddaa` (context operations), `f773f11` (application dispatch), `d7ef48e` (typed client), `44acaa6` (facade), `00c7113` (API adapters), `24b824f` (route delegation).
+- Test commits: `475b291`, `725a226`, `fdb4f88`, `ee524f1`, `3e944d5`.
+- Follow-up compatibility fix: `e2876f8` preserves the no-argument global-list adapter contract for existing narrow test doubles.
+- **Local validation pending.** Do not treat this implementation as validated until the focused commands below pass.
 
-Keep conversation existence checks in the API adapter unless the existing ownership contract explicitly requires otherwise. Preserve current Integration store validation, locking, blocked-dependency readability, secret redaction, and response/error semantics. Do not change disabled-connection behavior.
+Keep conversation existence checks in the API adapter. Preserve current Integration store validation, locking, blocked-dependency readability, secret redaction, and response/error semantics. Do not change disabled-connection behavior.
 
-Implementation has not started for this boundary. Next: implement the owner operations and route adapters as one focused slice, then request the corresponding local tests before continuing the Section 4A audit.
+Next: validate the new slice locally, then resume the Section 4A audit at the next remaining API-to-store boundary.
 
 1. Continue auditing `vramd/api/server.py` for normal-path Toolbox domain logic that still belongs to the Runtime Owner/application context.
 2. Distinguish intentional HTTP adaptation and explicitly injected in-process test compatibility seams from normal persistent-owner execution. Do not remove deliberate compatibility paths merely to make the API file smaller.
@@ -246,4 +252,4 @@ Use these for detailed design, implementation history, exact operation contracts
 - `docs/TODO_NOW_TEMP.md` — general project handover and prior work. Its P6 material is not the active P9 roadmap.
 - `docs/ARCHITECTURE.md`, `docs/ROADMAP.md`, `docs/DEVELOPMENT_STATUS.md`, and `docs/TOOLBOX/` — permanent architecture and project direction. Consult the relevant sections before changing ownership contracts.
 
-**Next session entry point:** run the four focused API startup/recovery tests in Section 3, then continue Section 4A. Do not jump straight to CLI update/uninstall until the current owner/API recovery boundary is validated.
+**Next session entry point:** run the focused chat-scoped Integration selection/overlay tests recorded in Section 4A. The startup/recovery and runtime-graph checkpoints are already user-validated; full-suite validation may continue independently.
