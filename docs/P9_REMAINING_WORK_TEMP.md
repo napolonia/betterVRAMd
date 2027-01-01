@@ -212,12 +212,23 @@ Validation command:
   -q --tb=short
 ```
 
-**Lazy Runtime Owner attachment for Tool cancellation and Force Quit (2027-01-01, validation pending):** the same API-restart gap also existed in `cancel_plugin_action()` and `force_quit_plugin_action()`. Both methods used the persistent owner only when it was already cached, then fell back to the API-local operation control. A live Tool process and its operation-control handle can remain in the persistent Runtime Owner after the API process restarts. Both methods now lazily attach to the persistent owner when the canonical installation state path exists and no explicit in-process lifecycle owner was injected. Pathless/explicit embedded compatibility behavior is unchanged.
+**Lazy Runtime Owner attachment for Tool cancellation and Force Quit (2027-01-01):** the same API-restart gap also existed in `cancel_plugin_action()` and `force_quit_plugin_action()`. Both methods used the persistent owner only when it was already cached, then fell back to the API-local operation control. A live Tool process and its operation-control handle can remain in the persistent Runtime Owner after the API process restarts. Both methods now lazily attach to the persistent owner when the canonical installation state path exists and no explicit in-process lifecycle owner was injected. Pathless/explicit embedded compatibility behavior is unchanged.
 
 - Implementation commit: `0acaaad03776f9751af7ce2cefc57ce6aaf5457b`.
 - Regression tests: `test_tool_cancellation_lazily_attaches_persistent_runtime_owner` and `test_tool_force_quit_lazily_attaches_persistent_runtime_owner`.
 - Test commit: `6d8ea089b1a4ce83860cadf35e8ec295bfa7f625`.
-- Focused validation is pending. Run:
+- **User validation completed on 2027-01-01:** focused selection passed (**5 passed in 148.31s**), covering both new restart cases, lazy approval resolution, persisted cancellation terminal event, and exact-event Force Quit API behavior.
+
+Validation command:
+```bash
+.venv/bin/python -m pytest \
+  tests/test_api_server.py::test_tool_cancellation_lazily_attaches_persistent_runtime_owner \
+  tests/test_api_server.py::test_tool_force_quit_lazily_attaches_persistent_runtime_owner \
+  tests/test_api_server.py::test_pending_approval_lazily_attaches_persistent_runtime_owner \
+  tests/test_api_server.py::test_confirmed_tool_cancellation_persists_cancelled_terminal_event \
+  tests/test_api_server.py::test_plugin_operation_force_quit_api_requires_exact_active_conversation_event \
+  -q --tb=short
+```
 ```bash
 .venv/bin/python -m pytest \
   tests/test_api_server.py::test_tool_cancellation_lazily_attaches_persistent_runtime_owner \
@@ -352,4 +363,4 @@ Use these for detailed design, implementation history, exact operation contracts
 - `docs/TODO_NOW_TEMP.md` — general project handover and prior work. Its P6 material is not the active P9 roadmap.
 - `docs/ARCHITECTURE.md`, `docs/ROADMAP.md`, `docs/DEVELOPMENT_STATUS.md`, and `docs/TOOLBOX/` — permanent architecture and project direction. Consult the relevant sections before changing ownership contracts.
 
-**Next session entry point:** validate the pending lazy Runtime Owner attachment for Tool cancellation/Force Quit using the focused command in Section 4A, then continue auditing `vramd/api/server.py` for remaining normal-path Toolbox domain logic. The chat Tool catalog boundary and lazy Runtime Owner attachment for approval resolution are implemented and user-validated. Preserve API-owned Worker continuation delivery and explicit embedded compatibility paths.
+**Next session entry point:** continue auditing `vramd/api/server.py` for remaining normal-path Toolbox domain logic that should be delegated to the persistent Runtime Owner. The chat Tool catalog boundary and lazy Runtime Owner attachment for approval resolution, cancellation, and Force Quit are implemented and user-validated. Preserve API-owned Worker continuation delivery and explicit embedded compatibility paths.
