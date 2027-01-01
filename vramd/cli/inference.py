@@ -373,9 +373,12 @@ def _dispatch_cli_tool_call(
         return
 
     event_id = uuid.uuid4().hex
-    summary_enabled = session.tool_summary_enabled(
-        binding.plugin_id, binding.component_id
-    )
+    try:
+        summary_enabled = session.tool_summary_enabled(
+            binding.plugin_id, binding.component_id
+        )
+    except Exception:
+        summary_enabled = False
     try:
         response = _invoke_cli_tool_action_interruptibly(
             session, binding, arguments,
@@ -911,8 +914,15 @@ def handle_chat(args: argparse.Namespace, manager=None) -> int:
                     catalog_builder = getattr(
                         tool_session, "build_model_tool_catalog", None
                     )
-                    catalog = catalog_builder() if callable(catalog_builder) else None
-                    if catalog is not None and catalog.definitions:
+                    catalog = None
+                    if callable(catalog_builder):
+                        try:
+                            catalog = catalog_builder()
+                        except Exception as exc:
+                            report_error(
+                                exc, getattr(args, "debug", app.config.debug)
+                            )
+                    if catalog is not None and getattr(catalog, "definitions", None):
                         result = _run_cli_native_tool_turn(
                             app,
                             model=args.model,
