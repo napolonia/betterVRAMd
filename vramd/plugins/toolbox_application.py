@@ -1031,7 +1031,7 @@ class ToolboxApplication:
 
         if operation == "toolbox.components.catalog":
             self._validate_payload(payload, allowed=set(), required=set())
-            return self.context.component_catalog_snapshot()
+            return {"items": self.context.component_catalog_snapshot()}
 
         if operation == "toolbox.plugin-config.get":
             data = self._validate_payload(
@@ -1276,7 +1276,7 @@ class ToolboxApplication:
                 not isinstance(conversation_id, str) or not conversation_id.strip()
             ):
                 raise ValueError("conversation_id must be non-empty text or null.")
-            return self.context.tool_inventory_snapshot(conversation_id)
+            return {"items": self.context.tool_inventory_snapshot(conversation_id)}
 
         if operation == "toolbox.plugins.list":
             self._validate_payload(payload, allowed=set(), required=set())
