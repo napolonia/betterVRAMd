@@ -369,14 +369,34 @@ class ToolboxApplication:
             service = getattr(self.context, "tool_invocation_service", None)
             if service is None:
                 raise RuntimeError("Tool invocation service is unavailable.")
-            result = service.invoke(
-                plugin_id, data["component_id"], data["action_id"], arguments,
-                ActionExecutionContext("cli", session_id, True, True),
-                request_id=request_id,
-                tool_call_id=data.get("tool_call_id"),
-                tool_name=data.get("tool_name"),
-                new_tool_event_id=new_event_id,
-            )
+            try:
+                result = service.invoke(
+                    plugin_id, data["component_id"], data["action_id"], arguments,
+                    ActionExecutionContext("cli", session_id, True, True),
+                    request_id=request_id,
+                    tool_call_id=data.get("tool_call_id"),
+                    tool_name=data.get("tool_name"),
+                    new_tool_event_id=new_event_id,
+                )
+            except Exception as exc:
+                code = getattr(exc, "code", "tool_invocation_failed")
+                if not isinstance(code, str) or not code:
+                    code = "tool_invocation_failed"
+                failure = {
+                    "ok": False,
+                    "error": {
+                        "code": code[:128],
+                        "message": (
+                            str(exc)[:512]
+                            if isinstance(exc, ActionAuthorizationError)
+                            else "Tool action could not be invoked."
+                        ),
+                    },
+                }
+                event_id = getattr(exc, "tool_event_id", None)
+                if isinstance(event_id, str) and len(event_id) == 32:
+                    failure["tool_event_id"] = event_id
+                return failure
             if not isinstance(result, dict):
                 raise RuntimeError("Tool invocation service returned an invalid result.")
             approval = result.get("approval_request")
