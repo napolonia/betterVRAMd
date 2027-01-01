@@ -2451,7 +2451,7 @@ node --test tests/test_toolbox_navigation.js
   - `9e89864efd4825fcc8aa22ed340ccdb45054ad81`, `682faf55ed1958375dd678860071f34cf60dfb52` — typed owner client.
   - `611a401afa0a517709ca7c85c694136eca25c4ec`, `0329eb979d10b2d207cda87938e861eb8741a472` — owner facade.
   - `4f3c875c0d08a7f51bdc5b1ee5e99c8a29e56b21`, `e354d7081f3ae68ec8f51fc0a2ee25ba1eaeccdd`, `f0f441172bd0fabccdfcc3743efe568aa5f50527`, `204b4001fe31adc2700d0cca97c1e4aaadace1b8`, `aa3fe61cc2d301f5ac169eb32d936acaa348ac71` — API adapters and collection/item route delegation.
-  - `9ec96867686ddee3b3dc0d1fc361293a66f2255f`, `29f5abb9d882feee7779fc9a75c5b9c5d0dd5817`, `bc68cb2c0cd24a78bae74fadee737f22c8b4732d`, `66cb3e1023ed015a00b8cd6e47c1da8586b831cc`, `365c864cf873f3d658be769f64675ba3ad6c4d05` — context, owner application, client, facade, and WebUI source regression coverage.
+  - `9ec96867686ddee3b3dc0d1fc361293a66f2255f`, `29f5abb9d882feee7779fc9a75c5b9c5d0dd5817`, `bc68cb2c0cd24a78bae74fadee737f22c8b4732d`, `66cb3e1023ed015a00b8cd6e47c1da8586b831cc`, `365c864cf873f3d658be769f64675ba3ad6c4d05`, `846f4055dd75ed1cfa9e7d9668fb02e4fd69616d` — context, owner application, client, facade, API adapter, and WebUI source regression coverage.
 - **Validation pending.** The user should run the bounded Python and Node selections below. Do not run the full `tests/test_api_server.py` module.
 - Bounded validation commands:
 ```bash
@@ -2467,6 +2467,7 @@ node --test tests/test_toolbox_navigation.js
   tests/test_api_server.py::test_integration_instance_api_manages_connections_while_blocked_and_guards_active_mutation \\
   tests/test_api_server.py::test_integration_chat_config_overlay_api_reads_merges_and_resets_paths \\
   tests/test_api_server.py::test_integration_selection_api_supports_global_defaults_chat_overrides_and_reset
+  tests/test_api_server.py::test_api_integration_instance_adapters_delegate_to_injected_runtime_owner \\
 
 node --test tests/test_toolbox_navigation.js
 ```
