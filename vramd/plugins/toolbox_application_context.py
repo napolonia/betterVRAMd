@@ -633,7 +633,15 @@ class ToolboxApplicationContext:
         instance_id: str,
     ) -> dict[str, Any]:
         """Persist a global default for one declared Tool dependency."""
-        catalog = self.runtime_graph.integration_component_catalog.build()
+        graph = getattr(self, "runtime_graph", None)
+        catalog_builder = getattr(
+            getattr(graph, "integration_component_catalog", None), "build", None
+        )
+        if not callable(catalog_builder):
+            raise IntegrationConfigError(
+                "integration_unavailable", "Integration component catalog is unavailable."
+            )
+        catalog = catalog_builder()
         tool_ref = ComponentRef(tool_plugin_id, tool_component_id)
         integration_ref = ComponentRef(integration_plugin_id, integration_component_id)
         instance_ref = IntegrationInstanceRef(integration_ref, instance_id)
