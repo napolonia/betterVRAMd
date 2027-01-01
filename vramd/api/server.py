@@ -8526,6 +8526,11 @@ class BetterVRAMdAPI:
                             owner.manager.conversation_database.get_conversation(conversation_id)
                         except ConversationNotFoundError as exc:
                             raise ApiRequestError(404, "Conversation not found.") from exc
+                    if conversation_id is None:
+                        try:
+                            return owner.list_global_integration_selections()
+                        except (IntegrationConfigError, IntegrationInUseError) as exc:
+                            owner._raise_integration_instance_api_error(exc)
                     try:
                         catalog = owner._build_integration_component_catalog()
                         selections = []
@@ -9024,6 +9029,15 @@ class BetterVRAMdAPI:
                             owner.manager.conversation_database.get_conversation(conversation_id)
                         except ConversationNotFoundError as exc:
                             raise ApiRequestError(404, "Conversation not found.") from exc
+                    if conversation_id is None:
+                        try:
+                            return {"data": owner.set_global_integration_selection(
+                                payload["tool_plugin_id"], payload["tool_component_id"],
+                                payload["integration_plugin_id"], payload["integration_component_id"],
+                                payload["instance_id"],
+                            )}
+                        except (IntegrationConfigError, IntegrationInUseError) as exc:
+                            owner._raise_integration_instance_api_error(exc)
                     try:
                         catalog = owner._build_integration_component_catalog()
                         tool_ref = ComponentRef(payload["tool_plugin_id"], payload["tool_component_id"])
@@ -11303,6 +11317,14 @@ class BetterVRAMdAPI:
                             owner.manager.conversation_database.get_conversation(conversation_id)
                         except ConversationNotFoundError as exc:
                             raise ApiRequestError(404, "Conversation not found.") from exc
+                    if conversation_id is None:
+                        try:
+                            return {"data": owner.clear_global_integration_selection(
+                                payload["tool_plugin_id"], payload["tool_component_id"],
+                                payload["integration_plugin_id"], payload["integration_component_id"],
+                            )}
+                        except (IntegrationConfigError, IntegrationInUseError) as exc:
+                            owner._raise_integration_instance_api_error(exc)
                     try:
                         removed = owner.integration_config_store.clear_selection(
                             tool=ComponentRef(payload["tool_plugin_id"], payload["tool_component_id"]),
