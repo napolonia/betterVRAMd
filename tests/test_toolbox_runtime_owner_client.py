@@ -259,7 +259,7 @@ def test_typed_owner_client_rejects_non_object_package_install_progress():
         client.get_package_install_progress("a" * 32)
 
 
-def test_typed_owner_client_uses_longer_timeout_for_all_package_mutations(monkeypatch):
+def test_typed_owner_client_uses_longer_timeouts_for_long_running_owner_operations(monkeypatch):
     from vramd.plugins import toolbox_runtime_owner_client as client_module
 
     calls = []
@@ -275,9 +275,13 @@ def test_typed_owner_client_uses_longer_timeout_for_all_package_mutations(monkey
 
     monkeypatch.setattr(client_module, "RuntimeOwnerClient", RuntimeClient)
     client = ToolboxRuntimeOwnerClient(
-        "installation_manager.json", timeout=2.0, install_timeout=900.0
+        "installation_manager.json",
+        timeout=2.0,
+        install_timeout=900.0,
+        runtime_operation_timeout=600.0,
     )
 
+    assert client.start_auto_start_tools() == {"status": "ok"}
     assert client.install_package("/tmp/package.bvrplugin", "a" * 32) == {
         "status": "ok",
     }
@@ -290,6 +294,8 @@ def test_typed_owner_client_uses_longer_timeout_for_all_package_mutations(monkey
     assert calls == [
         ("create", "installation_manager.json", 2.0),
         ("create", "installation_manager.json", 900.0),
+        ("create", "installation_manager.json", 600.0),
+        ("call", 600.0, "toolbox.runtime.auto-start", None),
         ("call", 900.0, "toolbox.package.install", {
             "package_path": "/tmp/package.bvrplugin", "operation_id": "a" * 32,
         }),
