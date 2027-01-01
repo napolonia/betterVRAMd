@@ -525,10 +525,10 @@ Implemented on `vmm-sleep-wake`:
 - The CLI does not stop or force-stop dependent packages. The package's own Plugin runtime and Integration processes remain governed by the existing Runtime Owner mutation guard/barrier. No separate Tool or Integration package-update command was introduced.
 
 Implementation commits:
-- `9db482d` — preserve active Integration lease blocker code.
+- `9db482d`, `67d7899` — preserve active Integration lease blocker code, including multiple leased connections.
 - `8802e59` — include actionable package dependency-blocker details.
 - `c2b2c4a` — guided CLI blocker explanation and one explicit retry.
-- `6ef9da1` — Integration lease blocker regression coverage.
+- `37dfdea`, `20f4ac4` — Integration lease blocker regression coverage, including multiple active leases.
 - `28fa3d6` — CLI blocker/retry regression coverage.
 - `bb29545` — package dependency detail regression coverage.
 
