@@ -647,3 +647,21 @@ The user reran the focused conversation, Library, CLI inference and API server m
 - The terminal cursor test assumed clear() resets the process-wide cursor to zero. The actual buffer intentionally keeps _next_id monotonic while clearing retained entries. The test now obtains the first emitted entry's actual ID and requests entries after that cursor. It also checks the formatted log message suffix rather than assuming the buffer stores an unformatted message; the production formatter includes timestamp, level and logger.
 
 Implementation commits: 26e1282 (conversation API test runtime injection); 1a2cfee (monotonic terminal cursor test). **User validation pending.** Rerun the same four focused modules before the next full Python suite.
+
+
+### Stage 2 Python triage — remaining focused failures (2027-01-01)
+
+The user reran the three previously failing tests after the second bounded corrections:
+
+```text
+3 passed in 26.04s
+```
+
+This confirms the two conversation API fixture injections and monotonic terminal cursor test are fixed.
+
+A separate focused run then isolated three failures (19 passed):
+
+- Two `tests/test_cli_toolbox_package.py` tests still mocked the removed `ToolboxAPIClient` and `_require_package_runtime_preflight` workflow. The production CLI now performs local recovery/cleanup readiness, then calls the persistent Runtime Owner directly. The tests now mock `_runtime_owner`, assert the canonical operation order and absolute package path, and ensure a pending cleanup blocks before Runtime Owner access.
+- `test_web_search_model_tool_dispatch_uses_trusted_chat_and_integration_path` replaces API compatibility aliases after the fixture's embedded Toolbox context has already been synchronized. The test now calls `_get_toolbox_application_runtime()` after replacing Tool availability, which synchronizes the deliberate API aliases into the canonical application context before model-catalog generation. This preserves the production application-context path rather than bypassing it.
+
+Implementation commits: `11f3214` (CLI update tests use Runtime Owner seam); `62c5e61` (sync replaced Tool availability into embedded Toolbox context in integration test). **User validation pending.** Run the isolated 22-test selection again, then rerun the four-module focused selection and full Python suite as appropriate. Stage 2 remains open.
