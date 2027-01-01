@@ -6674,7 +6674,7 @@ def test_api_startup_defers_credential_cleanup_when_secret_service_is_unavailabl
 
 
 def test_api_launches_integration_after_service_and_injects_provider_endpoint(
-    api_server, tmp_path, monkeypatch
+    tmp_path, monkeypatch
 ):
     import sys
     from types import SimpleNamespace
@@ -6682,7 +6682,12 @@ def test_api_launches_integration_after_service_and_injects_provider_endpoint(
     import vramd.api.server as api_server_module
     from vramd.plugins.integration_process import spawn_bubblewrap_integration
 
-    _manager, api, _url = api_server
+    manager = FakeManager()
+    api = BetterVRAMDAPI(manager, manager.config, port=0, queue_worker=False)
+    api.plugin_registry = PluginRegistry(tmp_path / "registry.json")
+    api.installation_manager_state_store = InstallationManagerStateStore(
+        tmp_path / "installation-manager.json"
+    )
     package_root = tmp_path / "web-search"
     package_root.mkdir()
     (package_root / "integration.py").write_text("pass\n", encoding="utf-8")
