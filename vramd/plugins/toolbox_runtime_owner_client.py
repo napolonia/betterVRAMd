@@ -325,6 +325,22 @@ class ToolboxRuntimeOwnerClient:
             raise RuntimeError("Runtime Owner returned invalid Integration config overlay update.")
         return result
 
+    def clear_chat_integration_config_overlays(
+        self, conversation_id: str,
+    ) -> dict[str, int]:
+        result = self._client.call(
+            "toolbox.integration-config-overlay.clear-conversation",
+            {"conversation_id": conversation_id},
+        )
+        if (
+            not isinstance(result, dict)
+            or not isinstance(result.get("removed"), int)
+            or isinstance(result.get("removed"), bool)
+            or result["removed"] < 0
+        ):
+            raise RuntimeError("Runtime Owner returned invalid Integration config overlay cleanup result.")
+        return {"removed": result["removed"]}
+
     def clear_chat_integration_config_overlay(
         self, plugin_id: str, component_id: str, instance_id: str,
         conversation_id: str, path: tuple[str, ...] | None = None,
