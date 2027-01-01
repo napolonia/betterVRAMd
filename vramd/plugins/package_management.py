@@ -252,12 +252,34 @@ class PackageManagementService:
                 ),
             )
             if not removal_plan.get("executable"):
-                codes = ", ".join(
-                    item["code"] for item in removal_plan.get("blocking_issues", [])
+                blockers = []
+                for item in removal_plan.get("blocking_issues", [])[:8]:
+                    if not isinstance(item, dict):
+                        continue
+                    code = item.get("code", "unknown_blocker")
+                    identity = (
+                        item.get("provider_installation_id")
+                        or item.get("resource_id")
+                    )
+                    message = item.get("message")
+                    detail = str(code)
+                    if isinstance(identity, str) and identity:
+                        detail += f" [{identity}]"
+                    if isinstance(message, str) and message:
+                        detail += f": {message}"
+                    blockers.append(detail[:384])
+                if not blockers:
+                    blockers.append("The dependency preview did not provide blocker details.")
+                suffix = (
+                    f" (and {len(removal_plan.get('blocking_issues', [])) - len(blockers)} more)"
+                    if len(removal_plan.get("blocking_issues", [])) > len(blockers)
+                    else ""
                 )
                 raise PackageManagementServiceError(
                     "dependency_removal_blocked",
-                    f"Package update is blocked by dependency ownership or active use: {codes}",
+                    "Package update is blocked by dependency ownership or active use: "
+                    + "; ".join(blockers)
+                    + suffix,
                 )
             plan = build_inspected_package_update_plan(
                 package_path=source,
