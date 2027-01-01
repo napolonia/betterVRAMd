@@ -39,6 +39,7 @@ def ensure_runtime_owner(
     poll_interval: float = 0.1,
     popen_factory: Callable[..., Any] = subprocess.Popen,
     client_factory: Callable[[Path], Any] = RuntimeOwnerClient,
+    on_spawn: Callable[[Any], None] | None = None,
 ) -> RuntimeOwnerClient:
     """Attach to the current owner or launch one and wait for authenticated readiness.
 
@@ -94,6 +95,8 @@ def ensure_runtime_owner(
             close_fds=True,
             start_new_session=True,
         )
+        if on_spawn is not None:
+            on_spawn(process)
     except Exception as exc:
         # Another process may have won between our initial ping and spawn.
         if ping():
