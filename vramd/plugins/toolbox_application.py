@@ -1086,6 +1086,17 @@ class ToolboxApplication:
                 raise ValueError("plugin_id must be non-empty text.")
             return self.context.clear_plugin_sandbox_policy_overrides(plugin_id)
 
+        if operation == "toolbox.tools.list":
+            data = self._validate_payload(
+                payload, allowed={"conversation_id"}, required=set()
+            )
+            conversation_id = data.get("conversation_id")
+            if conversation_id is not None and (
+                not isinstance(conversation_id, str) or not conversation_id.strip()
+            ):
+                raise ValueError("conversation_id must be non-empty text or null.")
+            return self.context.tool_inventory_snapshot(conversation_id)
+
         if operation == "toolbox.plugins.list":
             self._validate_payload(payload, allowed=set(), required=set())
             return self.context.plugin_inventory_snapshot()
