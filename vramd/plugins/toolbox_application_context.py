@@ -366,6 +366,56 @@ class ToolboxApplicationContext:
             ],
         }
 
+    def tool_inventory_snapshot(
+        self, conversation_id: str | None = None
+    ) -> list[dict[str, Any]]:
+        """Return installed Tool declarations with canonical policy/readiness state."""
+        if conversation_id is not None and (
+            not isinstance(conversation_id, str) or not conversation_id.strip()
+        ):
+            raise ValueError("conversation_id must be non-empty text or null.")
+
+        discovery = self.discover_installed_plugins()
+        tools: list[dict[str, Any]] = []
+        for installed in discovery.plugins:
+            if installed.status != "installed" or not isinstance(installed.manifest, Mapping):
+                continue
+            manifest = installed.manifest
+            plugin_id = installed.entry.plugin_id
+            plugin = manifest.get("plugin", {})
+            plugin_name = (
+                plugin.get("name", plugin_id)
+                if isinstance(plugin, Mapping) else plugin_id
+            )
+            components = manifest.get("components", [])
+            if not isinstance(components, list):
+                continue
+            for component in components:
+                if not isinstance(component, Mapping) or component.get("type") != "tool":
+                    continue
+                component_id = component.get("id")
+                if not isinstance(component_id, str) or not component_id:
+                    continue
+                availability = self.tool_availability.review(
+                    plugin_id, component_id, conversation_id
+                )
+                summary_default = component.get("summary_enabled", False) is True
+                summary_override = self.tool_summary_preferences.get_override(
+                    plugin_id, component_id
+                )
+                tools.append({
+                    **availability,
+                    "runtime_required": bool(manifest.get("runtime")),
+                    "name": component.get("name", component_id),
+                    "plugin_name": plugin_name,
+                    "summary_enabled_default": summary_default,
+                    "summary_enabled_override": summary_override,
+                    "summary_enabled": (
+                        summary_default if summary_override is None else summary_override
+                    ),
+                })
+        return tools
+
     def get_installed_plugin(self, plugin_id: str) -> dict[str, Any] | None:
         """Return one registered package projection, or None when absent."""
         if not isinstance(plugin_id, str) or not plugin_id.strip() or len(plugin_id) > 128:
