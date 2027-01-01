@@ -1283,3 +1283,39 @@ def test_application_dispatches_bounded_sandbox_policy_operations():
         application.dispatch(
             "toolbox.sandbox-policy.plugin.clear", {"plugin_id": ""}
         )
+
+
+def test_application_dispatches_bounded_plugin_configuration_operations():
+    import pytest
+
+    calls = []
+    context = SimpleNamespace(
+        get_plugin_config=lambda plugin_id: {"theme": "dark", "plugin_id": plugin_id},
+        set_plugin_config=lambda plugin_id, config: (
+            calls.append((plugin_id, config)) or dict(config)
+        ),
+    )
+    application = application_module.ToolboxApplication(
+        context=context, runtime_graph=SimpleNamespace()
+    )
+
+    assert application.dispatch(
+        "toolbox.plugin-config.get", {"plugin_id": "sample.plugin"}
+    ) == {"theme": "dark", "plugin_id": "sample.plugin"}
+    config = {"timeout": 30, "bettervramd_auto_start_tools": {"tool": True}}
+    assert application.dispatch(
+        "toolbox.plugin-config.set",
+        {"plugin_id": "sample.plugin", "config": config},
+    ) == config
+    assert calls == [("sample.plugin", config)]
+
+    with pytest.raises(ValueError, match="unsupported fields"):
+        application.dispatch(
+            "toolbox.plugin-config.get",
+            {"plugin_id": "sample.plugin", "extra": True},
+        )
+    with pytest.raises(ValueError, match="JSON object"):
+        application.dispatch(
+            "toolbox.plugin-config.set",
+            {"plugin_id": "sample.plugin", "config": []},
+        )
