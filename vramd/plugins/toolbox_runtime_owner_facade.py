@@ -186,6 +186,11 @@ class ToolboxRuntimeOwnerFacade:
     ) -> dict[str, Any]:
         return self._client.set_plugin_config(plugin_id, config)
 
+    def list_plugin_approvals(
+        self, scope_type: str, scope_id: str
+    ) -> list[dict[str, Any]]:
+        return self._client.list_plugin_approvals(scope_type, scope_id)
+
     def get_toolbox_settings(self) -> dict[str, Any]:
         return self._client.get_toolbox_settings()
 
