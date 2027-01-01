@@ -1,7 +1,7 @@
 # P9 — Remaining Work and Active Handover
 
 **Branch:** `vmm-sleep-wake`  
-**Status:** ACTIVE · CLI update workflow, stabilisation, and final usability polish  
+**Status:** ACTIVE · ephemeral CLI native Tool invocation and live acceptance  
 **Purpose:** This is the concise working roadmap for finishing P9. It supersedes the older documents as the source of truth for *what remains and what to do next*. It does not replace their implementation history or architectural detail.
 
 > **Start here in every P9 session.** Read this document first, then consult the referenced sections of `docs/P9_TOOLBOX_CLI_SLICES_TEMP.md` for implementation history and exact contracts. Do not try to reconcile or rewrite that large historical file as part of ordinary slice work.
@@ -17,19 +17,19 @@ The user clarified the previously agreed CLI behavior; this is a hard constraint
 - Only one current CLI chat session is active at a time. The existing generated `cli-<UUID>` session ID is the scope for chat-level Tool availability overrides; clear those overrides on normal exit/EOF/Ctrl+C/error, without touching global settings.
 - Do not solve CLI Tool invocation by creating persistent WebUI conversations or changing the CLI history model.
 
-**New live failure:** in CLI chat, `/tools` showed `web.search/web-search` globally enabled and ready, with its SearXNG Integration and Service dependencies ready. Asking for the latest Python version, including explicitly requesting web search, produced a plain inference answer (incorrectly claiming Python 3.8) with no Tool activity/result. In a separate CLI chat, `/tools enable web.search/web-search` reported that the Tool was selected but not currently ready, and the next search request also did not invoke it. Investigate both availability/readiness refresh after a chat override and the actual model Tool-call path.
+**Latest live failure before this implementation:** `/tools` showed `web.search/web-search` globally enabled and ready, including its SearXNG Integration and Service dependencies. Asking the model to search for the latest Python version still produced a plain inference answer with no Tool activity/result. The earlier “selected but not ready” observation is no longer present in the latest inventory; the remaining defect was that synchronous CLI inference did not advertise or execute native Worker Tool calls.
 
-Initial source trace:
-- `vramd/cli/inference.py` calls `app.run()` for each chat turn and appends only `result.text` to in-memory history.
-- `CLIToolSession` already owns an ephemeral `cli-<UUID>` availability scope and clears its Tool availability overrides on exit.
-- The API's normal native Worker Tool path builds a request-scoped model Tool catalogue, passes definitions into queued inference, receives Worker Tool-call events, and dispatches through the trusted Runtime Owner catalog/context.
-- `dispatch_model_tool_calls()` expects a trusted request context and normally validates a persistent conversation. The API has a separate functional-test mode bypass for its demo path; do not reuse or broaden that bypass for production CLI sessions.
+Source trace:
+- Before this slice, `vramd/cli/inference.py` called `app.run()` without a Tool catalogue/native-turn callbacks and appended only `result.text` to in-memory history.
+- `CLIToolSession` already owned an ephemeral `cli-<UUID>` availability scope and cleared its Tool availability overrides on exit.
+- The API's native Worker Tool path builds a canonical model Tool catalogue, receives Worker Tool-call events, and dispatches through the trusted Runtime Owner invocation service.
+- The API's general `dispatch_model_tool_calls()` path also requires persistent request/conversation context. Do not reuse its `functional_test_mode` bypass or manufacture a database conversation for CLI.
 - The canonical `ToolboxToolDispatchService` already owns Integration selection, config resolution, leases, process registration, cancellation and lifecycle tracking. Reuse it rather than creating a CLI-specific action executor.
 
 The user clarified the required design:
-- Keep CLI chat messages in the existing in-memory `history` list.
+- Keep CLI chat messages and completed Tool protocol messages in the existing in-memory `history` list.
 - Keep the existing `cli-<UUID>` session scope for Tool availability and any session-local approval state.
-- Keep Tool calls, results and approval continuations in memory for the lifetime of that CLI session.
+- Keep Tool calls, results, Tool-event state and approval continuations in memory for the lifetime of that CLI session.
 - Do not create a ConversationDatabase row, persist Tool events, create a WebUI History entry, or persist CLI approval choices.
 - Clear session overrides, pending approvals and ephemeral Tool event state when the CLI session ends.
 - Continue using the canonical Tool catalogue, authorization checks, trusted Runtime Owner dispatch and lifecycle protections. This removes persistence, not security.
