@@ -836,6 +836,7 @@ def test_live_toolbox_cli_commands_use_manager_scoped_runtime_owner():
 
     parser = create_parser()
     live_commands = [
+        ["chat"],
         ["toolbox", "integrations", "list"],
         ["toolbox", "integrations", "defaults", "list"],
         ["toolbox", "manage", "update", "sample.plugin", "replacement.bvrplugin"],
