@@ -1840,7 +1840,9 @@ class BetterVRAMdAPI:
         runtime_graph = getattr(self, "_integration_runtime_graph", None)
         if runtime_graph is not None:
             runtime.build_component_catalog = runtime_graph.integration_component_catalog.build
-            runtime.start_tool_components = runtime.start_plugin_components
+            runtime.start_tool_components = lambda plugin_id, **kwargs: runtime.start_plugin_components(
+                plugin_id, **kwargs
+            )
         else:
             runtime.build_component_catalog = lambda: self._build_integration_component_catalog()
             runtime.start_tool_components = lambda plugin_id, **kwargs: self.start_plugin_components(
