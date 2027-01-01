@@ -2000,10 +2000,11 @@ class BetterVRAMdAPI:
         """Read approval records through the canonical Runtime Owner."""
         if getattr(self, "_toolbox_lifecycle_owner", None) is not None:
             self._get_toolbox_application_runtime()
-            return self._toolbox_application.dispatch(
+            result = self._toolbox_application.dispatch(
                 "toolbox.approvals.list",
                 {"scope_type": scope_type, "scope_id": scope_id},
             )
+            return result["approvals"]
         return self._get_toolbox_runtime_owner().list_plugin_approvals(
             scope_type, scope_id
         )
