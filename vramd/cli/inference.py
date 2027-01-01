@@ -241,24 +241,15 @@ def _handle_tools_command(message, session):
 
 
 
-def _invoke_cli_tool_action_interruptibly(
-    session, binding, arguments, *, request_id, tool_call_id, tool_name, event_id,
+def _run_cli_tool_operation_interruptibly(
+    session, event_id, operation, *, recover_pending_approval=True,
 ):
     outcome = {}
     finished = threading.Event()
 
     def invoke():
         try:
-            outcome["result"] = session.invoke_tool_action(
-                binding.plugin_id,
-                binding.component_id,
-                binding.action_id,
-                arguments,
-                request_id=request_id,
-                tool_call_id=tool_call_id,
-                tool_name=tool_name,
-                new_tool_event_id=event_id,
-            )
+            outcome["result"] = operation()
         except BaseException as exc:
             outcome["error"] = exc
         finally:
@@ -271,7 +262,7 @@ def _invoke_cli_tool_action_interruptibly(
         status = event.get("status")
         if status == "awaiting_approval":
             approval = event.get("approval_request")
-            if isinstance(approval, dict):
+            if recover_pending_approval and isinstance(approval, dict):
                 return {
                     "ok": False,
                     "approval_request": approval,
@@ -297,7 +288,7 @@ def _invoke_cli_tool_action_interruptibly(
         return None
 
     thread = threading.Thread(
-        target=invoke, name="cli-tool-invocation", daemon=True
+        target=invoke, name="cli-tool-operation", daemon=True
     )
     thread.start()
     try:
@@ -334,6 +325,23 @@ def _invoke_cli_tool_action_interruptibly(
             if response is not None:
                 thread.join()
                 return response
+            if finished.is_set() and not recover_pending_approval:
+                try:
+                    event = session.get_tool_event(event_id)
+                except Exception:
+                    if error is not None:
+                        raise error
+                    raise
+                if event.get("status") == "awaiting_approval":
+                    return {
+                        "ok": False,
+                        "status": "awaiting_approval",
+                        "tool_event_id": event_id,
+                        "error": {
+                            "code": "approval_resolution_timeout",
+                            "message": "The CLI approval continuation did not complete.",
+                        },
+                    }
             time.sleep(0.1)
     except KeyboardInterrupt:
         cancel_sent = False
@@ -363,8 +371,6 @@ def _invoke_cli_tool_action_interruptibly(
                 if finished.is_set():
                     break
             if finished.is_set() and cancel_sent:
-                # The invocation thread has returned; the event state is now
-                # terminal or its owner-side operation has already completed.
                 try:
                     event = session.get_tool_event(event_id)
                     if event.get("status") != "running":
@@ -374,6 +380,38 @@ def _invoke_cli_tool_action_interruptibly(
             time.sleep(0.1)
         thread.join()
         raise
+
+
+def _invoke_cli_tool_action_interruptibly(
+    session, binding, arguments, *, request_id, tool_call_id, tool_name, event_id,
+):
+    return _run_cli_tool_operation_interruptibly(
+        session,
+        event_id,
+        lambda: session.invoke_tool_action(
+            binding.plugin_id,
+            binding.component_id,
+            binding.action_id,
+            arguments,
+            request_id=request_id,
+            tool_call_id=tool_call_id,
+            tool_name=tool_name,
+            new_tool_event_id=event_id,
+        ),
+    )
+
+
+def _resolve_cli_tool_approval_interruptibly(
+    session, request_id, event_id, decision,
+):
+    return _run_cli_tool_operation_interruptibly(
+        session,
+        event_id,
+        lambda: session.resolve_tool_approval(
+            request_id, event_id, decision
+        ),
+        recover_pending_approval=False,
+    )
 
 
 def _dispatch_cli_tool_call(
@@ -511,7 +549,8 @@ def _dispatch_cli_tool_call(
                 file=sys.stderr,
             )
             decision = "deny"
-        response = session.resolve_tool_approval(
+        response = _resolve_cli_tool_approval_interruptibly(
+            session,
             approval.get("request_id", ""),
             response.get("tool_event_id", event_id),
             decision,
