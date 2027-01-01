@@ -228,14 +228,14 @@ def register_commands(subparsers) -> None:
     manage_install.add_argument("package_file", type=Path, metavar="PACKAGE_FILE")
     manage_install.set_defaults(handler=handle_manage_install, requires_manager=False)
     manage_update = manage_commands.add_parser(
-        "update", help="Update an installed package (standalone lifecycle support pending)."
+        "update", help="Update an installed package through the persistent Runtime Owner."
     )
     manage_update.add_argument("plugin_id", metavar="PLUGIN")
     manage_update.add_argument("package_file", type=Path, metavar="PACKAGE_FILE")
     manage_update.add_argument("--yes", action="store_true", help="Confirm the update without an interactive prompt.")
     manage_update.set_defaults(handler=handle_manage_update, requires_manager=False)
     manage_uninstall = manage_commands.add_parser(
-        "uninstall", help="Uninstall an installed package (standalone lifecycle support pending)."
+        "uninstall", help="Uninstall an installed package through the persistent Runtime Owner."
     )
     manage_uninstall.add_argument("plugin_id", metavar="PLUGIN")
     uninstall_data = manage_uninstall.add_mutually_exclusive_group()
