@@ -654,3 +654,26 @@ def test_package_management_service_commits_removal_graph_and_quarantine_identit
         quarantine.stat().st_ino,
         stat.S_IFMT(quarantine.stat().st_mode),
     ]
+
+
+def test_public_recovery_runs_under_shared_service_and_reports_unresolved_removal(
+    tmp_path, monkeypatch
+):
+    service, _package, state_store, observed = _service(tmp_path, monkeypatch)
+    state_store.read_state = lambda: {
+        "providers": [], "consumers": [], "resources": [], "user_intents": [],
+        "operations": [_pending_remove("sample.search")],
+    }
+    service.recover_committed_plugin_removals = lambda: ["sample.search"]
+
+    pending = service.recover()
+
+    assert observed["recovered"] is True
+    assert observed["bootstrapped"] is True
+    assert pending == [{
+        "operation_id": "remove-pending",
+        "plugin_id": "sample.search",
+        "phase": "cleanup_pending",
+    }]
+    with pytest.raises(PackageManagementServiceError, match="remove-pending"):
+        service.ensure_package_cleanup_ready("sample.search")
