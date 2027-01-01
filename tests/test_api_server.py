@@ -6683,7 +6683,7 @@ def test_api_launches_integration_after_service_and_injects_provider_endpoint(
     from vramd.plugins.integration_process import spawn_bubblewrap_integration
 
     manager = FakeManager()
-    api = BetterVRAMDAPI(manager, manager.config, port=0, queue_worker=False)
+    api = BetterVRAMdAPI(manager, manager.config, port=0, queue_worker=False)
     api.plugin_registry = PluginRegistry(tmp_path / "registry.json")
     api.installation_manager_state_store = InstallationManagerStateStore(
         tmp_path / "installation-manager.json"
