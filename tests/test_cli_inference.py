@@ -810,3 +810,100 @@ def test_cli_native_tool_turn_relays_worker_calls_and_results():
     assert submitted[0]["tool_call_id"] == "call-3"
     assert submitted[0]["status"] == "completed"
     assert protocol[1]["role"] == "tool"
+
+
+def test_cli_chat_uses_native_tools_and_keeps_tool_protocol_in_memory_history(
+    monkeypatch, capsys,
+):
+    import builtins
+    import sys
+
+    class PipedInput:
+        def isatty(self):
+            return False
+
+    binding = SimpleNamespace(
+        plugin_id="web.search", component_id="search", action_id="search"
+    )
+    catalog = SimpleNamespace(
+        definitions=({"type": "function"},),
+        resolve=lambda name: binding if name == "tool_search" else None,
+    )
+
+    class FakeToolSession:
+        instance = None
+
+        def __init__(self, _manager):
+            self.closed = False
+            FakeToolSession.instance = self
+
+        def start_auto_start_tools(self):
+            pass
+
+        def build_model_tool_catalog(self):
+            return catalog
+
+        def tool_summary_enabled(self, *_args):
+            return False
+
+        def invoke_tool_action(self, *_args, **_kwargs):
+            return {
+                "ok": True,
+                "result": {"latest": "3.14.2"},
+                "tool_event_id": "d" * 32,
+            }
+
+        def close(self):
+            self.closed = True
+
+    class Manager:
+        config = SimpleNamespace(debug=False)
+
+        def __init__(self):
+            self.calls = []
+            self.tool_results = []
+
+        def run(self, **kwargs):
+            self.calls.append(kwargs)
+            request_id = len(self.calls)
+            kwargs["on_request_started"](request_id)
+            kwargs["on_turn_started"](
+                f"turn-{request_id}",
+                lambda payload: self.tool_results.append(payload) or {"accepted": True},
+            )
+            if request_id == 1:
+                kwargs["on_turn_event"]({
+                    "type": "tool_call",
+                    "turn_id": "turn-1",
+                    "tool_call_id": "call-1",
+                    "name": "tool_search",
+                    "arguments": {"query": "latest Python"},
+                })
+            return SimpleNamespace(text=f"answer-{request_id}", reasoning_text="")
+
+    manager = Manager()
+    monkeypatch.setattr(sys, "stdin", PipedInput())
+    monkeypatch.setattr(inference, "CLIToolSession", FakeToolSession)
+    lines = iter(("search", "follow-up", "/exit"))
+    monkeypatch.setattr(builtins, "input", lambda _prompt="": next(lines))
+
+    result = inference.handle_chat(
+        SimpleNamespace(
+            model=None, predict=64, force=False, quiet=True, debug=None,
+        ),
+        manager,
+    )
+    capsys.readouterr()
+
+    assert result == 0
+    assert len(manager.calls) == 2
+    assert all(call["native_model_turn"] is True for call in manager.calls)
+    assert manager.calls[0]["tools"] == list(catalog.definitions)
+    assert manager.tool_results[0]["status"] == "completed"
+    second_messages = manager.calls[1]["messages"]
+    assert [message["role"] for message in second_messages] == [
+        "user", "assistant", "tool", "assistant", "user"
+    ]
+    assert second_messages[2]["tool_call_id"] == "call-1"
+    assert '"latest":"3.14.2"' in second_messages[2]["content"]
+    assert FakeToolSession.instance.closed is True
