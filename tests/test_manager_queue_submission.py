@@ -382,6 +382,15 @@ def test_synchronous_run_forwards_native_tool_catalog_and_turn_callbacks(manager
             request.turn_id,
             lambda payload: submitted_tool_results.append(payload) or {"accepted": True},
         )
+        manager.scheduler.report_worker_turn_completed(
+            request_id,
+            request.turn_id,
+            {
+                "status": "completed",
+                "turn_id": request.turn_id,
+                "message": {"role": "assistant", "content": "completed"},
+            },
+        )
         return manager.scheduler.complete(
             request_id,
             result=InferenceResult(text="completed"),
