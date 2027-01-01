@@ -404,6 +404,9 @@ def test_malformed_cli_tools_command_shows_usage_without_traceback(
         def __init__(self, _manager):
             self.closed = False
 
+        def start_auto_start_tools(self):
+            self.auto_start_called = True
+
         def close(self):
             self.closed = True
 
@@ -463,6 +466,9 @@ def test_cli_tools_commands_are_session_scoped_and_do_not_submit_inference(
             self.actions.append((plugin_id, component_id, active))
             return {"available": active is not False}
 
+        def start_auto_start_tools(self):
+            self.auto_start_called = True
+
         def close(self):
             self.closed = True
 
@@ -517,6 +523,9 @@ def test_cli_tool_session_is_closed_on_prompt_interrupt(monkeypatch, capsys):
         def __init__(self, _manager):
             self.closed = False
             FakeToolSession.instance = self
+
+        def start_auto_start_tools(self):
+            self.auto_start_called = True
 
         def close(self):
             self.closed = True
@@ -575,6 +584,9 @@ def test_cli_tool_session_reuses_application_inventory_and_cleans_up_scope(monke
         def prepare_plugin_tool_inventory(self):
             self.prepared = True
 
+        def start_auto_start_tools(self):
+            self.auto_start_started = True
+
         def list_plugin_tools(self, session_id):
             return [{"session_id": session_id}]
 
@@ -591,6 +603,8 @@ def test_cli_tool_session_reuses_application_inventory_and_cleans_up_scope(monke
     assert first.list_tools() == [{"session_id": first.session_id}]
     api = FakeAPI.instances[0]
     assert api.prepared is True
+    first.start_auto_start_tools()
+    assert api.auto_start_started is True
     assert first.set_tool("web.search", "search", False)["available"] is False
     assert api.plugin_tool_availability.updated == [
         ("web.search", "search", first.session_id, False)
