@@ -48,6 +48,9 @@ def _request(base, path, *, method="GET", payload=None):
 def library_api(tmp_path):
     manager = _manager(tmp_path)
     api = BetterVRAMdAPI(manager, manager.config, port=0, queue_worker=False)
+    # This fixture exercises API routes with the embedded compatibility
+    # runtime, not the application-manager-owned persistent Runtime Owner.
+    api._toolbox_lifecycle_owner = api._get_toolbox_application_runtime()
     api.start()
     host, port = api.address
     yield manager, f"http://{host}:{port}"
