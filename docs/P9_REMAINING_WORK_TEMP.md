@@ -557,4 +557,4 @@ The user clarified that the second confirmation already authorizes the Runtime O
 
 The retry is automatic for interactive and `--yes` invocations because both have already passed the applicable confirmation path. Regression tests now assert two confirmation prompts only, one automatic retry, clean reporting when the retry remains blocked, and no dependent-package force stop.
 
-Implementation commits: `d164040` (automatic retry after confirmed orderly-stop), `ae5623b` (automatic retry regression coverage). Focused test execution and live CLI validation are pending.
+Implementation commits: `d164040`, `9c85ce7` (automatic retry after confirmed orderly-stop and clearer output); `ae5623b`, `c3c1a1e` (automatic retry regression coverage). Focused test execution and live CLI validation are pending.
