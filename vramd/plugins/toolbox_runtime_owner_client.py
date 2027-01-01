@@ -388,6 +388,26 @@ class ToolboxRuntimeOwnerClient:
             raise RuntimeError("Runtime Owner returned invalid Tool availability.")
         return result
 
+    def set_tool_chat_availability(
+        self,
+        plugin_id: str,
+        component_id: str,
+        conversation_id: str,
+        active: bool | None,
+    ) -> dict[str, Any]:
+        result = self._client.call(
+            "toolbox.tools.availability.chat.set",
+            {
+                "plugin_id": plugin_id,
+                "component_id": component_id,
+                "conversation_id": conversation_id,
+                "active": active,
+            },
+        )
+        if not isinstance(result, dict):
+            raise RuntimeError("Runtime Owner returned invalid chat Tool availability.")
+        return result
+
     def set_tool_any_chat_authorization(
         self, plugin_id: str, component_id: str, enabled: bool
     ) -> dict[str, Any]:
