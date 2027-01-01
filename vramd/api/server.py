@@ -2231,6 +2231,22 @@ class BetterVRAMdAPI:
                 raise
             raise SandboxPolicyStoreError(exc.code, str(exc)) from exc
 
+    def list_component_catalog(self) -> list[dict[str, Any]]:
+        """Read component readiness from the persistent Runtime Owner."""
+        if getattr(self, "_toolbox_lifecycle_owner", None) is not None:
+            self._get_toolbox_application_runtime()
+            context = self._toolbox_context
+            context.registry = self.plugin_registry
+            context.plugin_root = self.plugin_root
+            return self._toolbox_application.dispatch("toolbox.components.catalog", {})
+        try:
+            return self._get_toolbox_runtime_owner().list_component_catalog()
+        except Exception as exc:
+            from vramd.plugins.runtime_owner import RuntimeOwnerRemoteError
+            if not isinstance(exc, RuntimeOwnerRemoteError):
+                raise
+            raise RuntimeError(str(exc)) from exc
+
     def get_plugin_config(self, plugin_id: str) -> dict[str, Any]:
         """Read package configuration through the persistent Runtime Owner."""
         if getattr(self, "_toolbox_lifecycle_owner", None) is not None:
@@ -8727,54 +8743,12 @@ class BetterVRAMdAPI:
                     return {"data": config}
                 if path == "/v1/plugins/components":
                     try:
-                        catalog = owner._build_integration_component_catalog()
+                        return {"data": owner.list_component_catalog()}
                     except Exception as exc:
                         logger.exception("Component readiness inventory could not be resolved")
                         raise ApiRequestError(
                             503, "Component readiness is unavailable.", "component_readiness_unavailable"
                         ) from exc
-
-                    def component_data(ref, ancestors=frozenset(), depth=0):
-                        resolution = catalog.get(ref)
-                        if resolution is None:
-                            return {
-                                "plugin_id": ref.plugin_id,
-                                "component_id": ref.component_id,
-                                "name": ref.component_id,
-                                "type": "unknown",
-                                "status": "missing",
-                                "error": "dependency_missing",
-                                "dependencies": [],
-                            }
-                        record = resolution.component
-                        if ref in ancestors or depth >= 16:
-                            return {
-                                "plugin_id": ref.plugin_id,
-                                "component_id": ref.component_id,
-                                "name": record.component_name,
-                                "type": record.component_type,
-                                "status": "blocked",
-                                "error": "dependency_cycle" if ref in ancestors else "dependency_depth_exceeded",
-                                "dependencies": [],
-                            }
-                        next_ancestors = ancestors | {ref}
-                        return {
-                            "plugin_id": ref.plugin_id,
-                            "component_id": ref.component_id,
-                            "name": record.component_name,
-                            "type": record.component_type,
-                            "status": resolution.status,
-                            "error": resolution.error,
-                            "dependencies": [
-                                component_data(dependency, next_ancestors, depth + 1)
-                                for dependency in record.dependencies
-                            ],
-                        }
-
-                    return {"data": [
-                        component_data(resolution.component.ref)
-                        for resolution in catalog.resolutions
-                    ]}
                 if path == "/v1/plugins":
                     try:
                         result = discover_installed_plugins(owner.plugin_registry, owner.plugin_root)
