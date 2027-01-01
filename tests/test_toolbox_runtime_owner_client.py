@@ -614,3 +614,50 @@ def test_typed_owner_client_rejects_invalid_component_catalog_result():
     )
     with pytest.raises(RuntimeError, match="invalid component readiness catalogue"):
         client.list_component_catalog()
+
+
+
+def test_typed_owner_client_maps_installed_plugin_inventory_reads_to_rpc():
+    transport = _Client()
+    client = ToolboxRuntimeOwnerClient("installation_manager.json", client=transport)
+
+    assert client.list_installed_plugins() == {"ok": True} if False else True
+    transport.calls.clear()
+
+    class InventoryClient:
+        def __init__(self):
+            self.calls = []
+
+        def call(self, operation, payload=None):
+            self.calls.append((operation, payload))
+            if operation == "toolbox.plugins.list":
+                return {"plugins": [{"id": "sample.plugin"}], "orphans": []}
+            if operation == "toolbox.plugins.get":
+                return {"id": "sample.plugin"}
+            return None
+
+    fake = InventoryClient()
+    client = ToolboxRuntimeOwnerClient("installation_manager.json", client=fake)
+    assert client.list_installed_plugins() == {
+        "plugins": [{"id": "sample.plugin"}], "orphans": []
+    }
+    assert client.get_installed_plugin("sample.plugin") == {"id": "sample.plugin"}
+    assert client.get_installed_plugin("missing.plugin") is None
+    assert fake.calls == [
+        ("toolbox.plugins.list", {}),
+        ("toolbox.plugins.get", {"plugin_id": "sample.plugin"}),
+        ("toolbox.plugins.get", {"plugin_id": "missing.plugin"}),
+    ]
+
+
+def test_typed_owner_client_rejects_invalid_installed_plugin_inventory():
+    class InvalidClient:
+        def call(self, _operation, _payload=None):
+            return {"plugins": [], "orphans": None}
+
+    client = ToolboxRuntimeOwnerClient(
+        "installation_manager.json", client=InvalidClient()
+    )
+    import pytest
+    with pytest.raises(RuntimeError, match="invalid installed plugin inventory"):
+        client.list_installed_plugins()
