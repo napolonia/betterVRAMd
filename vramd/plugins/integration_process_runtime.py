@@ -385,10 +385,6 @@ class IntegrationProcessRuntime:
             if host is not None:
                 host.stop()
                 self.process_state.processes.pop(consumer_id, None)
-            else:
-                self.managed_component_runtime.stop_service_dependencies(
-                    plugin_id, component_id, instance_ref, config_fingerprint
-                )
 
     def begin_package_mutation(self, plugin_id: str) -> None:
         """Block activation and stop all current connections/children before mutation."""
