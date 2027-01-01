@@ -649,6 +649,28 @@ def register_commands(subparsers) -> None:
                 requires_manager=False,
             )
 
+    tool_config = tool_settings_commands.add_parser(
+        "config", help="Inspect or update manifest-declared Tool settings."
+    )
+    tool_config_commands = tool_config.add_subparsers(dest="toolbox_settings_tool_config_command")
+    tool_config_show = tool_config_commands.add_parser(
+        "show", help="Show the package configuration for one installed Tool."
+    )
+    tool_config_show.add_argument("tool", metavar="PLUGIN/COMPONENT")
+    tool_config_show.set_defaults(
+        handler=handle_settings_tool_config_show,
+        requires_manager=False,
+    )
+    tool_config_set = tool_config_commands.add_parser(
+        "set", help="Merge settings from a JSON object into one Tool's package configuration."
+    )
+    tool_config_set.add_argument("tool", metavar="PLUGIN/COMPONENT")
+    tool_config_set.add_argument("config_file", type=Path, metavar="JSON_FILE")
+    tool_config_set.set_defaults(
+        handler=handle_settings_tool_config_set,
+        requires_manager=False,
+    )
+
     any_chat = tool_settings_commands.add_parser(
         "any-chat", help="Manage authorization for this Tool in every chat."
     )
@@ -1219,6 +1241,52 @@ def _parse_tool_reference(reference: str) -> tuple[str, str]:
     if len(parts) != 2 or not all(part.strip() for part in parts):
         raise ValueError("Tool reference must be PLUGIN/COMPONENT.")
     return parts[0].strip(), parts[1].strip()
+
+
+def _read_tool_config_patch(path: Path) -> dict:
+    try:
+        value = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise ValueError(f"Unable to read Tool settings JSON file '{path}': {exc}") from exc
+    if not isinstance(value, dict):
+        raise ValueError("Tool settings JSON file must contain a JSON object.")
+    return value
+
+
+def handle_settings_tool_config_show(args: argparse.Namespace) -> int:
+    plugin_id, component_id = _parse_tool_reference(args.tool)
+    config = _runtime_owner().get_plugin_config(plugin_id)
+    if not isinstance(config, dict):
+        raise ToolboxRuntimeStatusUnavailable(
+            "Runtime Owner returned invalid plugin configuration."
+        )
+    print(json.dumps(config, ensure_ascii=False, indent=2, sort_keys=True))
+    return 0
+
+
+def handle_settings_tool_config_set(args: argparse.Namespace) -> int:
+    plugin_id, component_id = _parse_tool_reference(args.tool)
+    owner = _runtime_owner()
+    current = owner.get_plugin_config(plugin_id)
+    if not isinstance(current, dict):
+        raise ToolboxRuntimeStatusUnavailable(
+            "Runtime Owner returned invalid existing plugin configuration."
+        )
+    patch = _read_tool_config_patch(args.config_file)
+    # Merge only explicitly supplied top-level settings. This preserves
+    # unrelated plugin settings and reserved betterVRAMd host-managed fields.
+    updated = dict(current)
+    updated.update(patch)
+    result = owner.set_plugin_config(plugin_id, updated)
+    if not isinstance(result, dict):
+        raise ToolboxRuntimeStatusUnavailable(
+            "Runtime Owner returned invalid saved plugin configuration."
+        )
+    print(
+        f"Updated settings for Tool {plugin_id}/{component_id} "
+        f"({len(patch)} top-level key(s)); unrelated and host-managed settings were preserved."
+    )
+    return 0
 
 
 def handle_settings_auto_start(args: argparse.Namespace) -> int:
