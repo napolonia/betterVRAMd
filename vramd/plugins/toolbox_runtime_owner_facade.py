@@ -203,6 +203,11 @@ class ToolboxRuntimeOwnerFacade:
     def set_auto_start_enabled(self, enabled: bool) -> dict[str, Any]:
         return self._client.set_auto_start_enabled(enabled)
 
+    def list_plugin_tools(
+        self, conversation_id: str | None = None
+    ) -> list[dict[str, Any]]:
+        return self._client.list_plugin_tools(conversation_id)
+
     def set_tool_global_availability(
         self, plugin_id: str, component_id: str, enabled: bool
     ) -> dict[str, Any]:
