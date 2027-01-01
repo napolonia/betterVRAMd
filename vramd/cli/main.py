@@ -99,6 +99,27 @@ def command_requires_manager(args: argparse.Namespace) -> bool:
     return getattr(args, "requires_manager", True)
 
 
+
+
+def command_requires_toolbox_runtime_owner(args: argparse.Namespace) -> bool:
+    """Identify CLI commands whose live Toolbox work belongs to Runtime Owner."""
+    if getattr(args, "command", None) != "toolbox":
+        return False
+    toolbox_command = getattr(args, "toolbox_command", None)
+    if toolbox_command == "integrations":
+        return True
+    if toolbox_command == "manage":
+        return getattr(args, "toolbox_manage_command", None) in {"update", "uninstall"}
+    if toolbox_command == "settings":
+        settings_command = getattr(args, "toolbox_settings_command", None)
+        if settings_command == "auto-start":
+            return True
+        if settings_command == "tool":
+            return getattr(args, "toolbox_settings_tool_command", None) in {
+                "config", "availability", "auto-start", "summary", "any-chat"
+            }
+    return False
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = create_parser()
     try:
@@ -121,10 +142,18 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     debug = getattr(args, "debug", None)
 
-    if command_requires_manager(args):
+    if command_requires_manager(args) or command_requires_toolbox_runtime_owner(args):
+        configure_manager = None
+        if command_requires_toolbox_runtime_owner(args):
+            from vramd.plugins.toolbox_runtime_owner_process import (
+                register_runtime_owner_component,
+            )
+
+            configure_manager = register_runtime_owner_component
         return run_with_manager(
             lambda manager: handler(args, manager),
             debug=debug,
+            configure_manager=configure_manager,
         )
 
     try:
