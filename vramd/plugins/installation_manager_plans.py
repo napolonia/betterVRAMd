@@ -969,7 +969,12 @@ def build_package_update_preview_plan(
     providers = {item["installation_id"]: item for item in state_snapshot["providers"]}
     resources = {item["resource_id"]: item for item in state_snapshot["resources"]}
     intents = {item["resource_id"]: item for item in state_snapshot["user_intents"]}
-    remove_edges = sorted(item["edge_id"] for item in removal_plan.get("released_consumer_edges", []))
+    released_edges = {
+        item["edge_id"]: item
+        for item in removal_plan.get("released_consumer_edges", [])
+        if isinstance(item, Mapping) and isinstance(item.get("edge_id"), str)
+    }
+    remove_edges = sorted(released_edges)
     remove_providers = sorted(
         item["provider_installation_id"]
         for item in removal_plan.get("provider_decisions", [])
@@ -1006,8 +1011,34 @@ def build_package_update_preview_plan(
     old_edge_ids = set(remove_edges)
     old_provider_ids = set(remove_providers)
     old_resource_ids = set(remove_resources) | set(detach_resources)
-    if any(item.get("edge_id") in old_edge_ids for item in replacement_edges):
-        raise InstallationPlanError("update_identity_conflict", "Replacement consumer edge identities collide with released edges.")
+
+    # Consumer-edge IDs describe a logical binding, not a package version.
+    # When the replacement resolves an unchanged requirement to the same
+    # provider/resource, retain the committed edge rather than removing it and
+    # staging a duplicate with the same deterministic identity.
+    retained_edge_ids = set()
+    replacement_edges_to_stage = []
+    for replacement_edge in replacement_edges:
+        edge_id = replacement_edge.get("edge_id")
+        previous_edge = released_edges.get(edge_id)
+        if previous_edge is None:
+            replacement_edges_to_stage.append(replacement_edge)
+            continue
+        identity_fields = (
+            "consumer",
+            "requirement_id",
+            "provider_id",
+            "provider_installation_id",
+            "resource_id",
+        )
+        if any(previous_edge.get(field) != replacement_edge.get(field) for field in identity_fields):
+            raise InstallationPlanError(
+                "update_identity_conflict",
+                "Replacement consumer edge identity collides with a released edge that has different binding details.",
+            )
+        retained_edge_ids.add(edge_id)
+    remove_edges = sorted(old_edge_ids - retained_edge_ids)
+    replacement_edges = replacement_edges_to_stage
     if any(item.get("installation_id") in old_provider_ids for item in replacement_providers):
         raise InstallationPlanError("update_identity_conflict", "Replacement provider identities collide with removed providers.")
     if any(item.get("resource_id") in old_resource_ids for item in replacement_resources):
