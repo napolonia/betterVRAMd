@@ -54,7 +54,7 @@ The four failures above were caused by inference-focused tests passing minimal f
 - Dedicated tests for CLI Tool-session Auto-start, inventory reuse, chat-scoped availability and cleanup remain unchanged and continue to exercise the Toolbox integration separately.
 - No production code or Runtime Owner lifecycle/Auto-start behavior was changed.
 - Commit: `1cc8c24893b01bf66f17d6d45de7d1350c706ff0`.
-- **User validation pending:** rerun the four previously failing tests, then the four focused CLI modules. Do not mark the correction validated until results are reported.
+- **User validation confirmed (2027-01-01):** all four previously failing tests passed (`4 passed in 5.34s`). Next validation: rerun the four focused CLI modules below. The correction is now validated at the targeted-test level.
 
 ### Agreed remaining work, in order
 
