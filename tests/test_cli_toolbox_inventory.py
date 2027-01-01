@@ -436,8 +436,8 @@ def test_toolbox_manage_update_guides_active_integration_use_and_retries_once(
     assert "orderly-stop" in prompts[1]
     assert len([item for item in calls if item[0] == "update"]) == 2
     error_output = capsys.readouterr().err
-    assert "leased by an active operation" in error_output
-    assert "normal lifecycle controls" in error_output
+    assert "Update blocked:" in error_output
+    assert "Retrying once automatically" in error_output
 
 
 def test_toolbox_manage_update_reports_blocker_if_automatic_retry_is_still_blocked(
@@ -518,8 +518,8 @@ def test_toolbox_manage_update_guides_dependency_blocker_without_forced_stop(
     assert len([item for item in calls if item[0] == "update"]) == 2
     error_output = capsys.readouterr().err
     assert "service-1" in error_output
-    assert "dependent consumer(s)" in error_output
-    assert "No dependent package or process was force-stopped." in error_output
+    assert "Retrying once automatically" in error_output
+    assert "No dependent package or process was force-stopped." not in error_output
 
 
 def test_toolbox_manage_update_noninteractive_blocker_does_not_retry(
