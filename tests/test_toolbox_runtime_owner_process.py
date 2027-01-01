@@ -113,3 +113,36 @@ def test_manager_component_does_not_shutdown_a_competing_process_that_won_launch
     assert client.call.call_count == 1
     assert process.wait_calls == []
     assert not process.terminated
+
+
+def test_failed_owner_startup_is_reaped_during_manager_rollback(monkeypatch, tmp_path):
+    process = _Process()
+    client = Mock()
+    client.call.side_effect = OSError("owner never became ready")
+
+    monkeypatch.setattr(
+        component_module,
+        "RuntimeOwnerClient",
+        lambda *_args, **_kwargs: client,
+    )
+
+    def ensure(_path, *, on_spawn, client_factory):
+        on_spawn(process)
+        raise component_module.RuntimeOwnerBootstrapError("startup timed out")
+
+    monkeypatch.setattr(component_module, "ensure_runtime_owner", ensure)
+    component = component_module.ToolboxRuntimeOwnerProcess(
+        tmp_path / "installation_manager.json"
+    )
+
+    import pytest
+    with pytest.raises(
+        component_module.RuntimeOwnerBootstrapError,
+        match="startup timed out",
+    ):
+        component.start()
+
+    component.stop()
+
+    assert process.terminated
+    assert process.wait_calls == [5]
