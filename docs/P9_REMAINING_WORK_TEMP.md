@@ -89,9 +89,32 @@ After the immediate tests pass:
 - Changed the route to use the adapter. Normal persistent-owner execution now reads through the typed Runtime Owner facade; the explicit in-process lifecycle-owner compatibility path remains intact.
 - Added `test_plugin_approval_api_delegates_listing_to_runtime_owner_adapter`.
 - Implementation commits: `0b58d8c65aa0cc4b4e53053620787a740d531b74` (API route), `45fc4450df77ba85bdc5475ccec7331b3c65c4a5` (regression test).
-- **User validation pending.** Run the focused approval API tests before treating this correction as validated.
+- User validation completed on 2027-01-01: **2 passed in 16.65s**. The approval-listing route correction is now user-validated.
 
-**Next concrete audit boundary:** chat-scoped Integration selection and configuration-overlay routes still call `owner.integration_config_store` directly and build/read the component catalog in the API process. The Runtime Owner currently exposes Integration instance CRUD and global selection operations, but not equivalent chat-scoped selection/overlay operations. Audit these routes and their persistence/locking contract before deciding the smallest owner-operation extraction.
+**Chat-scoped Integration selection/configuration-overlay audit**
+
+The remaining direct API-to-store paths are:
+
+- `GET /v1/plugins/integrations/selections?conversation_id=...`: builds the component catalog, lists Integration instances, and resolves both global and effective chat selection directly through the API-local `integration_config_store`.
+- `POST /v1/plugins/integrations/selections` with `conversation_id`: builds the catalog, writes the chat selection, then resolves the effective selection in the API process.
+- `DELETE /v1/plugins/integrations/selections` with `conversation_id`: clears the chat selection directly in the API process.
+- `GET /v1/plugins/integrations/instances/{plugin}/{component}/{instance}/config-overlay?conversation_id=...`: resolves the Integration component and instance, reads the base config and sparse overlay, resolves effective config, and fingerprints it in the API process.
+- `PUT /v1/plugins/integrations/instances/{plugin}/{component}/{instance}/config-overlay`: validates/persists the overlay and resolves the effective config directly in the API process.
+- `DELETE /v1/plugins/integrations/instances/{plugin}/{component}/{instance}/config-overlay`: clears the whole overlay or one path and resolves the effective config directly in the API process.
+
+The typed Runtime Owner surface currently has Integration instance CRUD and global selection list/set/clear operations only. `ToolboxApplicationContext` owns the Integration config store and already has the catalog-resolution and response-shaping logic for global selections, but has no chat-scoped selection or overlay application operations. The Runtime Owner client/facade likewise have no chat-scoped methods.
+
+**Boundary conclusion:** these are normal-path domain operations, not HTTP adaptation. The API should retain request-shape validation, conversation existence checks, URL/path parsing, and HTTP error/status mapping. Catalog construction, instance lookup, selection resolution/mutation, overlay validation/persistence, effective-config resolution, and fingerprinting should execute inside the Runtime Owner.
+
+The smallest coherent owner-operation slice should add:
+1. selection listing with optional `conversation_id`, returning the existing response shape with global/effective selection and `chat_override_active`;
+2. chat selection set and clear operations;
+3. overlay get, put, and clear operations, preserving the existing response fields (`base_config`, `config_schema`, sparse `overlay`, `effective_config`, and `effective_config_fingerprint`);
+4. typed client/facade/API adapters and regression tests proving the HTTP routes delegate rather than touch the API-local store.
+
+Keep conversation existence checks in the API adapter unless the existing ownership contract explicitly requires otherwise. Preserve current Integration store validation, locking, blocked-dependency readability, secret redaction, and response/error semantics. Do not change disabled-connection behavior.
+
+Implementation has not started for this boundary. Next: implement the owner operations and route adapters as one focused slice, then request the corresponding local tests before continuing the Section 4A audit.
 
 1. Continue auditing `vramd/api/server.py` for normal-path Toolbox domain logic that still belongs to the Runtime Owner/application context.
 2. Distinguish intentional HTTP adaptation and explicitly injected in-process test compatibility seams from normal persistent-owner execution. Do not remove deliberate compatibility paths merely to make the API file smaller.
