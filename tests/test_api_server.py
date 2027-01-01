@@ -5134,6 +5134,26 @@ def test_plugin_package_mutations_are_blocked_while_runtime_is_active(api_server
     assert uninstall_error["error"]["code"] == "plugin_active"
 
 
+def test_plugin_approval_api_delegates_listing_to_runtime_owner_adapter(api_server, monkeypatch):
+    _manager, api, base = api_server
+    calls = []
+
+    def list_approvals(scope_type, scope_id):
+        calls.append((scope_type, scope_id))
+        return [{"plugin_id": "sample.plugin", "component_id": "sample_tool"}]
+
+    monkeypatch.setattr(api, "list_plugin_approvals", list_approvals)
+    status, payload = request_json(
+        base + "/v1/plugins/approvals?scope_type=global&scope_id=default"
+    )
+
+    assert status == 200
+    assert payload["data"] == [
+        {"plugin_id": "sample.plugin", "component_id": "sample_tool"}
+    ]
+    assert calls == [("global", "default")]
+
+
 def test_plugin_approval_api_reviews_chat_scope_and_revokes_exact_action(api_server, tmp_path):
     manager, api, base = api_server
     manager.conversation_database = ConversationDatabase(tmp_path / "conversations.sqlite3")
