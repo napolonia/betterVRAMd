@@ -253,6 +253,10 @@ def test_toolbox_manage_install_command_uses_local_package_service(tmp_path, mon
     observed = {}
 
     class LocalPackageService:
+        def recover(self):
+            observed["recovered"] = True
+            return []
+
         def install_package(self, path, *, progress_callback=None):
             observed["path"] = path
             observed["progress_callback"] = progress_callback
@@ -278,6 +282,7 @@ def test_toolbox_manage_install_command_uses_local_package_service(tmp_path, mon
 
     assert main(["toolbox", "manage", "install", str(package), "--quiet"]) == 0
     output = capsys.readouterr()
+    assert observed["recovered"] is True
     assert observed["path"] == package
     assert observed["progress_callback"] is not None
     assert "Plugin sample.search v1.0.0: installed." in output.out
