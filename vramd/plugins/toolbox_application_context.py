@@ -91,6 +91,33 @@ class ToolboxApplicationContext:
         checker = getattr(service, "any_chat_authorized", None)
         return bool(checker(plugin_id, component_id)) if callable(checker) else False
 
+    def set_tool_chat_availability(
+        self,
+        plugin_id: str,
+        component_id: str,
+        conversation_id: str,
+        active: bool | None,
+    ) -> dict[str, Any]:
+        """Persist a chat override only for an existing conversation and installed Tool."""
+        database = self.conversation_database_provider()
+        if database is None:
+            raise ActionAuthorizationError(
+                "Persistent conversation history is required.",
+                code="conversation_database_unavailable",
+            )
+        try:
+            database.get_conversation(conversation_id)
+        except Exception as exc:
+            from ..db import ConversationNotFoundError
+            if isinstance(exc, ConversationNotFoundError):
+                raise ActionAuthorizationError(
+                    "Conversation not found.", code="conversation_not_found"
+                ) from exc
+            raise
+        return self.tool_availability.set_chat(
+            plugin_id, component_id, conversation_id, active
+        )
+
     def runtime_ready(
         self,
         plugin_id: str,
