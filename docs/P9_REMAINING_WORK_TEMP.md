@@ -665,3 +665,14 @@ A separate focused run then isolated three failures (19 passed):
 - `test_web_search_model_tool_dispatch_uses_trusted_chat_and_integration_path` replaces API compatibility aliases after the fixture's embedded Toolbox context has already been synchronized. The test now calls `_get_toolbox_application_runtime()` after replacing Tool availability, which synchronizes the deliberate API aliases into the canonical application context before model-catalog generation. This preserves the production application-context path rather than bypassing it.
 
 Implementation commits: `11f3214` (CLI update tests use Runtime Owner seam); `62c5e61` (sync replaced Tool availability into embedded Toolbox context in integration test). **User validation pending.** Run the isolated 22-test selection again, then rerun the four-module focused selection and full Python suite as appropriate. Stage 2 remains open.
+
+
+### Stage 2 Python validation — CLI package and Web Search integration tests (2027-01-01)
+
+User reran the isolated CLI package and Tool chat integration selection after commits `11f3214` and `62c5e61`:
+
+```text
+22 passed in 48.44s
+```
+
+This confirms the two CLI Runtime Owner test updates and the embedded Toolbox context synchronization test correction. Together with the previously user-confirmed three targeted fixes (two conversation API cases and terminal cursor), the recent focused regressions are resolved. Next validation: rerun the four-module focused selection (`test_conversation_api.py`, `test_library.py`, `test_cli_inference_streaming.py`, `test_api_server.py`), then rerun the full Python suite. Stage 2 remains open pending full-suite and live acceptance.
