@@ -363,7 +363,7 @@ P9.2 is split so the read-only package tooling can be validated independently fr
 **Acceptance:** all P9.2 commands are covered and user-validated without requiring the WebUI/API process or bypassing shared domain safeguards.
 
 ### P9.3 — Integration connection/instance management
-<badge color="warning">NOT STARTED</badge>
+<badge color="success">COMPLETE · USER-VALIDATED</badge>
 
 - Implement Integration list/show/add/update/enable/disable/remove.
 - Use installed manifest schemas, defaults, readiness and cardinality. Support bounded JSON configuration input/file and display validation/migration issues.
@@ -373,7 +373,7 @@ P9.2 is split so the read-only package tooling can be validated independently fr
 **Acceptance:** users can perform all Toolbox Integrations instance-management operations from the terminal without bypassing schema, cardinality, readiness, lease, or credential rules.
 
 ### P9.4 — Global Integration defaults
-<badge color="warning">NOT STARTED</badge>
+<badge color="success">COMPLETE · USER-VALIDATED</badge>
 
 - Implement listing, setting, and clearing global Tool → Integration instance defaults.
 - Display whether the effective result is an explicit global default or automatic single-eligible-instance selection.
@@ -2726,3 +2726,7 @@ This confirms the focused local package recovery/install coverage. It does not m
   tests/test_toolbox_runtime_owner.py \
   tests/test_runtime_owner.py
 ```
+
+- **User validation passed:** the bounded Python selection completed with **130 passed in 11.42s** on Python 3.14.4 / pytest 9.2.0. This includes CLI Integration inventory/defaults, typed owner client/facade, owner application, and Runtime Owner tests. No JavaScript validation was required because no WebUI files changed.
+- The initial 130-test attempt had one failure because the empty-inventory CLI test unnecessarily launched a detached Runtime Owner. The test was corrected to inject an empty owner result; production code was unchanged. Commit `ad79a9fcc8e75dbe4eea2ebe050e7f98c01e80c4` contains that test-only correction.
+
