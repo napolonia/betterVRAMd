@@ -16,6 +16,7 @@ from .action_authorization import (
 )
 from .configuration import PluginConfigError, PluginConfigStore
 from .integration_config import IntegrationConfigError, IntegrationConfigStore
+from .config_schema import ConfigSchemaError, validate_integration_config
 from .integration_process_runtime import IntegrationCredentialStoreState
 from .installation_manager_state import InstallationManagerStateStore
 from .registry import PluginRegistry, PluginRegistryError
@@ -144,6 +145,34 @@ class ToolboxApplicationContext:
 
     def get_plugin_config(self, plugin_id: str) -> Mapping[str, Any]:
         return self.plugin_config_store.get_config(plugin_id)
+
+    def set_plugin_config(self, plugin_id: str, config: Mapping[str, Any]) -> dict[str, Any]:
+        """Validate declared Tool settings and replace one package's config."""
+        if not isinstance(config, dict):
+            raise PluginConfigError(
+                "invalid_config", "Plugin configuration must be a JSON object."
+            )
+        # Match the store's canonical identifier/registration checks before
+        # resolving the installed manifest, preserving not_registered errors.
+        self.plugin_config_store._plugin_id(plugin_id)
+        manifest = self.resolve_installed_plugin_manifest(plugin_id)
+        for component in manifest.get("components", []):
+            if not isinstance(component, dict) or component.get("type") != "tool":
+                continue
+            schema = component.get("config_schema")
+            if not isinstance(schema, dict):
+                continue
+            properties = schema.get("properties", {})
+            keys = properties.keys() if isinstance(properties, dict) else ()
+            component_config = {key: config[key] for key in keys if key in config}
+            try:
+                validate_integration_config(schema, component_config)
+            except ConfigSchemaError as exc:
+                raise PluginConfigError(
+                    "invalid_config",
+                    f"Settings for Tool component {component.get('id', 'unknown')} do not match its declared schema: {exc}",
+                ) from exc
+        return self.plugin_config_store.set_config(plugin_id, dict(config))
 
     def review_tool_availability(
         self, plugin_id: str, component_id: str
