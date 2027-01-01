@@ -224,8 +224,11 @@ test("Toolbox Integrations lists installed components and creates schema-driven 
   assert.match(app, /global\.source === "global" && global\.instance_id/);
   assert.match(server, /allow_unready=True/);
   assert.match(server, /require_ready=False/);
-  assert.match(server, /"readiness": readiness/);
-  assert.match(server, /if integration_resolution\.enabled/);
+  assert.match(toolboxContext, /"readiness": readiness/);
+  assert.match(server, /owner\.list_integration_instances\(/);
+  assert.match(server, /owner\.create_integration_instance\(/);
+  assert.match(server, /owner\.update_integration_instance\(/);
+  assert.match(server, /owner\.remove_integration_instance\(/);
 });
 
 test("Toolbox Settings separates the global auto-start master from per-Tool settings and chat selection", () => {
@@ -284,10 +287,10 @@ test("Toolbox Settings separates the global auto-start master from per-Tool sett
   assert.match(server, /def set_global_sandbox_policy_defaults\(/);
   assert.match(server, /def set_plugin_sandbox_policy_overrides\(/);
   assert.match(server, /def clear_plugin_sandbox_policy_overrides\(/);
-  assert.match(server, /owner\.get_sandbox_policy\(/);
-  assert.match(server, /owner\.set_global_sandbox_policy_defaults\(/);
-  assert.match(server, /owner\.set_plugin_sandbox_policy_overrides\(/);
-  assert.match(server, /owner\.clear_plugin_sandbox_policy_overrides\(/);
+  assert.match(server, /_get_toolbox_runtime_owner\(\)\.get_sandbox_policy\(/);
+  assert.match(server, /_get_toolbox_runtime_owner\(\)\.set_global_sandbox_policy_defaults\(/);
+  assert.match(server, /_get_toolbox_runtime_owner\(\)\.set_plugin_sandbox_policy_overrides\(/);
+  assert.match(server, /_get_toolbox_runtime_owner\(\)\.clear_plugin_sandbox_policy_overrides\(/);
   assert.doesNotMatch(server, /owner\.plugin_sandbox_policy_store\.(?:set_global_defaults|set_plugin_overrides|clear_plugin_overrides)\(/);
   assert.match(app, /data-toolbox-any-chat-authorization/);
   assert.match(app, /setToolboxAnyChatAuthorization/);
