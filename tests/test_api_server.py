@@ -6224,6 +6224,46 @@ def test_native_worker_approval_resolution_reports_live_turn_resume(api_server, 
     }]
 
 
+def test_pending_approval_lazily_attaches_persistent_runtime_owner(api_server, monkeypatch):
+    _manager, api, _base = api_server
+    tool_event_id = "d" * 32
+    calls = []
+    resolved_event = {
+        "id": tool_event_id,
+        "conversation_id": "approval-after-restart",
+        "status": "completed",
+    }
+
+    class Owner:
+        def resolve_tool_approval(self, request_id, event_id, decision):
+            calls.append((request_id, event_id, decision))
+            return {
+                "status": "completed",
+                "outcome": {
+                    "ok": True,
+                    "status": "completed",
+                    "result": {"resumed": True},
+                },
+                "tool_event": dict(resolved_event),
+            }
+
+    api.installation_manager_state_store = SimpleNamespace(
+        path="runtime-owner-state.json"
+    )
+    api._toolbox_lifecycle_owner = None
+    api._toolbox_runtime_owner = None
+    owner = Owner()
+    monkeypatch.setattr(api, "_get_toolbox_runtime_owner", lambda: owner)
+
+    resolved = api.resolve_plugin_approval(
+        "approval-after-restart", tool_event_id, "allow_once"
+    )
+
+    assert calls == [("approval-after-restart", tool_event_id, "allow_once")]
+    assert resolved["status"] == "completed"
+    assert resolved["outcome"]["result"] == {"resumed": True}
+
+
 def test_toolbox_auto_start_settings_api_reads_and_persists_master_switch(api_server, tmp_path):
     from vramd.plugins.tool_availability import ToolAvailabilityStore
 
