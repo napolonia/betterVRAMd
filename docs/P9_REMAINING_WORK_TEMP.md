@@ -10,6 +10,13 @@
 
 **This is the active handover and source of truth for the next steps.** The detailed sections below retain the implementation history and earlier validation checkpoints.
 
+### Latest focused validation correction (2027-01-01)
+
+- The first focused run after native CLI Tool wiring reported 231 passed and two stale assertions.
+- Commit `6b56f91` updates the manager test to compare the scheduler's immutable tuple of Tool definitions.
+- Commit `2767d1c` updates the CLI event test to assert that the in-memory event lookup returns its pending approval request, which is required for timeout recovery.
+- Runtime behavior was not changed by these test corrections. Rerun the same focused command before live CLI acceptance.
+
 ### CLI Tool invocation and ephemeral-session requirement (2027-01-01)
 
 The user clarified the previously agreed CLI behavior; this is a hard constraint:
