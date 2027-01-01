@@ -32,6 +32,10 @@ class ToolboxRuntimeStatusUnavailable(RuntimeError):
     """The active application API cannot provide authoritative runtime state."""
 
 
+class ToolboxRuntimeStatusUnavailable(RuntimeError):
+    """The Runtime Owner cannot provide authoritative Toolbox state."""
+
+
 class ToolboxReadOnlyService:
     """Read Toolbox inventory and preferences without owning runtime processes."""
 
