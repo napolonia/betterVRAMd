@@ -86,7 +86,7 @@ def register_runtime_owner_component(
     state_path: str | Path | None = None,
 ) -> ToolboxRuntimeOwnerProcess:
     """Register one Runtime Owner lifecycle component before manager startup."""
-    existing = getattr(manager, "_toolbox_runtime_owner_process_component", None)
+    existing = vars(manager).get("_toolbox_runtime_owner_process_component")
     if existing is not None:
         return existing
 
