@@ -1,0 +1,207 @@
+# P9 — Remaining Work and Active Handover
+
+**Branch:** `vmm-sleep-wake`  
+**Status:** ACTIVE · Runtime Owner/API boundary validation and remaining standalone CLI parity  
+**Purpose:** This is the concise working roadmap for finishing P9. It supersedes the older documents as the source of truth for *what remains and what to do next*. It does not replace their implementation history or architectural detail.
+
+> **Start here in every P9 session.** Read this document first, then consult the referenced sections of `docs/P9_TOOLBOX_CLI_SLICES_TEMP.md` for implementation history and exact contracts. Do not try to reconcile or rewrite that large historical file as part of ordinary slice work.
+
+## 1. Current position
+
+P9 is the work to make `vramd toolbox` a complete terminal administration surface for the existing WebUI Toolbox, using the same domain services and persistent stores. CLI operations must work independently of the WebUI/API process. Runtime state and package mutations must be owned and coordinated by the persistent Runtime Owner, not inferred from persisted settings or obtained by calling the WebUI API.
+
+The Runtime Owner architecture and a substantial portion of its operation surface are implemented. The remaining work is primarily:
+1. finish the current API-to-owner boundary audit and validate the latest shared recovery change;
+2. connect the remaining Manage lifecycle commands to the Runtime Owner and prove safe standalone semantics;
+3. finish and validate the remaining Settings CLI commands;
+4. run integrated standalone acceptance.
+
+P9 must be completed before resuming P6 C3 Tool activation/invocation work.
+
+## 2. Status at a glance
+
+Statuses below distinguish user-validated work from code that is implemented but not yet validated.
+
+| Area | Status | What that means |
+|---|---|---|
+| P9.0.1 shared package install service | **Complete · user-validated** | Shared local package transaction service and CLI recovery-before-Manage preflight exist. |
+| P9.0.2 shared update/uninstall transactions | **Service extraction implemented** | Shared update/uninstall transaction operations exist. CLI update/uninstall are still API-backed and are not standalone-ready. |
+| P9.0.3 Runtime Owner and API boundary | **Implemented · final audit/validation in progress** | Persistent owner, authenticated client/facade, RPC dispatch, Integration/Service/Tool lifecycle ownership and many settings operations are implemented. Latest API recovery delegation still needs focused validation. |
+| P9.1 CLI foundation/inventory | **Partially complete** | Local package build/inspect and owner-backed package/Tool inventory exist. Recheck all inventory/readiness output against the standalone contract. |
+| P9.2.1 package build/inspect | **Complete · user-validated** | Both legacy and explicit build forms remain; inspect is read-only. |
+| P9.2.2 Manage install | **Implemented · user-validated focused recovery tests** | Local shared-service install and recovery-before-install are in place. |
+| P9.2.3 Manage update/uninstall | **Not standalone-ready** | CLI still calls the WebUI API. Must be migrated to owner-backed shared service operations with cross-process runtime/Integration safeguards. |
+| P9.2.4 Manage start/stop/Force Shutdown | **Not started** | Must use persistent Runtime Owner with truthful process-lifetime semantics. |
+| P9.2.5 integrated Manage lifecycle acceptance | **Not started** | Depends on 2.3 and 2.4. |
+| P9.3 Integration connection CRUD | **Complete · user-validated** | Owner-backed CLI list/show/add/update/enable/disable/remove. |
+| P9.4 global Integration defaults | **Complete · user-validated** | Owner-backed list/set/clear. |
+| P9.5.1 global and per-Tool preferences | **Complete · user-validated** | Auto-start master, availability, per-Tool Auto-start, summary preference/default reset and any-chat authorization. |
+| P9.5.2 manifest-declared Tool configuration | **Implemented · user validation pending** | Owner-backed config show/set with schema validation and preservation of unrelated/reserved config. |
+| P9.6 sandbox policy administration | **Not started** | CLI global policy, per-plugin overrides, effective display and reset. |
+| P9.7 integrated parity/acceptance | **Not started** | Cross-surface and API-stopped acceptance, then permanent documentation reconciliation. |
+
+Do not upgrade a status based only on implementation commits. User test output is the validation record.
+
+## 3. Immediate next action
+
+<badge color="warning">NEXT · FOCUSED VALIDATION REQUIRED</badge>
+
+The latest code change removed the duplicate Installation Manager recovery/bootstrap implementation from `BetterVRAMdAPI`. API startup now constructs the shared `PackageManagementService` and calls its locked `recover()` method. Tool-inventory preparation uses the same shared recovery path.
+
+The change is documented in the historical P9 file under **“Remaining API-side Toolbox references audit”**. Implementation commits recorded there:
+- `d6bed32` — shared API recovery adapter and removal of API-owned duplicate recovery logic.
+- `a551a6d` — startup/recovery regression tests.
+- `6d0d0cf` — Tool-inventory preparation uses shared recovery.
+
+The user has not yet reported the following four-test validation result. Run this exact bounded selection:
+
+```bash
+.venv/bin/python -m pytest \
+  tests/test_api_server.py::test_api_startup_uses_shared_package_recovery_before_tool_auto_start \
+  tests/test_api_server.py::test_api_startup_recovers_committed_plugin_removal \
+  tests/test_api_server.py::test_api_startup_defers_credential_cleanup_when_secret_service_is_unavailable \
+  tests/test_api_server.py::test_api_start_waits_for_an_in_progress_stop_then_restarts \
+  -q --tb=short
+```
+
+If it fails, fix only the failing behavior/test seam and rerun this selection. Do not continue the API-boundary audit until it passes.
+
+Recent adjacent user validation already recorded in the historical document:
+- Tool component settings read through Runtime Owner: **1 passed in 9.68s**.
+- Native Worker summary preference, missing-manifest-default and inventory delegation selection: **3 passed in 29.48s**.
+- Chat-scoped Tool availability owner/API selection: **8 passed in 23.02s**.
+- Tool inventory application/client/facade/API selection: **7 passed in 70.04s**.
+- Broad plugin suite after owner migrations: **1,225 passed in 60.15s**.
+
+These are separate checkpoints, not substitutes for the four tests above.
+
+## 4. Remaining work, in dependency order
+
+### A. Finish P9.0.3 API/Runtime Owner boundary audit
+
+After the immediate tests pass:
+
+1. Continue auditing `vramd/api/server.py` for normal-path Toolbox domain logic that still belongs to the Runtime Owner/application context.
+2. Distinguish intentional HTTP adaptation and explicitly injected in-process test compatibility seams from normal persistent-owner execution. Do not remove deliberate compatibility paths merely to make the API file smaller.
+3. For each remaining reference, verify which owner is authoritative for state and lifecycle. Do not create a second store, registry, process host, authorization decision, or recovery implementation.
+4. Ensure startup, shutdown and startup rollback never stop or mutate a persistent Runtime Owner that the API merely attaches to.
+5. Preserve API-independent recovery: CLI Manage recovery must continue to work with API/WebUI stopped; API startup must call the same shared package-management recovery service, not duplicate it.
+6. Update this document with only the next concrete remaining boundary, rather than copying the entire audit history here.
+
+**Acceptance:** normal API requests attach to and use the persistent Runtime Owner for Toolbox operations. The API remains an HTTP adapter. Local/embedded compatibility is explicit and bounded. No duplicate package recovery or lifecycle owner remains.
+
+### B. Complete P9.2.3 Manage update/uninstall as standalone operations
+
+Current defect: `manage update` and `manage uninstall` still use authenticated HTTP requests to the WebUI API. Their confirmation, preflight and output tests do not make them standalone.
+
+The Runtime Owner already has owner-side package install/update/uninstall operations recorded in the historical document. Inspect those implementations before editing; do not rebuild them.
+
+Work required:
+1. Replace CLI API-client mutation calls with typed Runtime Owner client/facade operations.
+2. Verify owner-side update/uninstall operations enforce the same live Plugin runtime mutation guard, Integration mutation barrier/leases, Managed Service dependency release, package dependency/ownership planning, journal/rollback, quarantine identity, configuration/credential data policy and cleanup-pending semantics as the API path.
+3. Ensure cross-process coordination serializes package mutation against live runtime use. Do not infer “stopped” from absent API connectivity or persisted settings.
+4. Preserve CLI confirmation:
+   - update explains that replacement may orderly-stop the package;
+   - uninstall explicitly confirms;
+   - delete-data requires deliberate destructive confirmation;
+   - non-interactive use fails closed without explicit confirmation.
+5. Keep local package-journal recovery before the operation. Unresolved cleanup must block conflicting work and identify the operation/plugin.
+6. Remove obsolete CLI API preflight/client dependencies only after the owner path is authoritative.
+7. Test CLI update and uninstall with the WebUI/API stopped, plus race/blocking cases with a live Runtime Owner.
+
+**Acceptance:** update/uninstall work with API/WebUI stopped, use the same domain transaction and safety guards as the WebUI, and accurately report cleanup-pending outcomes.
+
+Historical details: `P9_TOOLBOX_CLI_SLICES_TEMP.md`, sections **P9.2.3**, **Owner-side package uninstall operation**, **Owner-side package update operation**, and **CLI standalone package recovery regression coverage**.
+
+### C. Implement P9.2.4 Manage runtime lifecycle
+
+Add/complete:
+- `toolbox manage start PLUGIN`
+- `toolbox manage stop PLUGIN`
+- `toolbox manage force-shutdown PLUGIN`
+
+Requirements:
+1. All operations go through the persistent Runtime Owner. No API HTTP fallback.
+2. Preserve package-level lifecycle semantics and the full Tool → Integration → Managed Service dependency graph.
+3. Preserve startup ordering, rollback, stop/reap guarantees, leases, process-sharing safety and uncertain-child fail-closed behavior.
+4. Force Shutdown must retain dependency closure, active Tool operation interruption, durable terminal-event verification and explicit danger confirmation.
+5. A successful `manage start` must not be immediately undone when the one-shot CLI process exits. Runtime Owner lifetime, reattachment and shutdown behavior must be explicit and tested.
+6. Runtime status must be authoritative. If the owner cannot establish status, report unknown/error; never fabricate stopped/ready.
+7. Test concurrent CLI/API operations and owner shutdown/restart behavior.
+
+**Acceptance:** start/stop/Force Shutdown work with API/WebUI stopped, preserve dependency semantics, and have persistent, truthful lifecycle behavior.
+
+Historical details: `P9_TOOLBOX_CLI_SLICES_TEMP.md`, **P9.2.4** and Runtime Owner lifecycle/dispatcher sections.
+
+### D. Finish P9.1 inventory/readiness consistency
+
+Revisit the original P9.1 checklist after the owner-backed package and Tool inventory migrations:
+- `manage list/show/components` should use authoritative owner inventory/readiness where available.
+- Clearly distinguish package installation state, component readiness, configured Integration instance enabled state, and actual process runtime state.
+- Never label persisted enabled configuration as a running process.
+- Report unknown when no live owner status can be obtained.
+- Keep list output concise and show commands detailed/actionable.
+- Verify orphan inventory and package detail behavior remain compatible.
+
+Do not reopen already validated Integration connection CRUD or global Integration defaults unless a concrete regression requires it.
+
+### E. Validate P9.5.2 manifest-declared Tool configuration
+
+Run the focused Python selection already recorded in the historical section for P9.5.2. Verify:
+- config show reads through the Runtime Owner;
+- config set accepts a JSON object patch;
+- invalid/unreadable/non-object input is rejected before owner startup/contact;
+- schema validation remains owner-side;
+- unrelated plugin config and reserved `bettervramd_*` fields survive;
+- no secrets are accepted or printed.
+
+No JavaScript tests are needed unless WebUI files change.
+
+### F. Implement P9.6 sandbox policy administration
+
+Implement:
+- `toolbox settings sandbox show`
+- global policy set for supported fields;
+- per-plugin policy set with inheritance;
+- per-plugin reset to global defaults.
+
+Use existing Runtime Owner operations and sandbox policy store. Preserve exact supported fields, inheritance, validation, fail-closed defaults and effective-policy reporting. Explain that these policies apply to package-level Tool runtimes, not Integration/Managed Service processes. Do not overstate CPU/cgroup enforcement.
+
+### G. P9.7 integrated acceptance and closeout
+
+1. Check root/nested help and examples for consistency.
+2. Check safe confirmations, non-interactive behavior and error messages.
+3. Prove CLI mutations appear in WebUI and vice versa through shared stores.
+4. Run Manage install/update/uninstall/start/stop/Force Shutdown with API/WebUI stopped.
+5. Test owner attachment, concurrent API/CLI mutation, owner restart and recovery after interrupted package operations.
+6. Run focused tests for each changed slice; only run broad suites when the accumulated change justifies it.
+7. User runs final Python/JavaScript suites and interactive CLI acceptance.
+8. Update permanent Toolbox architecture/implementation status documents with accepted behavior. Keep temporary handover documents temporary.
+
+## 5. Architectural decisions and constraints to preserve
+
+- Work only in `napolonia/betterVRAMd`, branch `vmm-sleep-wake`. Do not create a branch.
+- Use GitHub for repository inspection and edits. The user runs local tests/builds/live checks. Do not use Desktop Commander.
+- CLI and WebUI are independent applications. Neither may call the other or require the other's process.
+- The persistent Runtime Owner owns live Toolbox lifecycle and authoritative runtime state. API and CLI are adapters/clients.
+- Shared package-management services and persistent stores remain canonical. No CLI-only duplicate transaction/configuration format.
+- Installation Manager recovery is journal-driven, idempotent and protected by the canonical operation lock. It must run from standalone CLI Manage operations, not only API startup.
+- Preserve package mutation exclusion against active Plugin/Integration/Managed Service use. Do not weaken mutation guards to make CLI operations pass.
+- Preserve the one authoritative Integration/Service process graph, leases, stop/reap guarantees, Force Shutdown semantics and cleanup-pending reporting.
+- Persisted Integration instance enabled state is configuration, not process readiness.
+- Keep chat-specific Integration overlays out of P9. They remain in Chat → Configure. Do not reopen deferred disabled-connection semantics unless explicitly requested.
+- Keep P6 C3 per-chat Tool activation/invocation, chat approval UI and chat Tool activity out of P9.
+- Do not add credential CRUD or secret command-line arguments. Keep secret values out of CLI output.
+- No WebUI files changed means no JavaScript tests are required. Ask only for tests relevant to the changed files.
+- Keep slices small. Record implementation separately from user validation. Never claim tests/live checks passed without the user's result.
+- Provide bounded test commands; when useful, wrap shell snippets in `{ ...; } | wl-copy`.
+
+## 6. Historical references
+
+Use these for detailed design, implementation history, exact operation contracts and older test evidence:
+
+- `docs/P9_TOOLBOX_CLI_SLICES_TEMP.md` — full P9 implementation history, operation contracts, owner RPC coverage, test checkpoints and previous CLI slices. Treat older status badges as historical unless this handover explicitly repeats their current status.
+- `docs/TODO_NOW_TEMP.md` — general project handover and prior work. Its P6 material is not the active P9 roadmap.
+- `docs/ARCHITECTURE.md`, `docs/ROADMAP.md`, `docs/DEVELOPMENT_STATUS.md`, and `docs/TOOLBOX/` — permanent architecture and project direction. Consult the relevant sections before changing ownership contracts.
+
+**Next session entry point:** run the four focused API startup/recovery tests in Section 3, then continue Section 4A. Do not jump straight to CLI update/uninstall until the current owner/API recovery boundary is validated.
