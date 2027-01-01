@@ -13,6 +13,8 @@ class _Client:
             return {"plugins": {}}
         if operation == "toolbox.tool.approval.resolve":
             return {"status": "completed"}
+        if operation == "toolbox.cli.tool.session.close":
+            return {"closed": True}
         return {"ok": True}
 
 
@@ -881,3 +883,39 @@ def test_typed_owner_client_rejects_invalid_model_tool_catalog_bindings():
     import pytest
     with pytest.raises(RuntimeError, match="invalid model Tool bindings"):
         client.build_model_tool_catalog("chat-123")
+
+
+def test_typed_owner_client_maps_ephemeral_cli_tool_lifecycle_operations():
+    transport = _Client()
+    client = ToolboxRuntimeOwnerClient("installation_manager.json", client=transport)
+
+    assert client.invoke_cli_tool_action(
+        "sample.plugin", "web-search", "search", {"query": "hello"},
+        "cli-session-1", request_id=41, tool_call_id="call-1",
+        tool_name="tool_search", new_tool_event_id="c" * 32,
+    ) == {"ok": True}
+    assert client.resolve_cli_tool_approval(
+        "cli-session-1", "approval-1", "c" * 32, "allow_once"
+    ) == {"ok": True}
+    assert client.close_cli_tool_session("cli-session-1") == {"closed": True}
+
+    assert transport.calls == [
+        ("toolbox.cli.tool.invoke", {
+            "plugin_id": "sample.plugin",
+            "component_id": "web-search",
+            "action_id": "search",
+            "arguments": {"query": "hello"},
+            "session_id": "cli-session-1",
+            "request_id": 41,
+            "tool_call_id": "call-1",
+            "tool_name": "tool_search",
+            "new_tool_event_id": "c" * 32,
+        }),
+        ("toolbox.cli.tool.approval.resolve", {
+            "session_id": "cli-session-1",
+            "request_id": "approval-1",
+            "tool_event_id": "c" * 32,
+            "decision": "allow_once",
+        }),
+        ("toolbox.cli.tool.session.close", {"session_id": "cli-session-1"}),
+    ]
