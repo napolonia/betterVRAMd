@@ -8765,3 +8765,16 @@ def test_api_plugin_config_adapters_delegate_to_injected_runtime_owner():
         ("get", "sample.plugin"),
         ("set", "sample.plugin", config),
     ]
+
+def test_api_component_catalog_adapter_delegates_to_injected_runtime_owner():
+    calls = []
+    catalog = [{"plugin_id": "sample.plugin", "component_id": "sample.tool"}]
+    owner = SimpleNamespace(
+        list_component_catalog=lambda: calls.append(("list",)) or catalog
+    )
+    api = object.__new__(BetterVRamdAPI)
+    api._toolbox_runtime_owner = owner
+    api._toolbox_lifecycle_owner = None
+
+    assert api.list_component_catalog() == catalog
+    assert calls == [("list",)]
