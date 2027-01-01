@@ -461,6 +461,49 @@ def test_typed_owner_client_rejects_non_object_sandbox_policy_result():
         client.get_sandbox_policy()
 
 
+def test_typed_owner_client_maps_integration_instance_operations_to_rpc():
+    transport = _Client()
+    client = ToolboxRuntimeOwnerClient("installation_manager.json", client=transport)
+
+    assert client.list_integration_instances() == {"ok": True}
+    assert client.list_integration_instances("sample.plugin", "sample.integration") == {"ok": True}
+    assert client.get_integration_instance(
+        "sample.plugin", "sample.integration", "personal"
+    ) == {"ok": True}
+    config = {"region": "eu"}
+    assert client.create_integration_instance(
+        "sample.plugin", "sample.integration", "personal", config
+    ) == {"ok": True}
+    assert client.update_integration_instance(
+        "sample.plugin", "sample.integration", "personal", config, False
+    ) == {"ok": True}
+    assert client.remove_integration_instance(
+        "sample.plugin", "sample.integration", "personal"
+    ) == {"ok": True}
+    assert transport.calls == [
+        ("toolbox.integration-instances.list", {}),
+        ("toolbox.integration-instances.list", {
+            "plugin_id": "sample.plugin", "component_id": "sample.integration"
+        }),
+        ("toolbox.integration-instances.get", {
+            "plugin_id": "sample.plugin", "component_id": "sample.integration",
+            "instance_id": "personal",
+        }),
+        ("toolbox.integration-instances.create", {
+            "plugin_id": "sample.plugin", "component_id": "sample.integration",
+            "instance_id": "personal", "config": config, "enabled": True,
+        }),
+        ("toolbox.integration-instances.update", {
+            "plugin_id": "sample.plugin", "component_id": "sample.integration",
+            "instance_id": "personal", "config": config, "enabled": False,
+        }),
+        ("toolbox.integration-instances.remove", {
+            "plugin_id": "sample.plugin", "component_id": "sample.integration",
+            "instance_id": "personal",
+        }),
+    ]
+
+
 def test_typed_owner_client_maps_plugin_config_operations_to_rpc():
     transport = _Client()
     client = ToolboxRuntimeOwnerClient("installation_manager.json", client=transport)
