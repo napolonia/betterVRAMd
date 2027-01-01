@@ -427,6 +427,7 @@ def test_malformed_cli_tools_command_shows_usage_without_traceback(
     captured = capsys.readouterr()
 
     assert result == 0
+    assert FakeToolSession.auto_start_called is True
     assert "Error: Usage: /tools" in captured.err
     assert "Traceback" not in captured.err
     assert "ValueError" not in captured.err
@@ -502,6 +503,7 @@ def test_cli_tools_commands_are_session_scoped_and_do_not_submit_inference(
     session = FakeToolSession.instances[-1]
 
     assert result == 0
+    assert session.auto_start_called is True
     assert session.actions == [
         ("web.search", "search", False),
         ("web.search", "search", True),
@@ -552,6 +554,7 @@ def test_cli_tool_session_is_closed_on_prompt_interrupt(monkeypatch, capsys):
     capsys.readouterr()
 
     assert result == 130
+    assert FakeToolSession.instance.auto_start_called is True
     assert FakeToolSession.instance.closed is True
 
 
