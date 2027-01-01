@@ -3276,6 +3276,24 @@ class BetterVRAMdAPI:
         Owner. Such embedded hosts retain the existing in-process application
         invocation service; normal installations always use authenticated IPC.
         """
+        # An explicitly supplied delivery service is the trusted boundary for
+        # native Worker Tool events, including isolated adapters with no
+        # installation state path. Do not fall through to the legacy local
+        # invocation service when a host has supplied this capability.
+        delivery = getattr(self, "_tool_event_delivery_service", None)
+        if delivery is not None:
+            return delivery.invoke(
+                plugin_id,
+                component_id,
+                action_id,
+                arguments,
+                conversation_id,
+                request_id=request_id,
+                tool_call_id=tool_call_id,
+                tool_name=tool_name,
+                on_event=self._publish_owner_tool_event,
+            )
+
         # Explicit in-process lifecycle owners are used by embedded hosts and
         # integration fixtures. They must not be redirected to a persistent
         # Runtime Owner merely because their temporary state store has a path.
