@@ -8951,8 +8951,8 @@ def test_chat_integration_selection_and_overlay_routes_delegate_to_runtime_owner
 def test_api_global_integration_selection_adapters_delegate_to_injected_runtime_owner():
     calls = []
     owner = SimpleNamespace(
-        list_global_integration_selections=lambda: (
-            calls.append(("list",)) or {"data": []}
+        list_global_integration_selections=lambda *args: (
+            calls.append(("list", *args)) or {"data": []}
         ),
         set_global_integration_selection=lambda *args: (
             calls.append(("set", *args)) or {"saved": True}
@@ -8960,22 +8960,60 @@ def test_api_global_integration_selection_adapters_delegate_to_injected_runtime_
         clear_global_integration_selection=lambda *args: (
             calls.append(("clear", *args)) or {"cleared": True}
         ),
+        set_chat_integration_selection=lambda *args: (
+            calls.append(("chat_set", *args)) or {"saved": True}
+        ),
+        clear_chat_integration_selection=lambda *args: (
+            calls.append(("chat_clear", *args)) or {"cleared": True}
+        ),
+        get_chat_integration_config_overlay=lambda *args: (
+            calls.append(("overlay_get", *args)) or {"overlay": {}}
+        ),
+        put_chat_integration_config_overlay=lambda *args: (
+            calls.append(("overlay_put", *args)) or {"overlay": dict(args[-1])}
+        ),
+        clear_chat_integration_config_overlay=lambda *args, **kwargs: (
+            calls.append(("overlay_clear", *args, kwargs)) or {"cleared": True}
+        ),
     )
     api = object.__new__(BetterVRAMdAPI)
     api._toolbox_runtime_owner = owner
     api._toolbox_lifecycle_owner = None
 
     assert api.list_global_integration_selections() == {"data": []}
+    assert api.list_global_integration_selections("chat-1") == {"data": []}
     assert api.set_global_integration_selection(
         "sample.tool", "search", "sample.integration", "provider", "personal"
     ) == {"saved": True}
     assert api.clear_global_integration_selection(
         "sample.tool", "search", "sample.integration", "provider"
     ) == {"cleared": True}
+    assert api.set_chat_integration_selection(
+        "sample.tool", "search", "sample.integration", "provider", "work", "chat-1"
+    ) == {"saved": True}
+    assert api.clear_chat_integration_selection(
+        "sample.tool", "search", "sample.integration", "provider", "chat-1"
+    ) == {"cleared": True}
+    assert api.get_chat_integration_config_overlay(
+        "sample.plugin", "sample.integration", "personal", "chat-1"
+    ) == {"overlay": {}}
+    assert api.put_chat_integration_config_overlay(
+        "sample.plugin", "sample.integration", "personal", "chat-1", {"region": "eu"}
+    ) == {"overlay": {"region": "eu"}}
+    assert api.clear_chat_integration_config_overlay(
+        "sample.plugin", "sample.integration", "personal", "chat-1",
+        path=("headers", "accept"),
+    ) == {"cleared": True}
     assert calls == [
         ("list",),
+        ("list", "chat-1"),
         ("set", "sample.tool", "search", "sample.integration", "provider", "personal"),
         ("clear", "sample.tool", "search", "sample.integration", "provider"),
+        ("chat_set", "sample.tool", "search", "sample.integration", "provider", "work", "chat-1"),
+        ("chat_clear", "sample.tool", "search", "sample.integration", "provider", "chat-1"),
+        ("overlay_get", "sample.plugin", "sample.integration", "personal", "chat-1"),
+        ("overlay_put", "sample.plugin", "sample.integration", "personal", "chat-1", {"region": "eu"}),
+        ("overlay_clear", "sample.plugin", "sample.integration", "personal", "chat-1", {"path": ("headers", "accept")}),
     ]
 
 
