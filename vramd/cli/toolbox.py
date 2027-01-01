@@ -604,20 +604,6 @@ def _retry_manage_update_after_blocker(
         raise error
 
     print(f"Update blocked: {error}", file=sys.stderr)
-    if code == "integration_in_use":
-        guidance = (
-            "An Integration connection from this package is still leased by an active "
-            "operation. Let that operation finish, or stop its owning consumer through "
-            "the normal lifecycle controls, before retrying."
-        )
-    else:
-        guidance = (
-            "The dependency details above identify active use or ownership blockers. "
-            "Stop the dependent consumer(s) through their normal lifecycle controls "
-            "before retrying. No dependent package or process was force-stopped."
-        )
-    print(guidance, file=sys.stderr)
-
     print(
         "The update workflow already has confirmation to orderly-stop this "
         "package's own runtime. Retrying once automatically after that stop "
