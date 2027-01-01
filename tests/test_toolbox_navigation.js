@@ -573,3 +573,17 @@ test("global Integration instance CRUD and reads are owned by the persistent Run
   assert.match(server, /def update_integration_instance\(/);
   assert.match(server, /def remove_integration_instance\(/);
 });
+
+test("global Integration defaults are read and mutated through the persistent Runtime Owner", () => {
+  for (const operation of [
+    "toolbox.integration-selections.list",
+    "toolbox.integration-selections.set",
+    "toolbox.integration-selections.clear",
+  ]) assert.match(toolboxApplication, new RegExp(operation.replace(/[.*+?^${}()|[\\]\\\\]/g, "\\\\$&")));
+  assert.match(toolboxContext, /def list_global_integration_selections\\(/);
+  assert.match(toolboxContext, /def set_global_integration_selection\\(/);
+  assert.match(toolboxContext, /def clear_global_integration_selection\\(/);
+  assert.match(server, /def list_global_integration_selections\\(/);
+  assert.match(server, /def set_global_integration_selection\\(/);
+  assert.match(server, /def clear_global_integration_selection\\(/);
+});
