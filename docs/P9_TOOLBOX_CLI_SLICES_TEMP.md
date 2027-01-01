@@ -2577,3 +2577,35 @@ Python 3.14.4 / pytest 9.2.0
 node --test tests/test_toolbox_navigation.js
 30 passed, 0 failed in 589.85ms
 ```
+
+### Component readiness catalogue through the Runtime Owner
+
+<badge color="info">IMPLEMENTED · USER VALIDATION PENDING</badge>
+
+- Added the allowlisted owner operation `toolbox.components.catalog`. The canonical application context builds and serializes the component readiness catalogue, including nested dependency state, blocker errors, cycle detection, and the existing depth limit.
+- Added typed Runtime Owner client and facade methods. The API `GET /v1/plugins/components` route now delegates to the persistent owner and retains the existing `{"data": [...]}` response and 503 error contract.
+- The API's explicit in-process lifecycle-owner test/embedding seam dispatches the same owner operation. It supplies the existing component-catalogue provider so lightweight tests and embedded adapters retain their replaceable catalogue behavior.
+- This is a read-side ownership migration only. It does not change component resolution, enablement, dependency rules, Integration connection Auto-start behavior, or chat-scoped Integration selection.
+- Implementation commits:
+  - `e87c3b21805d3e2288af6c4ca076c13af8efc7e0`, `0c09b58b2368b4e55c3c6299cac493487be3a5f4` — context-owned catalogue projection and canonical provider support.
+  - `3f2490935cd428e1715b5a49e2fb07e89ba9411f` — owner application operation.
+  - `4bd770880f3b8e83490099ac216f8aac0a3d6fb3` — typed client.
+  - `2e4bda7c7f3fa1258c2d4b6c6be14ace4b560beb` — owner facade.
+  - `937c91e1ea7055fb1a4274ecc23d78f47eb54ca2`, `b80387d4f54f09ceb2be9aa6beb9e07f45f48a78` — API adapter, route delegation, and in-process seam.
+  - `6aca6f2339bf20b86513d506b7c503e681d133e8`, `061210147ae400eec48c65f29a0ca3eb191a6fe3`, `ecf5422021682e2c2631552b5ff5dc2fb711da4d`, `e628be24c02714c77de84bc77e6846e8a4d9beea`, `29077c70de17cfb18253cf542b7db5058f444f5c`, `0d13c06c533d7e922fad62b64d5de3b027ad98f1` — application, client, facade, API, WebUI source, and context projection regression coverage.
+- Do not run the full `tests/test_api_server.py` module.
+- Bounded validation commands:
+```bash
+.venv/bin/python -m pytest \
+  tests/test_toolbox_application_context.py::test_application_context_serializes_component_readiness_catalogue \
+  tests/test_toolbox_application.py::test_application_dispatches_component_catalog_read \
+  tests/test_toolbox_runtime_owner_client.py::test_typed_owner_client_maps_component_catalog_read_to_rpc \
+  tests/test_toolbox_runtime_owner_client.py::test_typed_owner_client_rejects_invalid_component_catalog_result \
+  tests/test_toolbox_runtime_owner_facade.py::test_facade_forwards_component_catalog_read \
+  tests/test_toolbox_runtime_owner.py \
+  tests/test_runtime_owner.py \
+  tests/test_api_server.py::test_plugin_component_readiness_api_exposes_blocker_chain \
+  tests/test_api_server.py::test_api_component_catalog_adapter_delegates_to_injected_runtime_owner
+
+node --test tests/test_toolbox_navigation.js
+```
