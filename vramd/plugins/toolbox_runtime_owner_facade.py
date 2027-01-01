@@ -226,6 +226,9 @@ class ToolboxRuntimeOwnerFacade:
             integration_plugin_id, integration_component_id,
         )
 
+    def build_model_tool_catalog(self, conversation_id: str) -> dict[str, Any]:
+        return self._client.build_model_tool_catalog(conversation_id)
+
     def list_installed_plugins(self) -> dict[str, Any]:
         return self._client.list_installed_plugins()
 
