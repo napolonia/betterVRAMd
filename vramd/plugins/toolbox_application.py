@@ -1086,6 +1086,16 @@ class ToolboxApplication:
                 raise ValueError("plugin_id must be non-empty text.")
             return self.context.clear_plugin_sandbox_policy_overrides(plugin_id)
 
+        if operation == "toolbox.plugins.list":
+            self._validate_payload(payload, allowed=set(), required=set())
+            return self.context.plugin_inventory_snapshot()
+
+        if operation == "toolbox.plugins.get":
+            data = self._validate_payload(
+                payload, allowed={"plugin_id"}, required={"plugin_id"}
+            )
+            return self.context.get_installed_plugin(self._plugin_id(data))
+
         if operation == "toolbox.runtime.plugin-status":
             data = self._validate_payload(
                 payload, allowed={"plugin_id"}, required={"plugin_id"}
