@@ -1468,6 +1468,15 @@ def test_application_dispatches_global_integration_selection_operations():
         clear_chat_integration_selection=lambda *args: (
             calls.append(("chat_clear", *args)) or {"cleared": True}
         ),
+        get_chat_integration_config_overlay=lambda *args: (
+            calls.append(("overlay_get", *args)) or {"overlay": {}}
+        ),
+        put_chat_integration_config_overlay=lambda *args: (
+            calls.append(("overlay_put", *args)) or {"overlay": dict(args[-1])}
+        ),
+        clear_chat_integration_config_overlay=lambda *args, **kwargs: (
+            calls.append(("overlay_clear", *args, kwargs)) or {"cleared": True}
+        ),
     )
     application = application_module.ToolboxApplication(
         context=context, runtime_graph=SimpleNamespace()
@@ -1498,6 +1507,21 @@ def test_application_dispatches_global_integration_selection_operations():
         "toolbox.integration-selections.chat-clear",
         {key: value for key, value in chat_selection.items() if key != "instance_id"},
     ) == {"cleared": True}
+    overlay_identity = {
+        "plugin_id": "sample.plugin", "component_id": "provider",
+        "instance_id": "personal", "conversation_id": "chat-1",
+    }
+    assert application.dispatch(
+        "toolbox.integration-config-overlay.get", overlay_identity
+    ) == {"overlay": {}}
+    assert application.dispatch(
+        "toolbox.integration-config-overlay.put",
+        {**overlay_identity, "overlay": {"region": "eu"}},
+    ) == {"overlay": {"region": "eu"}}
+    assert application.dispatch(
+        "toolbox.integration-config-overlay.clear",
+        {**overlay_identity, "path": ["headers", "accept"]},
+    ) == {"cleared": True}
     assert calls == [
         ("list", None),
         ("list", "chat-1"),
@@ -1505,6 +1529,9 @@ def test_application_dispatches_global_integration_selection_operations():
         ("clear", "sample.tool", "search", "sample.integration", "provider"),
         ("chat_set", "sample.tool", "search", "sample.integration", "provider", "personal", "chat-1"),
         ("chat_clear", "sample.tool", "search", "sample.integration", "provider", "chat-1"),
+        ("overlay_get", "sample.plugin", "provider", "personal", "chat-1"),
+        ("overlay_put", "sample.plugin", "provider", "personal", "chat-1", {"region": "eu"}),
+        ("overlay_clear", "sample.plugin", "provider", "personal", "chat-1", {"path": ("headers", "accept")}),
     ]
     with pytest.raises(ValueError, match="must be non-empty text"):
         application.dispatch(
