@@ -2609,3 +2609,23 @@ node --test tests/test_toolbox_navigation.js
 
 node --test tests/test_toolbox_navigation.js
 ```
+
+
+### Plugin-suite regression triage after Tool configuration and Integration ownership migrations
+
+<badge color="info">IMPLEMENTED · BROAD PLUGIN VALIDATION PENDING</badge>
+
+The broad plugin suite exposed stale test seams after Tool invocation moved behind the Runtime Owner. The fixes preserve the production owner boundary:
+
+- `_invoke_owner_tool_action` now retains the established in-process invocation adapter only when the API has no Installation Manager state path. That pathless case has no canonical installation identity and cannot attach to a persistent owner; normal installations continue to use authenticated Runtime Owner IPC.
+- The real-runtime chat integration fixture explicitly uses its local Toolbox application runtime for inventory requests, rather than accidentally attaching to an unrelated persistent installation owner.
+- Model Tool dispatch unit tests now stub the owner-dispatch boundary and assert request-owned Tool identity, call order, and approval short-circuiting.
+- Manifest Tool config schema tests now call `ToolboxApplicationContext.set_plugin_config`, the canonical validation/persistence path, rather than the removed API-owned `_validate_plugin_component_config` helper.
+
+Implementation commits:
+- Pathless embedded invocation compatibility: `15ee86e1e1c1e1f302f44a4d8f2ebd02d5103340`
+- Model Tool dispatch test seam: `790c02e0a2e4a7c458bf687c5db5de31f266f349`, `45368ef3b12b526924eba51efb4f971568ea2116`
+- Config schema test ownership: `57b7d5abeb5d2149a3e5c8d07b1b806892d92dbe`
+- Chat fixture lifecycle-owner selection: `bf774b63f1065e51cfbd3a8c42de396c7202b9ae`
+
+Validation is pending. Re-run the focused chat integration, model dispatch, Integration dispatch, API, and full plugin suites before marking this regression-triage slice complete. No user test results are inferred from the implementation commits.
