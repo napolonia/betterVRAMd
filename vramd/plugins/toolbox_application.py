@@ -1091,7 +1091,7 @@ class ToolboxApplication:
                 payload, allowed={"plugin_id"}, required={"plugin_id"}
             )
             plugin_id = self._plugin_id(data)
-            runtime = self.runtime_graph.plugin_runtime_service
+            runtime = self.runtime_graph.toolbox_application_runtime.plugin_runtime
             return runtime.status(plugin_id)
 
         if operation == "toolbox.runtime.snapshot":
