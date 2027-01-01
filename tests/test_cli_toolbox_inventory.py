@@ -748,3 +748,77 @@ def test_toolbox_integrations_reject_invalid_reference_and_non_object_config(
         "--instance", "personal", "--config-file", str(config_path),
     ]) == 1
     assert "JSON object" in capsys.readouterr().err
+
+
+def test_toolbox_integrations_defaults_list_uses_runtime_owner(monkeypatch, capsys):
+    records = [{
+        "tool": {
+            "plugin_id": "sample.search", "component_id": "search",
+            "status": "ready",
+        },
+        "integration": {
+            "plugin_id": "sample.provider", "component_id": "web",
+            "status": "ready",
+        },
+        "instances": [{"instance_id": "personal", "enabled": True}],
+        "global_selection": {
+            "status": "selected", "instance_id": "personal",
+            "source": "global", "error": None,
+        },
+    }]
+    calls = []
+
+    class Owner:
+        def list_global_integration_selections(self):
+            calls.append("list")
+            return {"data": records}
+
+    monkeypatch.setattr("vramd.cli.toolbox._runtime_owner", Owner)
+    assert main(["toolbox", "integrations", "defaults", "list"]) == 0
+    output = capsys.readouterr().out
+    assert "sample.search/search -> sample.provider/web" in output
+    assert "Global default: selected/personal [source: global]" in output
+    assert calls == ["list"]
+
+
+def test_toolbox_integrations_defaults_set_and_clear_use_runtime_owner(monkeypatch, capsys):
+    calls = []
+
+    class Owner:
+        def set_global_integration_selection(self, *args):
+            calls.append(("set", *args))
+            return {"saved": True, "instance_id": args[-1], "source": "global"}
+
+        def clear_global_integration_selection(self, *args):
+            calls.append(("clear", *args))
+            return {"cleared": True}
+
+    monkeypatch.setattr("vramd.cli.toolbox._runtime_owner", Owner)
+    assert main([
+        "toolbox", "integrations", "defaults", "set",
+        "sample.search/search", "sample.provider/web", "personal",
+    ]) == 0
+    assert "Set global default" in capsys.readouterr().out
+    assert main([
+        "toolbox", "integrations", "defaults", "clear",
+        "sample.search/search", "sample.provider/web",
+    ]) == 0
+    assert "Cleared" in capsys.readouterr().out
+    assert calls == [
+        ("set", "sample.search", "search", "sample.provider", "web", "personal"),
+        ("clear", "sample.search", "search", "sample.provider", "web"),
+    ]
+
+
+def test_toolbox_integrations_defaults_reject_malformed_references_before_owner(
+    monkeypatch, capsys
+):
+    monkeypatch.setattr(
+        "vramd.cli.toolbox._runtime_owner",
+        lambda: (_ for _ in ()).throw(AssertionError("owner must not be contacted")),
+    )
+    assert main([
+        "toolbox", "integrations", "defaults", "set",
+        "bad-reference", "sample.provider/web", "personal",
+    ]) == 1
+    assert "PLUGIN/COMPONENT" in capsys.readouterr().err
