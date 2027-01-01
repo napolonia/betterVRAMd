@@ -279,9 +279,13 @@ def test_typed_owner_client_uses_longer_timeouts_for_long_running_owner_operatio
         timeout=2.0,
         install_timeout=900.0,
         runtime_operation_timeout=600.0,
+        tool_invocation_timeout=60.0,
     )
 
     assert client.start_auto_start_tools() == {"status": "ok"}
+    assert client.invoke_tool_action(
+        "sample.plugin", "web-search", "search", {"query": "hello"}, "chat-1"
+    ) == {"status": "ok"}
     assert client.install_package("/tmp/package.bvrplugin", "a" * 32) == {
         "status": "ok",
     }
@@ -295,7 +299,15 @@ def test_typed_owner_client_uses_longer_timeouts_for_long_running_owner_operatio
         ("create", "installation_manager.json", 2.0),
         ("create", "installation_manager.json", 900.0),
         ("create", "installation_manager.json", 600.0),
+        ("create", "installation_manager.json", 60.0),
         ("call", 600.0, "toolbox.runtime.auto-start", None),
+        ("call", 60.0, "toolbox.tool.invoke", {
+            "plugin_id": "sample.plugin",
+            "component_id": "web-search",
+            "action_id": "search",
+            "arguments": {"query": "hello"},
+            "conversation_id": "chat-1",
+        }),
         ("call", 900.0, "toolbox.package.install", {
             "package_path": "/tmp/package.bvrplugin", "operation_id": "a" * 32,
         }),
