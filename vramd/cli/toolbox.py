@@ -1,23 +1,16 @@
 """Toolbox CLI commands.
 
-Inventory and package installation use local shared services; persistent
-Tool preference mutations are delegated to the authenticated Runtime Owner.
-Update/uninstall are still transitional API adapters until package mutation
-and runtime ownership are extracted from the WebUI API. Runtime state is not
-fabricated or fetched for offline inventory views.
+Package management and persistent Toolbox mutations use shared local services
+and the persistent Runtime Owner. The CLI does not depend on the WebUI API.
+Runtime state is not fabricated for offline inventory views.
 """
 from __future__ import annotations
 
 import argparse
-import base64
-import http.client
 from dataclasses import asdict, is_dataclass
 import json
 import sys
 from pathlib import Path
-import urllib.error
-import urllib.request
-from urllib.parse import quote
 
 from vramd.core.config import load_config
 from vramd.plugins.components import ComponentRef, resolve_components
@@ -37,282 +30,6 @@ from vramd.plugins.toolbox_runtime_owner_facade import ToolboxRuntimeOwnerFacade
 
 class ToolboxRuntimeStatusUnavailable(RuntimeError):
     """The active application API cannot provide authoritative runtime state."""
-
-
-class ToolboxAPIClient:
-    """Invoke application-owned Toolbox operations through the active API."""
-
-    MAX_PACKAGE_BYTES = 16 * 1024 * 1024
-
-    def __init__(self, config) -> None:
-        self.config = config
-
-    def _request_headers(self, accept: str) -> dict[str, str]:
-        headers = {
-            "Accept": accept,
-            "Content-Type": "application/json",
-        }
-        if bool(getattr(self.config, "api_authentication", False)):
-            token_path = getattr(self.config, "api_api_key_file", None)
-            if token_path is None:
-                raise ToolboxRuntimeStatusUnavailable(
-                    "API authentication is enabled but no API key file is configured"
-                )
-            try:
-                token = Path(token_path).expanduser().read_text(encoding="utf-8").strip()
-            except OSError as exc:
-                raise ToolboxRuntimeStatusUnavailable(
-                    "the configured API key file could not be read"
-                ) from exc
-            if not token:
-                raise ToolboxRuntimeStatusUnavailable(
-                    "the configured API key file is empty"
-                )
-            headers["Authorization"] = f"Bearer {token}"
-        return headers
-
-    def update_package(self, plugin_id: str, package_path: Path) -> dict:
-        payload = self._package_payload(package_path)
-        return self._request_json(
-            "PUT",
-            f"/v1/plugins/{quote(plugin_id, safe='')}/package",
-            payload,
-        )
-
-    def uninstall_package(self, plugin_id: str, *, data_policy: str = "retain") -> dict:
-        if data_policy not in {"retain", "delete"}:
-            raise ValueError("Uninstall data policy must be 'retain' or 'delete'.")
-        return self._request_json(
-            "DELETE",
-            f"/v1/plugins/{quote(plugin_id, safe='')}",
-            {"data_policy": data_policy},
-        )
-
-    def _package_payload(self, package_path: Path) -> dict:
-        try:
-            package_size = package_path.stat().st_size
-        except OSError as exc:
-            raise ValueError(f"Unable to read package file '{package_path}': {exc}") from exc
-        if package_size < 1:
-            raise ValueError("Plugin package file is empty.")
-        if package_size > self.MAX_PACKAGE_BYTES:
-            raise ValueError("Plugin package exceeds the API's 16 MiB upload limit.")
-        try:
-            package_bytes = package_path.read_bytes()
-        except OSError as exc:
-            raise ValueError(f"Unable to read package file '{package_path}': {exc}") from exc
-        if len(package_bytes) != package_size:
-            raise ValueError("Plugin package changed while it was being read.")
-        payload = {
-            "package_base64": base64.b64encode(package_bytes).decode("ascii")
-        }
-        encoded = json.dumps(payload, separators=(",", ":")).encode("utf-8")
-        if len(encoded) > 24 * 1024 * 1024:
-            raise ValueError("Encoded plugin package exceeds the API request-body limit.")
-        return payload
-
-    def _request_json(self, method: str, path: str, payload: dict) -> dict:
-        if not bool(getattr(self.config, "api_enabled", False)):
-            raise ToolboxRuntimeStatusUnavailable(
-                "the HTTP API is disabled in application configuration"
-            )
-        body = json.dumps(payload, separators=(",", ":")).encode("utf-8")
-        request = urllib.request.Request(
-            self._api_url(path),
-            data=body,
-            headers=self._request_headers("application/json"),
-            method=method,
-        )
-        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-        try:
-            response = opener.open(request, timeout=120.0)
-        except urllib.error.HTTPError as exc:
-            detail = self._read_api_error(exc)
-            raise ToolboxRuntimeStatusUnavailable(detail) from exc
-        except (urllib.error.URLError, http.client.HTTPException, TimeoutError, OSError) as exc:
-            raise ToolboxRuntimeStatusUnavailable(
-                "the configured API endpoint could not complete the Toolbox operation"
-            ) from exc
-        try:
-            try:
-                result = json.loads(response.read().decode("utf-8"))
-            except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-                raise ToolboxRuntimeStatusUnavailable(
-                    "The API returned an invalid JSON response."
-                ) from exc
-            data = result.get("data") if isinstance(result, dict) else None
-            if not isinstance(data, dict):
-                raise ToolboxRuntimeStatusUnavailable(
-                    "The API response did not contain a valid operation result."
-                )
-            return data
-        finally:
-            response.close()
-
-    def _api_url(self, path: str) -> str:
-        host = str(getattr(self.config, "api_host", "127.0.0.1") or "127.0.0.1")
-        if host in {"0.0.0.0", ""}:
-            host = "127.0.0.1"
-        elif host == "::":
-            host = "::1"
-        authority = f"[{host}]" if ":" in host and not host.startswith("[") else host
-        port = int(getattr(self.config, "api_port", 8765))
-        return f"http://{authority}:{port}{path}"
-
-    @staticmethod
-    def _read_api_error(response) -> str:
-        try:
-            payload = json.loads(response.read().decode("utf-8"))
-            error = payload.get("error", {}) if isinstance(payload, dict) else {}
-            message = error.get("message") if isinstance(error, dict) else None
-            if isinstance(message, str) and message:
-                return message
-        except (UnicodeDecodeError, json.JSONDecodeError, OSError):
-            pass
-        return f"The API rejected the Toolbox operation (HTTP {response.code})."
-
-
-class ToolboxRuntimeStatusClient:
-    """Read live state from the already-running application API.
-
-    This client never creates an API, Manager, or runtime service. The API
-    process remains the sole owner of Plugin, Integration, and Service hosts.
-    """
-
-    def __init__(self, config) -> None:
-        self.config = config
-
-    def get(self, path: str):
-        if not bool(getattr(self.config, "api_enabled", False)):
-            raise ToolboxRuntimeStatusUnavailable(
-                "the HTTP API is disabled in application configuration"
-            )
-
-        host = str(getattr(self.config, "api_host", "127.0.0.1") or "127.0.0.1")
-        if host in {"0.0.0.0", ""}:
-            host = "127.0.0.1"
-        elif host == "::":
-            host = "::1"
-        authority = f"[{host}]" if ":" in host and not host.startswith("[") else host
-        port = int(getattr(self.config, "api_port", 8765))
-        url = f"http://{authority}:{port}{path}"
-
-        headers = {"Accept": "application/json"}
-        if bool(getattr(self.config, "api_authentication", False)):
-            token_path = getattr(self.config, "api_api_key_file", None)
-            if token_path is None:
-                raise ToolboxRuntimeStatusUnavailable(
-                    "API authentication is enabled but no API key file is configured"
-                )
-            try:
-                token = Path(token_path).expanduser().read_text(encoding="utf-8").strip()
-            except OSError as exc:
-                raise ToolboxRuntimeStatusUnavailable(
-                    "the configured API key file could not be read"
-                ) from exc
-            if not token:
-                raise ToolboxRuntimeStatusUnavailable(
-                    "the configured API key file is empty"
-                )
-            headers["Authorization"] = f"Bearer {token}"
-
-        request = urllib.request.Request(url, headers=headers, method="GET")
-        try:
-            # This is a local application control-plane query. Do not route the
-            # configured API token through environment-configured HTTP proxies.
-            opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-            with opener.open(request, timeout=1.5) as response:
-                payload = json.loads(response.read().decode("utf-8"))
-        except urllib.error.HTTPError as exc:
-            if exc.code == 401:
-                reason = "API authentication failed"
-            elif exc.code == 503:
-                reason = "the API is shutting down"
-            else:
-                reason = f"the API returned HTTP {exc.code}"
-            raise ToolboxRuntimeStatusUnavailable(reason) from exc
-        except (urllib.error.URLError, http.client.HTTPException, TimeoutError, OSError) as exc:
-            raise ToolboxRuntimeStatusUnavailable(
-                "the configured API endpoint is not reachable"
-            ) from exc
-        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-            raise ToolboxRuntimeStatusUnavailable(
-                "the API returned an invalid response"
-            ) from exc
-
-        if not isinstance(payload, dict) or "data" not in payload:
-            raise ToolboxRuntimeStatusUnavailable(
-                "the API response did not contain a data payload"
-            )
-        return payload["data"]
-
-
-def _require_package_runtime_preflight(config, plugin_id: str, operation: str) -> dict:
-    """Match the WebUI's runtime-state gates before package mutation.
-
-    The API remains authoritative and performs its own mutation guards. This
-    read-only check prevents the CLI from offering operations the WebUI would
-    currently disable, and fails closed if the live state cannot be established.
-    """
-    client = ToolboxRuntimeStatusClient(config)
-    installed_rows = client.get("/v1/plugins")
-    if not isinstance(installed_rows, list):
-        raise ToolboxRuntimeStatusUnavailable(
-            "the API did not return a valid installed-package inventory"
-        )
-    installed = next(
-        (row for row in installed_rows
-         if isinstance(row, dict) and row.get("id") == plugin_id),
-        None,
-    )
-    if installed is None or installed.get("status") != "installed":
-        raise ToolboxRuntimeStatusUnavailable(
-            f"Plugin {plugin_id} is not currently available as an installed package"
-        )
-
-    runtime_payload = client.get("/v1/plugins/runtime")
-    runtime_plugins = (
-        runtime_payload.get("plugins") if isinstance(runtime_payload, dict) else None
-    )
-    if not isinstance(runtime_plugins, dict):
-        raise ToolboxRuntimeStatusUnavailable(
-            "the API did not return a valid package runtime snapshot"
-        )
-    runtime = runtime_plugins.get(plugin_id)
-    if runtime is None:
-        manifest = installed.get("manifest")
-        # The WebUI defaults packages with their own package-level runtime to
-        # stopped when no host has been created yet. Component-only packages
-        # must have an entry in the combined snapshot because their state is
-        # derived from their Integration/Service processes.
-        if isinstance(manifest, dict) and isinstance(manifest.get("runtime"), dict):
-            runtime = {"state": "stopped", "cleanup_pending": False}
-        else:
-            raise ToolboxRuntimeStatusUnavailable(
-                f"the API could not determine the live runtime state for Plugin {plugin_id}"
-            )
-    if not isinstance(runtime, dict):
-        raise ToolboxRuntimeStatusUnavailable(
-            f"the API returned an invalid runtime state for Plugin {plugin_id}"
-        )
-    state = runtime.get("state")
-    if state not in {"stopped", "running", "starting", "stopping", "failed"}:
-        raise ToolboxRuntimeStatusUnavailable(
-            f"the API returned an unknown runtime state for Plugin {plugin_id}"
-        )
-    if runtime.get("cleanup_pending"):
-        raise ToolboxRuntimeStatusUnavailable(
-            f"Cannot {operation} {plugin_id}: runtime cleanup is pending. Resolve the pending cleanup first."
-        )
-    if operation == "update" and state in {"starting", "stopping"}:
-        raise ToolboxRuntimeStatusUnavailable(
-            f"Cannot update {plugin_id}: its runtime is {state}. Wait until the transition finishes."
-        )
-    if operation == "uninstall" and state != "stopped":
-        raise ToolboxRuntimeStatusUnavailable(
-            f"Cannot uninstall {plugin_id}: its runtime is {state}. Stop it first."
-        )
-    return runtime
 
 
 class ToolboxReadOnlyService:
@@ -882,17 +599,16 @@ def handle_manage_update(args: argparse.Namespace) -> int:
     if not getattr(args, "yes", False):
         if not _confirm_package_operation(
             f"Update {args.plugin_id} from package {args.package_file}? "
-            "The API may stop its runtime during the update. [y/N] "
+            "The Runtime Owner may orderly-stop the package runtime during replacement. [y/N] "
         ):
             print("Update cancelled.")
             return 1
     package_service = _recover_manage_package_state()
     package_service.ensure_package_cleanup_ready(args.plugin_id)
-    config = load_config()
-    _require_package_runtime_preflight(config, args.plugin_id, "update")
-    result = ToolboxAPIClient(config).update_package(args.plugin_id, args.package_file)
+    package_path = str(args.package_file.expanduser().absolute())
+    result = _runtime_owner().update_package(args.plugin_id, package_path)
     print(
-        f"Plugin {result.get('id', args.plugin_id)} "
+        f"Plugin {result.get('plugin_id', args.plugin_id)} "
         f"v{result.get('version', 'unknown')}: {result.get('status', 'updated')}."
     )
     return 0
@@ -916,13 +632,11 @@ def handle_manage_uninstall(args: argparse.Namespace) -> int:
             return 1
     package_service = _recover_manage_package_state()
     package_service.ensure_package_cleanup_ready(args.plugin_id)
-    config = load_config()
-    _require_package_runtime_preflight(config, args.plugin_id, "uninstall")
-    result = ToolboxAPIClient(config).uninstall_package(
+    result = _runtime_owner().uninstall_package(
         args.plugin_id, data_policy=data_policy
     )
     print(
-        f"Plugin {result.get('id', args.plugin_id)}: "
+        f"Plugin {result.get('plugin_id', args.plugin_id)}: "
         f"{result.get('status', 'removed')}."
     )
     print(f"Data policy: {result.get('data_policy', data_policy)}.")
@@ -930,7 +644,7 @@ def handle_manage_uninstall(args: argparse.Namespace) -> int:
         print(
             "Package removal committed, but cleanup is pending"
             + (f" ({result['cleanup_name']})" if result.get("cleanup_name") else "")
-            + ". Check the application logs/operation state before reinstalling."
+            + ". Check the Runtime Owner logs/operation state before reinstalling."
         )
     return 0
 
