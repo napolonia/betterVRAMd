@@ -135,3 +135,88 @@ def test_manage_install_runs_local_recovery_before_install_without_api(
     assert result == 0
     assert calls == ["recover", ("install", package)]
     assert "Plugin sample.search v1.0.0: installed." in capsys.readouterr().out
+
+
+def test_manage_update_recovers_and_checks_cleanup_before_api_preflight(
+    monkeypatch
+):
+    from types import SimpleNamespace
+    import vramd.cli.toolbox as toolbox
+
+    calls = []
+
+    class _PackageService:
+        def recover(self):
+            calls.append("recover")
+            return []
+
+        def ensure_package_cleanup_ready(self, plugin_id):
+            calls.append(("cleanup-ready", plugin_id))
+
+    class _APIClient:
+        def __init__(self, _config):
+            pass
+
+        def update_package(self, plugin_id, package_path):
+            calls.append(("update", plugin_id, package_path))
+            return {"id": plugin_id, "version": "2.0.0", "status": "updated"}
+
+    monkeypatch.setattr(toolbox, "PackageManagementService", _PackageService)
+    monkeypatch.setattr(toolbox, "ToolboxAPIClient", _APIClient)
+    monkeypatch.setattr(toolbox, "load_config", lambda: object())
+    monkeypatch.setattr(
+        toolbox, "_require_package_runtime_preflight",
+        lambda _config, plugin_id, operation: calls.append(("runtime", plugin_id, operation)),
+    )
+
+    result = toolbox.handle_manage_update(
+        SimpleNamespace(yes=True, plugin_id="sample.search", package_file=Path("new.bvrplugin"))
+    )
+
+    assert result == 0
+    assert calls == [
+        "recover",
+        ("cleanup-ready", "sample.search"),
+        ("runtime", "sample.search", "update"),
+        ("update", "sample.search", Path("new.bvrplugin")),
+    ]
+
+
+def test_manage_update_blocks_when_local_recovery_leaves_cleanup_pending(
+    monkeypatch
+):
+    from types import SimpleNamespace
+    import pytest
+    from vramd.plugins.package_management import PackageManagementServiceError
+    import vramd.cli.toolbox as toolbox
+
+    calls = []
+
+    class _PackageService:
+        def recover(self):
+            calls.append("recover")
+            return [{
+                "operation_id": "remove-pending",
+                "plugin_id": "sample.search",
+                "phase": "cleanup_pending",
+            }]
+
+        def ensure_package_cleanup_ready(self, plugin_id):
+            calls.append(("cleanup-ready", plugin_id))
+            raise PackageManagementServiceError(
+                "cleanup_pending",
+                "Cannot change Plugin sample.search: removal operation remove-pending remains cleanup_pending.",
+            )
+
+    monkeypatch.setattr(toolbox, "PackageManagementService", _PackageService)
+    monkeypatch.setattr(
+        toolbox, "_require_package_runtime_preflight",
+        lambda *_args: (_ for _ in ()).throw(AssertionError("API preflight must not run")),
+    )
+
+    with pytest.raises(PackageManagementServiceError, match="remove-pending"):
+        toolbox.handle_manage_update(
+            SimpleNamespace(yes=True, plugin_id="sample.search", package_file=Path("new.bvrplugin"))
+        )
+
+    assert calls == ["recover", ("cleanup-ready", "sample.search")]
