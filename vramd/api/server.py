@@ -8692,87 +8692,8 @@ class BetterVRAMdAPI:
                             owner.manager.conversation_database.get_conversation(conversation_id)
                         except ConversationNotFoundError as exc:
                             raise ApiRequestError(404, "Conversation not found.") from exc
-                    if conversation_id is None:
-                        try:
-                            return owner.list_global_integration_selections()
-                        except (IntegrationConfigError, IntegrationInUseError) as exc:
-                            owner._raise_integration_instance_api_error(exc)
                     try:
-                        catalog = owner._build_integration_component_catalog()
-                        selections = []
-                        for tool_resolution in catalog.resolutions:
-                            tool = tool_resolution.component
-                            if tool.component_type != "tool":
-                                continue
-                            for integration_ref in tool.dependencies:
-                                integration_resolution = catalog.get(integration_ref)
-                                if (
-                                    integration_resolution is None
-                                    or integration_resolution.component.component_type != "integration"
-                                ):
-                                    continue
-                                # A Tool may declare an Integration dependency whose
-                                # Service graph is currently blocked. Keep the selection
-                                # overview readable in that state; resolving the selection
-                                # itself reports "blocked" without validating unusable
-                                # persisted instances against a non-ready catalog.
-                                records = (
-                                    owner.integration_config_store.list_instances_for_component(
-                                        catalog, integration_ref, require_ready=False
-                                    )
-                                    if integration_resolution.enabled
-                                    else ()
-                                )
-                                instances = [{
-                                    "instance_id": record.instance.ref.instance_id,
-                                    "enabled": record.instance.enabled,
-                                    "config_valid": record.config_valid,
-                                    "config_needs_migration": record.config_needs_migration,
-                                } for record in records]
-                                global_result = owner.integration_config_store.resolve_selection(
-                                    catalog, tool=tool.ref, integration=integration_ref
-                                )
-                                effective_result = (
-                                    owner.integration_config_store.resolve_selection(
-                                        catalog, tool=tool.ref, integration=integration_ref,
-                                        chat_id=conversation_id,
-                                    ) if conversation_id is not None else global_result
-                                )
-                                def selection_data(result):
-                                    return {
-                                        "status": result.status,
-                                        "instance_id": (
-                                            result.selected.instance_id if result.selected is not None else None
-                                        ),
-                                        "source": result.source,
-                                        "error": result.error,
-                                    }
-                                selections.append({
-                                    "tool": {
-                                        "plugin_id": tool.ref.plugin_id,
-                                        "component_id": tool.ref.component_id,
-                                        "name": tool.component_name,
-                                        "plugin_name": tool.plugin_name,
-                                        "status": tool_resolution.status,
-                                        "error": tool_resolution.error,
-                                    },
-                                    "integration": {
-                                        "plugin_id": integration_ref.plugin_id,
-                                        "component_id": integration_ref.component_id,
-                                        "name": integration_resolution.component.component_name,
-                                        "integration_type": integration_resolution.component.integration_type,
-                                        "adapter_type": integration_resolution.component.adapter_type or "mcp.stdio",
-                                        "status": integration_resolution.status,
-                                        "error": integration_resolution.error,
-                                    },
-                                    "instances": instances,
-                                    "global_selection": selection_data(global_result),
-                                    "effective_selection": selection_data(effective_result),
-                                    "chat_override_active": (
-                                        conversation_id is not None and effective_result.source == "chat"
-                                    ),
-                                })
-                        return {"data": selections}
+                        return owner.list_global_integration_selections(conversation_id)
                     except (IntegrationConfigError, IntegrationInUseError) as exc:
                         owner._raise_integration_instance_api_error(exc)
                 if path.startswith("/v1/plugins/integrations/instances/") and path.endswith("/config-overlay"):
@@ -8791,33 +8712,9 @@ class BetterVRAMdAPI:
                     except ConversationNotFoundError as exc:
                         raise ApiRequestError(404, "Conversation not found.") from exc
                     try:
-                        catalog, component, component_ref, _type, _cardinality = (
-                            owner._integration_instance_component(plugin_id, component_id, allow_unready=True)
-                        )
-                        ref = IntegrationInstanceRef(component_ref, instance_id)
-                        records = owner.integration_config_store.list_instances_for_component(
-                            catalog, component_ref, require_ready=False
-                        )
-                        record = next((item for item in records if item.instance.ref == ref), None)
-                        if record is None:
-                            raise IntegrationConfigError("instance_not_found", "Integration instance was not found.")
-                        overlay = owner.integration_config_store.get_chat_config_overlay(
-                            ref=ref, chat_id=conversation_id
-                        )
-                        effective = owner.integration_config_store.resolve_effective_config(
-                            catalog, ref, chat_id=conversation_id
-                        )
-                        return {"data": {
-                            "conversation_id": conversation_id,
-                            "plugin_id": plugin_id,
-                            "component_id": component_id,
-                            "instance_id": instance_id,
-                            "base_config": dict(record.config),
-                            "config_schema": dict(component.get("config_schema") or {}),
-                            "overlay": overlay,
-                            "effective_config": effective,
-                            "effective_config_fingerprint": owner.integration_config_store.effective_config_fingerprint(effective),
-                        }}
+                        return {"data": owner.get_chat_integration_config_overlay(
+                            plugin_id, component_id, instance_id, conversation_id
+                        )}
                     except (IntegrationConfigError, IntegrationInUseError) as exc:
                         owner._raise_integration_instance_api_error(exc)
                 if path.startswith("/v1/plugins/integrations/instances/"):
@@ -9217,36 +9114,20 @@ class BetterVRAMdAPI:
                             owner.manager.conversation_database.get_conversation(conversation_id)
                         except ConversationNotFoundError as exc:
                             raise ApiRequestError(404, "Conversation not found.") from exc
-                    if conversation_id is None:
-                        try:
-                            return {"data": owner.set_global_integration_selection(
+                    try:
+                        if conversation_id is None:
+                            result = owner.set_global_integration_selection(
                                 payload["tool_plugin_id"], payload["tool_component_id"],
                                 payload["integration_plugin_id"], payload["integration_component_id"],
                                 payload["instance_id"],
-                            )}
-                        except (IntegrationConfigError, IntegrationInUseError) as exc:
-                            owner._raise_integration_instance_api_error(exc)
-                    try:
-                        catalog = owner._build_integration_component_catalog()
-                        tool_ref = ComponentRef(payload["tool_plugin_id"], payload["tool_component_id"])
-                        integration_ref = ComponentRef(
-                            payload["integration_plugin_id"], payload["integration_component_id"]
-                        )
-                        instance_ref = IntegrationInstanceRef(integration_ref, payload["instance_id"])
-                        owner.integration_config_store.set_selection(
-                            catalog, tool=tool_ref, integration=integration_ref,
-                            instance=instance_ref, chat_id=conversation_id,
-                        )
-                        result = owner.integration_config_store.resolve_selection(
-                            catalog, tool=tool_ref, integration=integration_ref,
-                            chat_id=conversation_id,
-                        )
-                        return {"data": {
-                            "saved": True,
-                            "instance_id": result.selected.instance_id if result.selected is not None else None,
-                            "source": result.source,
-                            "conversation_id": conversation_id,
-                        }}
+                            )
+                        else:
+                            result = owner.set_chat_integration_selection(
+                                payload["tool_plugin_id"], payload["tool_component_id"],
+                                payload["integration_plugin_id"], payload["integration_component_id"],
+                                payload["instance_id"], conversation_id,
+                            )
+                        return {"data": result}
                     except (IntegrationConfigError, IntegrationInUseError) as exc:
                         owner._raise_integration_instance_api_error(exc)
                 if path == "/v1/plugins/tools/any-chat-authorization":
@@ -11219,25 +11100,9 @@ class BetterVRAMdAPI:
                     except ConversationNotFoundError as exc:
                         raise ApiRequestError(404, "Conversation not found.") from exc
                     try:
-                        catalog, _component, component_ref, _type, _cardinality = (
-                            owner._integration_instance_component(plugin_id, component_id, allow_unready=True)
-                        )
-                        ref = IntegrationInstanceRef(component_ref, instance_id)
-                        effective = owner.integration_config_store.put_chat_config_overlay(
-                            catalog, ref, chat_id=conversation_id, overlay=overlay
-                        )
-                        stored_overlay = owner.integration_config_store.get_chat_config_overlay(
-                            ref=ref, chat_id=conversation_id
-                        )
-                        return {"data": {
-                            "conversation_id": conversation_id,
-                            "plugin_id": plugin_id,
-                            "component_id": component_id,
-                            "instance_id": instance_id,
-                            "overlay": stored_overlay,
-                            "effective_config": effective,
-                            "effective_config_fingerprint": owner.integration_config_store.effective_config_fingerprint(effective),
-                        }}
+                        return {"data": owner.put_chat_integration_config_overlay(
+                            plugin_id, component_id, instance_id, conversation_id, overlay
+                        )}
                     except (IntegrationConfigError, IntegrationInUseError) as exc:
                         owner._raise_integration_instance_api_error(exc)
                 if path.startswith("/v1/plugins/integrations/instances/"):
@@ -11462,30 +11327,10 @@ class BetterVRAMdAPI:
                     except ConversationNotFoundError as exc:
                         raise ApiRequestError(404, "Conversation not found.") from exc
                     try:
-                        catalog, _component, component_ref, _type, _cardinality = (
-                            owner._integration_instance_component(plugin_id, component_id, allow_unready=True)
-                        )
-                        ref = IntegrationInstanceRef(component_ref, instance_id)
-                        if override_path is None:
-                            cleared = owner.integration_config_store.clear_chat_config_overlay(
-                                ref=ref, chat_id=conversation_id
-                            )
-                        else:
-                            cleared = owner.integration_config_store.clear_chat_config_overlay_path(
-                                ref=ref, chat_id=conversation_id, path=tuple(override_path)
-                            )
-                        effective = owner.integration_config_store.resolve_effective_config(
-                            catalog, ref, chat_id=conversation_id
-                        )
-                        return {"data": {
-                            "cleared": cleared,
-                            "conversation_id": conversation_id,
-                            "plugin_id": plugin_id,
-                            "component_id": component_id,
-                            "instance_id": instance_id,
-                            "effective_config": effective,
-                            "effective_config_fingerprint": owner.integration_config_store.effective_config_fingerprint(effective),
-                        }}
+                        return {"data": owner.clear_chat_integration_config_overlay(
+                            plugin_id, component_id, instance_id, conversation_id,
+                            path=tuple(override_path) if override_path is not None else None,
+                        )}
                     except (IntegrationConfigError, IntegrationInUseError) as exc:
                         owner._raise_integration_instance_api_error(exc)
                 if path == "/v1/plugins/integrations/selections":
@@ -11511,23 +11356,19 @@ class BetterVRAMdAPI:
                             owner.manager.conversation_database.get_conversation(conversation_id)
                         except ConversationNotFoundError as exc:
                             raise ApiRequestError(404, "Conversation not found.") from exc
-                    if conversation_id is None:
-                        try:
-                            return {"data": owner.clear_global_integration_selection(
+                    try:
+                        if conversation_id is None:
+                            result = owner.clear_global_integration_selection(
                                 payload["tool_plugin_id"], payload["tool_component_id"],
                                 payload["integration_plugin_id"], payload["integration_component_id"],
-                            )}
-                        except (IntegrationConfigError, IntegrationInUseError) as exc:
-                            owner._raise_integration_instance_api_error(exc)
-                    try:
-                        removed = owner.integration_config_store.clear_selection(
-                            tool=ComponentRef(payload["tool_plugin_id"], payload["tool_component_id"]),
-                            integration=ComponentRef(
-                                payload["integration_plugin_id"], payload["integration_component_id"]
-                            ),
-                            chat_id=conversation_id,
-                        )
-                        return {"data": {"cleared": removed, "conversation_id": conversation_id}}
+                            )
+                        else:
+                            result = owner.clear_chat_integration_selection(
+                                payload["tool_plugin_id"], payload["tool_component_id"],
+                                payload["integration_plugin_id"], payload["integration_component_id"],
+                                conversation_id,
+                            )
+                        return {"data": result}
                     except (IntegrationConfigError, IntegrationInUseError) as exc:
                         owner._raise_integration_instance_api_error(exc)
                 if path.startswith("/v1/plugins/integrations/instances/"):
