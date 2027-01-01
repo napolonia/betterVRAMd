@@ -761,6 +761,7 @@ def test_context_owns_sandbox_policy_snapshot_updates_and_clear(tmp_path):
 
 
 def test_application_context_validates_conversation_before_setting_tool_chat_availability():
+    from vramd.db import ConversationNotFoundError
     from vramd.plugins.action_authorization import ActionAuthorizationError
 
     context = context_module.ToolboxApplicationContext.__new__(
@@ -771,7 +772,7 @@ def test_application_context_validates_conversation_before_setting_tool_chat_ava
     context.conversation_database_provider = lambda: SimpleNamespace(
         get_conversation=lambda conversation_id: (
             conversation if conversation_id == "chat-1"
-            else (_ for _ in ()).throw(context_module.ConversationNotFoundError("missing"))
+            else (_ for _ in ()).throw(ConversationNotFoundError("missing"))
         )
     )
     context.tool_availability = SimpleNamespace(
