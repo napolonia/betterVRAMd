@@ -2658,3 +2658,16 @@ Validation is pending. Re-run the focused chat integration, model dispatch, Inte
 Follow-up after the first broad re-run: the original fixture correction did not resolve the failures because the test API's temporary Installation Manager state store still has a filesystem path. The dispatch adapter now gives the explicit `_toolbox_lifecycle_owner` seam precedence over that path, so explicitly embedded/test-owned application runtimes stay in-process while ordinary API instances continue through persistent owner IPC. The same run exposed that `GET /v1/plugins/tools` was falling through to the generic `/v1/plugins/{plugin_id}` handler; the Tool inventory GET route has now been restored, including conversation-scoped availability and manifest/default/override result-summary fields. The route and dispatch correction is committed as `83db8d61d6a685a31304b0a651b005d3ab4fd1fb`.
 
 User validation completed after the follow-up fixes: `.venv/bin/python -m pytest tests/test_plugin_*.py -q --tb=short` passed **1,225 tests in 60.15s** on Python 3.14.4 / pytest 9.2.0. This covers the previously failing chat Tool integration paths, Tool inventory route, and the broader plugin suite. Status: **COMPLETE · USER-VALIDATED**.
+
+
+### CLI standalone package recovery regression coverage
+
+<badge color="success">COMPLETE · USER-VALIDATED</badge>
+
+- The local `toolbox manage install` handler calls `_recover_manage_package_state()` before `install_package()`, so interrupted Installation Manager transactions and committed-removal cleanup are reconciled in the CLI process without relying on API/WebUI startup.
+- `PackageManagementService.install_package()` also performs recovery under the canonical Installation Manager operation lock and checks unresolved cleanup for the target package before creating a new install transaction. This preserves serialization and the target-package cleanup guard.
+- Updated the local-install CLI test double to implement `recover()` and assert that recovery occurs before `install_package()`. Production behavior was unchanged.
+- Commit: `86a4862169e43d21435dcc489c5b9b90aabae263` — test coverage for recovery-before-install.
+- User validation: `.venv/bin/python -m pytest tests/test_package_management_service.py tests/test_cli_toolbox_package.py tests/test_cli_toolbox_inventory.py -q` → **45 passed in 3.80s** (Python 3.14.4, pytest 9.2.0).
+
+This confirms the focused local package recovery/install coverage. It does not mark standalone update/uninstall complete; those remain gated on runtime-owner lifecycle coordination.
