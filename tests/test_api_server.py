@@ -8772,7 +8772,7 @@ def test_api_component_catalog_adapter_delegates_to_injected_runtime_owner():
     owner = SimpleNamespace(
         list_component_catalog=lambda: calls.append(("list",)) or catalog
     )
-    api = object.__new__(BetterVRamdAPI)
+    api = object.__new__(BetterVRAMdAPI)
     api._toolbox_runtime_owner = owner
     api._toolbox_lifecycle_owner = None
 
