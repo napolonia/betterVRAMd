@@ -8525,6 +8525,41 @@ def test_api_chat_tool_availability_delegates_to_injected_runtime_owner():
         )
 
 
+def test_api_chat_tool_availability_delegates_to_injected_runtime_owner():
+    calls = []
+    owner = SimpleNamespace(
+        set_tool_chat_availability=lambda plugin_id, component_id, conversation_id, active: (
+            calls.append((plugin_id, component_id, conversation_id, active))
+            or {
+                "plugin_id": plugin_id,
+                "component_id": component_id,
+                "conversation_id": conversation_id,
+                "chat_override": active,
+            }
+        )
+    )
+    api = object.__new__(BetterVRAMdAPI)
+    api._toolbox_runtime_owner = owner
+    api._toolbox_lifecycle_owner = None
+
+    assert api.set_tool_chat_availability(
+        "sample.plugin", "sample_tool", "chat-1", False
+    ) == {
+        "plugin_id": "sample.plugin",
+        "component_id": "sample_tool",
+        "conversation_id": "chat-1",
+        "chat_override": False,
+    }
+    assert calls == [
+        ("sample.plugin", "sample_tool", "chat-1", False)
+    ]
+
+    with pytest.raises(ValueError, match="boolean or null"):
+        api.set_tool_chat_availability(
+            "sample.plugin", "sample_tool", "chat-1", 1
+        )
+
+
 def test_api_any_chat_authorization_delegates_to_injected_runtime_owner():
     calls = []
     owner = SimpleNamespace(
