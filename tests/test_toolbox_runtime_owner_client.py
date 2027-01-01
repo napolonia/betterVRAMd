@@ -259,7 +259,7 @@ def test_typed_owner_client_rejects_non_object_package_install_progress():
         client.get_package_install_progress("a" * 32)
 
 
-def test_typed_owner_client_uses_longer_timeout_for_package_install(monkeypatch):
+def test_typed_owner_client_uses_longer_timeout_for_all_package_mutations(monkeypatch):
     from vramd.plugins import toolbox_runtime_owner_client as client_module
 
     calls = []
@@ -271,7 +271,7 @@ def test_typed_owner_client_uses_longer_timeout_for_package_install(monkeypatch)
 
         def call(self, operation, payload):
             calls.append(("call", self.timeout, operation, payload))
-            return {"status": "installed"}
+            return {"status": "ok"}
 
     monkeypatch.setattr(client_module, "RuntimeOwnerClient", RuntimeClient)
     client = ToolboxRuntimeOwnerClient(
@@ -279,7 +279,13 @@ def test_typed_owner_client_uses_longer_timeout_for_package_install(monkeypatch)
     )
 
     assert client.install_package("/tmp/package.bvrplugin", "a" * 32) == {
-        "status": "installed",
+        "status": "ok",
+    }
+    assert client.update_package("sample.plugin", "/tmp/update.bvrplugin") == {
+        "status": "ok",
+    }
+    assert client.uninstall_package("sample.plugin", data_policy="delete") == {
+        "status": "ok",
     }
     assert calls == [
         ("create", "installation_manager.json", 2.0),
@@ -287,7 +293,14 @@ def test_typed_owner_client_uses_longer_timeout_for_package_install(monkeypatch)
         ("call", 900.0, "toolbox.package.install", {
             "package_path": "/tmp/package.bvrplugin", "operation_id": "a" * 32,
         }),
+        ("call", 900.0, "toolbox.package.update", {
+            "plugin_id": "sample.plugin", "package_path": "/tmp/update.bvrplugin",
+        }),
+        ("call", 900.0, "toolbox.package.uninstall", {
+            "plugin_id": "sample.plugin", "data_policy": "delete",
+        }),
     ]
+
 
 def test_typed_owner_client_lists_approvals_through_allowlisted_rpc():
     class ApprovalClient:
