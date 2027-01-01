@@ -285,6 +285,12 @@ class ToolboxRuntimeOwnerClient:
             raise RuntimeError("Runtime Owner returned invalid global Integration selection clear result.")
         return result
 
+    def list_component_catalog(self) -> list[dict[str, Any]]:
+        result = self._client.call("toolbox.components.catalog", {})
+        if not isinstance(result, list) or any(not isinstance(item, dict) for item in result):
+            raise RuntimeError("Runtime Owner returned an invalid component readiness catalogue.")
+        return result
+
     def get_plugin_config(self, plugin_id: str) -> dict[str, Any]:
         result = self._client.call(
             "toolbox.plugin-config.get", {"plugin_id": plugin_id}
