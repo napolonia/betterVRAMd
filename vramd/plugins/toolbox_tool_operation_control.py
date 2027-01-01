@@ -1,7 +1,8 @@
 """Trusted control operations for active Toolbox Tool executions.
 
-The control service is independent of the HTTP API. It operates on the
-canonical conversation database and the shared live Tool-operation state.
+The control service is independent of the HTTP API. It validates events
+through the invocation service, which reads persistent chat events or
+session-local CLI events, then uses the shared live operation state.
 """
 from __future__ import annotations
 
