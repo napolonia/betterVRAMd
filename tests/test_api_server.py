@@ -5416,8 +5416,9 @@ def test_plugin_tool_availability_api_persists_global_and_chat_state(api_server,
         ToolAvailabilityStore(tmp_path / "tool-availability.sqlite3"),
         lambda plugin_id: manifest if plugin_id == "sample.plugin" else {},
     )
+    api._toolbox_context.tool_availability = api.plugin_tool_availability
     monkeypatch.setattr(
-        "vramd.api.server.discover_installed_plugins",
+        "vramd.plugins.toolbox_application_context.discover_installed_plugins",
         lambda *_args: SimpleNamespace(plugins=(SimpleNamespace(
             status="installed",
             manifest=manifest,
@@ -6294,8 +6295,7 @@ def test_tool_list_exposes_manifest_default_effective_value_and_override(api_ser
         manifest=manifest,
     )
     monkeypatch.setattr(
-        api_server_module,
-        "discover_installed_plugins",
+        "vramd.plugins.toolbox_application_context.discover_installed_plugins",
         lambda *_args: SimpleNamespace(plugins=(installed,)),
     )
     api.plugin_tool_availability = SimpleNamespace(
@@ -6314,6 +6314,7 @@ def test_tool_list_exposes_manifest_default_effective_value_and_override(api_ser
             "availability_reasons": [],
         }
     )
+    api._toolbox_context.tool_availability = api.plugin_tool_availability
     api.plugin_tool_summary_preferences.set_override(
         "sample.plugin", "sample_tool", False
     )
