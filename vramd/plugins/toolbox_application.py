@@ -319,6 +319,103 @@ class ToolboxApplication:
                 }
             return result
 
+        if operation == "toolbox.cli.tool.invoke":
+            data = self._validate_payload(
+                payload,
+                allowed={
+                    "plugin_id", "component_id", "action_id", "arguments",
+                    "session_id", "request_id", "tool_call_id", "tool_name",
+                    "new_tool_event_id",
+                },
+                required={
+                    "plugin_id", "component_id", "action_id", "arguments",
+                    "session_id",
+                },
+            )
+            plugin_id = self._plugin_id(data)
+            for field in ("component_id", "action_id"):
+                value = data.get(field)
+                if not isinstance(value, str) or not value.strip() or len(value) > 128:
+                    raise ValueError(f"{field} must be non-empty text of at most 128 characters.")
+            session_id = data["session_id"]
+            if (
+                not isinstance(session_id, str) or not session_id.startswith("cli-")
+                or len(session_id) > 128
+            ):
+                raise ValueError("session_id must be a valid CLI session identity.")
+            arguments = data.get("arguments")
+            if not isinstance(arguments, dict):
+                raise ValueError("arguments must be an object.")
+            request_id = data.get("request_id")
+            if request_id is not None and (
+                isinstance(request_id, bool)
+                or not isinstance(request_id, (str, int))
+                or not str(request_id)
+                or len(str(request_id)) > 128
+            ):
+                raise ValueError("request_id must be null or bounded string/integer identity.")
+            for field in ("tool_call_id", "tool_name"):
+                value = data.get(field)
+                if value is not None and (
+                    not isinstance(value, str) or not value or len(value) > 256
+                ):
+                    raise ValueError(f"{field} must be null or non-empty text of at most 256 characters.")
+            new_event_id = data.get("new_tool_event_id")
+            if new_event_id is not None and (
+                not isinstance(new_event_id, str) or len(new_event_id) != 32
+                or any(char not in "0123456789abcdef" for char in new_event_id)
+            ):
+                raise ValueError("new_tool_event_id must be a 32-character lowercase hexadecimal identity.")
+            service = getattr(self.context, "tool_invocation_service", None)
+            if service is None:
+                raise RuntimeError("Tool invocation service is unavailable.")
+            result = service.invoke(
+                plugin_id, data["component_id"], data["action_id"], arguments,
+                ActionExecutionContext("cli", session_id, True, True),
+                request_id=request_id,
+                tool_call_id=data.get("tool_call_id"),
+                tool_name=data.get("tool_name"),
+                new_tool_event_id=new_event_id,
+            )
+            if not isinstance(result, dict):
+                raise RuntimeError("Tool invocation service returned an invalid result.")
+            approval = result.get("approval_request")
+            if isinstance(approval, dict) and isinstance(approval.get("permissions"), tuple):
+                result = {
+                    **result,
+                    "approval_request": {
+                        **approval,
+                        "permissions": list(approval["permissions"]),
+                    },
+                }
+            return result
+
+        if operation == "toolbox.cli.tool.approval.resolve":
+            data = self._validate_payload(
+                payload,
+                allowed={"session_id", "request_id", "tool_event_id", "decision"},
+                required={"session_id", "request_id", "tool_event_id", "decision"},
+            )
+            service = getattr(self.context, "tool_invocation_service", None)
+            if service is None:
+                raise RuntimeError("Tool invocation service is unavailable.")
+            return service.resolve_cli_approval(
+                data["session_id"], data["request_id"],
+                data["tool_event_id"], data["decision"],
+            )
+
+        if operation == "toolbox.cli.tool.session.close":
+            data = self._validate_payload(
+                payload, allowed={"session_id"}, required={"session_id"}
+            )
+            service = getattr(self.context, "tool_invocation_service", None)
+            if service is None:
+                raise RuntimeError("Tool invocation service is unavailable.")
+            return {
+                "closed": True,
+                "discarded_events": service.clear_cli_scope(data["session_id"]),
+            }
+
         if operation == "toolbox.tool.event.get":
             data = self._validate_payload(
                 payload, allowed={"tool_event_id"}, required={"tool_event_id"}
@@ -332,15 +429,14 @@ class ToolboxApplication:
                 raise ValueError(
                     "tool_event_id must be a 32-character lowercase hexadecimal identity."
                 )
-            database = self.context.conversation_database_provider()
-            if database is None:
-                raise ActionAuthorizationError(
-                    "Persistent conversation history is required.",
-                    code="tool_event_storage_unavailable",
-                )
+            service = getattr(self.context, "tool_invocation_service", None)
+            if service is None:
+                raise RuntimeError("Tool invocation service is unavailable.")
             try:
-                event = database.get_tool_event(tool_event_id)
+                event = service.get_tool_event(tool_event_id)
             except Exception as exc:
+                if getattr(exc, "code", None) == "tool_event_not_found":
+                    raise
                 from ..db import ConversationNotFoundError
                 if isinstance(exc, ConversationNotFoundError):
                     raise ActionAuthorizationError(
