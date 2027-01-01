@@ -942,6 +942,22 @@ class ToolboxApplication:
                 raise ValueError("config must be a JSON object.")
             return self.context.set_plugin_config(plugin_id, data["config"])
 
+        if operation == "toolbox.approvals.list":
+            data = self._validate_payload(
+                payload,
+                allowed={"scope_type", "scope_id"},
+                required={"scope_type", "scope_id"},
+            )
+            scope_type = data["scope_type"]
+            scope_id = data["scope_id"]
+            if not isinstance(scope_type, str) or not scope_type:
+                raise ValueError("scope_type must be non-empty text.")
+            if not isinstance(scope_id, str) or not scope_id:
+                raise ValueError("scope_id must be non-empty text.")
+            return self.context.action_authorization.list_approvals(
+                scope_type, scope_id
+            )
+
         if operation == "toolbox.settings.get":
             self._validate_payload(payload, allowed=set(), required=set())
             store = self.context.tool_availability_store
