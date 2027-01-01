@@ -347,6 +347,42 @@ def test_typed_owner_client_maps_global_tool_availability_to_allowlisted_rpc():
     ]
 
 
+def test_typed_owner_client_maps_chat_tool_availability_to_allowlisted_rpc():
+    transport = _Client()
+    client = ToolboxRuntimeOwnerClient("installation_manager.json", client=transport)
+
+    assert client.set_tool_chat_availability(
+        "sample.plugin", "sample_tool", "chat-1", False
+    ) == {"ok": True}
+    assert transport.calls == [
+        (
+            "toolbox.tools.availability.chat.set",
+            {
+                "plugin_id": "sample.plugin",
+                "component_id": "sample_tool",
+                "conversation_id": "chat-1",
+                "active": False,
+            },
+        )
+    ]
+
+
+def test_typed_owner_client_rejects_non_object_chat_tool_availability_result():
+    import pytest
+
+    class InvalidClient:
+        def call(self, *_args, **_kwargs):
+            return []
+
+    client = ToolboxRuntimeOwnerClient(
+        "installation_manager.json", client=InvalidClient()
+    )
+    with pytest.raises(RuntimeError, match="invalid chat Tool availability"):
+        client.set_tool_chat_availability(
+            "sample.plugin", "sample_tool", "chat-1", False
+        )
+
+
 def test_typed_owner_client_maps_any_chat_authorization_to_allowlisted_rpc():
     transport = _Client()
     client = ToolboxRuntimeOwnerClient("installation_manager.json", client=transport)
