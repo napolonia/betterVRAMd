@@ -814,3 +814,33 @@ def test_application_context_rejects_non_object_plugin_config():
     )
     with pytest.raises(context_module.PluginConfigError, match="JSON object"):
         context.set_plugin_config("sample.plugin", [])
+
+def test_application_context_serializes_component_readiness_catalogue():
+    ref = context_module.ComponentRef("sample.plugin", "sample.tool")
+    component = SimpleNamespace(
+        ref=ref,
+        component_name="Sample Tool",
+        component_type="tool",
+        dependencies=(),
+    )
+    resolution = SimpleNamespace(
+        component=component, status="ready", error=None
+    )
+    catalog = SimpleNamespace(
+        get=lambda candidate: resolution if candidate == ref else None,
+        resolutions=(resolution,),
+    )
+    context = context_module.ToolboxApplicationContext.__new__(
+        context_module.ToolboxApplicationContext
+    )
+    context.integration_component_catalog_provider = lambda: catalog
+
+    assert context.component_catalog_snapshot() == [{
+        "plugin_id": "sample.plugin",
+        "component_id": "sample.tool",
+        "name": "Sample Tool",
+        "type": "tool",
+        "status": "ready",
+        "error": None,
+        "dependencies": [],
+    }]
