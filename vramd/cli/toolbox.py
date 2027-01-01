@@ -421,7 +421,7 @@ def register_commands(subparsers) -> None:
 
 
 def _runtime_owner() -> ToolboxRuntimeOwnerFacade:
-    """Attach the CLI to the installation's persistent Runtime Owner."""
+    """Attach the CLI to the Runtime Owner started by its application manager."""
     state_path = PackageManagementService().state_store.path
     return ToolboxRuntimeOwnerFacade.connect(state_path)
 
