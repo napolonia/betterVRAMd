@@ -1,7 +1,7 @@
 # P9 — Remaining Work and Active Handover
 
 **Branch:** `vmm-sleep-wake`  
-**Status:** ACTIVE · Runtime Owner/API boundary validation and remaining standalone CLI parity  
+**Status:** ACTIVE · CLI chat Runtime Owner lifecycle regression, update blocker UX, and final acceptance  
 **Purpose:** This is the concise working roadmap for finishing P9. It supersedes the older documents as the source of truth for *what remains and what to do next*. It does not replace their implementation history or architectural detail.
 
 > **Start here in every P9 session.** Read this document first, then consult the referenced sections of `docs/P9_TOOLBOX_CLI_SLICES_TEMP.md` for implementation history and exact contracts. Do not try to reconcile or rewrite that large historical file as part of ordinary slice work.
@@ -68,7 +68,7 @@ Statuses below distinguish user-validated work from code that is implemented but
 | P9.2.1 package build/inspect | **Complete · user-validated** | Both legacy and explicit build forms remain; inspect is read-only. |
 | P9.2.2 Manage install | **Implemented · user-validated focused recovery tests** | Local shared-service install and recovery-before-install are in place. |
 | P9.2.3 Manage update/uninstall | **Implemented · focused validation complete; live acceptance pending** | CLI uses standalone Runtime Owner operations with shared runtime/Integration safeguards. Live CLI update/uninstall with API stopped and API/CLI contention remain. |
-| P9.2.4 Manage start/stop/Force Shutdown | **In progress** | Runtime Owner process lifetime is now registered with the application manager for API and live-owner CLI paths; command-level lifecycle semantics and live validation remain. |
+| P9.2.4 Manage start/stop/Force Shutdown | **Manager lifecycle implemented · acceptance pending** | Runtime Owner startup/shutdown is manager-owned for API, CLI chat and shell. Remaining command-level lifecycle acceptance and live checks are tracked below. |
 | P9.2.5 integrated Manage lifecycle acceptance | **Not started** | Depends on 2.3 and 2.4. |
 | P9.3 Integration connection CRUD | **Complete · user-validated** | Owner-backed CLI list/show/add/update/enable/disable/remove. |
 | P9.4 global Integration defaults | **Complete · user-validated** | Owner-backed list/set/clear. |
