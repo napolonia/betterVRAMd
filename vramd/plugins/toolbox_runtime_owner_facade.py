@@ -85,6 +85,11 @@ class ToolboxRuntimeOwnerFacade:
             plugin_id, component_id, action_id, arguments, session_id, **kwargs
         )
 
+    def get_cli_tool_event(
+        self, session_id: str, tool_event_id: str
+    ) -> dict[str, Any]:
+        return self._client.get_cli_tool_event(session_id, tool_event_id)
+
     def resolve_cli_tool_approval(
         self, session_id: str, request_id: str,
         tool_event_id: str, decision: str,
