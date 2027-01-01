@@ -649,6 +649,9 @@ def test_facade_exposes_ephemeral_cli_tool_lifecycle_methods():
         def invoke_cli_tool_action(self, *args, **kwargs):
             return {"args": args, "kwargs": kwargs}
 
+        def get_cli_tool_event(self, *args):
+            return {"event": args}
+
         def resolve_cli_tool_approval(self, *args):
             return {"approval": args}
 
@@ -662,6 +665,9 @@ def test_facade_exposes_ephemeral_cli_tool_lifecycle_methods():
     ) == {
         "args": ("plugin", "tool", "action", {"q": "x"}, "cli-session"),
         "kwargs": {"request_id": 7},
+    }
+    assert facade.get_cli_tool_event("cli-session", "a" * 32) == {
+        "event": ("cli-session", "a" * 32)
     }
     assert facade.resolve_cli_tool_approval(
         "cli-session", "approval", "a" * 32, "deny"
