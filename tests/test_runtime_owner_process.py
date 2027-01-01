@@ -61,6 +61,7 @@ def test_ensure_runtime_owner_launches_detached_child_and_waits_for_ping(
     )
     process = _Process()
     spawned = []
+    owned_processes = []
 
     def popen(command, **kwargs):
         spawned.append((command, kwargs))
@@ -72,6 +73,7 @@ def test_ensure_runtime_owner_launches_detached_child_and_waits_for_ping(
         timeout=1,
         client_factory=lambda _path: client,
         popen_factory=popen,
+        on_spawn=owned_processes.append,
     )
 
     assert result is client
@@ -89,6 +91,7 @@ def test_ensure_runtime_owner_launches_detached_child_and_waits_for_ping(
     assert kwargs["stderr"] is subprocess.DEVNULL
     assert kwargs["close_fds"] is True
     assert kwargs["start_new_session"] is True
+    assert owned_processes == [process]
 
 
 def test_ensure_runtime_owner_rechecks_ping_when_spawned_child_exits(
