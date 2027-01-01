@@ -2231,6 +2231,57 @@ class BetterVRAMdAPI:
                 raise
             raise SandboxPolicyStoreError(exc.code, str(exc)) from exc
 
+    def get_plugin_config(self, plugin_id: str) -> dict[str, Any]:
+        """Read package configuration through the persistent Runtime Owner."""
+        if getattr(self, "_toolbox_lifecycle_owner", None) is not None:
+            self._get_toolbox_application_runtime()
+            context = self._toolbox_context
+            context.registry = self.plugin_registry
+            context.plugin_root = self.plugin_root
+            context.plugin_config_store = self.plugin_config_store
+            return self._toolbox_application.dispatch(
+                "toolbox.plugin-config.get", {"plugin_id": plugin_id}
+            )
+        try:
+            return self._get_toolbox_runtime_owner().get_plugin_config(plugin_id)
+        except Exception as exc:
+            from vramd.plugins.runtime_owner import RuntimeOwnerRemoteError
+            if not isinstance(exc, RuntimeOwnerRemoteError):
+                raise
+            raise PluginConfigError(exc.code, str(exc)) from exc
+
+    def set_plugin_config(
+        self, plugin_id: str, config: Mapping[str, Any]
+    ) -> dict[str, Any]:
+        """Validate and replace package configuration inside the Runtime Owner."""
+        if not isinstance(config, dict):
+            raise PluginConfigError(
+                "invalid_config", "Plugin configuration must be a JSON object."
+            )
+        if getattr(self, "_toolbox_lifecycle_owner", None) is not None:
+            self._get_toolbox_application_runtime()
+            context = self._toolbox_context
+            context.registry = self.plugin_registry
+            context.plugin_root = self.plugin_root
+            context.plugin_config_store = self.plugin_config_store
+            return self._toolbox_application.dispatch(
+                "toolbox.plugin-config.set",
+                {"plugin_id": plugin_id, "config": config},
+            )
+        try:
+            return self._get_toolbox_runtime_owner().set_plugin_config(
+                plugin_id, config
+            )
+        except Exception as exc:
+            from vramd.plugins.runtime_owner import RuntimeOwnerRemoteError
+            if not isinstance(exc, RuntimeOwnerRemoteError):
+                raise
+            if exc.code == "plugin_manifest_unavailable":
+                raise ActionAuthorizationError(
+                    str(exc), code=exc.code
+                ) from exc
+            raise PluginConfigError(exc.code, str(exc)) from exc
+
     def start_plugin_components(
         self, plugin_id: str, *, tool_component_ids: list[str] | None = None,
         conversation_id: str | None = None,
@@ -8547,7 +8598,7 @@ class BetterVRAMdAPI:
                     if not plugin_id or "/" in plugin_id:
                         raise ApiRequestError(400, "Invalid plugin id.")
                     try:
-                        config = owner.plugin_config_store.get_config(plugin_id)
+                        config = owner.get_plugin_config(plugin_id)
                     except PluginConfigError as exc:
                         if exc.code == "not_registered":
                             status = 404
@@ -11078,11 +11129,8 @@ class BetterVRAMdAPI:
                     plugin_id = unquote(path[len("/v1/plugins/"):-len("/config")].rstrip("/"))
                     if not plugin_id or "/" in plugin_id:
                         raise ApiRequestError(400, "Invalid plugin id.")
-                    if owner.plugin_registry.get_entry(plugin_id) is None:
-                        raise ApiRequestError(404, "Plugin is not registered.", "not_registered")
                     try:
-                        owner._validate_plugin_component_config(plugin_id, payload)
-                        config = owner.plugin_config_store.set_config(plugin_id, payload)
+                        config = owner.set_plugin_config(plugin_id, payload)
                     except PluginConfigError as exc:
                         if exc.code == "not_registered":
                             status = 404
