@@ -1492,3 +1492,43 @@ def test_application_dispatches_component_catalog_read():
     ]
     with pytest.raises(ValueError, match="unsupported fields"):
         application.dispatch("toolbox.components.catalog", {"plugin_id": "sample.plugin"})
+
+
+
+def test_application_dispatches_installed_plugin_inventory_reads():
+    inventory = {
+        "plugins": [{
+            "id": "sample.plugin",
+            "version": "1.2.0",
+            "installed_at": "2026-12-31T12:00:00Z",
+            "status": "installed",
+            "manifest": {"plugin": {"id": "sample.plugin"}},
+            "error_code": None,
+            "error": None,
+        }],
+        "orphans": [{"name": "orphan-dir", "status": "orphan"}],
+    }
+    context = SimpleNamespace(
+        plugin_inventory_snapshot=lambda: inventory,
+        get_installed_plugin=lambda plugin_id: (
+            inventory["plugins"][0] if plugin_id == "sample.plugin" else None
+        ),
+    )
+    application = application_module.ToolboxApplication(
+        context=context,
+        runtime_graph=object(),
+    )
+
+    assert application.dispatch("toolbox.plugins.list", {}) == inventory
+    assert application.dispatch(
+        "toolbox.plugins.get", {"plugin_id": "sample.plugin"}
+    ) == inventory["plugins"][0]
+    assert application.dispatch(
+        "toolbox.plugins.get", {"plugin_id": "missing.plugin"}
+    ) is None
+
+    import pytest
+    with pytest.raises(ValueError, match="unsupported fields"):
+        application.dispatch("toolbox.plugins.list", {"unexpected": True})
+    with pytest.raises(ValueError, match="plugin_id"):
+        application.dispatch("toolbox.plugins.get", {})
