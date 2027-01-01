@@ -168,3 +168,36 @@ def test_ensure_runtime_owner_validates_timeout_before_launch(tmp_path):
             popen_factory=lambda *args, **kwargs: spawned.append(args),
         )
     assert spawned == []
+
+
+
+def test_connect_runtime_owner_only_attaches_to_an_already_started_owner(tmp_path):
+    client = _Client(tmp_path / "installation_manager.json", [True])
+    spawned = []
+
+    result = process_module.connect_runtime_owner(
+        client.path,
+        client_factory=lambda _path: client,
+    )
+
+    assert result is client
+    assert client.calls == 1
+    assert spawned == []
+
+
+def test_connect_runtime_owner_fails_without_launching_when_owner_is_absent(tmp_path):
+    client = _Client(
+        tmp_path / "installation_manager.json",
+        [OSError("owner unavailable")],
+    )
+
+    with pytest.raises(
+        process_module.RuntimeOwnerBootstrapError,
+        match="manager has not started",
+    ):
+        process_module.connect_runtime_owner(
+            client.path,
+            client_factory=lambda _path: client,
+        )
+
+    assert client.calls == 1
