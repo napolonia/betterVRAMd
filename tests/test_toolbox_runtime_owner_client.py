@@ -296,7 +296,7 @@ def test_typed_owner_client_lists_approvals_through_allowlisted_rpc():
 
         def call(self, operation, payload=None):
             self.calls.append((operation, payload))
-            return [{"plugin_id": "sample.plugin", "action_id": "run"}]
+            return {"approvals": [{"plugin_id": "sample.plugin", "action_id": "run"}]}
 
     transport = ApprovalClient()
     client = ToolboxRuntimeOwnerClient("installation_manager.json", client=transport)
