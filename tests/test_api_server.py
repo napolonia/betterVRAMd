@@ -5412,11 +5412,12 @@ def test_plugin_tool_availability_api_persists_global_and_chat_state(api_server,
         "plugin": {"id": "sample.plugin", "name": "Sample"},
         "components": [{"id": "sample_tool", "type": "tool", "name": "Sample Tool", "dependencies": []}],
     }
-    api.plugin_tool_availability = ToolAvailabilityService(
+    availability = ToolAvailabilityService(
         ToolAvailabilityStore(tmp_path / "tool-availability.sqlite3"),
         lambda plugin_id: manifest if plugin_id == "sample.plugin" else {},
     )
-    api._toolbox_context.tool_availability = api.plugin_tool_availability
+    api.plugin_tool_availability = availability
+    api._toolbox_context.tool_availability = availability
     monkeypatch.setattr(
         "vramd.plugins.toolbox_application_context.discover_installed_plugins",
         lambda *_args: SimpleNamespace(plugins=(SimpleNamespace(
@@ -6302,6 +6303,7 @@ def test_tool_list_exposes_manifest_default_effective_value_and_override(api_ser
         review=lambda *_args: {
             "plugin_id": "sample.plugin",
             "component_id": "sample_tool",
+            "any_chat_authorized": False,
             "global_enabled": True,
             "dependencies_ready": True,
             "dependency_details": [],
