@@ -2546,6 +2546,22 @@ class BetterVRAMdAPI:
             integration_selections=integration_selections,
         )
 
+    def list_installed_plugins(self) -> dict[str, Any]:
+        """Read the installed-package inventory through the canonical Runtime Owner."""
+        if getattr(self, "_toolbox_lifecycle_owner", None) is not None:
+            self._get_toolbox_application_runtime()
+            return self._toolbox_application.dispatch("toolbox.plugins.list", {})
+        return self._get_toolbox_runtime_owner().list_installed_plugins()
+
+    def get_installed_plugin(self, plugin_id: str) -> dict[str, Any] | None:
+        """Read one installed package through the canonical Runtime Owner."""
+        if getattr(self, "_toolbox_lifecycle_owner", None) is not None:
+            self._get_toolbox_application_runtime()
+            return self._toolbox_application.dispatch(
+                "toolbox.plugins.get", {"plugin_id": plugin_id}
+            )
+        return self._get_toolbox_runtime_owner().get_installed_plugin(plugin_id)
+
     def plugin_runtime_status(self, plugin_id: str) -> dict[str, Any]:
         """Read one package process status from the canonical Runtime Owner."""
         if getattr(self, "_toolbox_lifecycle_owner", None) is not None:
@@ -9054,51 +9070,32 @@ class BetterVRAMdAPI:
                         ) from exc
                 if path == "/v1/plugins":
                     try:
-                        result = discover_installed_plugins(owner.plugin_registry, owner.plugin_root)
-                    except (PluginRegistryError, PluginDiscoveryError) as exc:
+                        inventory = owner.list_installed_plugins()
+                    except Exception as exc:
                         logger.exception("Installed plugin discovery failed")
-                        raise ApiRequestError(500, str(exc), "plugin_discovery_failed") from exc
+                        raise ApiRequestError(
+                            500, "Installed plugin inventory is unavailable.",
+                            "plugin_discovery_failed",
+                        ) from exc
                     return {
-                        "data": [
-                            {
-                                "id": item.entry.plugin_id,
-                                "version": item.entry.plugin_version,
-                                "installed_at": item.entry.installed_at,
-                                "status": item.status,
-                                "manifest": item.manifest,
-                                "error_code": item.error_code,
-                                "error": item.error,
-                            }
-                            for item in result.plugins
-                        ],
-                        "orphans": [
-                            {"name": item.name, "status": item.status}
-                            for item in result.orphans
-                        ],
+                        "data": inventory["plugins"],
+                        "orphans": inventory["orphans"],
                     }
                 if path.startswith("/v1/plugins/"):
                     plugin_id = unquote(path[len("/v1/plugins/"):])
                     if not plugin_id or "/" in plugin_id:
                         raise ApiRequestError(400, "Invalid plugin id.")
                     try:
-                        result = discover_installed_plugins(owner.plugin_registry, owner.plugin_root)
-                    except (PluginRegistryError, PluginDiscoveryError) as exc:
+                        item = owner.get_installed_plugin(plugin_id)
+                    except Exception as exc:
                         logger.exception("Installed plugin lookup failed")
-                        raise ApiRequestError(500, str(exc), "plugin_discovery_failed") from exc
-                    item = next((entry for entry in result.plugins if entry.entry.plugin_id == plugin_id), None)
+                        raise ApiRequestError(
+                            500, "Installed plugin inventory is unavailable.",
+                            "plugin_discovery_failed",
+                        ) from exc
                     if item is None:
                         raise ApiRequestError(404, "Installed plugin not found.")
-                    return {
-                        "data": {
-                            "id": item.entry.plugin_id,
-                            "version": item.entry.plugin_version,
-                            "installed_at": item.entry.installed_at,
-                            "status": item.status,
-                            "manifest": item.manifest,
-                            "error_code": item.error_code,
-                            "error": item.error,
-                        }
-                    }
+                    return {"data": item}
                 if path == "/v1/queue":
                     queue = self._manager_operation(
                         "scheduler_status_failed", owner.manager.get_queue_status,
