@@ -814,6 +814,7 @@ class ToolboxApplication:
                 raise ValueError("config must be a JSON object.")
             return self.context.set_plugin_config(plugin_id, data["config"])
 
+        if operation == "toolbox.settings.get":
             self._validate_payload(payload, allowed=set(), required=set())
             store = self.context.tool_availability_store
             return {"auto_start_enabled": store.get_auto_start_enabled()}
