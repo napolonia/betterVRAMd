@@ -21,13 +21,21 @@ class ToolboxRuntimeOwnerClient:
         *,
         timeout: float = 2.0,
         install_timeout: float = 1800.0,
+        package_operation_timeout: float | None = None,
         client: Any | None = None,
     ) -> None:
         self._client = client or RuntimeOwnerClient(state_path, timeout=timeout)
-        # Package installation may download and prepare provider environments.
-        # Keep its request socket alive independently of short control/status RPCs.
-        self._install_client = (
-            RuntimeOwnerClient(state_path, timeout=install_timeout)
+        # Package install/update/uninstall may download, prepare environments,
+        # or perform journaled filesystem cleanup. Keep these requests separate
+        # from short control/status RPCs. install_timeout remains as a
+        # compatibility default for callers that already configure it.
+        long_operation_timeout = (
+            package_operation_timeout
+            if package_operation_timeout is not None
+            else install_timeout
+        )
+        self._package_client = (
+            RuntimeOwnerClient(state_path, timeout=long_operation_timeout)
             if client is None else self._client
         )
 
@@ -121,7 +129,7 @@ class ToolboxRuntimeOwnerClient:
         self, plugin_id: str, *, data_policy: str = "retain"
     ) -> dict[str, Any]:
         """Run the journaled package uninstall under owner-held runtime guards."""
-        result = self._client.call(
+        result = self._package_client.call(
             "toolbox.package.uninstall",
             {"plugin_id": plugin_id, "data_policy": data_policy},
         )
@@ -133,7 +141,7 @@ class ToolboxRuntimeOwnerClient:
         self, package_path: str, operation_id: str
     ) -> dict[str, Any]:
         """Install a staged package inside the owner and retain progress for polling."""
-        result = self._install_client.call(
+        result = self._package_client.call(
             "toolbox.package.install",
             {"package_path": package_path, "operation_id": operation_id},
         )
@@ -164,7 +172,7 @@ class ToolboxRuntimeOwnerClient:
         self, plugin_id: str, package_path: str
     ) -> dict[str, Any]:
         """Run the journaled package update under owner-held runtime guards."""
-        result = self._client.call(
+        result = self._package_client.call(
             "toolbox.package.update",
             {"plugin_id": plugin_id, "package_path": package_path},
         )
