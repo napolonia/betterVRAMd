@@ -8,6 +8,7 @@ from vramd.plugins import toolbox_runtime_owner_process as component_module
 
 class _Process:
     def __init__(self):
+        self.pid = 1234
         self.wait_calls = []
         self.terminated = False
 
@@ -28,7 +29,7 @@ class _Process:
 def test_manager_component_starts_and_stops_only_the_child_it_launched(monkeypatch, tmp_path):
     process = _Process()
     client = Mock()
-    client.call.return_value = {"application_ready": True}
+    client.call.return_value = {"application_ready": True, "pid": process.pid}
 
     def ensure(path, *, on_spawn, client_factory):
         assert Path(path) == tmp_path / "installation_manager.json"
@@ -85,3 +86,28 @@ def test_manager_component_registers_once_before_manager_start(tmp_path):
     manager.register_component.assert_called_once_with(
         "toolbox_runtime_owner", first
     )
+
+
+def test_manager_component_does_not_shutdown_a_competing_process_that_won_launch_race(
+    monkeypatch, tmp_path
+):
+    process = _Process()
+    process.pid = 111
+    client = Mock()
+    client.call.return_value = {"application_ready": True, "pid": 222}
+
+    def ensure(_path, *, on_spawn, client_factory):
+        on_spawn(process)
+        return client
+
+    monkeypatch.setattr(component_module, "ensure_runtime_owner", ensure)
+    component = component_module.ToolboxRuntimeOwnerProcess(
+        tmp_path / "installation_manager.json"
+    )
+
+    component.start()
+    component.stop()
+
+    assert client.call.call_count == 1
+    assert process.wait_calls == []
+    assert not process.terminated
