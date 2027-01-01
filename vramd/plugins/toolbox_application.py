@@ -871,6 +871,51 @@ class ToolboxApplication:
                 data["plugin_id"], data["component_id"], data["instance_id"]
             )
 
+        if operation == "toolbox.integration-selections.list":
+            self._validate_payload(payload, allowed=set(), required=set())
+            return self.context.list_global_integration_selections()
+
+        if operation == "toolbox.integration-selections.set":
+            data = self._validate_payload(
+                payload,
+                allowed={
+                    "tool_plugin_id", "tool_component_id",
+                    "integration_plugin_id", "integration_component_id", "instance_id",
+                },
+                required={
+                    "tool_plugin_id", "tool_component_id",
+                    "integration_plugin_id", "integration_component_id", "instance_id",
+                },
+            )
+            for field, value in data.items():
+                if not isinstance(value, str) or not value.strip():
+                    raise ValueError(f"{field} must be non-empty text.")
+            return self.context.set_global_integration_selection(
+                data["tool_plugin_id"], data["tool_component_id"],
+                data["integration_plugin_id"], data["integration_component_id"],
+                data["instance_id"],
+            )
+
+        if operation == "toolbox.integration-selections.clear":
+            data = self._validate_payload(
+                payload,
+                allowed={
+                    "tool_plugin_id", "tool_component_id",
+                    "integration_plugin_id", "integration_component_id",
+                },
+                required={
+                    "tool_plugin_id", "tool_component_id",
+                    "integration_plugin_id", "integration_component_id",
+                },
+            )
+            for field, value in data.items():
+                if not isinstance(value, str) or not value.strip():
+                    raise ValueError(f"{field} must be non-empty text.")
+            return self.context.clear_global_integration_selection(
+                data["tool_plugin_id"], data["tool_component_id"],
+                data["integration_plugin_id"], data["integration_component_id"],
+            )
+
         if operation == "toolbox.plugin-config.get":
             data = self._validate_payload(
                 payload, allowed={"plugin_id"}, required={"plugin_id"}
