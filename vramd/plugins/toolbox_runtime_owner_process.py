@@ -44,6 +44,7 @@ class ToolboxRuntimeOwnerProcess:
 
     def stop(self) -> None:
         process, self.process = self.process, None
+        was_ready = self._ready
         self._ready = False
         if process is None:
             return
@@ -56,8 +57,9 @@ class ToolboxRuntimeOwnerProcess:
                 # started the Toolbox graph. It is safe to reap that failed
                 # bootstrap. Once ready, preserve the owner and its singleton
                 # lock if orderly child cleanup reports failure.
-                if self._ready:
+                if was_ready:
                     self.process = process
+                    self._ready = True
                     raise
                 process.terminate()
                 try:
