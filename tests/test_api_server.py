@@ -6264,6 +6264,62 @@ def test_pending_approval_lazily_attaches_persistent_runtime_owner(api_server, m
     assert resolved["outcome"]["result"] == {"resumed": True}
 
 
+def test_tool_cancellation_lazily_attaches_persistent_runtime_owner(api_server, monkeypatch):
+    _manager, api, _base = api_server
+    calls = []
+
+    class Owner:
+        def cancel_tool_action(self, conversation_id, event_id):
+            calls.append((conversation_id, event_id))
+            return {"cancelled": True}
+
+    api.installation_manager_state_store = SimpleNamespace(
+        path="runtime-owner-state.json"
+    )
+    api._toolbox_lifecycle_owner = None
+    api._toolbox_runtime_owner = None
+    owner = Owner()
+    monkeypatch.setattr(api, "_get_toolbox_runtime_owner", lambda: owner)
+    api._tool_operation_control = SimpleNamespace(
+        cancel_plugin_action=lambda *_args: pytest.fail(
+            "API-local cancellation control must not be used"
+        )
+    )
+
+    result = api.cancel_plugin_action("conversation-after-restart", "a" * 32)
+
+    assert calls == [("conversation-after-restart", "a" * 32)]
+    assert result == {"cancelled": True}
+
+
+def test_tool_force_quit_lazily_attaches_persistent_runtime_owner(api_server, monkeypatch):
+    _manager, api, _base = api_server
+    calls = []
+
+    class Owner:
+        def force_quit_tool_action(self, conversation_id, event_id):
+            calls.append((conversation_id, event_id))
+            return {"force_quit": True}
+
+    api.installation_manager_state_store = SimpleNamespace(
+        path="runtime-owner-state.json"
+    )
+    api._toolbox_lifecycle_owner = None
+    api._toolbox_runtime_owner = None
+    owner = Owner()
+    monkeypatch.setattr(api, "_get_toolbox_runtime_owner", lambda: owner)
+    api._tool_operation_control = SimpleNamespace(
+        force_quit_plugin_action=lambda *_args: pytest.fail(
+            "API-local Force Quit control must not be used"
+        )
+    )
+
+    result = api.force_quit_plugin_action("conversation-after-restart", "b" * 32)
+
+    assert calls == [("conversation-after-restart", "b" * 32)]
+    assert result == {"force_quit": True}
+
+
 def test_toolbox_auto_start_settings_api_reads_and_persists_master_switch(api_server, tmp_path):
     from vramd.plugins.tool_availability import ToolAvailabilityStore
 
