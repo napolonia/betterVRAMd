@@ -618,12 +618,6 @@ def test_typed_owner_client_rejects_invalid_component_catalog_result():
 
 
 def test_typed_owner_client_maps_installed_plugin_inventory_reads_to_rpc():
-    transport = _Client()
-    client = ToolboxRuntimeOwnerClient("installation_manager.json", client=transport)
-
-    assert client.list_installed_plugins() == {"ok": True} if False else True
-    transport.calls.clear()
-
     class InventoryClient:
         def __init__(self):
             self.calls = []
