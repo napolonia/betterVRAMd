@@ -280,9 +280,10 @@ def test_toolbox_manage_update_uses_runtime_owner_without_webui(
         "toolbox", "manage", "update", "sample.search", str(package)
     ]) == 0
     assert [item[0] for item in calls] == [
-        "prompt", "recover", "cleanup-ready", "attach-owner", "update"
+        "prompt", "prompt", "recover", "cleanup-ready", "attach-owner", "update"
     ]
-    assert "orderly-stop" in calls[0][1]
+    assert "Update sample.search from package" in calls[0][1]
+    assert "orderly-stop" in calls[1][1]
     assert calls[-1] == (
         "update", "sample.search", str(package.absolute())
     )
