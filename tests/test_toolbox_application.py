@@ -1108,6 +1108,54 @@ def test_application_sets_global_tool_availability_through_owner_service():
         )
 
 
+def test_application_sets_chat_tool_availability_through_context():
+    calls = []
+    context = SimpleNamespace(
+        set_tool_chat_availability=lambda plugin_id, component_id, conversation_id, active: (
+            calls.append((plugin_id, component_id, conversation_id, active))
+            or {
+                "plugin_id": plugin_id,
+                "component_id": component_id,
+                "conversation_id": conversation_id,
+                "chat_override": active,
+                "available": active,
+            }
+        )
+    )
+    application = application_module.ToolboxApplication(
+        context=context, runtime_graph=SimpleNamespace()
+    )
+
+    payload = {
+        "plugin_id": "sample.plugin",
+        "component_id": "sample_tool",
+        "conversation_id": "chat-1",
+        "active": False,
+    }
+    assert application.dispatch(
+        "toolbox.tools.availability.chat.set", payload
+    ) == {
+        "plugin_id": "sample.plugin",
+        "component_id": "sample_tool",
+        "conversation_id": "chat-1",
+        "chat_override": False,
+        "available": False,
+    }
+    assert calls == [("sample.plugin", "sample_tool", "chat-1", False)]
+
+    import pytest
+    with pytest.raises(ValueError, match="boolean or null"):
+        application.dispatch(
+            "toolbox.tools.availability.chat.set",
+            {**payload, "active": 1},
+        )
+    with pytest.raises(ValueError, match="unsupported fields"):
+        application.dispatch(
+            "toolbox.tools.availability.chat.set",
+            {**payload, "enabled": False},
+        )
+
+
 def test_application_sets_any_chat_authorization_through_context():
     calls = []
     service = SimpleNamespace(
