@@ -8871,6 +8871,83 @@ def test_api_integration_instance_adapters_delegate_to_injected_runtime_owner():
     ]
 
 
+def test_chat_integration_selection_and_overlay_routes_delegate_to_runtime_owner(
+    api_server, monkeypatch
+):
+    manager, api, base = api_server
+    conversation = manager.conversation_database.create_conversation("Owner delegation")
+    calls = []
+    monkeypatch.setattr(
+        api, "list_global_integration_selections",
+        lambda conversation_id=None: (
+            calls.append(("list", conversation_id)) or {"data": []}
+        ),
+    )
+    monkeypatch.setattr(
+        api, "set_chat_integration_selection",
+        lambda *args: calls.append(("selection_set", *args)) or {"saved": True},
+    )
+    monkeypatch.setattr(
+        api, "clear_chat_integration_selection",
+        lambda *args: calls.append(("selection_clear", *args)) or {"cleared": True},
+    )
+    monkeypatch.setattr(
+        api, "get_chat_integration_config_overlay",
+        lambda *args: calls.append(("overlay_get", *args)) or {"overlay": {}},
+    )
+    monkeypatch.setattr(
+        api, "put_chat_integration_config_overlay",
+        lambda *args: calls.append(("overlay_put", *args)) or {"overlay": args[-1]},
+    )
+    monkeypatch.setattr(
+        api, "clear_chat_integration_config_overlay",
+        lambda *args, **kwargs: (
+            calls.append(("overlay_clear", *args, kwargs)) or {"cleared": True}
+        ),
+    )
+
+    endpoint = base + "/v1/plugins/integrations/selections"
+    identity = {
+        "tool_plugin_id": "sample.tool",
+        "tool_component_id": "search",
+        "integration_plugin_id": "sample.integration",
+        "integration_component_id": "provider",
+    }
+    chat_id = conversation["id"]
+    assert request_json(endpoint + "?conversation_id=" + chat_id)[0] == 200
+    assert request_json(
+        endpoint, method="POST",
+        payload={**identity, "instance_id": "personal", "conversation_id": chat_id},
+    )[0] == 200
+    assert request_json(
+        endpoint, method="DELETE",
+        payload={**identity, "conversation_id": chat_id},
+    )[0] == 200
+
+    instance_url = (
+        base + "/v1/plugins/integrations/instances/"
+        "sample.plugin/sample.integration/personal/config-overlay"
+    )
+    assert request_json(instance_url + "?conversation_id=" + chat_id)[0] == 200
+    assert request_json(
+        instance_url, method="PUT",
+        payload={"conversation_id": chat_id, "overlay": {"region": "eu"}},
+    )[0] == 200
+    assert request_json(
+        instance_url, method="DELETE",
+        payload={"conversation_id": chat_id, "path": ["headers", "accept"]},
+    )[0] == 200
+
+    assert calls == [
+        ("list", chat_id),
+        ("selection_set", "sample.tool", "search", "sample.integration", "provider", "personal", chat_id),
+        ("selection_clear", "sample.tool", "search", "sample.integration", "provider", chat_id),
+        ("overlay_get", "sample.plugin", "sample.integration", "personal", chat_id),
+        ("overlay_put", "sample.plugin", "sample.integration", "personal", chat_id, {"region": "eu"}),
+        ("overlay_clear", "sample.plugin", "sample.integration", "personal", chat_id, {"path": ("headers", "accept")}),
+    ]
+
+
 def test_api_global_integration_selection_adapters_delegate_to_injected_runtime_owner():
     calls = []
     owner = SimpleNamespace(
