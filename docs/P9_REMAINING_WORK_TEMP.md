@@ -422,3 +422,8 @@ Implementation in progress:
 ### CLI chat Runtime Owner registration correction (2027-01-01)
 
 The interactive CLI chat path also uses the Runtime Owner through its session-scoped `/tools` command. It now registers the Runtime Owner component before standalone chat manager startup. The long-lived `vramd shell` registers the component before starting its shared manager, and dispatches chat through that already-managed application. Thus `/tools` inventory and per-chat Tool overrides attach to a manager-started owner, and the owner is stopped when the standalone chat or shell application exits.
+
+
+### CLI chat Toolbox Auto-start correction (2027-01-01)
+
+CLI chat now invokes the Runtime Owner's existing `start_auto_start_tools()` operation after the manager has started and before accepting chat input. This applies the same persisted global and per-Tool Auto-start policy used by API startup. It does not implicitly start every globally enabled Tool: only Tools opted into Auto-start are eligible, and existing Integration selection/dependency readiness rules remain authoritative.
