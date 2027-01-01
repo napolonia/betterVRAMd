@@ -8400,9 +8400,9 @@ class BetterVRAMdAPI:
                     plugin_id = unquote(plugin_ids[0]) if plugin_ids else None
                     component_id = unquote(component_ids[0]) if component_ids else None
                     try:
-                        return {"data": owner.list_integration_instances(
+                        return owner.list_integration_instances(
                             plugin_id, component_id
-                        )}
+                        )
                     except IntegrationConfigError as exc:
                         owner._raise_integration_instance_api_error(exc)
                 if path == "/v1/plugins/integrations/selections":
