@@ -169,6 +169,7 @@ def test_runtime_owner_is_registered_before_manager_start_and_stopped_with_manag
     monkeypatch.setattr(api_main, "load_config", lambda: config)
     monkeypatch.setattr(api_main, "VRAMdManager", lambda _config: manager)
     monkeypatch.setattr(api_main, "BetterVRAMdAPI", lambda _manager, _config: api)
+    monkeypatch.setattr(api_main.signal, "signal", lambda *_args: None)
 
     assert api_main.main() == 0
     assert events == [
