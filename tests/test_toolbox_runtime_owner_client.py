@@ -289,6 +289,25 @@ def test_typed_owner_client_uses_longer_timeout_for_package_install(monkeypatch)
         }),
     ]
 
+def test_typed_owner_client_lists_approvals_through_allowlisted_rpc():
+    class ApprovalClient:
+        def __init__(self):
+            self.calls = []
+
+        def call(self, operation, payload=None):
+            self.calls.append((operation, payload))
+            return [{"plugin_id": "sample.plugin", "action_id": "run"}]
+
+    transport = ApprovalClient()
+    client = ToolboxRuntimeOwnerClient("installation_manager.json", client=transport)
+
+    assert client.list_plugin_approvals("chat", "chat-1") == [
+        {"plugin_id": "sample.plugin", "action_id": "run"}
+    ]
+    assert transport.calls == [(
+        "toolbox.approvals.list", {"scope_type": "chat", "scope_id": "chat-1"}
+    )]
+
 def test_typed_owner_client_maps_toolbox_settings_to_allowlisted_rpc():
     transport = _Client()
     client = ToolboxRuntimeOwnerClient("installation_manager.json", client=transport)
