@@ -128,3 +128,45 @@ def test_run_with_manager_keeps_real_errors_as_failures(capsys):
 
     assert run_with_manager(failed, manager=manager) == 1
     assert "Error: invalid selection" in capsys.readouterr().err
+
+
+
+def test_run_with_manager_configures_owned_components_before_start_and_stops_them(
+    monkeypatch,
+):
+    from vramd.cli import execution
+
+    events = []
+
+    class Config:
+        debug = False
+
+        def model_copy(self, update):
+            return self
+
+    class Manager:
+        config = Config()
+
+        def start(self):
+            events.append(("start",))
+
+        def stop(self):
+            events.append(("stop",))
+
+    manager = Manager()
+
+    def create(config, *, configure_manager):
+        configure_manager(manager)
+        manager.start()
+        return manager
+
+    monkeypatch.setattr(execution, "load_config", lambda: Config())
+    monkeypatch.setattr(execution, "create_application", create)
+
+    result = run_with_manager(
+        lambda _manager: events.append(("operation",)) or 0,
+        configure_manager=lambda _manager: events.append(("register",)),
+    )
+
+    assert result == 0
+    assert events == [("register",), ("start",), ("operation",), ("stop",)]
