@@ -2421,6 +2421,7 @@ class BetterVRAMdAPI:
             context.registry = self.plugin_registry
             context.plugin_root = self.plugin_root
             context.integration_config_store = self.integration_config_store
+            context.integration_component_catalog_provider = self._build_integration_component_catalog
             return self._toolbox_application.dispatch(
                 "toolbox.integration-selections.list", {}
             )
@@ -2450,6 +2451,7 @@ class BetterVRAMdAPI:
             context.registry = self.plugin_registry
             context.plugin_root = self.plugin_root
             context.integration_config_store = self.integration_config_store
+            context.integration_component_catalog_provider = self._build_integration_component_catalog
             return self._toolbox_application.dispatch(
                 "toolbox.integration-selections.set", payload
             )
@@ -2480,6 +2482,7 @@ class BetterVRAMdAPI:
             context.registry = self.plugin_registry
             context.plugin_root = self.plugin_root
             context.integration_config_store = self.integration_config_store
+            context.integration_component_catalog_provider = self._build_integration_component_catalog
             return self._toolbox_application.dispatch(
                 "toolbox.integration-selections.clear", payload
             )
