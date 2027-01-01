@@ -194,6 +194,11 @@ class ToolboxRuntimeOwnerFacade:
             plugin_id, component_id, instance_id, conversation_id, overlay
         )
 
+    def clear_chat_integration_config_overlays(
+        self, conversation_id: str,
+    ) -> dict[str, int]:
+        return self._client.clear_chat_integration_config_overlays(conversation_id)
+
     def clear_chat_integration_config_overlay(
         self, plugin_id: str, component_id: str, instance_id: str,
         conversation_id: str, path: tuple[str, ...] | None = None,
