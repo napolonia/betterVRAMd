@@ -5396,6 +5396,35 @@ def test_plugin_approval_resolution_rejects_client_action_overrides(api_server):
     assert "requires request_id" in error["error"]["message"].lower()
 
 
+def test_api_approval_mutation_adapters_delegate_to_injected_runtime_owner():
+    calls = []
+    owner = SimpleNamespace(
+        approve_plugin_action_once=lambda request_id: (
+            calls.append(("approve_once", request_id)) or "token-1"
+        ),
+        remember_plugin_action=lambda request_id: (
+            calls.append(("remember", request_id)) or {"remembered": True}
+        ),
+        revoke_plugin_approval=lambda *args: (
+            calls.append(("revoke", *args)) or True
+        ),
+    )
+    api = object.__new__(BetterVRAMdAPI)
+    api._toolbox_runtime_owner = owner
+    api._toolbox_lifecycle_owner = None
+
+    assert api.approve_plugin_action_once("request-1") == "token-1"
+    assert api.remember_plugin_action("request-1") == {"remembered": True}
+    assert api.revoke_plugin_approval(
+        "sample.plugin", "sample_tool", "run", "global", "default"
+    ) is True
+    assert calls == [
+        ("approve_once", "request-1"),
+        ("remember", "request-1"),
+        ("revoke", "sample.plugin", "sample_tool", "run", "global", "default"),
+    ]
+
+
 def test_plugin_approval_mutation_routes_delegate_to_runtime_owner_adapters(api_server, monkeypatch):
     _manager, api, base = api_server
     calls = []
