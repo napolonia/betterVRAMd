@@ -2848,7 +2848,10 @@ class BetterVRAMdAPI:
         if not isinstance(schema, dict):
             return {}
         try:
-            stored = self.plugin_config_store.get_config(plugin_id)
+            # Package configuration is canonical Runtime Owner state. Keep
+            # the API's local store only behind get_plugin_config's explicit
+            # embedded/test compatibility path.
+            stored = self.get_plugin_config(plugin_id)
             properties = schema.get("properties", {})
             keys = properties.keys() if isinstance(properties, dict) else ()
             settings = {key: stored[key] for key in keys if key in stored}
