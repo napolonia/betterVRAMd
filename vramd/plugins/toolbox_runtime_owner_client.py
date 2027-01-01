@@ -317,9 +317,13 @@ class ToolboxRuntimeOwnerClient:
             "toolbox.approvals.list",
             {"scope_type": scope_type, "scope_id": scope_id},
         )
-        if not isinstance(result, list) or any(not isinstance(item, dict) for item in result):
+        if (
+            not isinstance(result, dict)
+            or not isinstance(result.get("approvals"), list)
+            or any(not isinstance(item, dict) for item in result["approvals"])
+        ):
             raise RuntimeError("Runtime Owner returned invalid approval records.")
-        return result
+        return result["approvals"]
 
     def get_toolbox_settings(self) -> dict[str, Any]:
         result = self._client.call("toolbox.settings.get")
