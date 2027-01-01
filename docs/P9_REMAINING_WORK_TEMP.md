@@ -88,7 +88,10 @@ The implementation does **not** create a ConversationDatabase conversation row, 
   tests/test_plugin_action_authorization.py \
   tests/test_toolbox_tool_invocation.py \
   tests/test_toolbox_tool_operation_control.py \
+  tests/test_toolbox_tool_activity.py \
   tests/test_toolbox_application.py \
+  tests/test_toolbox_application_context.py \
+  tests/test_toolbox_application_runtime.py \
   tests/test_toolbox_runtime_owner_client.py \
   tests/test_toolbox_runtime_owner_facade.py \
   tests/test_cli_inference.py \
