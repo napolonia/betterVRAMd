@@ -576,3 +576,13 @@ The live Tool update diagnostic identified a planner bug rather than a malformed
 - `6419101` — add an end-to-end planner regression covering removal preview, replacement snapshot, and reuse of the external provider during package update.
 - This does not relax supplier-package uninstall protection: removing the package that actually supplies the provider still checks all remaining consumers and blocks when required.
 - **Validation pending:** rerun `tests/test_plugin_installation_manager_plans.py`, then retry the live `mock.integration.tool` update. No transaction or graph mutation occurred in the failed live attempt.
+
+
+### Stable consumer-edge identity during package update (2027-01-01)
+
+The next live Tool update attempt passed provider resolution and reached update-plan composition, where it failed with `Replacement consumer edge identities collide with released edges`. Consumer-edge IDs are deterministic logical binding identities (consumer + requirement + provider installation), so an unchanged dependency naturally has the same ID in the old and replacement package versions.
+
+- `9dafdcc` — allow an unchanged released edge to remain committed when the replacement resolves the same consumer, requirement, provider, and resource. It is omitted from both the removal list and replacement staging list. If the deterministic ID maps to different binding details, the planner still fails closed.
+- `f16c68c` — add regression tests for retaining an unchanged edge and rejecting a same-ID/different-binding collision.
+- `62529ac` — compare against the full original graph edge record, because the removal preview's released-edge summary intentionally omits the provider ID.
+- **Validation pending:** rerun `tests/test_plugin_installation_manager_plans.py`, then retry the live `mock.integration.tool` update. No update transaction was executed by the collision failure.
