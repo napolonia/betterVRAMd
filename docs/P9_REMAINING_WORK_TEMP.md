@@ -38,13 +38,7 @@ The user ran:
   -q --tb=short
 ```
 
-Result: **82 collected, 78 passed, 4 failed**. All four failures are in `tests/test_cli_inference.py`:
-- `test_non_tty_chat_omits_banner_and_prompt`
-- `test_chat_without_model_flag_preserves_manager_active_then_default_resolution`
-- `test_chat_prompt_interrupt_returns_130`
-- `test_non_tty_chat_reports_file_bearing_inference_progress`
-
-The shell, Toolbox inventory, and CLI execution tests passed (78 tests total). The four failures return 1 before the expected chat result. Inspect their complete captured exceptions/tracebacks and fake Manager fixtures before deciding whether this is a production regression or a test-fixture gap. A likely interaction is the new CLI chat Auto-start/Tool-session path expecting a manager-owned Runtime Owner in tests using minimal fake Managers, but confirm this. Preserve the real application lifecycle and Auto-start behavior.
+Result after the test-fixture correction: **82 passed in 2.93s** across all four focused CLI modules. This validates the inference tests together with shell, Toolbox inventory, and CLI execution coverage.
 
 ### CLI inference test-fixture correction (2027-01-01)
 
@@ -54,7 +48,7 @@ The four failures above were caused by inference-focused tests passing minimal f
 - Dedicated tests for CLI Tool-session Auto-start, inventory reuse, chat-scoped availability and cleanup remain unchanged and continue to exercise the Toolbox integration separately.
 - No production code or Runtime Owner lifecycle/Auto-start behavior was changed.
 - Commit: `1cc8c24893b01bf66f17d6d45de7d1350c706ff0`.
-- **User validation confirmed (2027-01-01):** all four previously failing tests passed (`4 passed in 5.34s`). Next validation: rerun the four focused CLI modules below. The correction is now validated at the targeted-test level.
+- **User validation confirmed (2027-01-01):** all four previously failing tests passed (`4 passed in 5.34s`), followed by all four focused CLI modules (`82 passed in 2.93s`). The correction is validated at both targeted and focused-suite levels.
 
 ### Agreed remaining work, in order
 
@@ -68,8 +62,8 @@ The goal is to finish this phase with a reliable, tested CLI and Toolbox foundat
 - Keep CLI and WebUI behavior consistent through the shared Runtime Owner.
 
 **Stage 2: Stabilisation and testing**
-- Fix/resolve the four focused CLI inference-test failures above, based on their actual tracebacks and assertions.
-- Run focused tests first, then the broader Python and JavaScript suites.
+- The four focused CLI inference-test failures are resolved as a test-fixture isolation issue; all four focused CLI modules now pass (82 passed).
+- After Stage 1, run focused tests for the update workflow, then the broader Python and JavaScript suites.
 - Distinguish genuine regressions from stale or incorrectly configured tests; do not assume a failure is stale without examining it.
 - Fix genuine defects and perform live CLI/WebUI acceptance, including update behavior and CLI chat Auto-start/dependency readiness.
 - Keep the already user-confirmed WebUI duplicate Tool-card issue closed.
@@ -80,7 +74,7 @@ The goal is to finish this phase with a reliable, tested CLI and Toolbox foundat
 
 ### Immediate next action
 
-Pull the two commits above, rerun the four previously failing inference tests, then rerun the four focused CLI modules listed in the latest focused test result. The correction is test-only: it isolates inference unit tests from Toolbox startup while dedicated Tool-session tests continue to cover Auto-start and session cleanup. If these pass, resume Stage 1 by inspecting the shared Integration and Tool update blocker flows and implementing the agreed guided handling in one bounded slice.
+Resume **Stage 1**. Inspect the shared Integration and Tool update blocker flows, trace how active-use and dependency-ownership blockers are surfaced to CLI callers, and implement guided stop/retry handling in one bounded slice. Keep the two update paths behaviorally consistent and preserve all mutation guards, dependency ownership, compatibility checks, and rollback safety. The focused CLI suite is green; broader Stage 2 stabilisation follows completion of the update workflow.
 
 **Workflow constraints:** Use GitHub for repository inspection and edits; do not use Desktop Commander or create a branch. The user runs local tests/builds/live checks. Keep implementation slices bounded, record user validation only after the user reports it, and update this roadmap rather than duplicating the P9 handover elsewhere.
 
