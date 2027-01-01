@@ -303,6 +303,31 @@ class ToolboxToolInvocationService:
                 event["approval_request_id"] = approval_request_id
             return dict(event)
 
+    def get_cli_tool_event(
+        self, scope_id: str, tool_event_id: str
+    ) -> dict[str, Any]:
+        """Read a bounded CLI event status without falling back to conversation storage."""
+        if (
+            not isinstance(scope_id, str) or not scope_id.startswith("cli-")
+            or not isinstance(tool_event_id, str) or len(tool_event_id) != 32
+            or any(char not in "0123456789abcdef" for char in tool_event_id)
+        ):
+            raise ActionAuthorizationError(
+                "CLI Tool event identity is invalid.", code="tool_event_not_found"
+            )
+        with self._ephemeral_lock:
+            event = self._ephemeral_events.get(tool_event_id)
+            if not isinstance(event, dict) or event.get("conversation_id") != scope_id:
+                raise ActionAuthorizationError(
+                    "CLI Tool event was not found in this session.",
+                    code="tool_event_not_found",
+                )
+            return {
+                "tool_event_id": tool_event_id,
+                "session_id": scope_id,
+                "status": event.get("status"),
+            }
+
     def get_tool_event(self, tool_event_id: str) -> dict[str, Any]:
         """Read an in-memory CLI event, falling back to the canonical chat store."""
         with self._ephemeral_lock:
