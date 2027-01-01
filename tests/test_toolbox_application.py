@@ -998,7 +998,7 @@ def test_application_lists_approval_records_through_authorization_service():
 
     assert application.dispatch("toolbox.approvals.list", {
         "scope_type": "chat", "scope_id": "chat-1",
-    }) == approvals
+    }) == {"approvals": approvals}
     assert calls == [("chat", "chat-1")]
 
     import pytest
