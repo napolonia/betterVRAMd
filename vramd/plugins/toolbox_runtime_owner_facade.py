@@ -72,6 +72,30 @@ class ToolboxRuntimeOwnerFacade:
             **invocation_kwargs,
         )
 
+    def invoke_cli_tool_action(
+        self,
+        plugin_id: str,
+        component_id: str,
+        action_id: str,
+        arguments: Mapping[str, Any],
+        session_id: str,
+        **kwargs: Any,
+    ) -> dict[str, Any]:
+        return self._client.invoke_cli_tool_action(
+            plugin_id, component_id, action_id, arguments, session_id, **kwargs
+        )
+
+    def resolve_cli_tool_approval(
+        self, session_id: str, request_id: str,
+        tool_event_id: str, decision: str,
+    ) -> dict[str, Any]:
+        return self._client.resolve_cli_tool_approval(
+            session_id, request_id, tool_event_id, decision
+        )
+
+    def close_cli_tool_session(self, session_id: str) -> dict[str, Any]:
+        return self._client.close_cli_tool_session(session_id)
+
     def get_tool_event(self, tool_event_id: str) -> dict[str, Any]:
         return self._client.get_tool_event(tool_event_id)
 
