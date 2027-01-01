@@ -1302,6 +1302,9 @@ def test_api_restart_marks_orphaned_conversation_turn_interrupted(conversation_a
     # Simulate a process restart: the durable DB survives, but the volatile
     # scheduler request is no longer available to the new API instance.
     restarted_api = BetterVRAMdAPI(manager, manager.config, port=0, queue_worker=False)
+    # This test simulates API restart with the same lightweight embedded
+    # compatibility runtime; persistent-owner restart is covered separately.
+    restarted_api._toolbox_lifecycle_owner = restarted_api._get_toolbox_application_runtime()
     restarted_api.start()
     restarted_api.stop()
     persisted = manager.conversation_database.get_conversation(conversation_id)
@@ -3052,6 +3055,9 @@ def test_streaming_retry_attaches_before_queue_claim_and_persists_same_turn(tmp_
     manager.get_request = lambda request_id: requests[request_id]
 
     api = BetterVRAMdAPI(manager, manager.config, port=0, queue_worker=False)
+    # This test exercises stream retry ordering with a mock manager, not
+    # persistent Runtime Owner attachment.
+    api._toolbox_lifecycle_owner = api._get_toolbox_application_runtime()
     api.start()
     api._worker_enabled = True
     api._queued_conversation_contexts[91] = {
