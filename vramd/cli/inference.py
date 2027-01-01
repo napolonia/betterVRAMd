@@ -279,10 +279,18 @@ def _invoke_cli_tool_action_interruptibly(
                 status = event.get("status") if isinstance(event, dict) else None
                 if status == "running" and not cancel_sent:
                     try:
-                        session.cancel_tool_action(event_id)
-                    except Exception:
-                        pass
-                    cancel_sent = True
+                        cancellation = session.cancel_tool_action(event_id)
+                        cancel_sent = (
+                            isinstance(cancellation, dict)
+                            and cancellation.get("cancel_requested") is True
+                        )
+                    except Exception as exc:
+                        # The event becomes "running" just before the canonical
+                        # dispatcher registers its cancellable operation handle.
+                        # Retry that narrow race; other failures are not retried.
+                        cancel_sent = (
+                            getattr(exc, "code", None) != "tool_operation_not_active"
+                        )
                 elif status in {"completed", "failed", "cancelled", "interrupted"}:
                     break
             except Exception:
