@@ -47,11 +47,11 @@ def test_dispatch_resolves_request_owned_names_and_preserves_order():
     api = _api()
     invocations = []
 
-    def invoke(plugin_id, component_id, action_id, arguments, context, **kwargs):
-        invocations.append((plugin_id, component_id, action_id, arguments, context, kwargs))
+    def invoke(plugin_id, component_id, action_id, arguments, conversation_id, **kwargs):
+        invocations.append((plugin_id, component_id, action_id, arguments, conversation_id, kwargs))
         return {"ok": True, "result": {"action": action_id}, "tool_event_id": action_id * 32}
 
-    api.invoke_plugin_action = invoke
+    api._invoke_owner_tool_action = invoke
 
     results = api.dispatch_model_tool_calls(
         81,
@@ -60,7 +60,7 @@ def test_dispatch_resolves_request_owned_names_and_preserves_order():
 
     assert [item[2] for item in invocations] == ["read", "write"]
     assert all(item[0] == "sample.plugin" and item[1] == "lookup" for item in invocations)
-    assert all(item[4] == ActionExecutionContext("chat", "chat-123", True, True) for item in invocations)
+    assert all(item[4] == "chat-123" for item in invocations)
     assert [item[5] for item in invocations] == [
         {"request_id": 81, "tool_call_id": "call-1", "tool_name": "tool_first"},
         {"request_id": 81, "tool_call_id": "call-2", "tool_name": "tool_second"},
@@ -72,7 +72,7 @@ def test_dispatch_resolves_request_owned_names_and_preserves_order():
 def test_unknown_name_rejects_entire_batch_before_any_invocation():
     api = _api()
     invocations = []
-    api.invoke_plugin_action = lambda *args, **kwargs: invocations.append(args)
+    api._invoke_owner_tool_action = lambda *args, **kwargs: invocations.append(args)
 
     with pytest.raises(ActionAuthorizationError) as error:
         api.dispatch_model_tool_calls(
@@ -98,7 +98,7 @@ def test_approval_required_stops_remaining_calls():
             }
         return {"ok": True, "result": {}}
 
-    api.invoke_plugin_action = invoke
+    api._invoke_owner_tool_action = invoke
     results = api.dispatch_model_tool_calls(
         81,
         (_call("call-1", "tool_first"), _call("call-2", "tool_second")),
