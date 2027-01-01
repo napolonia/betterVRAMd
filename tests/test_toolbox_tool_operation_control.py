@@ -222,3 +222,22 @@ def test_cancel_is_blocked_while_cancel_or_force_quit_is_pending():
         control.cancel_plugin_action("chat-1", EVENT_ID)
     assert error.value.code == "tool_operation_force_quit_pending"
     assert calls == []
+
+
+def test_operation_control_reads_session_local_events_without_database():
+    event = {
+        "id": EVENT_ID,
+        "conversation_id": "cli-session-1",
+        "plugin_id": "sample.plugin",
+        "component_id": "tool",
+        "action_id": "read",
+        "request_id": None,
+        "tool_call_id": "call-1",
+        "status": "running",
+    }
+    control = ToolboxToolOperationControl(
+        event_reader=lambda event_id: event if event_id == EVENT_ID else None,
+        state=_state(),
+    )
+
+    assert control.read_tool_event(EVENT_ID) == event
