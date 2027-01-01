@@ -454,9 +454,10 @@ class ToolboxRuntimeOwnerClient:
 
     def list_component_catalog(self) -> list[dict[str, Any]]:
         result = self._client.call("toolbox.components.catalog", {})
-        if not isinstance(result, list) or any(not isinstance(item, dict) for item in result):
+        items = result.get("items") if isinstance(result, dict) else None
+        if not isinstance(items, list) or any(not isinstance(item, dict) for item in items):
             raise RuntimeError("Runtime Owner returned an invalid component readiness catalogue.")
-        return result
+        return items
 
     def get_plugin_config(self, plugin_id: str) -> dict[str, Any]:
         result = self._client.call(
@@ -547,11 +548,12 @@ class ToolboxRuntimeOwnerClient:
             if conversation_id is not None else {}
         )
         result = self._client.call("toolbox.tools.list", payload)
-        if not isinstance(result, list) or any(
-            not isinstance(item, dict) for item in result
+        items = result.get("items") if isinstance(result, dict) else None
+        if not isinstance(items, list) or any(
+            not isinstance(item, dict) for item in items
         ):
             raise RuntimeError("Runtime Owner returned an invalid Tool inventory.")
-        return result
+        return items
 
     def set_tool_global_availability(
         self, plugin_id: str, component_id: str, enabled: bool
