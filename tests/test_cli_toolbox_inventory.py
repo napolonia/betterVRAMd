@@ -440,6 +440,45 @@ def test_toolbox_manage_update_guides_active_integration_use_and_retries_once(
     assert "normal lifecycle controls" in error_output
 
 
+def test_toolbox_manage_update_reports_blocker_if_explicit_retry_is_still_blocked(
+    monkeypatch, tmp_path, capsys
+):
+    package = tmp_path / "replacement.bvrplugin"
+    package.write_bytes(b"replacement")
+    monkeypatch.setattr(sys, "stdin", SimpleNamespace(isatty=lambda: True))
+    answers = iter(["yes", "yes", "yes"])
+    prompts = []
+    monkeypatch.setattr(
+        "builtins.input",
+        lambda prompt: prompts.append(prompt) or next(answers),
+    )
+    calls = []
+    _mock_manage_package_recovery(monkeypatch, calls)
+
+    class DependencyBlocker(RuntimeError):
+        code = "dependency_removal_blocked"
+
+    class Owner:
+        def update_package(self, plugin_id, package_path):
+            calls.append(("update", plugin_id, package_path))
+            raise DependencyBlocker(
+                "Package update is blocked by dependency ownership."
+            )
+
+    monkeypatch.setattr("vramd.cli.toolbox._runtime_owner", lambda: Owner())
+
+    assert main([
+        "toolbox", "manage", "update", "sample.search", str(package)
+    ]) == 1
+    assert len(prompts) == 3
+    assert len([item for item in calls if item[0] == "update"]) == 2
+    error_output = capsys.readouterr().err
+    assert "Update blocked:" in error_output
+    assert "Update remains blocked after retry:" in error_output
+    assert "run the update command again" in error_output
+    assert "No dependent package or process was force-stopped" in error_output
+
+
 def test_toolbox_manage_update_guides_dependency_blocker_without_forced_stop(
     monkeypatch, tmp_path, capsys
 ):
