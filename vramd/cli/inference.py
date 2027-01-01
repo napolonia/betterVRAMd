@@ -300,6 +300,7 @@ def _dispatch_cli_tool_call(
     request_id,
     submit_tool_result,
     interactive,
+    protocol_messages,
 ):
     call_id = event.get("tool_call_id")
     function_name = event.get("name")
@@ -312,6 +313,14 @@ def _dispatch_cli_tool_call(
         or not isinstance(arguments, dict)
     ):
         raise RuntimeError("Worker returned a malformed native Tool call.")
+    try:
+        arguments_text = json.dumps(
+            arguments, ensure_ascii=False, allow_nan=False, separators=(",", ":")
+        )
+        encoded = arguments_text.encode("utf-8")
+    except (TypeError, ValueError, UnicodeError) as exc:
+        raise RuntimeError("Worker returned invalid Tool arguments.") from exc
+
     binding = catalog.resolve(function_name)
     if binding is None:
         content = json.dumps({
@@ -320,6 +329,16 @@ def _dispatch_cli_tool_call(
                 "message": "The model returned a Tool name outside this request's catalogue.",
             }
         }, separators=(",", ":"))
+        protocol_messages.extend([
+            {
+                "role": "assistant", "content": None,
+                "tool_calls": [{
+                    "id": call_id, "type": "function",
+                    "function": {"name": function_name, "arguments": arguments_text},
+                }],
+            },
+            {"role": "tool", "tool_call_id": call_id, "content": content},
+        ])
         submit_tool_result({
             "turn_id": turn_id,
             "tool_call_id": call_id,
@@ -328,12 +347,6 @@ def _dispatch_cli_tool_call(
         })
         return
 
-    try:
-        encoded = json.dumps(
-            arguments, ensure_ascii=False, allow_nan=False, separators=(",", ":")
-        ).encode("utf-8")
-    except (TypeError, ValueError, UnicodeError) as exc:
-        raise RuntimeError("Worker returned invalid Tool arguments.") from exc
     if len(encoded) > 256 * 1024:
         content = json.dumps({
             "error": {
@@ -341,6 +354,16 @@ def _dispatch_cli_tool_call(
                 "message": "Tool arguments exceed the supported size limit.",
             }
         }, separators=(",", ":"))
+        protocol_messages.extend([
+            {
+                "role": "assistant", "content": None,
+                "tool_calls": [{
+                    "id": call_id, "type": "function",
+                    "function": {"name": function_name, "arguments": arguments_text},
+                }],
+            },
+            {"role": "tool", "tool_call_id": call_id, "content": content},
+        ])
         submit_tool_result({
             "turn_id": turn_id,
             "tool_call_id": call_id,
@@ -445,6 +468,16 @@ def _dispatch_cli_tool_call(
     }
     if isinstance(tool_event_id, str) and tool_event_id:
         payload["tool_event_id"] = tool_event_id
+    protocol_messages.extend([
+        {
+            "role": "assistant", "content": None,
+            "tool_calls": [{
+                "id": call_id, "type": "function",
+                "function": {"name": function_name, "arguments": arguments_text},
+            }],
+        },
+        {"role": "tool", "tool_call_id": call_id, "content": content},
+    ])
     submit_tool_result(payload)
 
 
@@ -460,6 +493,7 @@ def _run_cli_native_tool_turn(
     on_event,
     on_progress,
     interactive,
+    protocol_messages,
 ):
     events = queue.Queue()
     finished = threading.Event()
@@ -513,6 +547,10 @@ def _run_cli_native_tool_turn(
                 event = item[1]
                 if not isinstance(event, dict) or event.get("type") != "tool_call":
                     continue
+                if event.get("turn_id") != state.get("turn_id"):
+                    raise RuntimeError(
+                        "Native Worker Tool call does not belong to the registered turn."
+                    )
                 submit = state.get("submit_tool_result")
                 if not callable(submit):
                     raise RuntimeError(
@@ -525,6 +563,7 @@ def _run_cli_native_tool_turn(
                     request_id=state.get("request_id"),
                     submit_tool_result=submit,
                     interactive=interactive,
+                    protocol_messages=protocol_messages,
                 )
     except BaseException:
         cancel = getattr(app, "cancel_active_request", None)
