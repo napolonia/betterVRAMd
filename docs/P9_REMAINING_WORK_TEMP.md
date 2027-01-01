@@ -20,13 +20,37 @@ The user clarified the previously agreed CLI behavior; this is a hard constraint
 **New live failure:** in CLI chat, `/tools` showed `web.search/web-search` globally enabled and ready, with its SearXNG Integration and Service dependencies ready. Asking for the latest Python version, including explicitly requesting web search, produced a plain inference answer (incorrectly claiming Python 3.8) with no Tool activity/result. In a separate CLI chat, `/tools enable web.search/web-search` reported that the Tool was selected but not currently ready, and the next search request also did not invoke it. Investigate both availability/readiness refresh after a chat override and the actual model Tool-call path.
 
 Initial source trace:
-- `vramd/cli/inference.py` currently calls `app.run()` for each chat turn and appends only `result.text` to in-memory history.
-- `CLIToolSession` already owns an ephemeral `cli-<UUID>` availability scope and clears it on exit.
+- `vramd/cli/inference.py` calls `app.run()` for each chat turn and appends only `result.text` to in-memory history.
+- `CLIToolSession` already owns an ephemeral `cli-<UUID>` availability scope and clears its Tool availability overrides on exit.
 - The API's normal native Worker Tool path builds a request-scoped model Tool catalogue, passes definitions into queued inference, receives Worker Tool-call events, and dispatches through the trusted Runtime Owner catalog/context.
-- `dispatch_model_tool_calls()` currently expects a trusted request context and normally validates a persistent conversation. The API has a separate functional-test mode bypass for its demo path; do not casually reuse or broaden that bypass for production CLI sessions.
-- Do not build a parallel, less-protected Tool executor in the CLI. Find a bounded way to reuse the existing trusted dispatch, authorization, result handling and lifecycle semantics while preserving ephemeral CLI session scope and no persistent chat history.
+- `dispatch_model_tool_calls()` expects a trusted request context and normally validates a persistent conversation. The API has a separate functional-test mode bypass for its demo path; do not reuse or broaden that bypass for production CLI sessions.
+- The canonical `ToolboxToolDispatchService` already owns Integration selection, config resolution, leases, process registration, cancellation and lifecycle tracking. Reuse it rather than creating a CLI-specific action executor.
 
-Next investigation: trace the CLI chat and `run` execution APIs, native Worker request lifecycle, Tool event authorization/persistence requirements, and existing session-scoped availability. Establish how an ephemeral CLI session can safely own a Tool-call request without creating a persistent conversation or leaking Tool overrides. Also diagnose why enabling a chat override reports not-ready when the prior inventory showed Web Search ready.
+The user clarified the required design:
+- Keep CLI chat messages in the existing in-memory `history` list.
+- Keep the existing `cli-<UUID>` session scope for Tool availability and any session-local approval state.
+- Keep Tool calls, results and approval continuations in memory for the lifetime of that CLI session.
+- Do not create a ConversationDatabase row, persist Tool events, create a WebUI History entry, or persist CLI approval choices.
+- Clear session overrides, pending approvals and ephemeral Tool event state when the CLI session ends.
+- Continue using the canonical Tool catalogue, authorization checks, trusted Runtime Owner dispatch and lifecycle protections. This removes persistence, not security.
+
+### Native synchronous inference callback gap
+
+Source tracing confirmed that `VRAMdManager.run()` already exposed `on_turn_event` and `on_turn_started` parameters but dropped them before `_execute_inference()`; the synchronous path also had no way to supply a Tool catalogue or mark the request as a native model turn. As a result, CLI chat could not receive Worker Tool-call events or submit Tool results even when inventory/readiness was correct.
+
+Implemented on the current branch:
+- Commit `64f02ee` forwards `tools` and `native_model_turn` through synchronous `run()` into `submit_request()`.
+- It forwards `on_turn_event` and `on_turn_started` through `_execute_inference()` into `execute_next()`.
+- Callback and native-turn flag validation was added at the public synchronous entry point.
+- Commit `ae70287` adds a regression test covering the catalogue, native-turn flag, Worker event callback, turn registration and Tool-result submission callback.
+- User validation is pending.
+
+The Worker native-turn manager path already supports ephemeral turns: it only requires persistent conversation/context-source metadata when those fields are supplied. Therefore CLI can use the native Worker protocol without manufacturing a persistent conversation.
+
+### Remaining invocation design
+
+The current `ToolboxToolInvocationService` and Runtime Owner operations still require a persistent conversation and database Tool-event rows. The authorization service also only accepts `chat` and `agent` scopes; pending/once approvals are already held in memory, while remembered approvals are persisted in SQLite. The next bounded implementation should add a dedicated ephemeral CLI scope and in-memory Tool-event lifecycle/approval continuation inside the Runtime Owner, reusing the existing invocation service, authorization service and canonical dispatcher. CLI approval choices should be session-scoped and disappear at session close. Do not route CLI through `functional_test_mode`.
+
 
 ### Update blocker regression test correction (2027-01-01)
 
@@ -84,10 +108,11 @@ The goal is to finish this phase with a reliable, tested CLI and Toolbox foundat
 - Implementation is committed. The user has live-tested the successful Tool-package update path: `mock.integration.tool` updated to **v0.1.1**. The Integration-package update was correctly blocked because a separate Tool package still has a committed dependency on its package-owned provider; that behavior is intentionally retained for now.
 
 **Stage 2: Stabilisation and testing**
-- The four focused CLI inference-test failures are resolved as a test-fixture isolation issue; all four focused CLI modules previously passed (82 passed).
-- First run the focused update/blocker regression selection recorded in the current handover. Then run the broader Python and JavaScript suites.
+- The full Python suite is now user-validated: **3,387 passed in 2,351.39s (39m 11s)** on 2027-01-01.
+- The full JavaScript suite is user-validated: **193 passed, 0 failed, 0 skipped**.
+- The user confirmed that all `bwrap` processes disappeared after the pytest run; they belonged to the previous test processes.
+- The broad regression gate is therefore complete. Keep focused tests for subsequent CLI Tool-invocation changes, then perform live CLI/WebUI acceptance.
 - Distinguish genuine regressions from stale or incorrectly configured tests; do not assume a failure is stale without examining it.
-- Fix genuine defects and perform live CLI/WebUI acceptance, including update behavior and CLI chat Auto-start/dependency readiness.
 - Keep the already user-confirmed WebUI duplicate Tool-card issue closed.
 
 **Stage 3: CLI usability polish**
