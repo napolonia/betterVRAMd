@@ -715,7 +715,7 @@ def test_application_context_validates_and_persists_manifest_declared_tool_confi
     assert context.set_plugin_config("sample.plugin", config) == config
     assert store.saved == config
 
-    with pytest.raises(PluginConfigError, match="declared schema"):
+    with pytest.raises(context_module.PluginConfigError, match="declared schema"):
         context.set_plugin_config("sample.plugin", {"timeout": "slow"})
 
 
@@ -723,5 +723,5 @@ def test_application_context_rejects_non_object_plugin_config():
     context = context_module.ToolboxApplicationContext.__new__(
         context_module.ToolboxApplicationContext
     )
-    with pytest.raises(PluginConfigError, match="JSON object"):
+    with pytest.raises(context_module.PluginConfigError, match="JSON object"):
         context.set_plugin_config("sample.plugin", [])
