@@ -1,203 +1,81 @@
 # P9 — Remaining Work and Active Handover
 
 **Branch:** `vmm-sleep-wake`  
-**Status:** ACTIVE · CLI native Tool invocation validated; broader P9 validation remains  
-**Purpose:** This is the concise working roadmap for finishing P9. It supersedes the older documents as the source of truth for *what remains and what to do next*. It does not replace their implementation history or architectural detail.
+**Status:** ACTIVE · CLI package lifecycle and native Tool calling validated; broad Python/JavaScript regression selections green; remaining acceptance/review only  
+**Last consolidated:** 2027-01-01
 
-> **Start here in every P9 session.** Read this document first, then consult the referenced sections of `docs/P9_TOOLBOX_CLI_SLICES_TEMP.md` for implementation history and exact contracts. Do not try to reconcile or rewrite that large historical file as part of ordinary slice work.
+**Purpose:** This is the current source of truth for what is complete and what remains. Older sections below retain implementation history; where their status or next-action wording conflicts with this handover, this handover wins.
 
-## Current handover — P9 CLI completion (2027-01-01)
+> **Start here in every P9 session.** Read this document first. Consult `docs/P9_TOOLBOX_CLI_SLICES_TEMP.md` only when implementation history or detailed contracts are needed.
 
-**This is the active handover and source of truth for the next steps.** The detailed sections below retain the implementation history and earlier validation checkpoints.
+## Tomorrow's handover
 
-### Latest focused validation correction (2027-01-01)
+### 1. Validation completed today
 
-- The first focused run after native CLI Tool wiring reported 231 passed and two stale assertions.
-- Commit `6b56f91` updates the manager test to compare the scheduler's immutable tuple of Tool definitions.
-- Commit `2767d1c` updates the CLI event test to assert that the in-memory event lookup returns its pending approval request, which is required for timeout recovery.
-- Runtime behavior was not changed by these test corrections. Rerun the same focused command before live CLI acceptance.
+The user ran a broad Python selection of **3,009 tests**. Result:
 
-### CLI Tool invocation and ephemeral-session requirement (2027-01-01)
-
-The user clarified the previously agreed CLI behavior; this is a hard constraint:
-- CLI chat and CLI `run` remain ephemeral. No persistent conversation history, no conversation row in WebUI History, and no CLI history browsing/management.
-- Only one current CLI chat session is active at a time. The existing generated `cli-<UUID>` session ID is the scope for chat-level Tool availability overrides; clear those overrides on normal exit/EOF/Ctrl+C/error, without touching global settings.
-- Do not solve CLI Tool invocation by creating persistent WebUI conversations or changing the CLI history model.
-
-**Latest live failure before this implementation:** `/tools` showed `web.search/web-search` globally enabled and ready, including its SearXNG Integration and Service dependencies. Asking the model to search for the latest Python version still produced a plain inference answer with no Tool activity/result. The earlier “selected but not ready” observation is no longer present in the latest inventory; the remaining defect was that synchronous CLI inference did not advertise or execute native Worker Tool calls.
-
-Source trace:
-- Before this slice, `vramd/cli/inference.py` called `app.run()` without a Tool catalogue/native-turn callbacks and appended only `result.text` to in-memory history.
-- `CLIToolSession` already owned an ephemeral `cli-<UUID>` availability scope and cleared its Tool availability overrides on exit.
-- The API's native Worker Tool path builds a canonical model Tool catalogue, receives Worker Tool-call events, and dispatches through the trusted Runtime Owner invocation service.
-- The API's general `dispatch_model_tool_calls()` path also requires persistent request/conversation context. Do not reuse its `functional_test_mode` bypass or manufacture a database conversation for CLI.
-- The canonical `ToolboxToolDispatchService` already owns Integration selection, config resolution, leases, process registration, cancellation and lifecycle tracking. Reuse it rather than creating a CLI-specific action executor.
-
-The user clarified the required design:
-- Keep CLI chat messages and completed Tool protocol messages in the existing in-memory `history` list.
-- Keep the existing `cli-<UUID>` session scope for Tool availability and any session-local approval state.
-- Keep Tool calls, results, Tool-event state and approval continuations in memory for the lifetime of that CLI session.
-- Do not create a ConversationDatabase row, persist Tool events, create a WebUI History entry, or persist CLI approval choices.
-- Clear session overrides, pending approvals and ephemeral Tool event state when the CLI session ends.
-- Continue using the canonical Tool catalogue, authorization checks, trusted Runtime Owner dispatch and lifecycle protections. This removes persistence, not security.
-
-### Native synchronous inference callback gap
-
-Source tracing confirmed that `VRAMdManager.run()` already exposed `on_turn_event` and `on_turn_started` parameters but dropped them before `_execute_inference()`; the synchronous path also had no way to supply a Tool catalogue or mark the request as a native model turn. As a result, CLI chat could not receive Worker Tool-call events or submit Tool results even when inventory/readiness was correct.
-
-Implemented on the current branch:
-- Commit `64f02ee` forwards `tools` and `native_model_turn` through synchronous `run()` into `submit_request()`.
-- It forwards `on_turn_event` and `on_turn_started` through `_execute_inference()` into `execute_next()`.
-- Callback and native-turn flag validation was added at the public synchronous entry point.
-- Commit `ae70287` adds a regression test covering the catalogue, native-turn flag, Worker event callback, turn registration and Tool-result submission callback.
-- User validation is pending.
-
-The Worker native-turn manager path already supports ephemeral turns: it only requires persistent conversation/context-source metadata when those fields are supplied. Therefore CLI can use the native Worker protocol without manufacturing a persistent conversation.
-
-### Ephemeral CLI Tool invocation implementation (2027-01-01)
-
-Implementation is now in progress on the existing branch. No local test result or live acceptance has been claimed yet.
-
-**Synchronous native Worker path**
-- Commit `64f02ee` forwards `tools`, `native_model_turn`, `on_turn_event` and `on_turn_started` through `VRAMdManager.run()` and `_execute_inference()` into `submit_request()` and `execute_next()`.
-- Commit `ae70287` adds a manager regression test for catalogue forwarding, native-turn ownership, Worker event delivery, turn registration and Tool-result submission.
-- CLI chat now builds the canonical per-session model Tool catalogue and uses the native Worker turn when definitions are available.
-- The CLI turn driver processes Worker callbacks away from the Worker IPC reader thread, invokes through the Runtime Owner, and submits the result to the exact registered Worker turn.
-- Completed Tool call/result protocol messages are retained in the CLI's in-memory chat history so later turns retain the Tool exchange without a database conversation.
-
-**Session-only authorization and invocation**
-- Commits `87b1dee` and `b87f9a7` add a `cli` authorization scope. Allow-once and remembered approvals are held in memory; remembered approval lasts only for that CLI session. Closing the scope clears pending approvals, once tokens and remembered approvals. CLI authorization does not read or write the persistent action-approval table.
-- Commit `872eda8` adds an in-memory Tool-event lifecycle to the existing `ToolboxToolInvocationService`. It reuses the same authorization and trusted dispatch capability; it does not call the ConversationDatabase for CLI invocation or approval continuation.
-- Commits `0cd09c5` and `bac32cf` let the existing Tool operation-control service read either persistent chat events or the invocation service's in-memory CLI events. Cancellation and process lifecycle controls still use the canonical dispatcher and live operation registry.
-- Commits `2435bfe`, `98afcd0`, `9947271`, `eabdeb6` and `ec1072f` add a CLI-only event-status operation and expose it through the Runtime Owner client/facade. Cancellation polling therefore never falls back to ConversationDatabase while the CLI event is being created or running.
-- Commit `9616f2d` retries the narrow race between the event becoming running and the canonical dispatcher registering its cancellable operation handle.
-- Commits `cdcf641` bounds in-memory CLI event retention to 512 entries, pruning only terminal events and refusing new calls if the remaining events are all active/pending.
-- Commits `1f272fc`, `50b9e54` and `8190544` expose terminal results/errors and pending approval details through the in-memory event status operation, allowing CLI to recover if the synchronous invocation RPC reaches its timeout while the owner-side action continues.
-- Commit `1e32741` applies the same timeout recovery and cancellation handling to approval continuations; commit `d0ce928` tests that recovery path.
-- Commit `d1a8935` tests recovery of a completed Tool result after the invocation RPC times out.
-- Commit `db7be49` ensures an invalid dispatcher response becomes a terminal failed event rather than leaving the CLI session stuck with a running event.
-- Commits `a2e4ee1`, `8b5a521`, `45e61a7` and `e2a6fe9` extend invocation, application, client and facade tests for CLI-only event lookup.
-- Commit `71b3b54` adds Runtime Owner operations for CLI invocation, approval resolution and session cleanup. Commits `a7745e5` and `9f91b83` expose them through the typed client and facade.
-- Commits `0e5fde8` and `6a1fdfb` connect `CLIToolSession` to those owner operations and ensure session-close failures are not suppressed.
-- Commits `8127dbb`, `720f9d2`, `c48d66a` and `8b11610` add the CLI native-turn driver, preserve Tool protocol messages in in-memory history, and keep ordinary chat usable if catalogue lookup fails.
-- Commits `1bf4b64` and `4b74e30` respect quiet mode, support cancellation through the existing operation-control path, and isolate CLI activity request IDs from numeric WebUI request IDs so a shared Runtime Owner cannot publish CLI activity into a WebUI stream.
-- Commits `f0413ac`, `04189b8`, `417d10c`, `6d759c0`, `e2e1f99`, `5d0f9dd`, `168abb8` and `a7e8100` add application, Runtime Owner client/facade, operation-control, CLI dispatch, approval and in-memory history regression coverage.
-- CLI approval choices are explicit: allow once, remember for this CLI chat only, or deny. Non-interactive CLI sessions fail closed and deny actions requiring approval.
-- The CLI's existing `cli-<UUID>` availability overrides are still cleared on session close. This keeps the established ToolAvailabilityStore mechanism unchanged; it is the only pre-existing session-scoped Tool setting store retained by this slice. Global Tool settings are untouched.
-- The native CLI request deliberately omits `conversation_id` and `context_source`; the llama.cpp IPC contract explicitly permits that pair to be absent together. This avoids creating a synthetic persistent conversation. Consequently, the DB-backed managed-Context preparation/summary path is not active for CLI turns; Tool results remain in the current native turn and in-memory CLI history.
-
-The implementation does **not** create a ConversationDatabase conversation row, persist Tool events, create a WebUI History entry, or persist CLI approval choices. It does not use `functional_test_mode` or create a second Tool executor.
-
-**Focused validation to run next**
-```bash
-.venv/bin/python -m pytest \
-  tests/test_manager_queue_submission.py \
-  tests/test_plugin_action_authorization.py \
-  tests/test_toolbox_tool_invocation.py \
-  tests/test_toolbox_tool_operation_control.py \
-  tests/test_toolbox_tool_activity.py \
-  tests/test_toolbox_application.py \
-  tests/test_toolbox_application_context.py \
-  tests/test_toolbox_application_runtime.py \
-  tests/test_toolbox_runtime_owner_client.py \
-  tests/test_toolbox_runtime_owner_facade.py \
-  tests/test_cli_inference.py \
-  -q --tb=short
+```text
+3009 passed in 128.58s (0:02:08)
 ```
 
-After focused tests pass, live-test `vramd shell` → `chat` with `web.search/web-search`, including a search request, an approval-required action, and session exit cleanup. Confirm the Tool call/result round-trip and that no conversation or Tool-event rows are created. Do not rerun the full suites unless the focused changes reveal a broader regression.
+This selection included the recently changed CLI, manager lifecycle, Runtime Owner, Toolbox, package management, Integration, Worker and Web Search areas. In particular:
+- `tests/test_cli_inference.py`: 28 passed, including visible native Tool-result output.
+- `tests/test_cli_toolbox_package.py`: 7 passed after correcting the temporary archive fixture and expected absolute path.
+- `tests/test_manager_module_lifecycle.py`: included in the 3,009-test run and passed, covering the updated native Tool callback expectations.
+- The complete 3,009-test selection passed with no failures.
 
+The user deliberately excluded `tests/test_api_server.py` and `tests/test_conversation_api.py` because running them adds more than 30 minutes. **Do not treat those suites as required for tomorrow's next step or ask the user to run them again by default.** They remain explicitly unrun in this validation pass.
 
-### Update blocker regression test correction (2027-01-01)
+Other previously confirmed validation:
+- Native CLI Tool invocation architecture selection: **233 passed**.
+- CLI inference after terminal Tool-result display: **28 passed in 5.54s**.
+- Full JavaScript suite: **193 passed, 0 failed, 0 skipped**.
+- Earlier full Python suite, before the latest native CLI Tool changes: **3,387 passed in 2,351.39s**. The newer 3,009-test selection is the relevant post-change broad result.
+- Package planner tests: **60 passed**.
+- CLI package lifecycle live acceptance: Tool package install, update, and uninstall with both keep-data and delete-data options succeeded.
+- Live package update of `mock.integration.tool` to v0.1.1 succeeded. Updating the separate Integration provider package remains correctly fail-closed while another installed package has a committed dependency on its provider.
+- CLI native Tool calling is validated live end to end. A `vramd chat` Web Search request displayed actual returned results, fed them back to the same Worker turn, and resumed inference successfully. The earlier poor answer was caused by an insufficient `-n` generation budget, not a Web Search or CLI dispatch defect.
+- The WebUI duplicate Tool-result card issue was previously confirmed fixed.
 
-User ran `tests/test_cli_toolbox_inventory.py`: **34 passed, 1 failed**. The sole failure was a stale assertion in the committed-dependency test: it still expected the “No dependent package or process was force-stopped” line from the old automatic-retry path, although committed dependency blockers now correctly return before any retry. Renamed the test and changed that assertion to require the line to be absent. Test-only commit: `37f6f98`. Focused rerun pending user validation.
+### 2. What is complete
 
-### Confirmed latest CLI chat correction
+**CLI package update workflow**
+- The single package update command is `vramd toolbox manage update`; it updates a package as a whole, whether it provides Tools, Integrations, or both.
+- Guided confirmations, orderly package-owned runtime shutdown, active-use blocker handling, bounded dependency diagnostics, safe retry classification, local archive validation and cleanup recovery are implemented.
+- Dependency ownership, Integration usage leases, mutation guards/barriers, compatibility checks and rollback safety remain fail-closed.
+- A committed external consumer dependency is not treated as transient active use and does not trigger a pointless retry.
 
-The user confirmed that the Runtime Owner socket/lifecycle issue is fixed:
-- `vramd shell` → `chat` → `/tools` now returns the Tool inventory.
-- The Runtime Owner is gone after the shell application exits, as required.
+**CLI native Tool invocation**
+- CLI chat builds the canonical per-session Tool catalogue and dispatches native Worker Tool calls through the Runtime Owner's trusted invocation path.
+- Authorization, approvals, Integration selection/configuration, leases, cancellation and lifecycle protections are reused.
+- Tool calls, results, approvals and chat history remain ephemeral in the current CLI session. No ConversationDatabase conversation, WebUI History entry, persistent Tool events or persistent CLI approval decisions are created.
+- Tool results and errors are now printed in the terminal before being returned to the Worker. MCP text blocks are human-readable; structured results are formatted as JSON. `--quiet` suppresses the display.
+- Do not reopen the Web Search schema or Integration based on the earlier low-`-n` test.
 
-A second issue was exposed: inventory visibility did not mean opted-in Tool runtimes and their dependencies had started. WebUI startup already calls the shared `start_auto_start_tools()` operation, but CLI chat did not.
+**Runtime Owner / CLI lifecycle**
+- CLI chat starts auto-start Tools according to persisted Auto-start settings and uses the manager-owned Runtime Owner.
+- Runtime Owner lifecycle, CLI session cleanup, Tool availability scope and package cleanup/recovery behavior have focused and broad regression coverage.
 
-The correction is committed as **`8515c85`**:
-- CLI chat starts its manager and manager-owned Runtime Owner.
-- It invokes the existing Runtime Owner `start_auto_start_tools()` operation before accepting chat input.
-- It respects persisted global and per-Tool Auto-start settings. It does not start every globally enabled Tool and does not change per-chat availability rules or Integration dependency/selection rules.
+### 3. Tomorrow's remaining work
 
-The user was asked to verify that `mock-test-tool` has its individual Auto-start preference enabled if it still does not start, and to check whether `web.search`'s Integration connection and dependent Service become ready after Auto-start.
+1. **Review the current branch and this roadmap first.** Do not redo already completed CLI Tool invocation or package-update work.
+2. **If the 3,009-test command was not the user's intended final broad selection, run only the remaining bounded modules they choose.** The 3,009 tests reported above are green; do not rerun them without a reason.
+3. **Do not include** `tests/test_api_server.py` or `tests/test_conversation_api.py` in the default validation command. They were intentionally excluded for runtime cost. Reconsider them only if a concrete failure points into those areas and the user agrees.
+4. **Complete remaining live Integration-connection acceptance.** The user previously reported issues with connections between Integration packages. Reproduce the specific connection behavior, inspect the actual state/logs and fix only a demonstrated regression. Preserve provider ownership and active-lease protections. Do not redesign the accepted committed-dependency blocker.
+5. **Check the CLI package lifecycle and WebUI Toolbox together only where needed** to ensure standalone CLI operations and WebUI-owned Runtime Owner operation remain compatible. The Tool install/update/uninstall live paths and CLI Tool round-trip are already accepted.
+6. Once the remaining Integration connection behavior is understood and any bounded fix is validated, update this roadmap with the exact result. Only then consider the smaller CLI usability items the user identifies.
 
-### Latest focused test result
+### 4. Explicit exclusions and constraints
 
-The user ran:
+- No new branch. Continue on `vmm-sleep-wake`.
+- Use GitHub for repository inspection and edits. Do not use Desktop Commander. The user pulls and runs local tests/builds/live checks.
+- Keep changes bounded and avoid speculative cleanup.
+- Do not change CLI chat/run into persistent conversations. CLI remains ephemeral, with one active CLI chat session.
+- Do not weaken authorization, provider ownership, Integration leases, Runtime Owner mutation guards/barriers or rollback safety.
+- Do not claim tests passed until the user reports the result.
+- Stage 3 CLI usability polish remains deferred until the remaining P9 acceptance work is stable.
 
-```bash
-.venv/bin/python -m pytest \
-  tests/test_cli_inference.py \
-  tests/test_cli_shell.py \
-  tests/test_cli_toolbox_inventory.py \
-  tests/test_cli_execution.py \
-  -q --tb=short
-```
-
-Result after the test-fixture correction: **82 passed in 2.93s** across all four focused CLI modules. This validates the inference tests together with shell, Toolbox inventory, and CLI execution coverage.
-
-### CLI inference test-fixture correction (2027-01-01)
-
-The four failures above were caused by inference-focused tests passing minimal fake Managers into `handle_chat()` without isolating the separate Toolbox session dependency. Chat startup intentionally applies the manager-owned Runtime Owner Auto-start policy; the minimal test doubles cannot provide the real API/application services used by `CLIToolSession`.
-
-- Added a small `_stub_cli_tool_session()` helper to the four inference-only tests. It isolates chat prompt/inference behavior from Toolbox startup.
-- Dedicated tests for CLI Tool-session Auto-start, inventory reuse, chat-scoped availability and cleanup remain unchanged and continue to exercise the Toolbox integration separately.
-- No production code or Runtime Owner lifecycle/Auto-start behavior was changed.
-- Commit: `1cc8c24893b01bf66f17d6d45de7d1350c706ff0`.
-- **User validation confirmed (2027-01-01):** all four previously failing tests passed (`4 passed in 5.34s`), followed by all four focused CLI modules (`82 passed in 2.93s`). The correction is validated at both targeted and focused-suite levels.
-
-### Agreed remaining work, in order
-
-The goal is to finish this phase with a reliable, tested CLI and Toolbox foundation, not expand scope.
-
-**Stage 1: CLI package update blocker handling**
-- There is one package update command. It updates a package as a whole, whether that package provides Tools, Integrations, or both. Do not create or assume separate Tool-update and Integration-update CLI workflows.
-- Guided active-use and dependency-blocker handling is implemented at the CLI boundary. The Runtime Owner now preserves a specific active Integration lease blocker; dependency failures include blocker codes, provider/resource identities and the plan's actionable messages.
-- The CLI makes one automatic retry for recognized active-use/dependency blockers after the user has already confirmed that the Runtime Owner may orderly-stop the target package's own runtime. It never force-stops dependent packages. If still blocked, it reports the blocker and exits cleanly.
-- The package's own Plugin runtime and Integration processes continue to be stopped only by the existing owner mutation guard/barrier. Dependency ownership, compatibility checks, mutation guards/barriers and rollback safety remain unchanged.
-- Implementation is committed. The user has live-tested the successful Tool-package update path: `mock.integration.tool` updated to **v0.1.1**. The Integration-package update was correctly blocked because a separate Tool package still has a committed dependency on its package-owned provider; that behavior is intentionally retained for now.
-
-**Stage 2: Stabilisation and testing**
-- The full Python suite is now user-validated: **3,387 passed in 2,351.39s (39m 11s)** on 2027-01-01.
-- The full JavaScript suite is user-validated: **193 passed, 0 failed, 0 skipped**.
-- The user confirmed that all `bwrap` processes disappeared after the pytest run; they belonged to the previous test processes.
-- The broad regression gate is therefore complete. Keep focused tests for subsequent CLI Tool-invocation changes, then perform live CLI/WebUI acceptance.
-- Distinguish genuine regressions from stale or incorrectly configured tests; do not assume a failure is stale without examining it.
-- Keep the already user-confirmed WebUI duplicate Tool-card issue closed.
-
-**Stage 3: CLI usability polish**
-- Only after the update workflow and stabilisation are complete, address the smaller CLI usability issues the user identifies.
-- No speculative redesign, unrelated cleanup, or scope expansion.
-
-### WebUI JavaScript suite checkpoint (2027-01-01)
-
-The first broad JavaScript run reported **190 passed, 3 failed**. All three failures were source-location assertions left behind by the API-to-Runtime-Owner boundary extraction, not missing WebUI behavior:
-- Integration instance readiness/configuration resolution now lives in `toolbox_application_context.py`, not `api/server.py`.
-- Tool summary-default inventory fields and preference reads now live in `toolbox_application_context.py`.
-- Integration overlay response construction, including `config_schema`, now lives in `toolbox_application_context.py`.
-
-The HTTP API still delegates these operations through the Runtime Owner. Update the three tests to inspect the owning application-context module while retaining the API delegation assertions. Validation of the adjusted tests and the full JavaScript suite is pending user rerun.
-
-### Immediate next action
-
-**The successful live Tool-package update path is now confirmed.** First run the focused planner regression module covering external provider retention and stable consumer-edge identity. Then continue Stage 2: run the broader Python and JavaScript suites, investigate genuine failures, and complete remaining live CLI/WebUI acceptance. The Integration-provider dependency blocker is an accepted current limitation, not a bug to redesign in this phase.
-
-```bash
-.venv/bin/python -m pytest \
-  tests/test_cli_toolbox_inventory.py \
-  tests/test_integration_process_runtime.py \
-  tests/test_package_management_service.py \
-  tests/test_toolbox_application.py::test_application_updates_package_inside_owner_runtime_mutation_guards \
-  -q --tb=short
-```
-
-**Workflow constraints:** Use GitHub for repository inspection and edits; do not use Desktop Commander or create a branch. The user runs local tests/builds/live checks. Keep implementation slices bounded, record user validation only after the user reports it, and update this roadmap rather than duplicating the P9 handover elsewhere.
+---
 
 ## 1. Current position
 
