@@ -135,11 +135,13 @@ class ToolboxApplicationContext:
     def component_catalog_snapshot(self) -> list[dict[str, Any]]:
         """Return the bounded, JSON-safe component readiness catalogue."""
         runtime_graph = getattr(self, "runtime_graph", None)
-        catalog_builder = getattr(
-            getattr(runtime_graph, "integration_component_catalog", None),
-            "build",
-            None,
-        )
+        catalog_builder = getattr(self, "integration_component_catalog_provider", None)
+        if not callable(catalog_builder):
+            catalog_builder = getattr(
+                getattr(runtime_graph, "integration_component_catalog", None),
+                "build",
+                None,
+            )
         if not callable(catalog_builder):
             raise RuntimeError("Component readiness catalogue is unavailable.")
         catalog = catalog_builder()
