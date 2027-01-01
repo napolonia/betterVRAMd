@@ -7612,13 +7612,20 @@ def test_terminal_api_returns_only_entries_after_the_requested_cursor(api_server
             "terminal line %d", (number,), None,
         ))
 
-    status, payload = request_json(base + "/v1/system/terminal?after=1")
+    # The process-wide cursor is monotonic and clear() only empties retained
+    # entries. Use the first emitted entry's actual ID rather than assuming
+    # that the cursor resets to zero between tests.
+    first_cursor = buffer.read_after()["entries"][0]["id"]
+    status, payload = request_json(
+        base + f"/v1/system/terminal?after={first_cursor}"
+    )
 
     assert status == 200
-    assert [entry["message"] for entry in payload["data"]["entries"]] == [
-        "terminal line 2", "terminal line 3",
-    ]
-    assert payload["data"]["next_cursor"] == 3
+    messages = [entry["message"] for entry in payload["data"]["entries"]]
+    assert len(messages) == 2
+    assert messages[0].endswith("terminal line 2")
+    assert messages[1].endswith("terminal line 3")
+    assert payload["data"]["next_cursor"] == payload["data"]["entries"][-1]["id"]
     assert payload["data"]["enabled"] is True
 
 
