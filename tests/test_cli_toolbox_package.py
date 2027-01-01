@@ -138,7 +138,7 @@ def test_manage_install_runs_local_recovery_before_install_without_api(
 
 
 def test_manage_update_recovers_and_checks_cleanup_before_api_preflight(
-    monkeypatch
+    tmp_path, monkeypatch
 ):
     from types import SimpleNamespace
     import vramd.cli.toolbox as toolbox
@@ -161,8 +161,10 @@ def test_manage_update_recovers_and_checks_cleanup_before_api_preflight(
     monkeypatch.setattr(toolbox, "PackageManagementService", _PackageService)
     monkeypatch.setattr(toolbox, "_runtime_owner", lambda: _RuntimeOwner())
 
+    package_file = tmp_path / "new.bvrplugin"
+    package_file.write_bytes(b"test package archive")
     result = toolbox.handle_manage_update(
-        SimpleNamespace(yes=True, plugin_id="sample.search", package_file=Path("new.bvrplugin"))
+        SimpleNamespace(yes=True, plugin_id="sample.search", package_file=package_file)
     )
 
     assert result == 0
@@ -174,7 +176,7 @@ def test_manage_update_recovers_and_checks_cleanup_before_api_preflight(
 
 
 def test_manage_update_blocks_when_local_recovery_leaves_cleanup_pending(
-    monkeypatch
+    tmp_path, monkeypatch
 ):
     from types import SimpleNamespace
     import pytest
@@ -205,9 +207,11 @@ def test_manage_update_blocks_when_local_recovery_leaves_cleanup_pending(
         lambda: (_ for _ in ()).throw(AssertionError("Runtime Owner must not be accessed")),
     )
 
+    package_file = tmp_path / "new.bvrplugin"
+    package_file.write_bytes(b"test package archive")
     with pytest.raises(PackageManagementServiceError, match="remove-pending"):
         toolbox.handle_manage_update(
-            SimpleNamespace(yes=True, plugin_id="sample.search", package_file=Path("new.bvrplugin"))
+            SimpleNamespace(yes=True, plugin_id="sample.search", package_file=package_file)
         )
 
     assert calls == ["recover", ("cleanup-ready", "sample.search")]
