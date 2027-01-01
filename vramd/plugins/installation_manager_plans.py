@@ -969,12 +969,15 @@ def build_package_update_preview_plan(
     providers = {item["installation_id"]: item for item in state_snapshot["providers"]}
     resources = {item["resource_id"]: item for item in state_snapshot["resources"]}
     intents = {item["resource_id"]: item for item in state_snapshot["user_intents"]}
+    remove_edges = sorted(
+        item["edge_id"] for item in removal_plan.get("released_consumer_edges", [])
+    )
+    released_edge_ids = set(remove_edges)
     released_edges = {
         item["edge_id"]: item
-        for item in removal_plan.get("released_consumer_edges", [])
-        if isinstance(item, Mapping) and isinstance(item.get("edge_id"), str)
+        for item in state_snapshot["consumers"]
+        if isinstance(item, Mapping) and item.get("edge_id") in released_edge_ids
     }
-    remove_edges = sorted(released_edges)
     remove_providers = sorted(
         item["provider_installation_id"]
         for item in removal_plan.get("provider_decisions", [])
