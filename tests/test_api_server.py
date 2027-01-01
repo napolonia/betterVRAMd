@@ -9168,3 +9168,45 @@ def test_plugin_tool_inventory_api_delegates_to_injected_runtime_owner(api_serve
     finally:
         api._toolbox_lifecycle_owner = local_owner
         api._toolbox_runtime_owner = None
+
+def test_chat_model_tool_catalog_is_built_by_runtime_owner(api_server, monkeypatch):
+    from vramd.plugins.model_tool_catalog import ModelToolBinding
+
+    _manager, api, _base = api_server
+    snapshot = {
+        "definitions": [{
+            "type": "function",
+            "function": {
+                "name": "tool_opaque",
+                "description": "Lookup: test",
+                "parameters": {"type": "object"},
+            },
+        }],
+        "bindings": {
+            "tool_opaque": {
+                "plugin_id": "sample.plugin",
+                "component_id": "sample_tool",
+                "action_id": "lookup",
+            }
+        },
+    }
+
+    class Owner:
+        def build_model_tool_catalog(self, conversation_id):
+            assert conversation_id == "chat-123"
+            return snapshot
+
+    monkeypatch.setattr(api, "_get_toolbox_runtime_owner", lambda: Owner())
+    monkeypatch.setattr(
+        "vramd.api.server.discover_installed_plugins",
+        lambda *_args: (_ for _ in ()).throw(AssertionError("API must not discover Plugins")),
+    )
+
+    catalog = api._build_chat_tool_catalog("chat-123")
+
+    assert list(catalog.definitions) == snapshot["definitions"]
+    binding = catalog.resolve("tool_opaque")
+    assert isinstance(binding, ModelToolBinding)
+    assert (binding.plugin_id, binding.component_id, binding.action_id) == (
+        "sample.plugin", "sample_tool", "lookup"
+    )
