@@ -29,6 +29,7 @@ def run_with_manager(
     manager: VRAMdManager | None = None,
     debug: bool | None = None,
     suppress_console_logs: bool = False,
+    configure_manager: Callable[[VRAMdManager], None] | None = None,
 ) -> int:
     """Execute an operation using an existing or newly created manager."""
 
@@ -75,7 +76,7 @@ def run_with_manager(
             config = config.model_copy(update=updates)
 
         effective_debug = config.debug
-        app = create_application(config)
+        app = create_application(config, configure_manager=configure_manager)
 
         result = operation(app)
 
