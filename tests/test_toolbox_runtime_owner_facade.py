@@ -632,3 +632,13 @@ def test_facade_forwards_tool_inventory_reads():
     assert facade.list_plugin_tools("chat-123") == [
         {"conversation_id": "chat-123"}
     ]
+
+def test_facade_forwards_model_tool_catalog_requests():
+    class Client:
+        def build_model_tool_catalog(self, conversation_id):
+            return {"conversation_id": conversation_id}
+
+    facade = ToolboxRuntimeOwnerFacade(Client())
+    assert facade.build_model_tool_catalog("chat-123") == {
+        "conversation_id": "chat-123"
+    }
