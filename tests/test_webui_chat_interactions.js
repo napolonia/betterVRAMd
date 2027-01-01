@@ -33,6 +33,10 @@ const apiServer = fs.readFileSync(
   path.join(__dirname, "..", "vramd", "api", "server.py"),
   "utf8",
 );
+const toolboxContext = fs.readFileSync(
+  path.join(__dirname, "..", "vramd", "plugins", "toolbox_application_context.py"),
+  "utf8",
+);
 const streamingSource = () => fs.readFileSync(
   path.join(__dirname, "..", "vramd", "web", "streaming.js"),
   "utf8",
@@ -1497,7 +1501,7 @@ test("Library image previews allow blob CSP and release object URLs only after d
 
 
 test("chat Configure exposes isolated Integration config overlays with field and full reset", () => {
-  assert.match(apiServer, /"config_schema": dict\(component\.get\("config_schema"\) or \{\}\)/);
+  assert.match(toolboxContext, /"config_schema": dict\(component\.get\("config_schema"\) or \{\}\)/);
   assert.match(app, /data-chat-integration-config/);
   assert.match(app, /function integrationConfigDifference\(base, edited\)/);
   assert.match(app, /"Overridden in this chat"/);
