@@ -118,6 +118,14 @@ class ToolboxRuntimeOwnerFacade:
     ) -> dict[str, Any]:
         return self._client.update_package(plugin_id, package_path)
 
+    def get_plugin_config(self, plugin_id: str) -> dict[str, Any]:
+        return self._client.get_plugin_config(plugin_id)
+
+    def set_plugin_config(
+        self, plugin_id: str, config: Mapping[str, Any]
+    ) -> dict[str, Any]:
+        return self._client.set_plugin_config(plugin_id, config)
+
     def get_toolbox_settings(self) -> dict[str, Any]:
         return self._client.get_toolbox_settings()
 
