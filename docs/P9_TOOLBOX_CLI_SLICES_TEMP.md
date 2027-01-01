@@ -395,8 +395,9 @@ P9.2 is split so the read-only package tooling can be validated independently fr
 
 #### P9.5.1 — Runtime Owner-backed Tool preference mutations
 
-<badge color="info">IMPLEMENTED · USER VALIDATION PENDING</badge>
+<badge color="success">COMPLETE · USER-VALIDATED</badge>
 
+- User validation: `tests/test_cli_toolbox_inventory.py`, `tests/test_toolbox_runtime_owner_client.py`, `tests/test_toolbox_runtime_owner_facade.py`, `tests/test_toolbox_application.py`, `tests/test_toolbox_runtime_owner.py`, and `tests/test_runtime_owner.py`: **132 passed in 11.08s** on Python 3.14.4 / pytest 9.2.0.
 - Added CLI commands:
   - `toolbox settings auto-start enable|disable` for the global Auto-start master.
   - `toolbox settings tool availability enable|disable PLUGIN/COMPONENT`.
