@@ -6,7 +6,23 @@ from vramd.cli import inference
 from vramd.cli.main import create_parser
 
 
+def _stub_cli_tool_session(monkeypatch):
+    """Keep chat-inference unit tests independent of Toolbox startup."""
+    class FakeToolSession:
+        def __init__(self, _manager):
+            pass
+
+        def start_auto_start_tools(self):
+            pass
+
+        def close(self):
+            return 0
+
+    monkeypatch.setattr(inference, "CLIToolSession", FakeToolSession)
+
+
 def test_non_tty_chat_omits_banner_and_prompt(monkeypatch, capsys):
+    _stub_cli_tool_session(monkeypatch)
     import builtins
     import sys
 
@@ -54,6 +70,7 @@ def test_non_tty_chat_omits_banner_and_prompt(monkeypatch, capsys):
 def test_chat_without_model_flag_preserves_manager_active_then_default_resolution(
     monkeypatch, capsys
 ):
+    _stub_cli_tool_session(monkeypatch)
     import builtins
     import sys
 
@@ -117,6 +134,7 @@ def test_chat_help_documents_local_document_attachment(capsys):
 
 
 def test_chat_prompt_interrupt_returns_130(monkeypatch, capsys):
+    _stub_cli_tool_session(monkeypatch)
     import builtins
     import sys
 
@@ -267,6 +285,7 @@ def test_run_preserves_multiline_prompt_text_for_chat_template(monkeypatch, caps
 def test_non_tty_chat_reports_file_bearing_inference_progress(
     tmp_path, monkeypatch, capsys
 ):
+    _stub_cli_tool_session(monkeypatch)
     import base64
     import builtins
     import sys
