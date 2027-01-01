@@ -9083,7 +9083,7 @@ class BetterVRAMdAPI:
                     }
                 if path.startswith("/v1/plugins/"):
                     plugin_id = unquote(path[len("/v1/plugins/"):])
-                    if not plugin_id or "/" in plugin_id:
+                    if not plugin_id or "/" in plugin_id or len(plugin_id) > 128:
                         raise ApiRequestError(400, "Invalid plugin id.")
                     try:
                         item = owner.get_installed_plugin(plugin_id)
