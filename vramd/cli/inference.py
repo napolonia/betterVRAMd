@@ -50,12 +50,42 @@ class CLIToolSession:
             plugin_id, component_id, self.session_id, active
         )
 
+    def _owner(self):
+        api = self._services()
+        getter = getattr(api, "_get_toolbox_runtime_owner", None)
+        if not callable(getter):
+            raise RuntimeError("The CLI Toolbox Runtime Owner is unavailable.")
+        return getter()
+
+    def build_model_tool_catalog(self):
+        return self._services()._build_chat_tool_catalog(self.session_id)
+
+    def invoke_tool_action(
+        self, plugin_id, component_id, action_id, arguments, *,
+        request_id=None, tool_call_id=None, tool_name=None,
+    ):
+        return self._owner().invoke_cli_tool_action(
+            plugin_id, component_id, action_id, arguments, self.session_id,
+            request_id=request_id, tool_call_id=tool_call_id, tool_name=tool_name,
+            new_tool_event_id=uuid.uuid4().hex,
+        )
+
+    def resolve_tool_approval(self, request_id, tool_event_id, decision):
+        return self._owner().resolve_cli_tool_approval(
+            self.session_id, request_id, tool_event_id, decision
+        )
+
     def close(self):
         if self._api is None:
             return 0
-        return self._api.plugin_tool_availability_store.clear_chat_overrides(
-            self.session_id
-        )
+        try:
+            getter = getattr(self._api, "_get_toolbox_runtime_owner", None)
+            if callable(getter):
+                getter().close_cli_tool_session(self.session_id)
+        finally:
+            return self._api.plugin_tool_availability_store.clear_chat_overrides(
+                self.session_id
+            )
 
 
 class ToolCommandUsageError(ValueError):
