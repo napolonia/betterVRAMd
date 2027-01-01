@@ -9200,6 +9200,10 @@ def test_chat_model_tool_catalog_is_built_by_runtime_owner(api_server, monkeypat
     # api_server fixture intentionally exercises the embedded compatibility
     # seam, which dispatches through the local Toolbox application.
     api.installation_manager_state_store = SimpleNamespace(path="runtime-owner-state.json")
+    # The fixture also injects a lifecycle owner for its embedded compatibility
+    # path. Clear it so this test exercises the persistent Runtime Owner branch.
+    api._toolbox_lifecycle_owner = None
+    api._toolbox_runtime_owner = None
     monkeypatch.setattr(api, "_get_toolbox_runtime_owner", lambda: Owner())
     monkeypatch.setattr(
         "vramd.api.server.discover_installed_plugins",
