@@ -29,10 +29,6 @@ from vramd.plugins.toolbox_runtime_owner_facade import ToolboxRuntimeOwnerFacade
 
 
 class ToolboxRuntimeStatusUnavailable(RuntimeError):
-    """The active application API cannot provide authoritative runtime state."""
-
-
-class ToolboxRuntimeStatusUnavailable(RuntimeError):
     """The Runtime Owner cannot provide authoritative Toolbox state."""
 
 
