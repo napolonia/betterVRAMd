@@ -394,6 +394,27 @@ class ToolboxRuntimeOwnerClient:
             raise RuntimeError("Runtime Owner returned invalid global Integration selection clear result.")
         return result
 
+    def build_model_tool_catalog(self, conversation_id: str) -> dict[str, Any]:
+        """Build a fresh chat-scoped model Tool catalog inside Runtime Owner."""
+        result = self._client.call(
+            "toolbox.tools.model-catalog", {"conversation_id": conversation_id}
+        )
+        if (
+            not isinstance(result, dict)
+            or not isinstance(result.get("definitions"), list)
+            or not isinstance(result.get("bindings"), dict)
+        ):
+            raise RuntimeError("Runtime Owner returned an invalid model Tool catalog.")
+        for name, binding in result["bindings"].items():
+            if (
+                not isinstance(name, str) or not name
+                or not isinstance(binding, dict)
+                or set(binding) != {"plugin_id", "component_id", "action_id"}
+                or any(not isinstance(value, str) or not value for value in binding.values())
+            ):
+                raise RuntimeError("Runtime Owner returned invalid model Tool bindings.")
+        return result
+
     def list_installed_plugins(self) -> dict[str, Any]:
         """Read the canonical registered-package and orphan inventory."""
         result = self._client.call("toolbox.plugins.list", {})
