@@ -648,7 +648,7 @@ def test_chat_command_requires_manager_owned_runtime_owner():
 
 
 
-def test_cli_native_tool_call_uses_session_dispatch_and_retains_protocol_messages():
+def test_cli_native_tool_call_uses_session_dispatch_and_retains_protocol_messages(capsys):
     binding = SimpleNamespace(
         plugin_id="web.search", component_id="search", action_id="search"
     )
@@ -702,6 +702,21 @@ def test_cli_native_tool_call_uses_session_dispatch_and_retains_protocol_message
         "tool_call_id": "call-1",
         "content": submitted[0]["content"],
     }
+
+
+    output = capsys.readouterr().out
+    assert "Tool result (web.search/search):" in output
+    assert '"version": "3.14.2"' in output
+
+
+def test_cli_tool_result_renders_mcp_text_content():
+    assert inference._format_cli_tool_result({
+        "content": [
+            {"type": "text", "text": "Result one"},
+            {"type": "text", "text": "Result two"},
+        ],
+        "isError": False,
+    }) == "Result one\\nResult two"
 
 
 def test_cli_native_tool_call_approval_is_session_scoped(monkeypatch):
