@@ -1744,6 +1744,10 @@ def test_application_routes_ephemeral_cli_invocation_approval_and_session_close(
             calls.append(("invoke", plugin_id, component_id, action_id, arguments, context, kwargs))
             return {"ok": True, "tool_event_id": "c" * 32}
 
+        def get_cli_tool_event(self, session_id, event_id):
+            calls.append(("event", session_id, event_id))
+            return {"tool_event_id": event_id, "session_id": session_id, "status": "running"}
+
         def resolve_cli_approval(self, session_id, request_id, event_id, decision):
             calls.append(("approval", session_id, request_id, event_id, decision))
             return {"ok": True, "tool_event_id": event_id}
@@ -1771,6 +1775,12 @@ def test_application_routes_ephemeral_cli_invocation_approval_and_session_close(
     assert calls[0][5].scope_id == session_id
     assert calls[0][6]["new_tool_event_id"] == "c" * 32
 
+    event = application.dispatch("toolbox.cli.tool.event.get", {
+        "session_id": session_id,
+        "tool_event_id": "c" * 32,
+    })
+    assert event["status"] == "running"
+
     approval = application.dispatch("toolbox.cli.tool.approval.resolve", {
         "session_id": session_id,
         "request_id": "approval-1",
@@ -1783,5 +1793,6 @@ def test_application_routes_ephemeral_cli_invocation_approval_and_session_close(
         "session_id": session_id,
     })
     assert closed == {"closed": True, "discarded_events": 2}
-    assert calls[1] == ("approval", session_id, "approval-1", "c" * 32, "allow_once")
-    assert calls[2] == ("close", session_id)
+    assert calls[1] == ("event", session_id, "c" * 32)
+    assert calls[2] == ("approval", session_id, "approval-1", "c" * 32, "allow_once")
+    assert calls[3] == ("close", session_id)
