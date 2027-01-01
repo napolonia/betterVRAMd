@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import importlib
 import json
 import sys
 from types import SimpleNamespace
@@ -12,7 +13,7 @@ import pytest
 
 @pytest.fixture(autouse=True)
 def _avoid_real_runtime_owner_process_in_cli_unit_tests(monkeypatch):
-    from vramd.cli import main as cli_main
+    cli_main = importlib.import_module("vramd.cli.main")
 
     class Manager:
         def __init__(self):
