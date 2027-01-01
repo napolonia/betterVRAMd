@@ -7,6 +7,31 @@ from types import SimpleNamespace
 from vramd.cli.main import main
 from vramd.plugins.registry import PluginRegistry
 
+import pytest
+
+
+@pytest.fixture(autouse=True)
+def _avoid_real_runtime_owner_process_in_cli_unit_tests(monkeypatch):
+    from vramd.cli import main as cli_main
+
+    class Manager:
+        def __init__(self):
+            self.registered = []
+
+        def register_component(self, name, component):
+            self.registered.append((name, component))
+
+    def run_with_manager(operation, manager=None, **kwargs):
+        active_manager = manager or Manager()
+        configure_manager = kwargs.get("configure_manager")
+        if configure_manager is not None:
+            active_manager._toolbox_runtime_owner_process_component = None
+            configure_manager(active_manager)
+        return operation(active_manager)
+
+    monkeypatch.setattr(cli_main, "run_with_manager", run_with_manager)
+
+
 
 def _install_toolbox_fixture(tmp_path, monkeypatch):
     config_root = tmp_path / "config"
