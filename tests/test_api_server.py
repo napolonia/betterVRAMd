@@ -5396,6 +5396,53 @@ def test_plugin_approval_resolution_rejects_client_action_overrides(api_server):
     assert "requires request_id" in error["error"]["message"].lower()
 
 
+def test_plugin_approval_mutation_routes_delegate_to_runtime_owner_adapters(api_server, monkeypatch):
+    _manager, api, base = api_server
+    calls = []
+    monkeypatch.setattr(
+        api, "approve_plugin_action_once",
+        lambda request_id: calls.append(("approve_once", request_id)) or "token-1",
+    )
+    monkeypatch.setattr(
+        api, "remember_plugin_action",
+        lambda request_id: calls.append(("remember", request_id)) or {"remembered": True},
+    )
+    monkeypatch.setattr(
+        api, "revoke_plugin_approval",
+        lambda *args: calls.append(("revoke", *args)) or True,
+    )
+
+    status, approved = request_json(
+        base + "/v1/plugins/approvals/approve-once",
+        method="POST", payload={"request_id": "request-1"},
+    )
+    assert status == 200
+    assert approved["data"] == {"approval_token": "token-1"}
+
+    status, remembered = request_json(
+        base + "/v1/plugins/approvals/remember",
+        method="POST", payload={"request_id": "request-1"},
+    )
+    assert status == 200
+    assert remembered["data"] == {"remembered": True}
+
+    status, revoked = request_json(
+        base + "/v1/plugins/approvals/revoke",
+        method="POST",
+        payload={
+            "plugin_id": "sample.plugin", "component_id": "sample_tool",
+            "action_id": "run", "scope_type": "global", "scope_id": "default",
+        },
+    )
+    assert status == 200
+    assert revoked["data"] == {"revoked": True}
+    assert calls == [
+        ("approve_once", "request-1"),
+        ("remember", "request-1"),
+        ("revoke", "sample.plugin", "sample_tool", "run", "global", "default"),
+    ]
+
+
 def test_plugin_approval_api_rejects_unknown_pending_requests(api_server):
     _, _, base = api_server
     status, error = request_json(
