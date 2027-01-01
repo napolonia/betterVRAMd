@@ -286,6 +286,7 @@ class ToolboxToolInvocationService:
         result: Any = None,
         error: dict[str, Any] | None = None,
         approval_request_id: str | None = None,
+        approval_request: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         with self._ephemeral_lock:
             event = self._ephemeral_events.get(event_id)
@@ -297,12 +298,15 @@ class ToolboxToolInvocationService:
             event["status"] = status
             event["updated_at"] = time.time()
             event.pop("approval_request_id", None)
-            if result is not None:
+            event.pop("approval_request", None)
+            if status == "completed" or result is not None:
                 event["result"] = result
             if error is not None:
                 event["error"] = dict(error)
             if approval_request_id is not None:
                 event["approval_request_id"] = approval_request_id
+            if approval_request is not None:
+                event["approval_request"] = dict(approval_request)
             return dict(event)
 
     def get_cli_tool_event(
@@ -328,6 +332,9 @@ class ToolboxToolInvocationService:
                 "tool_event_id": tool_event_id,
                 "session_id": scope_id,
                 "status": event.get("status"),
+                **({"result": event["result"]} if "result" in event else {}),
+                **({"error": dict(event["error"])} if isinstance(event.get("error"), dict) else {}),
+                **({"approval_request": dict(event["approval_request"])} if isinstance(event.get("approval_request"), dict) else {}),
             }
 
     def get_tool_event(self, tool_event_id: str) -> dict[str, Any]:
@@ -641,6 +648,7 @@ class ToolboxToolInvocationService:
                 self._update_ephemeral_event(
                     context.scope_id, event_id, "awaiting_approval",
                     approval_request_id=exc.approval_request.request_id,
+                    approval_request=approval,
                 )
                 return {
                     "ok": False,
