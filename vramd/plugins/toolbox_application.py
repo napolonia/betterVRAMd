@@ -993,6 +993,28 @@ class ToolboxApplication:
             service = self.context.tool_availability
             return service.set_global(plugin_id, component_id, enabled)
 
+        if operation == "toolbox.tools.availability.chat.set":
+            data = self._validate_payload(
+                payload,
+                allowed={"plugin_id", "component_id", "conversation_id", "active"},
+                required={"plugin_id", "component_id", "conversation_id", "active"},
+            )
+            plugin_id = data["plugin_id"]
+            component_id = data["component_id"]
+            conversation_id = data["conversation_id"]
+            active = data["active"]
+            if not isinstance(plugin_id, str) or not plugin_id.strip():
+                raise ValueError("plugin_id must be non-empty text.")
+            if not isinstance(component_id, str) or not component_id.strip():
+                raise ValueError("component_id must be non-empty text.")
+            if not isinstance(conversation_id, str) or not conversation_id.strip():
+                raise ValueError("conversation_id must be non-empty text.")
+            if active is not None and type(active) is not bool:
+                raise ValueError("active must be a boolean or null.")
+            return self.context.set_tool_chat_availability(
+                plugin_id, component_id, conversation_id, active
+            )
+
         if operation == "toolbox.tools.any-chat-authorization.set":
             data = self._validate_payload(
                 payload,
