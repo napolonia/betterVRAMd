@@ -792,7 +792,28 @@ class ToolboxApplication:
                 "operation_id": outcome["operation_id"],
             }
 
-        if operation == "toolbox.settings.get":
+        if operation == "toolbox.plugin-config.get":
+            data = self._validate_payload(
+                payload, allowed={"plugin_id"}, required={"plugin_id"}
+            )
+            plugin_id = data["plugin_id"]
+            if not isinstance(plugin_id, str) or not plugin_id.strip():
+                raise ValueError("plugin_id must be non-empty text.")
+            return dict(self.context.get_plugin_config(plugin_id))
+
+        if operation == "toolbox.plugin-config.set":
+            data = self._validate_payload(
+                payload,
+                allowed={"plugin_id", "config"},
+                required={"plugin_id", "config"},
+            )
+            plugin_id = data["plugin_id"]
+            if not isinstance(plugin_id, str) or not plugin_id.strip():
+                raise ValueError("plugin_id must be non-empty text.")
+            if not isinstance(data["config"], dict):
+                raise ValueError("config must be a JSON object.")
+            return self.context.set_plugin_config(plugin_id, data["config"])
+
             self._validate_payload(payload, allowed=set(), required=set())
             store = self.context.tool_availability_store
             return {"auto_start_enabled": store.get_auto_start_enabled()}
