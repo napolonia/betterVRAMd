@@ -1015,7 +1015,9 @@ def test_application_reads_per_plugin_runtime_status():
     )
     application = application_module.ToolboxApplication(
         context=SimpleNamespace(),
-        runtime_graph=SimpleNamespace(plugin_runtime_service=runtime),
+        runtime_graph=SimpleNamespace(
+            toolbox_application_runtime=SimpleNamespace(plugin_runtime=runtime)
+        ),
     )
 
     assert application.dispatch("toolbox.runtime.plugin-status", {
