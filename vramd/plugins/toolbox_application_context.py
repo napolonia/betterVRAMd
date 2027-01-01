@@ -553,6 +553,114 @@ class ToolboxApplicationContext:
             stored, adapter_type=component.get("adapter_type", "mcp.stdio")
         )
 
+    def list_global_integration_selections(self) -> dict[str, Any]:
+        """Return global Tool-to-Integration defaults and eligible instances."""
+        graph = getattr(self, "runtime_graph", None)
+        catalog_builder = getattr(
+            getattr(graph, "integration_component_catalog", None), "build", None
+        )
+        if not callable(catalog_builder):
+            raise IntegrationConfigError(
+                "integration_unavailable", "Integration component catalog is unavailable."
+            )
+        catalog = catalog_builder()
+        selections: list[dict[str, Any]] = []
+        for tool_resolution in catalog.resolutions:
+            tool = tool_resolution.component
+            if tool.component_type != "tool":
+                continue
+            for integration_ref in tool.dependencies:
+                integration_resolution = catalog.get(integration_ref)
+                if (
+                    integration_resolution is None
+                    or integration_resolution.component.component_type != "integration"
+                ):
+                    continue
+                records = (
+                    self.integration_config_store.list_instances_for_component(
+                        catalog, integration_ref, require_ready=False
+                    )
+                    if integration_resolution.enabled
+                    else ()
+                )
+                instances = [{
+                    "instance_id": record.instance.ref.instance_id,
+                    "enabled": record.instance.enabled,
+                    "config_valid": record.config_valid,
+                    "config_needs_migration": record.config_needs_migration,
+                } for record in records]
+                result = self.integration_config_store.resolve_selection(
+                    catalog, tool=tool.ref, integration=integration_ref
+                )
+                selections.append({
+                    "tool": {
+                        "plugin_id": tool.ref.plugin_id,
+                        "component_id": tool.ref.component_id,
+                        "name": tool.component_name,
+                        "plugin_name": tool.plugin_name,
+                        "status": tool_resolution.status,
+                        "error": tool_resolution.error,
+                    },
+                    "integration": {
+                        "plugin_id": integration_ref.plugin_id,
+                        "component_id": integration_ref.component_id,
+                        "name": integration_resolution.component.component_name,
+                        "integration_type": integration_resolution.component.integration_type,
+                        "adapter_type": integration_resolution.component.adapter_type or "mcp.stdio",
+                        "status": integration_resolution.status,
+                        "error": integration_resolution.error,
+                    },
+                    "instances": instances,
+                    "global_selection": {
+                        "status": result.status,
+                        "instance_id": result.selected.instance_id if result.selected is not None else None,
+                        "source": result.source,
+                        "error": result.error,
+                    },
+                    "effective_selection": {
+                        "status": result.status,
+                        "instance_id": result.selected.instance_id if result.selected is not None else None,
+                        "source": result.source,
+                        "error": result.error,
+                    },
+                    "chat_override_active": False,
+                })
+        return {"data": selections}
+
+    def set_global_integration_selection(
+        self, tool_plugin_id: str, tool_component_id: str,
+        integration_plugin_id: str, integration_component_id: str,
+        instance_id: str,
+    ) -> dict[str, Any]:
+        """Persist a global default for one declared Tool dependency."""
+        catalog = self.runtime_graph.integration_component_catalog.build()
+        tool_ref = ComponentRef(tool_plugin_id, tool_component_id)
+        integration_ref = ComponentRef(integration_plugin_id, integration_component_id)
+        instance_ref = IntegrationInstanceRef(integration_ref, instance_id)
+        self.integration_config_store.set_selection(
+            catalog, tool=tool_ref, integration=integration_ref, instance=instance_ref
+        )
+        result = self.integration_config_store.resolve_selection(
+            catalog, tool=tool_ref, integration=integration_ref
+        )
+        return {
+            "saved": True,
+            "instance_id": result.selected.instance_id if result.selected is not None else None,
+            "source": result.source,
+            "conversation_id": None,
+        }
+
+    def clear_global_integration_selection(
+        self, tool_plugin_id: str, tool_component_id: str,
+        integration_plugin_id: str, integration_component_id: str,
+    ) -> dict[str, Any]:
+        """Clear one global Tool-to-Integration default."""
+        removed = self.integration_config_store.clear_selection(
+            tool=ComponentRef(tool_plugin_id, tool_component_id),
+            integration=ComponentRef(integration_plugin_id, integration_component_id),
+        )
+        return {"cleared": removed, "conversation_id": None}
+
     def remove_integration_instance(
         self, plugin_id: str, component_id: str, instance_id: str
     ) -> dict[str, Any]:
