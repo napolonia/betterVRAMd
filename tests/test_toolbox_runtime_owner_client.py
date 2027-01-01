@@ -573,14 +573,32 @@ def test_typed_owner_client_maps_global_integration_selection_operations_to_rpc(
     client = ToolboxRuntimeOwnerClient("installation_manager.json", client=transport)
 
     assert client.list_global_integration_selections() == {"ok": True}
+    assert client.list_global_integration_selections("chat-1") == {"ok": True}
     assert client.set_global_integration_selection(
         "sample.tool", "search", "sample.integration", "provider", "personal"
     ) == {"ok": True}
     assert client.clear_global_integration_selection(
         "sample.tool", "search", "sample.integration", "provider"
     ) == {"ok": True}
+    assert client.set_chat_integration_selection(
+        "sample.tool", "search", "sample.integration", "provider", "work", "chat-1"
+    ) == {"ok": True}
+    assert client.clear_chat_integration_selection(
+        "sample.tool", "search", "sample.integration", "provider", "chat-1"
+    ) == {"ok": True}
+    assert client.get_chat_integration_config_overlay(
+        "sample.plugin", "sample.integration", "personal", "chat-1"
+    ) == {"ok": True}
+    assert client.put_chat_integration_config_overlay(
+        "sample.plugin", "sample.integration", "personal", "chat-1", {"region": "eu"}
+    ) == {"ok": True}
+    assert client.clear_chat_integration_config_overlay(
+        "sample.plugin", "sample.integration", "personal", "chat-1",
+        path=("headers", "accept"),
+    ) == {"ok": True}
     assert transport.calls == [
         ("toolbox.integration-selections.list", {}),
+        ("toolbox.integration-selections.list", {"conversation_id": "chat-1"}),
         ("toolbox.integration-selections.set", {
             "tool_plugin_id": "sample.tool", "tool_component_id": "search",
             "integration_plugin_id": "sample.integration",
@@ -589,6 +607,29 @@ def test_typed_owner_client_maps_global_integration_selection_operations_to_rpc(
         ("toolbox.integration-selections.clear", {
             "tool_plugin_id": "sample.tool", "tool_component_id": "search",
             "integration_plugin_id": "sample.integration", "integration_component_id": "provider",
+        }),
+        ("toolbox.integration-selections.chat-set", {
+            "tool_plugin_id": "sample.tool", "tool_component_id": "search",
+            "integration_plugin_id": "sample.integration", "integration_component_id": "provider",
+            "instance_id": "work", "conversation_id": "chat-1",
+        }),
+        ("toolbox.integration-selections.chat-clear", {
+            "tool_plugin_id": "sample.tool", "tool_component_id": "search",
+            "integration_plugin_id": "sample.integration", "integration_component_id": "provider",
+            "conversation_id": "chat-1",
+        }),
+        ("toolbox.integration-config-overlay.get", {
+            "plugin_id": "sample.plugin", "component_id": "sample.integration",
+            "instance_id": "personal", "conversation_id": "chat-1",
+        }),
+        ("toolbox.integration-config-overlay.put", {
+            "plugin_id": "sample.plugin", "component_id": "sample.integration",
+            "instance_id": "personal", "conversation_id": "chat-1", "overlay": {"region": "eu"},
+        }),
+        ("toolbox.integration-config-overlay.clear", {
+            "plugin_id": "sample.plugin", "component_id": "sample.integration",
+            "instance_id": "personal", "conversation_id": "chat-1",
+            "path": ["headers", "accept"],
         }),
     ]
 
