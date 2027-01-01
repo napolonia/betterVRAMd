@@ -1,6 +1,9 @@
 import argparse
+import json
+import queue
 import shlex
 import sys
+import threading
 import uuid
 
 from vramd.cli.execution import report_error, run_with_manager
@@ -60,15 +63,32 @@ class CLIToolSession:
     def build_model_tool_catalog(self):
         return self._services()._build_chat_tool_catalog(self.session_id)
 
+    def tool_summary_enabled(self, plugin_id, component_id):
+        for item in self.list_tools():
+            if (
+                item.get("plugin_id") == plugin_id
+                and item.get("component_id") == component_id
+            ):
+                return item.get("summary_enabled") is True
+        return False
+
     def invoke_tool_action(
         self, plugin_id, component_id, action_id, arguments, *,
         request_id=None, tool_call_id=None, tool_name=None,
+        new_tool_event_id=None,
     ):
+        event_id = new_tool_event_id or uuid.uuid4().hex
         return self._owner().invoke_cli_tool_action(
             plugin_id, component_id, action_id, arguments, self.session_id,
             request_id=request_id, tool_call_id=tool_call_id, tool_name=tool_name,
-            new_tool_event_id=uuid.uuid4().hex,
+            new_tool_event_id=event_id,
         )
+
+    def get_tool_event(self, tool_event_id):
+        return self._owner().get_tool_event(tool_event_id)
+
+    def cancel_tool_action(self, tool_event_id):
+        return self._owner().cancel_tool_action(self.session_id, tool_event_id)
 
     def resolve_tool_approval(self, request_id, tool_event_id, decision):
         return self._owner().resolve_cli_tool_approval(
