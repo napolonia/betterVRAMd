@@ -1649,12 +1649,12 @@ class BetterVRAMdAPI:
         return self._managed_component_runtime.create_service_host(provider)
 
     def prepare_plugin_tool_inventory(self) -> None:
-        """Reconcile installed provider metadata before resolving Tool dependencies.
+        """Recover and reconcile package metadata before resolving Tool dependencies.
 
-        This performs the same metadata bootstrap as API startup, but does not
-        start the HTTP server, plugin runtimes, Integrations, or Services.
+        Uses the shared package-management service and its Installation Manager
+        lock; it does not start the HTTP server or any package runtime.
         """
-        self._bootstrap_installation_manager_graph()
+        self._recover_installation_manager_state()
 
     def _resolve_installed_plugin_manifest(self, plugin_id: str) -> dict[str, Any]:
         """Compatibility adapter to the application-owned manifest resolver."""
