@@ -894,6 +894,7 @@ def test_typed_owner_client_maps_ephemeral_cli_tool_lifecycle_operations():
         "cli-session-1", request_id=41, tool_call_id="call-1",
         tool_name="tool_search", new_tool_event_id="c" * 32,
     ) == {"ok": True}
+    assert client.get_cli_tool_event("cli-session-1", "c" * 32) == {"ok": True}
     assert client.resolve_cli_tool_approval(
         "cli-session-1", "approval-1", "c" * 32, "allow_once"
     ) == {"ok": True}
@@ -910,6 +911,10 @@ def test_typed_owner_client_maps_ephemeral_cli_tool_lifecycle_operations():
             "tool_call_id": "call-1",
             "tool_name": "tool_search",
             "new_tool_event_id": "c" * 32,
+        }),
+        ("toolbox.cli.tool.event.get", {
+            "session_id": "cli-session-1",
+            "tool_event_id": "c" * 32,
         }),
         ("toolbox.cli.tool.approval.resolve", {
             "session_id": "cli-session-1",
