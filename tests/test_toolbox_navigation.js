@@ -222,8 +222,8 @@ test("Toolbox Integrations lists installed components and creates schema-driven 
   assert.match(app, /readiness_status: result\.readiness\?\.status \|\| "ready"/);
   assert.match(app, /Saved connections can still be managed here; Tool execution remains blocked/);
   assert.match(app, /global\.source === "global" && global\.instance_id/);
-  assert.match(server, /allow_unready=True/);
-  assert.match(server, /require_ready=False/);
+  assert.match(toolboxContext, /allow_unready=True/);
+  assert.match(toolboxContext, /require_ready=False/);
   assert.match(toolboxContext, /"readiness": readiness/);
   assert.match(server, /owner\.list_integration_instances\(/);
   assert.match(server, /owner\.create_integration_instance\(/);
@@ -254,9 +254,9 @@ test("Toolbox Settings separates the global auto-start master from per-Tool sett
   assert.match(app, /selectedToolboxView === "toolbox-settings"\) void refreshToolboxSettings\(\)/);
   assert.match(html, /Global availability controls whether chats can select it; per-chat selection and runtime readiness still apply/);
   assert.match(toolboxApplication, /mutation_guard\(plugin_id, stop_if_active=True\)/);
-  assert.match(server, /summary_enabled_default/);
-  assert.match(server, /summary_enabled_override/);
-  assert.match(server, /plugin_tool_summary_preferences\.get_override/);
+  assert.match(toolboxContext, /summary_enabled_default/);
+  assert.match(toolboxContext, /summary_enabled_override/);
+  assert.match(toolboxContext, /tool_summary_preferences\.get_override/);
   assert.match(server, /\/v1\/plugins\/tools\/summary-preference/);
   assert.match(server, /owner\.set_tool_summary_preference\(/);
   assert.match(server, /def set_tool_summary_preference\(/);
