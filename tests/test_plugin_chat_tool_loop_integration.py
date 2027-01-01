@@ -1516,6 +1516,9 @@ def test_web_search_model_tool_dispatch_uses_trusted_chat_and_integration_path(
         ),
     )
     api.plugin_tool_availability.set_global("web.search", "web-search", True)
+    # The API aliases are deliberately replaceable in this fixture. Sync the
+    # canonical Toolbox context before requesting its model-facing catalogue.
+    api._get_toolbox_application_runtime()
 
     authorization_context = ActionExecutionContext(
         "chat", conversation_id, True, True, "b" * 32
