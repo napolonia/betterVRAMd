@@ -104,6 +104,12 @@ The remaining direct API-to-store paths are:
 
 The typed Runtime Owner surface currently has Integration instance CRUD and global selection list/set/clear operations only. `ToolboxApplicationContext` owns the Integration config store and already has the catalog-resolution and response-shaping logic for global selections, but has no chat-scoped selection or overlay application operations. The Runtime Owner client/facade likewise have no chat-scoped methods.
 
+**Adjacent API boundary regression-test cleanup (2027-01-01):** a subsequent focused run exposed two stale test expectations, unrelated to the chat-scoped Integration routes:
+- The in-process application runtime deliberately receives an API adapter callback for Tool Auto-start, so `start_tool_components` is not a method bound to the runtime object. Updated the runtime-graph test to assert the callback delegates to the API adapter.
+- The persistent Runtime Owner contract is `runtime_snapshot()`; the facade retains `plugin_runtime_snapshot()` only as a compatibility alias. Updated the API adapter test double to expose the canonical owner method.
+- Test-only commits: `ef845cfd8dd2e59d2a603e3794d08200ccf46080` and `13029f1a69fb32a73c7bd010ebd94d398cdc5089`.
+- **User validation pending** for the two corrected tests.
+
 **Boundary conclusion:** these are normal-path domain operations, not HTTP adaptation. The API should retain request-shape validation, conversation existence checks, URL/path parsing, and HTTP error/status mapping. Catalog construction, instance lookup, selection resolution/mutation, overlay validation/persistence, effective-config resolution, and fingerprinting should execute inside the Runtime Owner.
 
 The smallest coherent owner-operation slice should add:
