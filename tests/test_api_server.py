@@ -9196,6 +9196,10 @@ def test_chat_model_tool_catalog_is_built_by_runtime_owner(api_server, monkeypat
             assert conversation_id == "chat-123"
             return snapshot
 
+    # Mark this fixture as using the persistent-owner path. The default
+    # api_server fixture intentionally exercises the embedded compatibility
+    # seam, which dispatches through the local Toolbox application.
+    api.installation_manager_state_store = SimpleNamespace(path="runtime-owner-state.json")
     monkeypatch.setattr(api, "_get_toolbox_runtime_owner", lambda: Owner())
     monkeypatch.setattr(
         "vramd.api.server.discover_installed_plugins",
