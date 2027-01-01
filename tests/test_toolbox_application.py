@@ -1530,5 +1530,5 @@ def test_application_dispatches_installed_plugin_inventory_reads():
     import pytest
     with pytest.raises(ValueError, match="unsupported fields"):
         application.dispatch("toolbox.plugins.list", {"unexpected": True})
-    with pytest.raises(ValueError, match="plugin_id"):
+    with pytest.raises(ValueError, match="missing required fields"):
         application.dispatch("toolbox.plugins.get", {})
