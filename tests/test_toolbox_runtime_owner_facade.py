@@ -477,6 +477,39 @@ def test_facade_forwards_integration_instance_operations():
     ]
 
 
+def test_facade_forwards_global_integration_selection_operations():
+    class Client:
+        def __init__(self):
+            self.calls = []
+
+        def list_global_integration_selections(self):
+            self.calls.append(("list",))
+            return {"data": []}
+
+        def set_global_integration_selection(self, *args):
+            self.calls.append(("set", *args))
+            return {"saved": True}
+
+        def clear_global_integration_selection(self, *args):
+            self.calls.append(("clear", *args))
+            return {"cleared": True}
+
+    client = Client()
+    facade = ToolboxRuntimeOwnerFacade(client)
+    assert facade.list_global_integration_selections() == {"data": []}
+    assert facade.set_global_integration_selection(
+        "sample.tool", "search", "sample.integration", "provider", "personal"
+    ) == {"saved": True}
+    assert facade.clear_global_integration_selection(
+        "sample.tool", "search", "sample.integration", "provider"
+    ) == {"cleared": True}
+    assert client.calls == [
+        ("list",),
+        ("set", "sample.tool", "search", "sample.integration", "provider", "personal"),
+        ("clear", "sample.tool", "search", "sample.integration", "provider"),
+    ]
+
+
 def test_facade_forwards_plugin_config_operations():
     class Client:
         def __init__(self):
