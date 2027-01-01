@@ -3169,7 +3169,9 @@ class BetterVRAMdAPI:
             return self._get_toolbox_application_runtime()
         return self._get_toolbox_runtime_owner()
 
-    def _stop_in_process_toolbox_runtime(self, *, reason: str) -> None:
+    def _stop_in_process_toolbox_runtime(
+        self, *, reason: str, stop_connections: bool = True
+    ) -> None:
         """Stop only a caller-owned compatibility runtime, never the persistent owner.
 
         The production API attaches to the installation's Runtime Owner. Its
@@ -3196,7 +3198,8 @@ class BetterVRAMdAPI:
             logger.exception("Plugin runtime cleanup failed during %s", reason)
         integration_cleanup_ok = True
         try:
-            self.integration_connections.stop_all()
+            if stop_connections:
+                self.integration_connections.stop_all()
             self.stop_all_integration_processes()
         except Exception:
             integration_cleanup_ok = False
@@ -11583,7 +11586,7 @@ class BetterVRAMdAPI:
             # Startup is transactional: do not leave a bound HTTP socket,
             # plugin process, or partially started queue-consumer group behind.
             self._stop_in_process_toolbox_runtime(
-                reason="API startup rollback"
+                reason="API startup rollback", stop_connections=False
             )
             self._worker_stop.set()
             self._wake_queue_workers()
