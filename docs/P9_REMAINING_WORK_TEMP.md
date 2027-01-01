@@ -558,3 +558,11 @@ The user clarified that the second confirmation already authorizes the Runtime O
 The retry is automatic for interactive and `--yes` invocations because both have already passed the applicable confirmation path. Regression tests now assert two confirmation prompts only, one automatic retry, clean reporting when the retry remains blocked, and no dependent-package force stop.
 
 Implementation commits: `d164040`, `9c85ce7` (automatic retry after confirmed orderly-stop and clearer output); `ae5623b`, `c3c1a1e` (automatic retry regression coverage). Focused test execution and live CLI validation are pending.
+
+### Tool-package update preview diagnostics (2027-01-01)
+
+A live update attempt for `mock.integration.tool` passed both CLI confirmations and reached the Runtime Owner, but failed before transaction execution because the replacement install preview was non-executable. The previous combined error only said that both removal and replacement previews must be executable, hiding the actual dependency-resolution blocker.
+
+- `333d2db` — report bounded structured blocker details from whichever update preview is non-executable, including component, requirement, provider/resource identity and message where available.
+- `c003315` — regression test for replacement-preview blocker detail reporting.
+- **Validation pending:** run the focused planner test and retry the Tool package update to capture the actual dependency blocker. No dependency guard or transaction safety check was relaxed.
