@@ -59,7 +59,7 @@ The goal is to finish this phase with a reliable, tested CLI and Toolbox foundat
 - Guided active-use and dependency-blocker handling is implemented at the CLI boundary. The Runtime Owner now preserves a specific active Integration lease blocker; dependency failures include blocker codes, provider/resource identities and the plan's actionable messages.
 - In an interactive terminal, the CLI explains the blocker and offers one retry after the user has finished the active operation or stopped the dependent consumer through its normal lifecycle controls. It never force-stops a dependent package. Non-interactive calls fail closed with recovery guidance and never retry automatically.
 - The package's own Plugin runtime and Integration processes continue to be stopped only by the existing owner mutation guard/barrier. Dependency ownership, compatibility checks, mutation guards/barriers and rollback safety remain unchanged.
-- Implementation is committed; focused validation and live acceptance are pending.
+- Implementation is committed. User ran the focused regression selection and confirmed **63 passed in 5.42s**. Live package-update acceptance is still pending.
 
 **Stage 2: Stabilisation and testing**
 - The four focused CLI inference-test failures are resolved as a test-fixture isolation issue; all four focused CLI modules previously passed (82 passed).
@@ -74,7 +74,7 @@ The goal is to finish this phase with a reliable, tested CLI and Toolbox foundat
 
 ### Immediate next action
 
-**Stage 1 implementation is complete; run its focused regression tests before moving to broad stabilisation.** The slice changes Integration lease error preservation, package dependency-blocker detail, and the CLI's single stop/resolve-and-retry interaction. No automatic dependent-runtime stop was added. Run the focused command below, report any failures, and then perform live update acceptance before starting the broader Stage 2 suites.
+**The focused Stage 1 regression tests passed (63 passed in 5.42s). Next perform live CLI package-update acceptance before starting the broader Stage 2 suites.** Exercise the normal successful update path and a genuine active-use/dependency blocker. Confirm the CLI explains the blocker, waits for an explicit retry decision, and does not stop dependent consumers. Then report the live result and proceed to broader stabilisation.
 
 ```bash
 .venv/bin/python -m pytest \
@@ -532,4 +532,15 @@ Implementation commits:
 - `28fa3d6` — CLI blocker/retry regression coverage.
 - `bb29545` — package dependency detail regression coverage.
 
-**Validation status:** tests have been added but have not yet been run by the user. The focused command under Immediate next action is the next checkpoint. Do not mark Stage 1 validated until that result and live update acceptance are reported.
+**Validation status:** user-confirmed focused regression selection: **63 passed in 5.42s**. The next checkpoint is live CLI package-update acceptance, including a successful update and a safely blocked update/retry scenario. Do not mark Stage 1 fully complete until live acceptance is reported.
+
+
+### Focused blocker regression validation (2027-01-01)
+
+User ran the Stage 1 focused command:
+
+```text
+63 passed in 5.42s
+```
+
+This validates the focused CLI, Integration process runtime, package management service and Runtime Owner mutation-guard regression selection. Live CLI package-update acceptance remains the next checkpoint; broader Stage 2 suites follow it.
