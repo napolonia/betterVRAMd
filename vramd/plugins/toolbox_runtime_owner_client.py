@@ -172,6 +172,63 @@ class ToolboxRuntimeOwnerClient:
             raise RuntimeError("Runtime Owner returned an invalid package update result.")
         return result
 
+    def list_integration_instances(
+        self, plugin_id: str | None = None, component_id: str | None = None
+    ) -> dict[str, Any]:
+        payload: dict[str, Any] = {}
+        if plugin_id is not None:
+            payload["plugin_id"] = plugin_id
+        if component_id is not None:
+            payload["component_id"] = component_id
+        result = self._client.call("toolbox.integration-instances.list", payload)
+        if not isinstance(result, dict):
+            raise RuntimeError("Runtime Owner returned invalid Integration instances.")
+        return result
+
+    def create_integration_instance(
+        self, plugin_id: str, component_id: str, instance_id: str,
+        config: Mapping[str, Any], enabled: bool = True,
+    ) -> dict[str, Any]:
+        result = self._client.call(
+            "toolbox.integration-instances.create",
+            {
+                "plugin_id": plugin_id, "component_id": component_id,
+                "instance_id": instance_id, "config": dict(config), "enabled": enabled,
+            },
+        )
+        if not isinstance(result, dict):
+            raise RuntimeError("Runtime Owner returned invalid Integration instance.")
+        return result
+
+    def update_integration_instance(
+        self, plugin_id: str, component_id: str, instance_id: str,
+        config: Mapping[str, Any], enabled: bool,
+    ) -> dict[str, Any]:
+        result = self._client.call(
+            "toolbox.integration-instances.update",
+            {
+                "plugin_id": plugin_id, "component_id": component_id,
+                "instance_id": instance_id, "config": dict(config), "enabled": enabled,
+            },
+        )
+        if not isinstance(result, dict):
+            raise RuntimeError("Runtime Owner returned invalid Integration instance.")
+        return result
+
+    def remove_integration_instance(
+        self, plugin_id: str, component_id: str, instance_id: str
+    ) -> dict[str, Any]:
+        result = self._client.call(
+            "toolbox.integration-instances.remove",
+            {
+                "plugin_id": plugin_id, "component_id": component_id,
+                "instance_id": instance_id,
+            },
+        )
+        if not isinstance(result, dict):
+            raise RuntimeError("Runtime Owner returned invalid Integration removal result.")
+        return result
+
     def get_plugin_config(self, plugin_id: str) -> dict[str, Any]:
         result = self._client.call(
             "toolbox.plugin-config.get", {"plugin_id": plugin_id}
