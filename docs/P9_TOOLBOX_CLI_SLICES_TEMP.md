@@ -441,7 +441,7 @@ The CLI must not rely on API/WebUI startup to complete Installation Manager reco
 
 ### Standalone CLI Installation Manager recovery before Manage operations
 
-<badge color="info">IMPLEMENTED · USER VALIDATION PENDING</badge>
+<badge color="success">COMPLETE · USER-VALIDATED</badge>
 
 - Added public PackageManagementService.recover(). It acquires the canonical Installation Manager operation lock, runs journal recovery, bootstraps the registered provider graph, retries committed uninstall cleanup, and returns unresolved committed-removal records with operation ID, Plugin ID, and phase.
 - Added ensure_package_cleanup_ready(plugin_id) as a locked public guard over the existing fail-closed pending-cleanup check. The error now identifies the blocking removal operation as well as the Plugin and phase.
@@ -453,13 +453,8 @@ The CLI must not rely on API/WebUI startup to complete Installation Manager reco
   - 2cdf0fa76f5aa1e66ea2b1df74efd8579d5d5620 — CLI Manage recovery preflight.
   - 29dcacde683cfc4663ff44c055875f2f9d2438bf — package-service recovery tests.
   - d81de6ca1709cc5c0abd2464af83298233045cf3, d25c4a2d46a48841034d1032e4a24a005252c738, db4789a58a9942f04ee48b7c22e43e321b1fcc0f — CLI install/update fail-closed and inventory recovery tests.
-- Validation pending. Run:
-```bash
-.venv/bin/python -m pytest \
-  tests/test_package_management_service.py \
-  tests/test_cli_toolbox_package.py \
-  tests/test_cli_toolbox_inventory.py -q --tb=short
-```
+- **User validation passed:** `.venv/bin/python -m pytest tests/test_package_management_service.py tests/test_cli_toolbox_package.py tests/test_cli_toolbox_inventory.py -q --tb=short` → **45 passed in 3.80s** (Python 3.14.4, pytest 9.2.0). The run covered the shared recovery service, CLI install/update/uninstall recovery preflight and inventory behavior. The separate recovery-before-install test also asserts that the recovery call precedes local installation.
+- The CLI package-journal recovery slice is closed. This does not mark standalone update/uninstall complete: their runtime mutation remains gated by Runtime Owner coordination.
 
 ### P9.0.3 — Runtime-owner contract and implementation sequence
 <badge color="info">PROTOCOL PRIMITIVE IMPLEMENTED · OWNER NOT YET WIRED</badge>
