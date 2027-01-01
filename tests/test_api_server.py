@@ -8635,3 +8635,26 @@ def test_api_sandbox_policy_adapters_delegate_to_injected_runtime_owner():
         ("plugin", "sample.plugin", {"process_execution": False}),
         ("clear", "sample.plugin"),
     ]
+
+
+def test_api_plugin_config_adapters_delegate_to_injected_runtime_owner():
+    calls = []
+    config = {"timeout": 30, "bettervramd_auto_start_tools": {"sample_tool": True}}
+    owner = SimpleNamespace(
+        get_plugin_config=lambda plugin_id: (
+            calls.append(("get", plugin_id)) or dict(config)
+        ),
+        set_plugin_config=lambda plugin_id, value: (
+            calls.append(("set", plugin_id, dict(value))) or dict(value)
+        ),
+    )
+    api = object.__new__(BetterVRAMdAPI)
+    api._toolbox_runtime_owner = owner
+    api._toolbox_lifecycle_owner = None
+
+    assert api.get_plugin_config("sample.plugin") == config
+    assert api.set_plugin_config("sample.plugin", config) == config
+    assert calls == [
+        ("get", "sample.plugin"),
+        ("set", "sample.plugin", config),
+    ]
