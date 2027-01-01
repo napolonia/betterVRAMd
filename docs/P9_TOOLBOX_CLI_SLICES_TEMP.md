@@ -437,6 +437,30 @@ The CLI must not rely on API/WebUI startup to complete Installation Manager reco
 
 **Acceptance tests:** run CLI Manage install with the API/WebUI stopped while a committed removal is in `cleanup_pending`; verify the cleanup is retried and journal state is reconciled before install proceeds. Also test cleanup failure blocks conflicting installation, repeat invocation is idempotent, and retained data remains untouched. Include a CLI-level test proving the recovery path is invoked before package install even when no API endpoint is reachable.
 
+
+
+### Standalone CLI Installation Manager recovery before Manage operations
+
+<badge color="info">IMPLEMENTED · USER VALIDATION PENDING</badge>
+
+- Added public PackageManagementService.recover(). It acquires the canonical Installation Manager operation lock, runs journal recovery, bootstraps the registered provider graph, retries committed uninstall cleanup, and returns unresolved committed-removal records with operation ID, Plugin ID, and phase.
+- Added ensure_package_cleanup_ready(plugin_id) as a locked public guard over the existing fail-closed pending-cleanup check. The error now identifies the blocking removal operation as well as the Plugin and phase.
+- CLI Manage list/show/components/install/update/uninstall now run local package recovery before inspecting or mutating package-management state. This path uses the shared Installation Manager stores and does not require the WebUI/API. Install retains its transaction-internal recovery under the same lock as a final atomic preflight; the CLI preflight is intentionally idempotent.
+- Update/uninstall check the recovered local journal for unresolved cleanup on the target Plugin before attempting API runtime preflight. This ensures unresolved cleanup blocks conflicting work even when the API is unavailable. Their actual runtime mutation remains subject to the existing API/Runtime Owner guards; this slice does not bypass those guards or claim standalone update/uninstall completion.
+- Read-only Manage commands report unresolved operation/Plugin details to stderr while still allowing non-conflicting inventory inspection. Install retains the existing safe reinstall exception only when old package removal has fully committed and only old data cleanup remains.
+- Implementation commits:
+  - b3bb940f5b06be427abd2c0125e310f3e82e3131 — public locked recovery and cleanup readiness API.
+  - 2cdf0fa76f5aa1e66ea2b1df74efd8579d5d5620 — CLI Manage recovery preflight.
+  - 29dcacde683cfc4663ff44c055875f2f9d2438bf — package-service recovery tests.
+  - d81de6ca1709cc5c0abd2464af83298233045cf3, d25c4a2d46a48841034d1032e4a24a005252c738, db4789a58a9942f04ee48b7c22e43e321b1fcc0f — CLI install/update fail-closed and inventory recovery tests.
+- Validation pending. Run:
+```bash
+.venv/bin/python -m pytest \
+  tests/test_package_management_service.py \
+  tests/test_cli_toolbox_package.py \
+  tests/test_cli_toolbox_inventory.py -q --tb=short
+```
+
 ### P9.0.3 — Runtime-owner contract and implementation sequence
 <badge color="info">PROTOCOL PRIMITIVE IMPLEMENTED · OWNER NOT YET WIRED</badge>
 
