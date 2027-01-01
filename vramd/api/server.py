@@ -3269,7 +3269,26 @@ class BetterVRAMdAPI:
         tool_call_id: str,
         tool_name: str,
     ) -> dict[str, Any]:
-        """Invoke in the Runtime Owner while keeping Worker callbacks host-local."""
+        """Invoke through the persistent owner, with a pathless embedding adapter.
+
+        An API without an Installation Manager state path has no canonical
+        installation identity and cannot attach to the persistent Runtime
+        Owner. Such embedded hosts retain the existing in-process application
+        invocation service; normal installations always use authenticated IPC.
+        """
+        state_store = getattr(self, "installation_manager_state_store", None)
+        state_path = getattr(state_store, "path", None)
+        if state_path is None:
+            return self.invoke_plugin_action(
+                plugin_id,
+                component_id,
+                action_id,
+                arguments,
+                ActionExecutionContext("chat", conversation_id, True, True),
+                request_id=request_id,
+                tool_call_id=tool_call_id,
+                tool_name=tool_name,
+            )
         return self._get_tool_event_delivery_service().invoke(
             plugin_id,
             component_id,
