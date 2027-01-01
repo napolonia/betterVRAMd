@@ -824,3 +824,34 @@ def test_toolbox_tool_config_rejects_non_object_patch_before_owner(
         "sample.search/search", str(config_file),
     ]) == 1
     assert "must contain a JSON object" in capsys.readouterr().err
+
+
+def test_live_toolbox_cli_commands_use_manager_scoped_runtime_owner():
+    from vramd.cli.main import command_requires_toolbox_runtime_owner, create_parser
+
+    parser = create_parser()
+    live_commands = [
+        ["toolbox", "integrations", "list"],
+        ["toolbox", "integrations", "defaults", "list"],
+        ["toolbox", "manage", "update", "sample.plugin", "replacement.bvrplugin"],
+        ["toolbox", "manage", "uninstall", "sample.plugin", "--yes"],
+        ["toolbox", "settings", "auto-start", "enable"],
+        ["toolbox", "settings", "tool", "config", "show", "sample.plugin/search"],
+        ["toolbox", "settings", "tool", "availability", "enable", "sample.plugin/search"],
+        ["toolbox", "settings", "tool", "any-chat", "revoke", "sample.plugin/search"],
+    ]
+    for command in live_commands:
+        assert command_requires_toolbox_runtime_owner(
+            parser.parse_args(command)
+        ), command
+
+    offline_commands = [
+        ["toolbox", "package", "inspect", "sample.bvrplugin"],
+        ["toolbox", "manage", "list"],
+        ["toolbox", "manage", "components"],
+        ["toolbox", "settings", "show"],
+    ]
+    for command in offline_commands:
+        assert not command_requires_toolbox_runtime_owner(
+            parser.parse_args(command)
+        ), command
