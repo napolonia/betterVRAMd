@@ -454,6 +454,39 @@ class ToolboxRuntimeOwnerClient:
             raise RuntimeError("Runtime Owner returned invalid approval records.")
         return result["approvals"]
 
+    def approve_plugin_action_once(self, request_id: str) -> str:
+        result = self._client.call(
+            "toolbox.approvals.approve-once", {"request_id": request_id}
+        )
+        token = result.get("approval_token") if isinstance(result, dict) else None
+        if not isinstance(token, str) or not token:
+            raise RuntimeError("Runtime Owner returned an invalid approval token.")
+        return token
+
+    def remember_plugin_action(self, request_id: str) -> dict[str, Any]:
+        result = self._client.call(
+            "toolbox.approvals.remember", {"request_id": request_id}
+        )
+        if not isinstance(result, dict) or result.get("remembered") is not True:
+            raise RuntimeError("Runtime Owner returned an invalid approval result.")
+        return result
+
+    def revoke_plugin_approval(
+        self, plugin_id: str, component_id: str, action_id: str,
+        scope_type: str, scope_id: str,
+    ) -> bool:
+        result = self._client.call(
+            "toolbox.approvals.revoke",
+            {
+                "plugin_id": plugin_id, "component_id": component_id,
+                "action_id": action_id, "scope_type": scope_type,
+                "scope_id": scope_id,
+            },
+        )
+        if not isinstance(result, dict) or type(result.get("revoked")) is not bool:
+            raise RuntimeError("Runtime Owner returned an invalid approval revocation result.")
+        return result["revoked"]
+
     def get_toolbox_settings(self) -> dict[str, Any]:
         result = self._client.call("toolbox.settings.get")
         if not isinstance(result, dict):
