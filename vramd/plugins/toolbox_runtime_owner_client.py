@@ -93,6 +93,67 @@ class ToolboxRuntimeOwnerClient:
             raise RuntimeError("Runtime Owner returned an invalid Tool invocation result.")
         return result
 
+    def invoke_cli_tool_action(
+        self,
+        plugin_id: str,
+        component_id: str,
+        action_id: str,
+        arguments: Mapping[str, Any],
+        session_id: str,
+        *,
+        request_id: str | int | None = None,
+        tool_call_id: str | None = None,
+        tool_name: str | None = None,
+        new_tool_event_id: str | None = None,
+    ) -> dict[str, Any]:
+        """Invoke a Tool in a CLI session without creating database events."""
+        payload: dict[str, Any] = {
+            "plugin_id": plugin_id,
+            "component_id": component_id,
+            "action_id": action_id,
+            "arguments": dict(arguments),
+            "session_id": session_id,
+        }
+        if request_id is not None:
+            payload["request_id"] = request_id
+        if tool_call_id is not None:
+            payload["tool_call_id"] = tool_call_id
+        if tool_name is not None:
+            payload["tool_name"] = tool_name
+        if new_tool_event_id is not None:
+            payload["new_tool_event_id"] = new_tool_event_id
+        result = self._tool_invocation_client.call(
+            "toolbox.cli.tool.invoke", payload
+        )
+        if not isinstance(result, dict):
+            raise RuntimeError("Runtime Owner returned an invalid CLI Tool invocation result.")
+        return result
+
+    def resolve_cli_tool_approval(
+        self, session_id: str, request_id: str,
+        tool_event_id: str, decision: str,
+    ) -> dict[str, Any]:
+        result = self._tool_invocation_client.call(
+            "toolbox.cli.tool.approval.resolve",
+            {
+                "session_id": session_id,
+                "request_id": request_id,
+                "tool_event_id": tool_event_id,
+                "decision": decision,
+            },
+        )
+        if not isinstance(result, dict):
+            raise RuntimeError("Runtime Owner returned an invalid CLI approval result.")
+        return result
+
+    def close_cli_tool_session(self, session_id: str) -> dict[str, Any]:
+        result = self._client.call(
+            "toolbox.cli.tool.session.close", {"session_id": session_id}
+        )
+        if not isinstance(result, dict) or result.get("closed") is not True:
+            raise RuntimeError("Runtime Owner returned an invalid CLI session-close result.")
+        return result
+
     def get_tool_event(self, tool_event_id: str) -> dict[str, Any]:
         """Read the bounded durable status projection for one exact Tool event."""
         result = self._client.call(
