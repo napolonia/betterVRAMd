@@ -566,3 +566,13 @@ A live update attempt for `mock.integration.tool` passed both CLI confirmations 
 - `333d2db` — report bounded structured blocker details from whichever update preview is non-executable, including component, requirement, provider/resource identity and message where available.
 - `c003315` — regression test for replacement-preview blocker detail reporting.
 - **Validation pending:** run the focused planner test and retry the Tool package update to capture the actual dependency blocker. No dependency guard or transaction safety check was relaxed.
+
+
+### External package-owned provider retention during consumer update (2027-01-01)
+
+The live Tool update diagnostic identified a planner bug rather than a malformed Tool manifest. The Tool requires `org.bettervramd.mock.integration`, whose installed provider record is supplied by the separate `mock.integration` package. When planning an update of the consuming Tool package, the removal preview released the Tool's last consumer edge and incorrectly marked that external package-owned provider as cleanup-eligible. The replacement snapshot consequently removed the provider, so dependency resolution could no longer reuse it and reported `provider_source_unavailable`.
+
+- `0905e46` — retain a provider installation when its ownership is proven as `package-owned` by a different installed package. Releasing a consumer's last edge must not remove another package's provider declaration.
+- `6419101` — add an end-to-end planner regression covering removal preview, replacement snapshot, and reuse of the external provider during package update.
+- This does not relax supplier-package uninstall protection: removing the package that actually supplies the provider still checks all remaining consumers and blocks when required.
+- **Validation pending:** rerun `tests/test_plugin_installation_manager_plans.py`, then retry the live `mock.integration.tool` update. No transaction or graph mutation occurred in the failed live attempt.
