@@ -819,3 +819,11 @@ Implementation commits:
 - `8a9d9e8`, `719ceb2` — regression coverage for structured and MCP text result rendering.
 
 **Status:** CLI native Tool calling and visible result round-trip are validated. Do not reopen or modify the Web Search schema/integration on the basis of the earlier low-`-n` response. Continue with the remaining broader P9 validation.
+
+
+### CLI package-update test fixtures follow archive-path validation (2027-01-01)
+
+A focused run of `tests/test_cli_toolbox_package.py` reported two failures in the local-recovery/update tests. Both supplied a nonexistent relative `new.bvrplugin` path. The production CLI now deliberately validates that the archive exists and is a regular non-symlink file before recovery or Runtime Owner access, so those tests exited at the intended input-validation boundary before exercising their recovery assertions.
+
+- Commit `ee6227c` updates both tests to create a temporary existing package-file fixture and pass its path. Production validation and recovery ordering are unchanged.
+- **User validation pending:** rerun `tests/test_cli_toolbox_package.py` and the broader focused selection.
