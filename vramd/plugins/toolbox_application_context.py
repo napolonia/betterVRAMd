@@ -468,6 +468,20 @@ class ToolboxApplicationContext:
             )
         return {"data": records, "readiness": readiness}
 
+    def get_integration_instance(
+        self, plugin_id: str, component_id: str, instance_id: str
+    ) -> dict[str, Any]:
+        inventory = self.list_integration_instances(plugin_id, component_id)
+        record = next(
+            (item for item in inventory["data"] if item["instance_id"] == instance_id),
+            None,
+        )
+        if record is None:
+            raise IntegrationConfigError(
+                "instance_not_found", "Integration instance was not found."
+            )
+        return record
+
     def create_integration_instance(
         self, plugin_id: str, component_id: str, instance_id: str,
         config: Mapping[str, Any], enabled: bool,
