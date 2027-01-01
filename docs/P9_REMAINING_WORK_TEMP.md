@@ -47,9 +47,43 @@ Implemented on the current branch:
 
 The Worker native-turn manager path already supports ephemeral turns: it only requires persistent conversation/context-source metadata when those fields are supplied. Therefore CLI can use the native Worker protocol without manufacturing a persistent conversation.
 
-### Remaining invocation design
+### Ephemeral CLI Tool invocation implementation (2027-01-01)
 
-The current `ToolboxToolInvocationService` and Runtime Owner operations still require a persistent conversation and database Tool-event rows. The authorization service also only accepts `chat` and `agent` scopes; pending/once approvals are already held in memory, while remembered approvals are persisted in SQLite. The next bounded implementation should add a dedicated ephemeral CLI scope and in-memory Tool-event lifecycle/approval continuation inside the Runtime Owner, reusing the existing invocation service, authorization service and canonical dispatcher. CLI approval choices should be session-scoped and disappear at session close. Do not route CLI through `functional_test_mode`.
+Implementation is now in progress on the existing branch. No local test result or live acceptance has been claimed yet.
+
+**Synchronous native Worker path**
+- Commit `64f02ee` forwards `tools`, `native_model_turn`, `on_turn_event` and `on_turn_started` through `VRAMdManager.run()` and `_execute_inference()` into `submit_request()` and `execute_next()`.
+- Commit `ae70287` adds a manager regression test for catalogue forwarding, native-turn ownership, Worker event delivery, turn registration and Tool-result submission.
+- CLI chat now builds the canonical per-session model Tool catalogue and uses the native Worker turn when definitions are available.
+- The CLI turn driver processes Worker callbacks away from the Worker IPC reader thread, invokes through the Runtime Owner, and submits the result to the exact registered Worker turn.
+- Completed Tool call/result protocol messages are retained in the CLI's in-memory chat history so later turns retain the Tool exchange without a database conversation.
+
+**Session-only authorization and invocation**
+- Commits `87b1dee` and `b87f9a7` add a `cli` authorization scope. Allow-once and remembered approvals are held in memory; remembered approval lasts only for that CLI session. Closing the scope clears pending approvals, once tokens and remembered approvals. CLI authorization does not read or write the persistent action-approval table.
+- Commit `872eda8` adds an in-memory Tool-event lifecycle to the existing `ToolboxToolInvocationService`. It reuses the same authorization and trusted dispatch capability; it does not call the ConversationDatabase for CLI invocation or approval continuation.
+- Commits `0cd09c5` and `bac32cf` let the existing Tool operation-control service read either persistent chat events or the invocation service's in-memory CLI events. Cancellation and process lifecycle controls still use the canonical dispatcher and live operation registry.
+- Commit `71b3b54` adds Runtime Owner operations for CLI invocation, approval resolution and session cleanup. Commits `a7745e5` and `9f91b83` expose them through the typed client and facade.
+- Commits `0e5fde8` and `6a1fdfb` connect `CLIToolSession` to those owner operations and ensure session-close failures are not suppressed.
+- Commits `8127dbb`, `720f9d2`, `c48d66a` and `8b11610` add the CLI native-turn driver, preserve Tool protocol messages in in-memory history, and keep ordinary chat usable if catalogue lookup fails.
+- CLI approval choices are explicit: allow once, remember for this CLI chat only, or deny. Non-interactive CLI sessions fail closed and deny actions requiring approval.
+- The CLI's existing `cli-<UUID>` availability overrides are still cleared on session close. Global Tool settings are untouched.
+
+The implementation does **not** create a ConversationDatabase conversation row, persist Tool events, create a WebUI History entry, or persist CLI approval choices. It does not use `functional_test_mode` or create a second Tool executor.
+
+**Focused validation to run next**
+```bash
+.venv/bin/python -m pytest \
+  tests/test_manager_queue_submission.py \
+  tests/test_plugin_action_authorization.py \
+  tests/test_toolbox_tool_invocation.py \
+  tests/test_toolbox_tool_operation_control.py \
+  tests/test_toolbox_application.py \
+  tests/test_toolbox_runtime_owner_client.py \
+  tests/test_cli_inference.py \
+  -q --tb=short
+```
+
+After focused tests pass, live-test `vramd shell` → `chat` with `web.search/web-search`, including a search request, an approval-required action, and session exit cleanup. Confirm the Tool call/result round-trip and that no conversation or Tool-event rows are created. Do not rerun the full suites unless the focused changes reveal a broader regression.
 
 
 ### Update blocker regression test correction (2027-01-01)
