@@ -54,16 +54,16 @@ The four failures above were caused by inference-focused tests passing minimal f
 
 The goal is to finish this phase with a reliable, tested CLI and Toolbox foundation, not expand scope.
 
-**Stage 1: Finish the CLI package update workflow (`toolbox manage update`)**
+**Stage 1: CLI package update blocker handling**
 - There is one package update command. It updates a package as a whole, whether that package provides Tools, Integrations, or both. Do not create or assume separate Tool-update and Integration-update CLI workflows.
-- Implement guided handling of active-use and dependency-ownership blockers surfaced by the shared Runtime Owner/package update path.
-- Explain which runtime or dependent consumer is preventing the update and offer a clear, explicit stop/retry action only where the existing ownership APIs prove it is safe.
-- Preserve dependency ownership, compatibility checks, mutation guards/barriers, and rollback safety. Do not silently stop or force-stop a runtime.
-- Keep CLI and WebUI behavior consistent through the shared Runtime Owner.
+- Guided active-use and dependency-blocker handling is implemented at the CLI boundary. The Runtime Owner now preserves a specific active Integration lease blocker; dependency failures include blocker codes, provider/resource identities and the plan's actionable messages.
+- In an interactive terminal, the CLI explains the blocker and offers one retry after the user has finished the active operation or stopped the dependent consumer through its normal lifecycle controls. It never force-stops a dependent package. Non-interactive calls fail closed with recovery guidance and never retry automatically.
+- The package's own Plugin runtime and Integration processes continue to be stopped only by the existing owner mutation guard/barrier. Dependency ownership, compatibility checks, mutation guards/barriers and rollback safety remain unchanged.
+- Implementation is committed; focused validation and live acceptance are pending.
 
 **Stage 2: Stabilisation and testing**
-- The four focused CLI inference-test failures are resolved as a test-fixture isolation issue; all four focused CLI modules now pass (82 passed).
-- After Stage 1, run focused tests for the update workflow, then the broader Python and JavaScript suites.
+- The four focused CLI inference-test failures are resolved as a test-fixture isolation issue; all four focused CLI modules previously passed (82 passed).
+- First run the focused update/blocker regression selection recorded in the current handover. Then run the broader Python and JavaScript suites.
 - Distinguish genuine regressions from stale or incorrectly configured tests; do not assume a failure is stale without examining it.
 - Fix genuine defects and perform live CLI/WebUI acceptance, including update behavior and CLI chat Auto-start/dependency readiness.
 - Keep the already user-confirmed WebUI duplicate Tool-card issue closed.
@@ -74,7 +74,16 @@ The goal is to finish this phase with a reliable, tested CLI and Toolbox foundat
 
 ### Immediate next action
 
-Resume **Stage 1** on the single `vramd toolbox manage update` command. Inspect how the shared Runtime Owner and package-management transaction surface active Plugin/Integration/Managed Service use and dependency-ownership blockers; then implement guided stop/retry handling at the CLI boundary without creating separate Tool or Integration update flows. Preserve all mutation guards, dependency ownership, compatibility checks, and rollback safety. The focused CLI suite is green; broader Stage 2 stabilisation follows completion of this workflow.
+**Stage 1 implementation is complete; run its focused regression tests before moving to broad stabilisation.** The slice changes Integration lease error preservation, package dependency-blocker detail, and the CLI's single stop/resolve-and-retry interaction. No automatic dependent-runtime stop was added. Run the focused command below, report any failures, and then perform live update acceptance before starting the broader Stage 2 suites.
+
+```bash
+.venv/bin/python -m pytest \
+  tests/test_cli_toolbox_inventory.py \
+  tests/test_integration_process_runtime.py \
+  tests/test_package_management_service.py \
+  tests/test_toolbox_application.py::test_application_updates_package_inside_owner_runtime_mutation_guards \
+  -q --tb=short
+```
 
 **Workflow constraints:** Use GitHub for repository inspection and edits; do not use Desktop Commander or create a branch. The user runs local tests/builds/live checks. Keep implementation slices bounded, record user validation only after the user reports it, and update this roadmap rather than duplicating the P9 handover elsewhere.
 
@@ -504,3 +513,23 @@ CLI chat now invokes the Runtime Owner's existing `start_auto_start_tools()` ope
 ### Update-workflow scope clarification (2027-01-01)
 
 The user confirmed that the intended update entrypoint is the single `vramd toolbox manage update` command. It updates an entire installed package, regardless of whether its manifest provides Tools, Integrations, or both. Do not conflate this with Integration instance configuration CRUD (`toolbox integrations update`), which is not the P9 update workflow. Stage 1 is scoped only to guided blocker handling for package update.
+
+
+### Guided package-update blocker implementation (2027-01-01)
+
+Implemented on `vmm-sleep-wake`:
+
+- `integration_in_use` is now preserved when an Integration package-mutation barrier cannot stop a connection because an active operation holds its usage lease. A single underlying stop error is no longer hidden behind a generic package-stop error; the mutation barrier is still released on failure.
+- `dependency_removal_blocked` now carries bounded blocker detail: blocker code, provider/resource identity where available, and the preview's explanation. The package transaction still aborts before creating/executing the replacement plan.
+- `toolbox manage update` now recognizes those two blocker classes. Interactive users receive specific guidance and may confirm one retry after resolving the blocker. Non-interactive invocations, including `--yes`, never retry automatically and print instructions to resolve the blocker and rerun.
+- The CLI does not stop or force-stop dependent packages. The package's own Plugin runtime and Integration processes remain governed by the existing Runtime Owner mutation guard/barrier. No separate Tool or Integration package-update command was introduced.
+
+Implementation commits:
+- `9db482d` — preserve active Integration lease blocker code.
+- `8802e59` — include actionable package dependency-blocker details.
+- `c2b2c4a` — guided CLI blocker explanation and one explicit retry.
+- `6ef9da1` — Integration lease blocker regression coverage.
+- `28fa3d6` — CLI blocker/retry regression coverage.
+- `bb29545` — package dependency detail regression coverage.
+
+**Validation status:** tests have been added but have not yet been run by the user. The focused command under Immediate next action is the next checkpoint. Do not mark Stage 1 validated until that result and live update acceptance are reported.
