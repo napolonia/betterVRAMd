@@ -66,6 +66,9 @@ class ToolboxApplicationContext:
             consume_cancel_request=self.tool_operation_control.consume_cancel_request,
             consume_force_quit_request=self.tool_operation_control.consume_force_quit_request,
         )
+        self.tool_operation_control.event_reader = (
+            self.tool_invocation_service.get_tool_event
+        )
 
     def bind_tool_dispatch_service(self, service: Any) -> None:
         """Attach the canonical application-owned declared-action dispatcher."""
