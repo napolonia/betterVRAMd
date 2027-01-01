@@ -9013,7 +9013,7 @@ def test_api_global_integration_selection_adapters_delegate_to_injected_runtime_
         ("chat_clear", "sample.tool", "search", "sample.integration", "provider", "chat-1"),
         ("overlay_get", "sample.plugin", "sample.integration", "personal", "chat-1"),
         ("overlay_put", "sample.plugin", "sample.integration", "personal", "chat-1", {"region": "eu"}),
-        ("overlay_clear", "sample.plugin", "sample.integration", "personal", "chat-1", {"path": ("headers", "accept")}),
+        ("overlay_clear", "sample.plugin", "sample.integration", "personal", "chat-1", ("headers", "accept"), {}),
     ]
 
 
