@@ -294,6 +294,7 @@ def api_server(tmp_path):
 def test_api_startup_bootstraps_dependencies_before_tool_auto_start(monkeypatch):
     manager = FakeManager()
     api = BetterVRAMdAPI(manager, manager.config, port=0, queue_worker=False)
+    api._toolbox_lifecycle_owner = api._get_toolbox_application_runtime()
     events = []
     environment_manager = object()
 
@@ -5093,7 +5094,7 @@ def test_plugin_package_mutations_are_blocked_while_runtime_is_active(api_server
     status, update_error = request_json(
         base + "/v1/plugins/sample.plugin/package",
         method="PUT",
-        payload={},
+        payload={"package_base64": base64.b64encode(_plugin_package_bytes()).decode("ascii")},
     )
     assert status == 409
     assert update_error["error"]["code"] == "plugin_active"
@@ -6436,7 +6437,7 @@ def test_application_startup_autostarts_each_eligible_tool_and_continues_after_f
     # startup capability directly rather than patching the API compatibility
     # adapter, which must not regain ownership of the callback.
     application_runtime = api._get_toolbox_application_runtime()
-    application_runtime.start_plugin_components = runtime.start
+    application_runtime.start_tool_components = runtime.start
 
     api.start_auto_start_tools()
 
@@ -6476,6 +6477,7 @@ def test_api_stop_releases_managed_service_processes():
 
     manager = FakeManager()
     api = BetterVRAMdAPI(manager, manager.config, port=0, queue_worker=False)
+    api._toolbox_lifecycle_owner = api._get_toolbox_application_runtime()
     runtime = FakeManagedServiceRuntime()
     api.managed_service_runtime = runtime
 
