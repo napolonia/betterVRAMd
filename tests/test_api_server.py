@@ -8450,7 +8450,7 @@ def test_api_exposes_the_single_runtime_graph_and_its_shared_state(tmp_path):
     assert api._toolbox_application_runtime.force_shutdown_components is api._force_shutdown_components
     runtime = api._get_toolbox_application_runtime()
     delegated = []
-    api.start_plugin_components = lambda plugin_id, **kwargs: (
+    runtime.start_plugin_components = lambda plugin_id, **kwargs: (
         delegated.append((plugin_id, kwargs)) or {"started": True}
     )
     assert runtime.start_tool_components(
