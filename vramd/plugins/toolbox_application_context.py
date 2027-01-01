@@ -47,7 +47,7 @@ class ToolboxApplicationContext:
     def bind_tool_invocation_service(
         self, *, dispatch: Callable[..., dict[str, Any]] | None = None
     ) -> None:
-        """Construct the one durable Tool invocation service for this application."""
+        """Construct the shared chat/CLI Tool invocation service for this application."""
         if getattr(self, "tool_invocation_service", None) is not None:
             raise RuntimeError("Tool invocation service is already bound.")
         from .toolbox_tool_invocation import ToolboxToolInvocationService
