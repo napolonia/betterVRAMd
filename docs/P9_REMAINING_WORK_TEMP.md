@@ -799,3 +799,15 @@ Implementation:
 - a4946bf — regression tests for missing archive paths and non-retryable committed dependency blockers.
 
 Focused validation pending: run tests/test_cli_toolbox_inventory.py and the relevant package/Integration mutation tests. The user's broader Python suite remains deferred while short live acceptance and focused checks continue. Integration connection/provider dependency behavior remains the active investigation; do not weaken ownership guards or treat a committed provider consumer edge as a runtime process blocker.
+
+
+### CLI chat native Tool result visibility (2027-01-01)
+
+The CLI chat native Tool-call path previously printed only a completion/failure status. It now displays the actual Tool result immediately after each invocation, before the result is submitted back to the Worker. MCP text content blocks are rendered as readable text; structured and other result values are pretty-printed as JSON. Failed Tool responses display their error details. The existing `--quiet` behavior suppresses this output.
+
+Implementation commits:
+- `a64cc3f` — display native Tool results in CLI chat.
+- `e35768d` — render multiple MCP text blocks on separate lines.
+- `8a9d9e8`, `719ceb2` — regression coverage for structured and MCP text result rendering.
+
+**User validation pending:** run `tests/test_cli_inference.py` and verify a live `vramd chat` Web Search call displays the returned search content in the terminal.
