@@ -264,6 +264,38 @@ def _invoke_cli_tool_action_interruptibly(
         finally:
             finished.set()
 
+    def event_response():
+        event = session.get_tool_event(event_id)
+        if not isinstance(event, dict):
+            return None
+        status = event.get("status")
+        if status == "awaiting_approval":
+            approval = event.get("approval_request")
+            if isinstance(approval, dict):
+                return {
+                    "ok": False,
+                    "approval_request": approval,
+                    "tool_event_id": event_id,
+                }
+            return None
+        if status == "completed":
+            return {
+                "ok": True,
+                "result": event.get("result"),
+                "tool_event_id": event_id,
+            }
+        if status in {"failed", "cancelled", "interrupted"}:
+            return {
+                "ok": False,
+                "status": status,
+                "error": event.get("error") if isinstance(event.get("error"), dict) else {
+                    "code": "tool_invocation_failed",
+                    "message": "Tool action did not complete successfully.",
+                },
+                "tool_event_id": event_id,
+            }
+        return None
+
     thread = threading.Thread(
         target=invoke, name="cli-tool-invocation", daemon=True
     )
@@ -271,9 +303,45 @@ def _invoke_cli_tool_action_interruptibly(
     try:
         while not finished.wait(0.1):
             pass
+        if "result" in outcome:
+            thread.join()
+            result = outcome["result"]
+            if not isinstance(result, dict):
+                raise RuntimeError("Runtime Owner returned an invalid CLI Tool result.")
+            return result
+
+        error = outcome.get("error")
+        try:
+            response = event_response()
+        except Exception as event_error:
+            if getattr(event_error, "code", None) == "tool_event_not_found":
+                thread.join()
+                if error is not None:
+                    raise error
+                raise event_error
+            response = None
+        if response is not None:
+            thread.join()
+            return response
+
+        # The short-lived invocation RPC may time out while the owner-owned
+        # operation continues. Recover its terminal result from session memory.
+        while True:
+            try:
+                response = event_response()
+            except Exception as exc:
+                if getattr(exc, "code", None) == "tool_event_not_found":
+                    if error is not None:
+                        raise error
+                    raise
+                response = None
+            if response is not None:
+                thread.join()
+                return response
+            time.sleep(0.1)
     except KeyboardInterrupt:
         cancel_sent = False
-        while not finished.is_set():
+        while True:
             try:
                 event = session.get_tool_event(event_id)
                 status = event.get("status") if isinstance(event, dict) else None
@@ -287,26 +355,26 @@ def _invoke_cli_tool_action_interruptibly(
                     except Exception as exc:
                         # The event becomes "running" just before the canonical
                         # dispatcher registers its cancellable operation handle.
-                        # Retry that narrow race; other failures are not retried.
                         cancel_sent = (
                             getattr(exc, "code", None) != "tool_operation_not_active"
                         )
-                elif status in {"completed", "failed", "cancelled", "interrupted"}:
+                elif status in {"completed", "failed", "cancelled", "interrupted", "awaiting_approval"}:
                     break
             except Exception:
-                # The event may not have reached the Runtime Owner yet. Keep
-                # checking until the invocation returns or becomes cancellable.
-                pass
+                if finished.is_set():
+                    break
+            if finished.is_set() and cancel_sent:
+                # The invocation thread has returned; the event state is now
+                # terminal or its owner-side operation has already completed.
+                try:
+                    event = session.get_tool_event(event_id)
+                    if event.get("status") != "running":
+                        break
+                except Exception:
+                    break
             time.sleep(0.1)
         thread.join()
         raise
-    thread.join()
-    if "error" in outcome:
-        raise outcome["error"]
-    result = outcome.get("result")
-    if not isinstance(result, dict):
-        raise RuntimeError("Runtime Owner returned an invalid CLI Tool result.")
-    return result
 
 
 def _dispatch_cli_tool_call(
