@@ -10,6 +10,28 @@
 
 **This is the active handover and source of truth for the next steps.** The detailed sections below retain the implementation history and earlier validation checkpoints.
 
+### CLI Tool invocation and ephemeral-session requirement (2027-01-01)
+
+The user clarified the previously agreed CLI behavior; this is a hard constraint:
+- CLI chat and CLI `run` remain ephemeral. No persistent conversation history, no conversation row in WebUI History, and no CLI history browsing/management.
+- Only one current CLI chat session is active at a time. The existing generated `cli-<UUID>` session ID is the scope for chat-level Tool availability overrides; clear those overrides on normal exit/EOF/Ctrl+C/error, without touching global settings.
+- Do not solve CLI Tool invocation by creating persistent WebUI conversations or changing the CLI history model.
+
+**New live failure:** in CLI chat, `/tools` showed `web.search/web-search` globally enabled and ready, with its SearXNG Integration and Service dependencies ready. Asking for the latest Python version, including explicitly requesting web search, produced a plain inference answer (incorrectly claiming Python 3.8) with no Tool activity/result. In a separate CLI chat, `/tools enable web.search/web-search` reported that the Tool was selected but not currently ready, and the next search request also did not invoke it. Investigate both availability/readiness refresh after a chat override and the actual model Tool-call path.
+
+Initial source trace:
+- `vramd/cli/inference.py` currently calls `app.run()` for each chat turn and appends only `result.text` to in-memory history.
+- `CLIToolSession` already owns an ephemeral `cli-<UUID>` availability scope and clears it on exit.
+- The API's normal native Worker Tool path builds a request-scoped model Tool catalogue, passes definitions into queued inference, receives Worker Tool-call events, and dispatches through the trusted Runtime Owner catalog/context.
+- `dispatch_model_tool_calls()` currently expects a trusted request context and normally validates a persistent conversation. The API has a separate functional-test mode bypass for its demo path; do not casually reuse or broaden that bypass for production CLI sessions.
+- Do not build a parallel, less-protected Tool executor in the CLI. Find a bounded way to reuse the existing trusted dispatch, authorization, result handling and lifecycle semantics while preserving ephemeral CLI session scope and no persistent chat history.
+
+Next investigation: trace the CLI chat and `run` execution APIs, native Worker request lifecycle, Tool event authorization/persistence requirements, and existing session-scoped availability. Establish how an ephemeral CLI session can safely own a Tool-call request without creating a persistent conversation or leaking Tool overrides. Also diagnose why enabling a chat override reports not-ready when the prior inventory showed Web Search ready.
+
+### Update blocker regression test correction (2027-01-01)
+
+User ran `tests/test_cli_toolbox_inventory.py`: **34 passed, 1 failed**. The sole failure was a stale assertion in the committed-dependency test: it still expected the “No dependent package or process was force-stopped” line from the old automatic-retry path, although committed dependency blockers now correctly return before any retry. Renamed the test and changed that assertion to require the line to be absent. Test-only commit: `37f6f98`. Focused rerun pending user validation.
+
 ### Confirmed latest CLI chat correction
 
 The user confirmed that the Runtime Owner socket/lifecycle issue is fixed:
