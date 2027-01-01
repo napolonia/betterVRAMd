@@ -581,6 +581,34 @@ def register_commands(subparsers) -> None:
             requires_manager=False,
         )
 
+    defaults = integration_commands.add_parser(
+        "defaults", help="Inspect and manage global Tool-to-Integration defaults."
+    )
+    defaults_commands = defaults.add_subparsers(dest="toolbox_integration_defaults_command")
+    defaults_list = defaults_commands.add_parser(
+        "list", help="List declared Tool dependencies and their global defaults."
+    )
+    defaults_list.set_defaults(
+        handler=handle_integrations_defaults_list, requires_manager=False
+    )
+    defaults_set = defaults_commands.add_parser(
+        "set", help="Set the global Integration instance for a Tool dependency."
+    )
+    defaults_set.add_argument("tool", metavar="TOOL_PLUGIN/TOOL_COMPONENT")
+    defaults_set.add_argument("integration", metavar="INTEGRATION_PLUGIN/INTEGRATION_COMPONENT")
+    defaults_set.add_argument("instance", metavar="INSTANCE")
+    defaults_set.set_defaults(
+        handler=handle_integrations_defaults_set, requires_manager=False
+    )
+    defaults_clear = defaults_commands.add_parser(
+        "clear", help="Clear one explicit global Tool-to-Integration default."
+    )
+    defaults_clear.add_argument("tool", metavar="TOOL_PLUGIN/TOOL_COMPONENT")
+    defaults_clear.add_argument("integration", metavar="INTEGRATION_PLUGIN/INTEGRATION_COMPONENT")
+    defaults_clear.set_defaults(
+        handler=handle_integrations_defaults_clear, requires_manager=False
+    )
+
     settings = commands.add_parser("settings", help="Inspect global Toolbox settings.")
     settings_commands = settings.add_subparsers(dest="toolbox_settings_command")
     settings_show = settings_commands.add_parser("show", help="Show global settings and per-Tool preferences.")
@@ -1039,6 +1067,84 @@ def handle_integrations_remove(args: argparse.Namespace) -> int:
     plugin_id, component_id, instance_id = _parse_integration_reference(args.reference)
     _runtime_owner().remove_integration_instance(plugin_id, component_id, instance_id)
     print(f"Removed Integration connection {args.reference}.")
+    return 0
+
+
+def handle_integrations_defaults_list(_args: argparse.Namespace) -> int:
+    result = _runtime_owner().list_global_integration_selections()
+    records = result.get("data") if isinstance(result, dict) else None
+    if not isinstance(records, list):
+        raise ToolboxRuntimeStatusUnavailable(
+            "Runtime Owner returned invalid global Integration defaults."
+        )
+    if not records:
+        print("No declared Tool-to-Integration dependencies found.")
+        return 0
+    for record in records:
+        if not isinstance(record, dict):
+            raise ToolboxRuntimeStatusUnavailable(
+                "Runtime Owner returned an invalid Integration default record."
+            )
+        tool = record.get("tool") if isinstance(record.get("tool"), dict) else {}
+        integration = (
+            record.get("integration")
+            if isinstance(record.get("integration"), dict) else {}
+        )
+        selection = (
+            record.get("global_selection")
+            if isinstance(record.get("global_selection"), dict) else {}
+        )
+        tool_ref = f"{tool.get('plugin_id', '?')}/{tool.get('component_id', '?')}"
+        integration_ref = (
+            f"{integration.get('plugin_id', '?')}/{integration.get('component_id', '?')}"
+        )
+        instance_id = selection.get("instance_id")
+        status = selection.get("status", "unknown")
+        source = selection.get("source")
+        detail = selection.get("error")
+        selected = f"/{instance_id}" if isinstance(instance_id, str) and instance_id else ""
+        suffix = f" ({detail})" if isinstance(detail, str) and detail else ""
+        print(f"{tool_ref} -> {integration_ref}")
+        print(f"  Global default: {status}{selected}" + (f" [source: {source}]" if source else "") + suffix)
+        print(
+            f"  Tool: {tool.get('status', 'unknown')}; "
+            f"Integration: {integration.get('status', 'unknown')}"
+        )
+    return 0
+
+
+def handle_integrations_defaults_set(args: argparse.Namespace) -> int:
+    tool_plugin, tool_component = _parse_integration_reference(
+        args.tool, instance_required=False
+    )
+    integration_plugin, integration_component = _parse_integration_reference(
+        args.integration, instance_required=False
+    )
+    result = _runtime_owner().set_global_integration_selection(
+        tool_plugin, tool_component, integration_plugin, integration_component,
+        args.instance,
+    )
+    print(
+        f"Set global default for {tool_plugin}/{tool_component} -> "
+        f"{integration_plugin}/{integration_component}/{args.instance}."
+    )
+    return 0
+
+
+def handle_integrations_defaults_clear(args: argparse.Namespace) -> int:
+    tool_plugin, tool_component = _parse_integration_reference(
+        args.tool, instance_required=False
+    )
+    integration_plugin, integration_component = _parse_integration_reference(
+        args.integration, instance_required=False
+    )
+    result = _runtime_owner().clear_global_integration_selection(
+        tool_plugin, tool_component, integration_plugin, integration_component
+    )
+    print(
+        f"{'Cleared' if result.get('cleared') else 'No explicit default to clear'} "
+        f"for {tool_plugin}/{tool_component} -> {integration_plugin}/{integration_component}."
+    )
     return 0
 
 
