@@ -646,3 +646,167 @@ def test_chat_command_requires_manager_owned_runtime_owner():
     args = create_parser().parse_args(["chat"])
     assert command_requires_toolbox_runtime_owner(args)
 
+
+
+def test_cli_native_tool_call_uses_session_dispatch_and_retains_protocol_messages():
+    binding = SimpleNamespace(
+        plugin_id="web.search", component_id="search", action_id="search"
+    )
+    catalog = SimpleNamespace(
+        resolve=lambda name: binding if name == "tool_search" else None
+    )
+
+    class Session:
+        def tool_summary_enabled(self, plugin_id, component_id):
+            assert (plugin_id, component_id) == ("web.search", "search")
+            return True
+
+        def invoke_tool_action(self, *args, **kwargs):
+            assert args == (
+                "web.search", "search", "search", {"query": "python"}
+            )
+            assert kwargs["request_id"] == 19
+            return {
+                "ok": True,
+                "result": {"version": "3.14.2"},
+                "tool_event_id": "e" * 32,
+            }
+
+    submitted = []
+    protocol = []
+    inference._dispatch_cli_tool_call(
+        Session(),
+        catalog,
+        {
+            "type": "tool_call",
+            "turn_id": "turn-1",
+            "tool_call_id": "call-1",
+            "name": "tool_search",
+            "arguments": {"query": "python"},
+        },
+        request_id=19,
+        submit_tool_result=submitted.append,
+        interactive=False,
+        protocol_messages=protocol,
+    )
+
+    assert len(submitted) == 1
+    assert submitted[0]["status"] == "completed"
+    assert submitted[0]["summary_enabled"] is True
+    assert submitted[0]["tool_event_id"] == "e" * 32
+    assert '"version":"3.14.2"' in submitted[0]["content"]
+    assert protocol[0]["role"] == "assistant"
+    assert protocol[0]["tool_calls"][0]["id"] == "call-1"
+    assert protocol[1] == {
+        "role": "tool",
+        "tool_call_id": "call-1",
+        "content": submitted[0]["content"],
+    }
+
+
+def test_cli_native_tool_call_approval_is_session_scoped(monkeypatch):
+    binding = SimpleNamespace(
+        plugin_id="web.search", component_id="search", action_id="search"
+    )
+    catalog = SimpleNamespace(resolve=lambda _name: binding)
+    decisions = []
+
+    class Session:
+        def tool_summary_enabled(self, *_args):
+            return False
+
+        def invoke_tool_action(self, *_args, **_kwargs):
+            return {
+                "ok": False,
+                "tool_event_id": "a" * 32,
+                "approval_request": {
+                    "request_id": "approval-1",
+                    "permissions": ["network.read"],
+                },
+            }
+
+        def resolve_tool_approval(self, request_id, event_id, decision):
+            decisions.append((request_id, event_id, decision))
+            return {
+                "ok": True,
+                "result": {"approved": True},
+                "tool_event_id": event_id,
+            }
+
+    monkeypatch.setattr("builtins.input", lambda _prompt="": "r")
+    submitted = []
+    inference._dispatch_cli_tool_call(
+        Session(),
+        catalog,
+        {
+            "type": "tool_call",
+            "turn_id": "turn-2",
+            "tool_call_id": "call-2",
+            "name": "tool_search",
+            "arguments": {},
+        },
+        request_id=20,
+        submit_tool_result=submitted.append,
+        interactive=True,
+        protocol_messages=[],
+    )
+
+    assert decisions == [("approval-1", "a" * 32, "remember")]
+    assert submitted[0]["status"] == "completed"
+    assert '"approved":true' in submitted[0]["content"]
+
+
+def test_cli_native_tool_turn_relays_worker_calls_and_results():
+    binding = SimpleNamespace(
+        plugin_id="mock.plugin", component_id="search", action_id="search"
+    )
+    catalog = SimpleNamespace(
+        definitions=({"type": "function"},),
+        resolve=lambda _name: binding,
+    )
+    submitted = []
+
+    class Session:
+        def tool_summary_enabled(self, *_args):
+            return False
+
+        def invoke_tool_action(self, *_args, **_kwargs):
+            return {"ok": True, "result": {"found": 1}, "tool_event_id": "b" * 32}
+
+    class App:
+        def run(self, **kwargs):
+            kwargs["on_request_started"](23)
+            kwargs["on_turn_started"](
+                "turn-3", lambda payload: submitted.append(payload) or {"accepted": True}
+            )
+            kwargs["on_turn_event"]({
+                "type": "tool_call",
+                "turn_id": "turn-3",
+                "tool_call_id": "call-3",
+                "name": "tool_search",
+                "arguments": {"query": "hello"},
+            })
+            return SimpleNamespace(text="final answer")
+
+    protocol = []
+    events = []
+    progress = []
+    result = inference._run_cli_native_tool_turn(
+        App(),
+        model=None,
+        messages=[{"role": "user", "content": "search"}],
+        max_tokens=64,
+        force=False,
+        catalog=catalog,
+        session=Session(),
+        on_event=lambda channel, value: events.append((channel, value)),
+        on_progress=lambda stage, message: progress.append((stage, message)),
+        interactive=False,
+        protocol_messages=protocol,
+    )
+
+    assert result.text == "final answer"
+    assert submitted[0]["turn_id"] == "turn-3"
+    assert submitted[0]["tool_call_id"] == "call-3"
+    assert submitted[0]["status"] == "completed"
+    assert protocol[1]["role"] == "tool"
