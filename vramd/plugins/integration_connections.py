@@ -439,6 +439,14 @@ class IntegrationConnectionManager:
                 except Exception as exc:
                     errors.append(exc)
             if errors:
+                if all(
+                    getattr(error, "code", None) == "integration_in_use"
+                    for error in errors
+                ):
+                    raise IntegrationConnectionError(
+                        "One or more Integration connections are leased by active operations.",
+                        code="integration_in_use",
+                    ) from errors[0]
                 if len(errors) == 1 and isinstance(errors[0], IntegrationConnectionError):
                     raise errors[0]
                 raise IntegrationConnectionError(
