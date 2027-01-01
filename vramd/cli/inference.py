@@ -92,7 +92,7 @@ class CLIToolSession:
         )
 
     def get_tool_event(self, tool_event_id):
-        return self._owner().get_tool_event(tool_event_id)
+        return self._owner().get_cli_tool_event(self.session_id, tool_event_id)
 
     def cancel_tool_action(self, tool_event_id):
         return self._owner().cancel_tool_action(self.session_id, tool_event_id)
