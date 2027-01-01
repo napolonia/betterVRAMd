@@ -76,7 +76,11 @@ def run_with_manager(
             config = config.model_copy(update=updates)
 
         effective_debug = config.debug
-        app = create_application(config, configure_manager=configure_manager)
+        app = (
+            create_application(config)
+            if configure_manager is None
+            else create_application(config, configure_manager=configure_manager)
+        )
 
         result = operation(app)
 
