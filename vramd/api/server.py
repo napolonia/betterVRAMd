@@ -3920,28 +3920,18 @@ class BetterVRAMdAPI:
             ])
 
     def _tool_result_summary_enabled(self, plugin_id: str, component_id: str) -> bool:
-        """Resolve the current effective Toolbox preference for one installed Tool."""
+        """Resolve the effective summary preference from the canonical Tool inventory."""
         try:
-            manifest = self._resolve_installed_plugin_manifest(plugin_id)
-            components = manifest.get("components")
-            if not isinstance(components, list):
-                return False
             tool = next(
                 (
-                    component for component in components
-                    if isinstance(component, Mapping)
-                    and component.get("id") == component_id
-                    and component.get("type") == "tool"
+                    item for item in self.list_plugin_tools()
+                    if isinstance(item, Mapping)
+                    and item.get("plugin_id") == plugin_id
+                    and item.get("component_id") == component_id
                 ),
                 None,
             )
-            if not isinstance(tool, Mapping):
-                return False
-            manifest_default = tool.get("summary_enabled", False) is True
-            override = self.plugin_tool_summary_preferences.get_override(
-                plugin_id, component_id
-            )
-            return override if type(override) is bool else manifest_default
+            return isinstance(tool, Mapping) and tool.get("summary_enabled") is True
         except Exception:
             logger.warning(
                 "Could not resolve Tool-result summary preference for %s/%s; keeping it disabled.",
