@@ -8656,7 +8656,7 @@ class BetterVRAMdAPI:
                     return {"data": discovered}
                 if path == "/v1/plugins/runtime":
                     try:
-                        return {"data": owner.plugin_runtime_service.snapshot()}
+                        return {"data": owner.plugin_runtime_snapshot()}
                     except Exception as exc:
                         logger.exception("Plugin runtime snapshot could not be resolved")
                         raise ApiRequestError(
@@ -8669,7 +8669,7 @@ class BetterVRAMdAPI:
                     if not re.fullmatch(r"[a-z][a-z0-9._-]{1,63}", plugin_id):
                         raise ApiRequestError(400, "Invalid plugin id.")
                     try:
-                        state = owner.plugin_runtime_service.status(plugin_id)
+                        state = owner.plugin_runtime_status(plugin_id)
                     except Exception as exc:
                         logger.exception("Plugin runtime status could not be resolved")
                         raise ApiRequestError(
