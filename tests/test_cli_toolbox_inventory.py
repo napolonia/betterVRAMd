@@ -825,3 +825,73 @@ def test_toolbox_integrations_defaults_reject_malformed_references_before_owner(
         "bad-reference", "sample.provider/web", "personal",
     ]) == 1
     assert "PLUGIN/COMPONENT" in capsys.readouterr().err
+
+
+def test_toolbox_settings_mutations_use_runtime_owner_and_require_any_chat_confirmation(
+    monkeypatch, capsys
+):
+    calls = []
+    owner = SimpleNamespace(
+        set_auto_start_enabled=lambda enabled: calls.append(("master", enabled))
+        or {"auto_start_enabled": enabled},
+        set_tool_global_availability=lambda plugin, component, enabled:
+            calls.append(("availability", plugin, component, enabled))
+            or {"global_enabled": enabled},
+        set_tool_auto_start_preference=lambda plugin, component, enabled:
+            calls.append(("auto-start", plugin, component, enabled))
+            or {"auto_start": enabled},
+        set_tool_summary_preference=lambda plugin, component, enabled:
+            calls.append(("summary", plugin, component, enabled))
+            or {"summary_enabled": enabled},
+        set_tool_any_chat_authorization=lambda plugin, component, enabled:
+            calls.append(("any-chat", plugin, component, enabled))
+            or {"any_chat_authorized": enabled},
+    )
+    monkeypatch.setattr("vramd.cli.toolbox._runtime_owner", lambda: owner)
+
+    assert main(["toolbox", "settings", "auto-start", "enable"]) == 0
+    assert main([
+        "toolbox", "settings", "tool", "availability", "disable",
+        "sample.search/search",
+    ]) == 0
+    assert main([
+        "toolbox", "settings", "tool", "auto-start", "enable",
+        "sample.search/search",
+    ]) == 0
+    assert main([
+        "toolbox", "settings", "tool", "summary", "default",
+        "sample.search/search",
+    ]) == 0
+    assert main([
+        "toolbox", "settings", "tool", "any-chat", "authorize",
+        "sample.search/search", "--confirm",
+    ]) == 0
+    output = capsys.readouterr().out
+    assert "WARNING: any-chat authorization" in output
+
+    assert main([
+        "toolbox", "settings", "tool", "any-chat", "revoke",
+        "sample.search/search",
+    ]) == 0
+    assert calls == [
+        ("master", True),
+        ("availability", "sample.search", "search", False),
+        ("auto-start", "sample.search", "search", True),
+        ("summary", "sample.search", "search", None),
+        ("any-chat", "sample.search", "search", True),
+        ("any-chat", "sample.search", "search", False),
+    ]
+
+
+def test_toolbox_settings_any_chat_authorization_requires_explicit_confirmation(
+    monkeypatch, capsys
+):
+    monkeypatch.setattr(
+        "vramd.cli.toolbox._runtime_owner",
+        lambda: (_ for _ in ()).throw(AssertionError("must not connect without confirmation")),
+    )
+    assert main([
+        "toolbox", "settings", "tool", "any-chat", "authorize",
+        "sample.search/search",
+    ]) == 2
+    assert "--confirm" in capsys.readouterr().err
