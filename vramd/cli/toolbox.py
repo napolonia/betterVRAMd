@@ -633,7 +633,20 @@ def _retry_manage_update_after_blocker(
     if answer.lower() not in {"y", "yes"}:
         print("Update cancelled.")
         return None
-    return owner.update_package(plugin_id, package_path)
+    try:
+        return owner.update_package(plugin_id, package_path)
+    except Exception as retry_error:
+        retry_code = getattr(retry_error, "code", None)
+        if retry_code not in {"integration_in_use", "dependency_removal_blocked"}:
+            raise
+        print(f"Update remains blocked after retry: {retry_error}", file=sys.stderr)
+        print(
+            "The blocker is still present. Resolve it through the normal lifecycle "
+            "controls, then run the update command again. No dependent package or "
+            "process was force-stopped.",
+            file=sys.stderr,
+        )
+        return None
 
 
 def handle_manage_update(args: argparse.Namespace, manager=None) -> int:
