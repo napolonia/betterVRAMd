@@ -2673,7 +2673,7 @@ This confirms the focused local package recovery/install coverage. It does not m
 
 ### CLI Integration connection CRUD through the persistent Runtime Owner
 
-<badge color="info">IMPLEMENTED · USER VALIDATION PENDING</badge>
+<badge color="success">COMPLETE · USER-VALIDATED</badge>
 
 - Added Runtime Owner attachment for standalone CLI Integration administration. The CLI derives the canonical `installation_manager.json` state path from the shared `PackageManagementService` state store and connects through `ToolboxRuntimeOwnerFacade`; it does not call the WebUI API or mutate a CLI-local IntegrationConfigStore.
 - Migrated `integrations list` and `integrations show` to the owner's authoritative Integration inventory. Filtered inventory retains the owner's readiness projection. Detailed output continues to show only non-secret configuration and explicitly states that credential values/bindings are not displayed.
@@ -2689,6 +2689,33 @@ This confirms the focused local package recovery/install coverage. It does not m
   - `b020b0290dd7e04ad73759b2cf74552a8aaa5038` — owner-backed CLI Integration list/show and named connection CRUD/enablement commands.
   - `a35e8127ae8e4ddd080ab4250af68f60b97514ab` — CLI Integration command regression tests.
 - Do not run the full `tests/test_api_server.py` module.
+- Bounded validation (Python only; no WebUI files changed):
+```bash
+.venv/bin/python -m pytest \
+  tests/test_cli_toolbox_inventory.py \
+  tests/test_toolbox_runtime_owner_client.py \
+  tests/test_toolbox_runtime_owner_facade.py \
+  tests/test_toolbox_application.py \
+  tests/test_toolbox_runtime_owner.py \
+  tests/test_runtime_owner.py
+```
+- User validation: **123 passed in 10.03s** (Python 3.14.4, pytest 9.2.0). No JavaScript validation was required or run.
+
+
+### CLI global Tool-to-Integration defaults
+
+<badge color="info">IMPLEMENTED · USER VALIDATION PENDING</badge>
+
+- Added standalone CLI commands:
+  - `toolbox integrations defaults list` — reads the Runtime Owner's declared Tool dependency/default projection, including Tool and Integration readiness plus selection status/source/error.
+  - `toolbox integrations defaults set TOOL_PLUGIN/TOOL_COMPONENT INTEGRATION_PLUGIN/INTEGRATION_COMPONENT INSTANCE`
+  - `toolbox integrations defaults clear TOOL_PLUGIN/TOOL_COMPONENT INTEGRATION_PLUGIN/INTEGRATION_COMPONENT`
+- All reads and mutations use the persistent Runtime Owner's existing global Integration selection operations. The CLI does not open or mutate IntegrationConfigStore, does not call the WebUI API, and does not duplicate manifest dependency, enabled-instance, or selection validation. Invalid CLI reference syntax is rejected before connecting to the owner; semantic validation remains owner-side and fails closed if the catalog is unavailable.
+- Clearing an explicit default leaves normal fallback/selection resolution behavior to the canonical IntegrationConfigStore.
+- No WebUI files changed. No JavaScript validation is needed for this slice.
+- Implementation commits:
+  - `c90ecdf491aef9f358ec74359201a95a3ac7e171` — CLI defaults list/set/clear commands.
+  - `7e51e38e4c13623a2e543e6f1e8b7ee0ecd542a9` — CLI command regression tests.
 - Bounded validation:
 ```bash
 .venv/bin/python -m pytest \
@@ -2698,6 +2725,4 @@ This confirms the focused local package recovery/install coverage. It does not m
   tests/test_toolbox_application.py \
   tests/test_toolbox_runtime_owner.py \
   tests/test_runtime_owner.py
-
-node --test tests/test_toolbox_navigation.js
 ```
