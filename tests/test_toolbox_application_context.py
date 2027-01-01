@@ -878,3 +878,44 @@ def test_application_context_serializes_component_readiness_catalogue():
         "error": None,
         "dependencies": [],
     }]
+
+def test_application_context_serializes_owner_built_model_tool_catalog(monkeypatch):
+    context = context_module.ToolboxApplicationContext.__new__(
+        context_module.ToolboxApplicationContext
+    )
+    discovered = object()
+    availability = object()
+    context.discover_installed_plugins = lambda: SimpleNamespace(
+        plugins=[discovered]
+    )
+    context.tool_availability = availability
+
+    binding = SimpleNamespace(
+        plugin_id="sample.plugin",
+        component_id="sample_tool",
+        action_id="lookup",
+    )
+    catalog = SimpleNamespace(
+        definitions=({"type": "function", "function": {"name": "tool_opaque"}},),
+        bindings=lambda: {"tool_opaque": binding},
+    )
+    calls = []
+    monkeypatch.setattr(
+        context_module,
+        "build_model_tool_catalog",
+        lambda plugins, service, conversation_id: (
+            calls.append((plugins, service, conversation_id)) or catalog
+        ),
+    )
+
+    assert context.model_tool_catalog_snapshot("chat-123") == {
+        "definitions": [{"type": "function", "function": {"name": "tool_opaque"}}],
+        "bindings": {
+            "tool_opaque": {
+                "plugin_id": "sample.plugin",
+                "component_id": "sample_tool",
+                "action_id": "lookup",
+            }
+        },
+    }
+    assert calls == [([discovered], availability, "chat-123")]
