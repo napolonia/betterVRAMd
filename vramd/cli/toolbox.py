@@ -1,9 +1,10 @@
 """Toolbox CLI commands.
 
-Inventory, preferences, and package installation use local shared services
-and persistent stores. Update/uninstall are still transitional API adapters
-until package mutation and runtime ownership are extracted from the WebUI API.
-Runtime state is not fabricated or fetched for offline inventory views.
+Inventory and package installation use local shared services; persistent
+Tool preference mutations are delegated to the authenticated Runtime Owner.
+Update/uninstall are still transitional API adapters until package mutation
+and runtime ownership are extracted from the WebUI API. Runtime state is not
+fabricated or fetched for offline inventory views.
 """
 from __future__ import annotations
 
