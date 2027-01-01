@@ -9,6 +9,7 @@ import threading
 from vramd.api.server import BetterVRAMdAPI
 from vramd.core.config import load_config
 from vramd.core.manager import VRAMdManager
+from vramd.plugins.toolbox_runtime_owner_process import register_runtime_owner_component
 
 
 def main() -> int:
@@ -36,6 +37,7 @@ def main() -> int:
     restart_requested = False
     try:
         api = BetterVRAMdAPI(manager, config)
+        register_runtime_owner_component(manager)
         manager.start()
         api.start()
         host, port = api.address
