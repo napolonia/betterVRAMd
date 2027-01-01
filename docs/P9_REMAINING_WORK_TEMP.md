@@ -89,9 +89,11 @@ The Runtime Owner architecture and a substantial portion of its operation surfac
 
 P9 must be completed before resuming P6 C3 Tool activation/invocation work.
 
-## 2. Status at a glance
+## 2. Historical status snapshot (superseded)
 
-Statuses below distinguish user-validated work from code that is implemented but not yet validated.
+> **Historical snapshot only.** This table predates the latest CLI package lifecycle acceptance, native CLI Tool invocation, and the 3,009-test post-change Python run. It is retained as implementation-history context and is not the current status. Use **Tomorrow's handover** at the top of this document for current completion state and next actions.
+
+Statuses in this older table distinguished user-validated work from code that was implemented but not yet validated.
 
 | Area | Status | What that means |
 |---|---|---|
@@ -113,11 +115,9 @@ Statuses below distinguish user-validated work from code that is implemented but
 
 Do not upgrade a status based only on implementation commits. User test output is the validation record.
 
-## 3. Immediate next action
+## 3. Historical next-action checkpoint (superseded)
 
-<badge color="warning">NEXT · FOCUSED VALIDATION REQUIRED</badge>
-
-The latest code change removed the duplicate Installation Manager recovery/bootstrap implementation from `BetterVRAMdAPI`. API startup now constructs the shared `PackageManagementService` and calls its locked `recover()` method. Tool-inventory preparation uses the same shared recovery path.
+> **Do not follow this as the current next action.** The recovery/bootstrap work described here was an earlier checkpoint. The current handover and tomorrow's remaining work are listed at the top of this document.
 
 The change is documented in the historical P9 file under **“Remaining API-side Toolbox references audit”**. Implementation commits recorded there:
 - `d6bed32` — shared API recovery adapter and removal of API-owned duplicate recovery logic.
