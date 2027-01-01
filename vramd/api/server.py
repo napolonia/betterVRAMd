@@ -143,9 +143,9 @@ from vramd.plugins.chat_continuations import (
 )
 from vramd.worker.turn_registry import LiveWorkerTurnRegistry
 from vramd.plugins.model_tool_catalog import (
+    ModelToolBinding,
     ModelToolCatalog,
     ModelToolCatalogError,
-    build_model_tool_catalog,
 )
 
 logger = logging.getLogger(__name__)
@@ -2889,13 +2889,44 @@ class BetterVRAMdAPI:
         }
 
     def _build_chat_tool_catalog(self, conversation_id: str) -> ModelToolCatalog:
-        """Build a fresh catalog from authoritative installed state for one chat."""
+        """Request a fresh catalog from canonical Runtime Owner policy."""
         try:
-            discovery = discover_installed_plugins(self.plugin_registry, self.plugin_root)
-            catalog = build_model_tool_catalog(
-                discovery.plugins,
-                self.plugin_tool_availability,
-                conversation_id,
+            state_store = getattr(self, "installation_manager_state_store", None)
+            state_path = getattr(state_store, "path", None)
+            if state_path is None and getattr(self, "_toolbox_runtime_owner", None) is None:
+                # Explicit embedded/test compatibility path. Production APIs
+                # always use the persistent Runtime Owner operation.
+                snapshot = self._toolbox_application.dispatch(
+                    "toolbox.tools.model-catalog",
+                    {"conversation_id": conversation_id},
+                )
+            else:
+                snapshot = self._get_toolbox_runtime_owner().build_model_tool_catalog(
+                    conversation_id
+                )
+            if (
+                not isinstance(snapshot, dict)
+                or not isinstance(snapshot.get("definitions"), list)
+                or not isinstance(snapshot.get("bindings"), dict)
+            ):
+                raise ModelToolCatalogError("Runtime Owner returned an invalid model Tool catalog.")
+            bindings: dict[str, ModelToolBinding] = {}
+            for name, binding in snapshot["bindings"].items():
+                if (
+                    not isinstance(name, str) or not name
+                    or not isinstance(binding, dict)
+                    or set(binding) != {"plugin_id", "component_id", "action_id"}
+                    or any(not isinstance(value, str) or not value for value in binding.values())
+                ):
+                    raise ModelToolCatalogError("Runtime Owner returned invalid model Tool bindings.")
+                bindings[name] = ModelToolBinding(
+                    plugin_id=binding["plugin_id"],
+                    component_id=binding["component_id"],
+                    action_id=binding["action_id"],
+                )
+            catalog = ModelToolCatalog(
+                definitions=tuple(snapshot["definitions"]),
+                _bindings=bindings,
             )
             logger.debug(
                 "[CHAT_TRACE conversation=%s stage=tool_catalog] count=%s definitions=%s",
@@ -2904,7 +2935,7 @@ class BetterVRAMdAPI:
                 json.dumps(list(catalog.definitions), ensure_ascii=False, default=str),
             )
             return catalog
-        except (PluginRegistryError, PluginDiscoveryError, ModelToolCatalogError):
+        except ModelToolCatalogError:
             logger.warning(
                 "Could not build the model Tool catalog for conversation %s; continuing without Tools.",
                 conversation_id,
