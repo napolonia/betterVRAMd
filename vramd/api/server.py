@@ -2027,6 +2027,48 @@ class BetterVRAMdAPI:
                 raise ActionAuthorizationError(str(exc), code=exc.code) from exc
             raise
 
+    def set_tool_chat_availability(
+        self,
+        plugin_id: str,
+        component_id: str,
+        conversation_id: str,
+        active: bool | None,
+    ) -> dict[str, Any]:
+        """Persist one conversation's Tool availability override in the owner."""
+        if active is not None and type(active) is not bool:
+            raise ValueError("active must be a boolean or null.")
+        ToolAvailabilityStore._validate(plugin_id, component_id)
+        if getattr(self, "_toolbox_lifecycle_owner", None) is not None:
+            self._get_toolbox_application_runtime()
+            context = self._toolbox_context
+            context.registry = self.plugin_registry
+            context.plugin_root = self.plugin_root
+            context.tool_availability = self.plugin_tool_availability
+            return self._toolbox_application.dispatch(
+                "toolbox.tools.availability.chat.set",
+                {
+                    "plugin_id": plugin_id,
+                    "component_id": component_id,
+                    "conversation_id": conversation_id,
+                    "active": active,
+                },
+            )
+        try:
+            return self._get_toolbox_runtime_owner().set_tool_chat_availability(
+                plugin_id, component_id, conversation_id, active
+            )
+        except Exception as exc:
+            from vramd.plugins.runtime_owner import RuntimeOwnerRemoteError
+            if not isinstance(exc, RuntimeOwnerRemoteError):
+                raise
+            if exc.code in {
+                "plugin_manifest_unavailable", "unknown_plugin_component",
+                "tool_globally_disabled", "conversation_not_found",
+                "conversation_database_unavailable",
+            }:
+                raise ActionAuthorizationError(str(exc), code=exc.code) from exc
+            raise
+
     def set_tool_any_chat_authorization(
         self, plugin_id: str, component_id: str, enabled: bool
     ) -> dict[str, Any]:
@@ -9467,13 +9509,11 @@ class BetterVRAMdAPI:
                             conversation_id = payload.get("conversation_id")
                             if not isinstance(conversation_id, str) or not conversation_id.strip():
                                 raise ApiRequestError(400, "'conversation_id' must be non-empty text.")
-                            try:
-                                owner.manager.conversation_database.get_conversation(conversation_id)
-                            except ConversationNotFoundError as exc:
-                                raise ApiRequestError(404, "Conversation not found.") from exc
                             if "enabled" in payload or "active" not in payload:
                                 raise ApiRequestError(400, "Chat-scoped updates require only 'active'.")
-                            state = owner.plugin_tool_availability.set_chat(
+                            if payload["active"] is not None and type(payload["active"]) is not bool:
+                                raise ApiRequestError(400, "'active' must be a boolean or null.")
+                            state = owner.set_tool_chat_availability(
                                 plugin_id, component_id, conversation_id, payload["active"]
                             )
                         else:
@@ -9483,7 +9523,15 @@ class BetterVRAMdAPI:
                                 plugin_id, component_id, payload["enabled"]
                             )
                     except ActionAuthorizationError as exc:
-                        status = 404 if exc.code in {"plugin_manifest_unavailable", "unknown_plugin_component"} else 409
+                        if exc.code in {
+                            "plugin_manifest_unavailable", "unknown_plugin_component",
+                            "conversation_not_found",
+                        }:
+                            status = 404
+                        elif exc.code == "conversation_database_unavailable":
+                            status = 503
+                        else:
+                            status = 409
                         raise ApiRequestError(status, str(exc), exc.code) from exc
                     except ValueError as exc:
                         raise ApiRequestError(400, str(exc)) from exc
