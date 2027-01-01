@@ -8681,6 +8681,37 @@ def test_api_integration_instance_adapters_delegate_to_injected_runtime_owner():
     ]
 
 
+def test_api_global_integration_selection_adapters_delegate_to_injected_runtime_owner():
+    calls = []
+    owner = SimpleNamespace(
+        list_global_integration_selections=lambda: (
+            calls.append(("list",)) or {"data": []}
+        ),
+        set_global_integration_selection=lambda *args: (
+            calls.append(("set", *args)) or {"saved": True}
+        ),
+        clear_global_integration_selection=lambda *args: (
+            calls.append(("clear", *args)) or {"cleared": True}
+        ),
+    )
+    api = object.__new__(BetterVRAMdAPI)
+    api._toolbox_runtime_owner = owner
+    api._toolbox_lifecycle_owner = None
+
+    assert api.list_global_integration_selections() == {"data": []}
+    assert api.set_global_integration_selection(
+        "sample.tool", "search", "sample.integration", "provider", "personal"
+    ) == {"saved": True}
+    assert api.clear_global_integration_selection(
+        "sample.tool", "search", "sample.integration", "provider"
+    ) == {"cleared": True}
+    assert calls == [
+        ("list",),
+        ("set", "sample.tool", "search", "sample.integration", "provider", "personal"),
+        ("clear", "sample.tool", "search", "sample.integration", "provider"),
+    ]
+
+
 def test_api_plugin_config_adapters_delegate_to_injected_runtime_owner():
     calls = []
     config = {"timeout": 30, "bettervramd_auto_start_tools": {"sample_tool": True}}
