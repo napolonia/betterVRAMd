@@ -587,3 +587,11 @@ test("global Integration defaults are read and mutated through the persistent Ru
   assert.ok(server.includes("def set_global_integration_selection("));
   assert.ok(server.includes("def clear_global_integration_selection("));
 });
+
+test("component readiness catalogue is read through the persistent Runtime Owner", () => {
+  assert.match(toolboxApplication, /toolbox\.components\.catalog/);
+  assert.match(toolboxContext, /def component_catalog_snapshot\(/);
+  assert.match(server, /def list_component_catalog\(/);
+  assert.match(server, /return \{"data": owner\.list_component_catalog\(\)\}/);
+  assert.doesNotMatch(server, /catalog = owner\._build_integration_component_catalog\(\)[\s\S]{0,1800}component_data/);
+});
