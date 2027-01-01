@@ -38,6 +38,10 @@ class CLIToolSession:
             self._api = api
         return self._api
 
+    def start_auto_start_tools(self):
+        """Apply the persisted Toolbox Auto-start policy for this chat process."""
+        self._services().start_auto_start_tools()
+
     def list_tools(self):
         return self._services().list_plugin_tools(self.session_id)
 
@@ -370,6 +374,7 @@ def handle_chat(args: argparse.Namespace, manager=None) -> int:
 
         tool_session = CLIToolSession(app)
         try:
+            tool_session.start_auto_start_tools()
             while True:
                 try:
                     message = input("You> " if show_chat_ui else "").strip()
