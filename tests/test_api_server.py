@@ -8043,13 +8043,13 @@ def test_integration_selection_api_rejects_disabled_or_undeclared_instances(
 
 
 def test_conversation_delete_cleans_integration_config_overlays(api_server, monkeypatch):
-    manager, _, base = api_server
+    manager, api, base = api_server
     conversation = manager.conversation_database.create_conversation("Overlay cleanup")
     manager.attachment_store = SimpleNamespace(
         delete_conversation=manager.conversation_database.delete_conversation
     )
     cleaned = []
-    manager.integration_config_store = SimpleNamespace(
+    api.integration_config_store = SimpleNamespace(
         clear_chat_config_overlays=lambda chat_id: cleaned.append(chat_id) or 2
     )
 
@@ -8064,7 +8064,7 @@ def test_conversation_delete_cleans_integration_config_overlays(api_server, monk
 
 
 def test_conversation_delete_succeeds_when_integration_overlay_cleanup_fails(api_server):
-    manager, _, base = api_server
+    manager, api, base = api_server
     conversation = manager.conversation_database.create_conversation("Overlay cleanup failure")
     manager.attachment_store = SimpleNamespace(
         delete_conversation=manager.conversation_database.delete_conversation
@@ -8073,7 +8073,7 @@ def test_conversation_delete_succeeds_when_integration_overlay_cleanup_fails(api
     def fail_cleanup(_chat_id):
         raise OSError("integration store unavailable")
 
-    manager.integration_config_store = SimpleNamespace(
+    api.integration_config_store = SimpleNamespace(
         clear_chat_config_overlays=fail_cleanup
     )
 
@@ -8975,6 +8975,9 @@ def test_api_global_integration_selection_adapters_delegate_to_injected_runtime_
         clear_chat_integration_config_overlay=lambda *args, **kwargs: (
             calls.append(("overlay_clear", *args, kwargs)) or {"cleared": True}
         ),
+        clear_chat_integration_config_overlays=lambda *args: (
+            calls.append(("overlay_clear_conversation", *args)) or {"removed": 2}
+        ),
     )
     api = object.__new__(BetterVRAMdAPI)
     api._toolbox_runtime_owner = owner
@@ -9004,6 +9007,7 @@ def test_api_global_integration_selection_adapters_delegate_to_injected_runtime_
         "sample.plugin", "sample.integration", "personal", "chat-1",
         path=("headers", "accept"),
     ) == {"cleared": True}
+    assert api.clear_chat_integration_config_overlays("chat-1") == {"removed": 2}
     assert calls == [
         ("list",),
         ("list", "chat-1"),
@@ -9014,6 +9018,7 @@ def test_api_global_integration_selection_adapters_delegate_to_injected_runtime_
         ("overlay_get", "sample.plugin", "sample.integration", "personal", "chat-1"),
         ("overlay_put", "sample.plugin", "sample.integration", "personal", "chat-1", {"region": "eu"}),
         ("overlay_clear", "sample.plugin", "sample.integration", "personal", "chat-1", ("headers", "accept"), {}),
+        ("overlay_clear_conversation", "chat-1"),
     ]
 
 
