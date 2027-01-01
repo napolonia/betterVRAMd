@@ -172,6 +172,25 @@ class ToolboxRuntimeOwnerClient:
             raise RuntimeError("Runtime Owner returned an invalid package update result.")
         return result
 
+    def get_plugin_config(self, plugin_id: str) -> dict[str, Any]:
+        result = self._client.call(
+            "toolbox.plugin-config.get", {"plugin_id": plugin_id}
+        )
+        if not isinstance(result, dict):
+            raise RuntimeError("Runtime Owner returned invalid plugin configuration.")
+        return result
+
+    def set_plugin_config(
+        self, plugin_id: str, config: Mapping[str, Any]
+    ) -> dict[str, Any]:
+        result = self._client.call(
+            "toolbox.plugin-config.set",
+            {"plugin_id": plugin_id, "config": dict(config)},
+        )
+        if not isinstance(result, dict):
+            raise RuntimeError("Runtime Owner returned invalid plugin configuration.")
+        return result
+
     def get_toolbox_settings(self) -> dict[str, Any]:
         result = self._client.call("toolbox.settings.get")
         if not isinstance(result, dict):
