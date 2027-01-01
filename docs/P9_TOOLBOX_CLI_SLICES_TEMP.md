@@ -2555,7 +2555,9 @@ node --test tests/test_toolbox_navigation.js
   - 7f305fb407e4af6ed21f6d884aafdc5049ee8a4c — guard API shutdown and startup rollback cleanup.
   - 4e78d350b0e3ef56194c55895af7098c344c1754 — preserve startup rollback cleanup scope.
   - 29d19d306c1e3eb5b3a375058a6dc63e8645db94, 2f732fc486200dc220aafcb4c578f94866502a02 — add and refine regression coverage.
-- Validation pending. Do not run the full tests/test_api_server.py module.
+- **User validation passed:** the bounded Python selection completed with **22 passed in 22.88s** on Python 3.14.4 / pytest 9.2.0. `node --test tests/test_toolbox_navigation.js` completed with **30 passed, 0 failed** in 589.85ms. The Python selection included the two targeted API lifecycle tests, Runtime Owner application tests, and low-level Runtime Owner tests; the full `tests/test_api_server.py` module was not run.
+- No production changes were required after validation. This closes the API lifecycle cleanup ownership slice.
+
 - Bounded validation commands:
 ```bash
 .venv/bin/python -m pytest \
@@ -2565,4 +2567,13 @@ node --test tests/test_toolbox_navigation.js
   tests/test_runtime_owner.py
 
 node --test tests/test_toolbox_navigation.js
+```
+
+**Final user-run result:**
+```text
+Python 3.14.4 / pytest 9.2.0
+22 passed in 22.88s
+
+node --test tests/test_toolbox_navigation.js
+30 passed, 0 failed in 589.85ms
 ```
