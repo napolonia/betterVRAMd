@@ -1355,6 +1355,49 @@ def test_application_dispatches_global_integration_instance_operations():
             },
         )
 
+def test_application_dispatches_global_integration_selection_operations():
+    import pytest
+
+    calls = []
+    context = SimpleNamespace(
+        list_global_integration_selections=lambda: {"data": []},
+        set_global_integration_selection=lambda *args: (
+            calls.append(("set", *args)) or {"saved": True, "conversation_id": None}
+        ),
+        clear_global_integration_selection=lambda *args: (
+            calls.append(("clear", *args)) or {"cleared": True, "conversation_id": None}
+        ),
+    )
+    application = application_module.ToolboxApplication(
+        context=context, runtime_graph=SimpleNamespace()
+    )
+    assert application.dispatch("toolbox.integration-selections.list", {}) == {"data": []}
+    selection = {
+        "tool_plugin_id": "sample.tool",
+        "tool_component_id": "search",
+        "integration_plugin_id": "sample.integration",
+        "integration_component_id": "provider",
+        "instance_id": "personal",
+    }
+    assert application.dispatch(
+        "toolbox.integration-selections.set", selection
+    ) == {"saved": True, "conversation_id": None}
+    assert application.dispatch(
+        "toolbox.integration-selections.clear",
+        {key: value for key, value in selection.items() if key != "instance_id"},
+    ) == {"cleared": True, "conversation_id": None}
+    assert calls == [
+        ("set", "sample.tool", "search", "sample.integration", "provider", "personal"),
+        ("clear", "sample.tool", "search", "sample.integration", "provider"),
+    ]
+    with pytest.raises(ValueError, match="unsupported fields"):
+        application.dispatch("toolbox.integration-selections.list", {"conversation_id": "chat"})
+    with pytest.raises(ValueError, match="must be non-empty text"):
+        application.dispatch(
+            "toolbox.integration-selections.set", {**selection, "instance_id": ""}
+        )
+
+
 def test_application_dispatches_bounded_plugin_configuration_operations():
     import pytest
 
