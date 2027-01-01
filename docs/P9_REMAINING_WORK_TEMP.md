@@ -66,6 +66,7 @@ Implementation is now in progress on the existing branch. No local test result o
 - Commit `9616f2d` retries the narrow race between the event becoming running and the canonical dispatcher registering its cancellable operation handle.
 - Commits `cdcf641` bounds in-memory CLI event retention to 512 entries, pruning only terminal events and refusing new calls if the remaining events are all active/pending.
 - Commits `1f272fc`, `50b9e54` and `8190544` expose terminal results/errors and pending approval details through the in-memory event status operation, allowing CLI to recover if the synchronous invocation RPC reaches its timeout while the owner-side action continues.
+- Commit `1e32741` applies the same timeout recovery and cancellation handling to approval continuations; commit `d0ce928` tests that recovery path.
 - Commit `d1a8935` tests recovery of a completed Tool result after the invocation RPC times out.
 - Commits `a2e4ee1`, `8b5a521`, `45e61a7` and `e2a6fe9` extend invocation, application, client and facade tests for CLI-only event lookup.
 - Commit `71b3b54` adds Runtime Owner operations for CLI invocation, approval resolution and session cleanup. Commits `a7745e5` and `9f91b83` expose them through the typed client and facade.
