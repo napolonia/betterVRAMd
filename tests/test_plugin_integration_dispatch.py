@@ -16,6 +16,7 @@ from vramd.plugins.components import (
 from vramd.plugins.integration_config import IntegrationConfigStore
 from vramd.plugins.configuration import PluginConfigError, PluginConfigStore
 from vramd.plugins.registry import PluginRegistry
+from vramd.plugins.toolbox_application_context import ToolboxApplicationContext
 from vramd.plugins.integrations import IntegrationInstanceRef
 
 
@@ -344,9 +345,14 @@ def test_toolbox_search_settings_are_validated_against_component_schema(
     tmp_path: Path, config: dict
 ):
     api = _api(tmp_path)
+    context = object.__new__(ToolboxApplicationContext)
+    context.plugin_config_store = api.plugin_config_store
+    context.resolve_installed_plugin_manifest = (
+        api._resolve_installed_plugin_manifest
+    )
 
     with pytest.raises(PluginConfigError) as error:
-        api._validate_plugin_component_config("web.search", config)
+        context.set_plugin_config("web.search", config)
 
     assert error.value.code == "invalid_config"
 
