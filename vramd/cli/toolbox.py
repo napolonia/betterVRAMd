@@ -595,7 +595,7 @@ def _confirm_package_operation(prompt: str, *, expected: str | None = None) -> b
     return answer == expected if expected is not None else answer.lower() in {"y", "yes"}
 
 
-def handle_manage_update(args: argparse.Namespace) -> int:
+def handle_manage_update(args: argparse.Namespace, manager=None) -> int:
     if not getattr(args, "yes", False):
         if not _confirm_package_operation(
             f"Update {args.plugin_id} from package {args.package_file}? "
@@ -614,7 +614,7 @@ def handle_manage_update(args: argparse.Namespace) -> int:
     return 0
 
 
-def handle_manage_uninstall(args: argparse.Namespace) -> int:
+def handle_manage_uninstall(args: argparse.Namespace, manager=None) -> int:
     data_policy = "delete" if args.delete_data else "retain"
     if not getattr(args, "yes", False):
         if data_policy == "delete":
@@ -750,7 +750,7 @@ def handle_manage_components(args: argparse.Namespace) -> int:
     return 0
 
 
-def handle_integrations_list(args: argparse.Namespace) -> int:
+def handle_integrations_list(args: argparse.Namespace, manager=None) -> int:
     if (args.plugin is None) != (args.component is None):
         raise ValueError("Specify both --plugin and --component, or neither.")
     inventory = _runtime_owner().list_integration_instances(args.plugin, args.component)
@@ -782,7 +782,7 @@ def handle_integrations_list(args: argparse.Namespace) -> int:
     return 0
 
 
-def handle_integrations_show(args: argparse.Namespace) -> int:
+def handle_integrations_show(args: argparse.Namespace, manager=None) -> int:
     owner = _runtime_owner()
     record, readiness = _integration_owner_record(owner, args.reference)
     print(
@@ -808,7 +808,7 @@ def handle_integrations_show(args: argparse.Namespace) -> int:
     return 0
 
 
-def handle_integrations_add(args: argparse.Namespace) -> int:
+def handle_integrations_add(args: argparse.Namespace, manager=None) -> int:
     plugin_id, component_id = _parse_integration_reference(
         args.component, instance_required=False
     )
@@ -824,7 +824,7 @@ def handle_integrations_add(args: argparse.Namespace) -> int:
     return 0
 
 
-def handle_integrations_update(args: argparse.Namespace) -> int:
+def handle_integrations_update(args: argparse.Namespace, manager=None) -> int:
     owner = _runtime_owner()
     current, _readiness = _integration_owner_record(owner, args.reference)
     config = _read_integration_config(args.config_file, current=current.get("config", {}))
@@ -857,22 +857,22 @@ def _set_integration_enabled(args: argparse.Namespace, enabled: bool) -> int:
     return 0
 
 
-def handle_integrations_enable(args: argparse.Namespace) -> int:
+def handle_integrations_enable(args: argparse.Namespace, manager=None) -> int:
     return _set_integration_enabled(args, True)
 
 
-def handle_integrations_disable(args: argparse.Namespace) -> int:
+def handle_integrations_disable(args: argparse.Namespace, manager=None) -> int:
     return _set_integration_enabled(args, False)
 
 
-def handle_integrations_remove(args: argparse.Namespace) -> int:
+def handle_integrations_remove(args: argparse.Namespace, manager=None) -> int:
     plugin_id, component_id, instance_id = _parse_integration_reference(args.reference)
     _runtime_owner().remove_integration_instance(plugin_id, component_id, instance_id)
     print(f"Removed Integration connection {args.reference}.")
     return 0
 
 
-def handle_integrations_defaults_list(_args: argparse.Namespace) -> int:
+def handle_integrations_defaults_list(_args: argparse.Namespace, manager=None) -> int:
     result = _runtime_owner().list_global_integration_selections()
     records = result.get("data") if isinstance(result, dict) else None
     if not isinstance(records, list):
@@ -915,7 +915,7 @@ def handle_integrations_defaults_list(_args: argparse.Namespace) -> int:
     return 0
 
 
-def handle_integrations_defaults_set(args: argparse.Namespace) -> int:
+def handle_integrations_defaults_set(args: argparse.Namespace, manager=None) -> int:
     tool_plugin, tool_component = _parse_integration_reference(
         args.tool, instance_required=False
     )
@@ -933,7 +933,7 @@ def handle_integrations_defaults_set(args: argparse.Namespace) -> int:
     return 0
 
 
-def handle_integrations_defaults_clear(args: argparse.Namespace) -> int:
+def handle_integrations_defaults_clear(args: argparse.Namespace, manager=None) -> int:
     tool_plugin, tool_component = _parse_integration_reference(
         args.tool, instance_required=False
     )
@@ -967,7 +967,7 @@ def _read_tool_config_patch(path: Path) -> dict:
     return value
 
 
-def handle_settings_tool_config_show(args: argparse.Namespace) -> int:
+def handle_settings_tool_config_show(args: argparse.Namespace, manager=None) -> int:
     plugin_id, component_id = _parse_tool_reference(args.tool)
     config = _runtime_owner().get_plugin_config(plugin_id)
     if not isinstance(config, dict):
@@ -978,7 +978,7 @@ def handle_settings_tool_config_show(args: argparse.Namespace) -> int:
     return 0
 
 
-def handle_settings_tool_config_set(args: argparse.Namespace) -> int:
+def handle_settings_tool_config_set(args: argparse.Namespace, manager=None) -> int:
     plugin_id, component_id = _parse_tool_reference(args.tool)
     # Validate the local file before starting or contacting the Runtime Owner.
     patch = _read_tool_config_patch(args.config_file)
@@ -1004,14 +1004,14 @@ def handle_settings_tool_config_set(args: argparse.Namespace) -> int:
     return 0
 
 
-def handle_settings_auto_start(args: argparse.Namespace) -> int:
+def handle_settings_auto_start(args: argparse.Namespace, manager=None) -> int:
     result = _runtime_owner().set_auto_start_enabled(args.enabled)
     state = "enabled" if result["auto_start_enabled"] else "disabled"
     print(f"Global Tool Auto-start is now {state}.")
     return 0
 
 
-def handle_settings_tool_preference(args: argparse.Namespace) -> int:
+def handle_settings_tool_preference(args: argparse.Namespace, manager=None) -> int:
     plugin_id, component_id = _parse_tool_reference(args.tool)
     owner = _runtime_owner()
     if args.preference == "availability":
