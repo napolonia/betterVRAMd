@@ -1101,6 +1101,24 @@ test("new Tool calls follow the stream, while approval transitions refocus only 
   assert.match(persisted, /else if \(chatFollowEnabled\)/);
 });
 
+test("live and persisted Tool cards deduplicate by durable event or request/call identity", () => {
+  const liveStart = app.indexOf("function renderLiveToolActivity(");
+  const liveEnd = app.indexOf("\n  async function refreshLiveToolEventFromConversation", liveStart);
+  const live = app.slice(liveStart, liveEnd);
+  assert.match(live, /item\.dataset\.toolActivityId === activity\.activity_id/);
+  assert.match(live, /item\.dataset\.toolEventId === toolEventId/);
+  assert.match(live, /item\.dataset\.requestId === requestId[\s\S]*?item\.dataset\.toolCallId === toolCallId/);
+  assert.match(live, /node\.dataset\.toolCallId = toolCallId/);
+  assert.match(live, /node\.dataset\.toolEventId = toolEventId/);
+
+  const persistedStart = app.indexOf("function renderConversationToolEvents(");
+  const persistedEnd = app.indexOf("\n  async function handleToolApprovalDecision", persistedStart);
+  const persisted = app.slice(persistedStart, persistedEnd);
+  assert.match(persisted, /item\.dataset\.toolEventId === event\.id/);
+  assert.match(persisted, /item\.dataset\.requestId === requestId[\s\S]*?item\.dataset\.toolCallId === toolCallId/);
+  assert.match(persisted, /node\.dataset\.toolCallId = toolCallId/);
+});
+
 test("terminal live Tool activity refreshes the same card from the persisted event immediately", () => {
   const liveStart = app.indexOf("function renderLiveToolActivity(");
   const liveEnd = app.indexOf("\n  async function refreshLiveToolEventFromConversation", liveStart);
