@@ -2910,6 +2910,7 @@ class BetterVRAMdAPI:
             if (
                 not isinstance(snapshot, dict)
                 or not isinstance(snapshot.get("definitions"), list)
+                or any(not isinstance(item, dict) for item in snapshot["definitions"])
                 or not isinstance(snapshot.get("bindings"), dict)
             ):
                 raise ModelToolCatalogError("Runtime Owner returned an invalid model Tool catalog.")
