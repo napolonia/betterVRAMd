@@ -8824,3 +8824,39 @@ def test_api_component_catalog_adapter_delegates_to_injected_runtime_owner():
 
     assert api.list_component_catalog() == catalog
     assert calls == [("list",)]
+
+
+
+def test_plugin_tool_inventory_api_delegates_to_injected_runtime_owner(api_server):
+    _, api, base = api_server
+
+    class Owner:
+        def __init__(self):
+            self.calls = []
+
+        def list_plugin_tools(self, conversation_id=None):
+            self.calls.append(conversation_id)
+            return [{"plugin_id": "owner.plugin", "conversation_id": conversation_id}]
+
+    local_owner = api._toolbox_lifecycle_owner
+    owner = Owner()
+    api._toolbox_lifecycle_owner = None
+    api._toolbox_runtime_owner = owner
+    try:
+        status, listing = request_json(base + "/v1/plugins/tools")
+        assert status == 200
+        assert listing == {
+            "data": [{"plugin_id": "owner.plugin", "conversation_id": None}]
+        }
+
+        status, scoped = request_json(
+            base + "/v1/plugins/tools?conversation_id=chat-123"
+        )
+        assert status == 200
+        assert scoped == {
+            "data": [{"plugin_id": "owner.plugin", "conversation_id": "chat-123"}]
+        }
+        assert owner.calls == [None, "chat-123"]
+    finally:
+        api._toolbox_lifecycle_owner = local_owner
+        api._toolbox_runtime_owner = None
