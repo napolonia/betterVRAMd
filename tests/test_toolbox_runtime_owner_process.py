@@ -30,7 +30,7 @@ def test_manager_component_starts_and_stops_only_the_child_it_launched(monkeypat
     client = Mock()
     client.call.return_value = {"application_ready": True}
 
-    def ensure(path, *, on_spawn):
+    def ensure(path, *, on_spawn, client_factory):
         assert Path(path) == tmp_path / "installation_manager.json"
         on_spawn(process)
         return client
@@ -55,7 +55,7 @@ def test_manager_component_does_not_shutdown_an_owner_started_by_another_manager
     client.call.return_value = {"application_ready": True}
     spawned = []
 
-    def ensure(_path, *, on_spawn):
+    def ensure(_path, *, on_spawn, client_factory):
         return client
 
     monkeypatch.setattr(component_module, "ensure_runtime_owner", ensure)
