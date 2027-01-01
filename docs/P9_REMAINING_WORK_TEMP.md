@@ -585,7 +585,7 @@ The next live Tool update attempt passed provider resolution and reached update-
 - `9dafdcc` — allow an unchanged released edge to remain committed when the replacement resolves the same consumer, requirement, provider, and resource. It is omitted from both the removal list and replacement staging list. If the deterministic ID maps to different binding details, the planner still fails closed.
 - `f16c68c` — add regression tests for retaining an unchanged edge and rejecting a same-ID/different-binding collision.
 - `62529ac` — compare against the full original graph edge record, because the removal preview's released-edge summary intentionally omits the provider ID.
-- **Validation pending:** rerun `tests/test_plugin_installation_manager_plans.py`, then retry the live `mock.integration.tool` update. No update transaction was executed by the collision failure.
+- **User validation completed (2027-01-01):** `.venv/bin/python -m pytest tests/test_plugin_installation_manager_plans.py -q --tb=short` passed **60 tests in 2.61s**. The subsequent live `mock.integration.tool` update also succeeded, as recorded below.
 
 
 ### Live Tool-package update acceptance (2027-01-01)
@@ -601,4 +601,4 @@ Plugin mock.integration.tool v0.1.1: updated.
 
 This confirms the successful CLI package-update path end-to-end after the planner fixes for external package-owned provider retention and unchanged consumer-edge identity. The separate Integration package update remains blocked while `mock.integration.tool` has a committed dependency on the Integration package's provider; the user explicitly chose to retain this fail-closed behavior for now.
 
-**Next validation:** run `.venv/bin/python -m pytest tests/test_plugin_installation_manager_plans.py -q --tb=short` against the latest planner changes. If green, proceed with broader Stage 2 Python/JavaScript stabilisation.
+**Validation complete:** the user ran `.venv/bin/python -m pytest tests/test_plugin_installation_manager_plans.py -q --tb=short` and reported **60 passed in 2.61s**. Stage 1's successful live Tool-package update and focused planner validation are now complete. Proceed with broader Stage 2 Python/JavaScript stabilisation and investigate genuine regressions.
