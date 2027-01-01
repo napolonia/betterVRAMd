@@ -1285,6 +1285,76 @@ def test_application_dispatches_bounded_sandbox_policy_operations():
         )
 
 
+def test_application_dispatches_global_integration_instance_operations():
+    import pytest
+
+    calls = []
+    context = SimpleNamespace(
+        list_integration_instances=lambda plugin_id=None, component_id=None: (
+            {"data": [], "readiness": None}
+        ),
+        get_integration_instance=lambda plugin_id, component_id, instance_id: (
+            {"plugin_id": plugin_id, "component_id": component_id, "instance_id": instance_id}
+        ),
+        create_integration_instance=lambda *args: calls.append(("create", *args) ) or {"created": True},
+        update_integration_instance=lambda *args: calls.append(("update", *args) ) or {"updated": True},
+        remove_integration_instance=lambda *args: calls.append(("remove", *args) ) or {"removed": True},
+    )
+    application = application_module.ToolboxApplication(
+        context=context, runtime_graph=SimpleNamespace()
+    )
+
+    assert application.dispatch("toolbox.integration-instances.list", {}) == {
+        "data": [], "readiness": None
+    }
+    assert application.dispatch(
+        "toolbox.integration-instances.list",
+        {"plugin_id": "sample.plugin", "component_id": "sample.integration"},
+    ) == {"data": [], "readiness": None}
+    assert application.dispatch(
+        "toolbox.integration-instances.get",
+        {"plugin_id": "sample.plugin", "component_id": "sample.integration", "instance_id": "personal"},
+    )["instance_id"] == "personal"
+    assert application.dispatch(
+        "toolbox.integration-instances.create",
+        {
+            "plugin_id": "sample.plugin", "component_id": "sample.integration",
+            "instance_id": "personal", "config": {"region": "eu"}, "enabled": True,
+        },
+    ) == {"created": True}
+    assert application.dispatch(
+        "toolbox.integration-instances.update",
+        {
+            "plugin_id": "sample.plugin", "component_id": "sample.integration",
+            "instance_id": "personal", "config": {"region": "us"}, "enabled": False,
+        },
+    ) == {"updated": True}
+    assert application.dispatch(
+        "toolbox.integration-instances.remove",
+        {
+            "plugin_id": "sample.plugin", "component_id": "sample.integration",
+            "instance_id": "personal",
+        },
+    ) == {"removed": True}
+    assert [item[0] for item in calls] == ["create", "update", "remove"]
+
+    with pytest.raises(ValueError, match="unsupported fields"):
+        application.dispatch(
+            "toolbox.integration-instances.list", {"unexpected": True}
+        )
+    with pytest.raises(ValueError, match="supplied together"):
+        application.dispatch(
+            "toolbox.integration-instances.list", {"plugin_id": "sample.plugin"}
+        )
+    with pytest.raises(ValueError, match="must be an object"):
+        application.dispatch(
+            "toolbox.integration-instances.create",
+            {
+                "plugin_id": "sample.plugin", "component_id": "sample.integration",
+                "instance_id": "personal", "config": [], "enabled": True,
+            },
+        )
+
 def test_application_dispatches_bounded_plugin_configuration_operations():
     import pytest
 
