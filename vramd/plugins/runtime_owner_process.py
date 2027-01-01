@@ -35,9 +35,14 @@ def _resolved_state_path(state_path: str | os.PathLike[str] | None) -> Path:
 def connect_runtime_owner(
     state_path: str | os.PathLike[str] | None = None,
     *,
+    timeout: float = 15.0,
     client_factory: Callable[[Path], Any] = RuntimeOwnerClient,
 ) -> RuntimeOwnerClient:
-    """Attach to a manager-started Runtime Owner without launching a process."""
+    """Attach to a manager-started Runtime Owner without launching a process.
+
+    ``timeout`` is accepted for compatibility with the facade's readiness hook;
+    the authenticated client applies its own bounded request timeout.
+    """
     client = client_factory(_resolved_state_path(state_path))
     try:
         client.call("owner.ping")
