@@ -65,8 +65,11 @@ Implementation is now in progress on the existing branch. No local test result o
 - Commit `71b3b54` adds Runtime Owner operations for CLI invocation, approval resolution and session cleanup. Commits `a7745e5` and `9f91b83` expose them through the typed client and facade.
 - Commits `0e5fde8` and `6a1fdfb` connect `CLIToolSession` to those owner operations and ensure session-close failures are not suppressed.
 - Commits `8127dbb`, `720f9d2`, `c48d66a` and `8b11610` add the CLI native-turn driver, preserve Tool protocol messages in in-memory history, and keep ordinary chat usable if catalogue lookup fails.
+- Commits `1bf4b64` and `4b74e30` respect quiet mode, support cancellation through the existing operation-control path, and isolate CLI activity request IDs from numeric WebUI request IDs so a shared Runtime Owner cannot publish CLI activity into a WebUI stream.
+- Commits `f0413ac`, `04189b8`, `417d10c`, `6d759c0`, `e2e1f99`, `5d0f9dd`, `168abb8` and `a7e8100` add application, Runtime Owner client/facade, operation-control, CLI dispatch, approval and in-memory history regression coverage.
 - CLI approval choices are explicit: allow once, remember for this CLI chat only, or deny. Non-interactive CLI sessions fail closed and deny actions requiring approval.
 - The CLI's existing `cli-<UUID>` availability overrides are still cleared on session close. Global Tool settings are untouched.
+- The native CLI request deliberately omits `conversation_id` and `context_source`; the llama.cpp IPC contract explicitly permits that pair to be absent together. This avoids creating a synthetic persistent conversation. Consequently, the DB-backed managed-Context preparation/summary path is not active for CLI turns; Tool results remain in the current native turn and in-memory CLI history.
 
 The implementation does **not** create a ConversationDatabase conversation row, persist Tool events, create a WebUI History entry, or persist CLI approval choices. It does not use `functional_test_mode` or create a second Tool executor.
 
@@ -79,6 +82,7 @@ The implementation does **not** create a ConversationDatabase conversation row, 
   tests/test_toolbox_tool_operation_control.py \
   tests/test_toolbox_application.py \
   tests/test_toolbox_runtime_owner_client.py \
+  tests/test_toolbox_runtime_owner_facade.py \
   tests/test_cli_inference.py \
   -q --tb=short
 ```
