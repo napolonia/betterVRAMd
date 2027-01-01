@@ -80,7 +80,7 @@ The goal is to finish this phase with a reliable, tested CLI and Toolbox foundat
 
 ### Immediate next action
 
-Inspect the current `vmm-sleep-wake` branch head and the four failing `tests/test_cli_inference.py` cases with full tracebacks. Make the smallest correction that preserves manager-owned Runtime Owner startup/shutdown and the shared Auto-start policy. Then rerun the four focused CLI modules and continue with Stage 1/Stage 2 in the agreed order above.
+Pull the two commits above, rerun the four previously failing inference tests, then rerun the four focused CLI modules listed in the latest focused test result. The correction is test-only: it isolates inference unit tests from Toolbox startup while dedicated Tool-session tests continue to cover Auto-start and session cleanup. If these pass, resume Stage 1 by inspecting the shared Integration and Tool update blocker flows and implementing the agreed guided handling in one bounded slice.
 
 **Workflow constraints:** Use GitHub for repository inspection and edits; do not use Desktop Commander or create a branch. The user runs local tests/builds/live checks. Keep implementation slices bounded, record user validation only after the user reports it, and update this roadmap rather than duplicating the P9 handover elsewhere.
 
