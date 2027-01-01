@@ -269,7 +269,7 @@ def test_typed_owner_client_uses_longer_timeouts_for_long_running_owner_operatio
             calls.append(("create", state_path, timeout))
             self.timeout = timeout
 
-        def call(self, operation, payload):
+        def call(self, operation, payload=None):
             calls.append(("call", self.timeout, operation, payload))
             return {"status": "ok"}
 
