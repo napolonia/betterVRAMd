@@ -423,6 +423,30 @@ P9.2 is split so the read-only package tooling can be validated independently fr
 ```
 
 
+#### P9.5.2 — Manifest-declared Tool configuration
+
+<badge color="info">IMPLEMENTED · USER VALIDATION PENDING</badge>
+
+- Added:
+  - `toolbox settings tool config show PLUGIN/COMPONENT` — reads the package's ordinary non-secret configuration through the authenticated Runtime Owner and prints JSON.
+  - `toolbox settings tool config set PLUGIN/COMPONENT JSON_FILE` — reads a JSON object patch, fetches current configuration through the Runtime Owner, merges supplied top-level keys, and submits the merged object through the owner.
+- The merge deliberately preserves unrelated package settings and reserved `bettervramd_*` host-managed values, including per-Tool Auto-start preferences. The owner remains authoritative for package registration, manifest-declared Tool schema validation, JSON safety/size/depth limits, and persistence.
+- A non-object or unreadable JSON file is rejected before connecting to the Runtime Owner. The command does not directly read or write PluginConfigStore.
+- This is CLI-only. No WebUI files changed; no JavaScript validation is needed.
+- Implementation commits:
+  - `695ba2bd841b5a35ca489ba349f98047552ea25d` — CLI Tool config show/set.
+  - `71b8ac4c0562751754d01f18b941c59a2ce64f01` — CLI config regression tests.
+- Bounded validation:
+```bash
+.venv/bin/python -m pytest \
+  tests/test_cli_toolbox_inventory.py \
+  tests/test_toolbox_runtime_owner_client.py \
+  tests/test_toolbox_runtime_owner_facade.py \
+  tests/test_toolbox_application.py \
+  tests/test_toolbox_runtime_owner.py \
+  tests/test_runtime_owner.py
+```
+
 ### P9.6 — Sandbox policy administration
 <badge color="warning">NOT STARTED</badge>
 
