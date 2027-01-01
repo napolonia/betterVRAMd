@@ -28,7 +28,12 @@ def _avoid_real_runtime_owner_process_in_cli_unit_tests(monkeypatch):
         if configure_manager is not None:
             active_manager._toolbox_runtime_owner_process_component = None
             configure_manager(active_manager)
-        return operation(active_manager)
+        try:
+            return operation(active_manager)
+        except Exception as exc:
+            from vramd.cli.execution import report_error
+            report_error(exc, False)
+            return 1
 
     monkeypatch.setattr(cli_main, "run_with_manager", run_with_manager)
 
