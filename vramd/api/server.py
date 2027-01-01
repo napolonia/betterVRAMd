@@ -8656,7 +8656,7 @@ class BetterVRAMdAPI:
                     return {"data": discovered}
                 if path == "/v1/plugins/runtime":
                     try:
-                        return {"data": owner.plugin_runtime_snapshot()}
+                        return {"data": owner.plugin_runtime_service.snapshot()}
                     except Exception as exc:
                         logger.exception("Plugin runtime snapshot could not be resolved")
                         raise ApiRequestError(
@@ -8669,7 +8669,7 @@ class BetterVRAMdAPI:
                     if not re.fullmatch(r"[a-z][a-z0-9._-]{1,63}", plugin_id):
                         raise ApiRequestError(400, "Invalid plugin id.")
                     try:
-                        state = owner.plugin_runtime_status(plugin_id)
+                        state = owner.plugin_runtime_service.status(plugin_id)
                     except Exception as exc:
                         logger.exception("Plugin runtime status could not be resolved")
                         raise ApiRequestError(
@@ -8686,7 +8686,15 @@ class BetterVRAMdAPI:
                         ) from exc
                 if path == "/v1/plugins/sandbox-policy":
                     try:
-                        return {"data": owner.get_sandbox_policy()}
+                        policy = owner.get_sandbox_policy()
+                        policy.setdefault("filesystem_baseline", [
+                            {"scope": "installed package", "access": "read-only"},
+                            {"scope": "trusted application and Python runtime", "access": "read-only"},
+                            {"scope": "private plugin data", "access": "read-write"},
+                            {"scope": "private plugin workspace", "access": "read-write"},
+                            {"scope": "host workspace and other host paths", "access": "denied"},
+                        ])
+                        return {"data": policy}
                     except SandboxPolicyStoreError as exc:
                         status = 400 if exc.code.startswith("invalid_") else 500
                         raise ApiRequestError(status, str(exc), exc.code) from exc
@@ -8702,10 +8710,15 @@ class BetterVRAMdAPI:
                         raise ApiRequestError(
                             400, "Specify one approval scope_type and scope_id."
                         )
+                    scope_type = scope_types[0]
+                    scope_id = unquote(scope_ids[0])
+                    if scope_type == "chat":
+                        try:
+                            owner.manager.conversation_database.get_conversation(scope_id)
+                        except ConversationNotFoundError as exc:
+                            raise ApiRequestError(404, "Conversation not found.") from exc
                     try:
-                        approvals = owner.list_plugin_approvals(
-                            scope_types[0], scope_ids[0]
-                        )
+                        approvals = owner.list_plugin_approvals(scope_type, scope_id)
                     except ValueError as exc:
                         raise ApiRequestError(400, str(exc), "invalid_approval_scope") from exc
                     return {"data": approvals}
@@ -11436,7 +11449,7 @@ class BetterVRAMdAPI:
                             else:
                                 status = 500
                                 logger.exception("Owner-backed plugin package update failed")
-                            raise ApiRequestError(status, str(exc), _api_error_code) from exc
+                            raise ApiRequestError(status, str(exc), code) from exc
                     finally:
                         if temporary_path is not None:
                             try:
