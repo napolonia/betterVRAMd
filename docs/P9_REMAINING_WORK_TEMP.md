@@ -250,24 +250,44 @@ The API-restart edge case for pending approvals, cancellation and Force Quit is 
 
 ### B. Complete P9.2.3 Manage update/uninstall as standalone operations
 
-Current defect: `manage update` and `manage uninstall` still use authenticated HTTP requests to the WebUI API. Their confirmation, preflight and output tests do not make them standalone.
+<badge color="info">IMPLEMENTED · FOCUSED VALIDATION PENDING</badge>
 
-The Runtime Owner already has owner-side package install/update/uninstall operations recorded in the historical document. Inspect those implementations before editing; do not rebuild them.
+The CLI mutation path has been moved off the WebUI API and onto the existing persistent Runtime Owner operations. Do not rebuild package update/uninstall transactions.
 
-Work required:
-1. Replace CLI API-client mutation calls with typed Runtime Owner client/facade operations.
-2. Verify owner-side update/uninstall operations enforce the same live Plugin runtime mutation guard, Integration mutation barrier/leases, Managed Service dependency release, package dependency/ownership planning, journal/rollback, quarantine identity, configuration/credential data policy and cleanup-pending semantics as the API path.
-3. Ensure cross-process coordination serializes package mutation against live runtime use. Do not infer “stopped” from absent API connectivity or persisted settings.
-4. Preserve CLI confirmation:
-   - update explains that replacement may orderly-stop the package;
-   - uninstall explicitly confirms;
-   - delete-data requires deliberate destructive confirmation;
-   - non-interactive use fails closed without explicit confirmation.
-5. Keep local package-journal recovery before the operation. Unresolved cleanup must block conflicting work and identify the operation/plugin.
-6. Remove obsolete CLI API preflight/client dependencies only after the owner path is authoritative.
-7. Test CLI update and uninstall with the WebUI/API stopped, plus race/blocking cases with a live Runtime Owner.
+Implemented:
+1. `manage update` now runs local package-journal recovery and the target cleanup guard, then attaches through `ToolboxRuntimeOwnerFacade` and calls the typed `update_package()` operation with an absolute, owner-local package path.
+2. `manage uninstall` follows the same recovery/cleanup sequence and calls typed `uninstall_package()`, preserving retain/delete data policy and cleanup-pending output.
+3. Removed the CLI `ToolboxAPIClient`, `ToolboxRuntimeStatusClient`, API preflight, HTTP request construction, API authentication dependency and API endpoint configuration from package mutation.
+4. Updated confirmation text/help. Update warns that the Runtime Owner may orderly-stop the package runtime. Uninstall still confirms explicitly; delete-data still requires typing the exact Plugin ID. Non-interactive calls fail closed without `--yes`.
+5. The existing owner operations were audited rather than duplicated:
+   - Update reserves the Plugin runtime mutation guard with orderly stop allowed, begins the Integration package-mutation barrier, captures active Managed Service references, and delegates dependency/ownership planning plus the journaled update/rollback to `PackageManagementService.update_package()`. Active dependent Service references remain blockers.
+   - Uninstall reserves the Plugin runtime mutation guard, begins the Integration package-mutation barrier, captures active references, and delegates quarantine, dependency graph commit, registry mutation and configuration/credential cleanup to `PackageManagementService.uninstall_package()`. It also releases Managed Service dependencies and records cleanup-pending when cleanup cannot complete.
+   - Both operations execute inside the persistent Runtime Owner, so API and CLI share the same live runtime graph, mutation guards and Integration leases/barrier. The package service's canonical Installation Manager operation lock serializes journaled package mutation/recovery across processes.
+6. Extended the typed Runtime Owner client to use its long package-operation timeout for update and uninstall as well as install; the ordinary 2-second timeout remains for short control/status RPCs.
+7. Added CLI regression coverage for owner dispatch, local recovery ordering, absence of WebUI configuration/API dependency, confirmation and cleanup-pending reporting. Existing application tests cover owner-side mutation guard/barrier ordering, active references and Managed Service release; typed client/facade tests cover RPC forwarding.
 
-**Acceptance:** update/uninstall work with API/WebUI stopped, use the same domain transaction and safety guards as the WebUI, and accurately report cleanup-pending outcomes.
+Implementation commits:
+- `a7790fa03a8a56e7d3c9ea0915089d962fe06b29` — long timeout for package mutations.
+- `73f8ef0a2dfa559eb24fd6caef9a18f120e9656a`, `8b8179f8d442e31e7a8e62f63a36b5be2d8e9d60`, `10761def086fb4e33f07fc7fe61ce69a2e0559b2`, `87c516c42f08fe48dab3425ac73228defd163353` — standalone CLI owner dispatch and removal of API dependencies/help cleanup.
+- `47c52be370fe728171ecfc4204d61bf8c4bf3240`, `190ba57ed8ab63078e09b7a0502e89dae4df2e6a`, `d6e1cb23dd983ccfc992febeb5d26eb58e07e2b0` — CLI regression coverage.
+- `4046486c9d03269b3207b01b98e3c853c54cc24a` — long-timeout regression coverage.
+
+Focused validation pending. Run:
+```bash
+.venv/bin/python -m pytest \
+  tests/test_cli_toolbox_inventory.py \
+  tests/test_toolbox_application.py::test_application_updates_package_inside_owner_runtime_mutation_guards \
+  tests/test_toolbox_application.py::test_application_uninstalls_package_inside_owner_runtime_mutation_guards \
+  tests/test_toolbox_application.py::test_application_uninstall_delete_policy_uses_owner_credential_store \
+  tests/test_toolbox_runtime_owner_client.py::test_typed_owner_client_updates_package_with_owner_local_source_path \
+  tests/test_toolbox_runtime_owner_client.py::test_typed_owner_client_uninstalls_package_with_explicit_data_policy \
+  tests/test_toolbox_runtime_owner_client.py::test_typed_owner_client_uses_longer_timeout_for_all_package_mutations \
+  tests/test_toolbox_runtime_owner_facade.py \
+  tests/test_package_management_service.py \
+  -q --tb=short
+```
+
+After the focused tests pass, the remaining acceptance is a live CLI update and uninstall with the WebUI/API stopped, plus confirmation that API and CLI contend through the same live Runtime Owner guards. Do not mark P9.2.3 complete until those live checks are reported by the user.
 
 Historical details: `P9_TOOLBOX_CLI_SLICES_TEMP.md`, sections **P9.2.3**, **Owner-side package uninstall operation**, **Owner-side package update operation**, and **CLI standalone package recovery regression coverage**.
 
