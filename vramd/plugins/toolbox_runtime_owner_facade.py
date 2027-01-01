@@ -123,6 +123,13 @@ class ToolboxRuntimeOwnerFacade:
     ) -> dict[str, Any]:
         return self._client.list_integration_instances(plugin_id, component_id)
 
+    def get_integration_instance(
+        self, plugin_id: str, component_id: str, instance_id: str
+    ) -> dict[str, Any]:
+        return self._client.get_integration_instance(
+            plugin_id, component_id, instance_id
+        )
+
     def create_integration_instance(
         self, plugin_id: str, component_id: str, instance_id: str,
         config: Mapping[str, Any], enabled: bool = True,
