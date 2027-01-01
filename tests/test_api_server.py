@@ -291,33 +291,23 @@ def api_server(tmp_path):
     api.stop()
 
 
-def test_api_startup_bootstraps_dependencies_before_tool_auto_start(monkeypatch):
+def test_api_startup_uses_shared_package_recovery_before_tool_auto_start(monkeypatch):
     manager = FakeManager()
     api = BetterVRAMdAPI(manager, manager.config, port=0, queue_worker=False)
     api._toolbox_lifecycle_owner = api._get_toolbox_application_runtime()
     events = []
-    environment_manager = object()
 
-    def recover(state_store, registry, environment, *, managed_root=None):
-        events.append(("recover", state_store, registry, environment, managed_root))
-        return {"compensated_operation_ids": ["op_precommit"], "registry_entries": ["pkg_committed"]}
+    def recover(service):
+        events.append((
+            "recover",
+            service.state_store,
+            service.registry,
+            service.plugin_root,
+            service.config_store,
+        ))
+        return []
 
-    monkeypatch.setattr(api_server_module, "recover_installation_manager_operations", recover)
-    monkeypatch.setattr(
-        api_server_module,
-        "PythonProviderEnvironmentManager",
-        lambda **kwargs: environment_manager,
-    )
-    monkeypatch.setattr(
-        api,
-        "_bootstrap_installation_manager_graph",
-        lambda: events.append(("bootstrap",)),
-    )
-    monkeypatch.setattr(
-        api,
-        "_recover_committed_plugin_removals",
-        lambda: events.append(("remove_recovery",)),
-    )
+    monkeypatch.setattr(PackageManagementService, "recover", recover)
     monkeypatch.setattr(
         api,
         "start_auto_start_tools",
@@ -338,15 +328,14 @@ def test_api_startup_bootstraps_dependencies_before_tool_auto_start(monkeypatch)
 
     assert [event[0] for event in events] == [
         "recover",
-        "bootstrap",
-        "remove_recovery",
         "conversation_reconciliation",
     ]
-    _, state_store, registry, environment, managed_root = events[0]
+    _, state_store, registry, plugin_root, config_store = events[0]
     assert state_store is api.installation_manager_state_store
     assert registry is api.plugin_registry
-    assert environment is environment_manager
-    assert managed_root == api.plugin_root
+    assert plugin_root == api.plugin_root
+    assert config_store is api.plugin_config_store
+
 
 
 def test_api_runs_tool_auto_start_only_after_listener_and_workers_are_live(monkeypatch):
@@ -2919,9 +2908,7 @@ def test_api_start_waits_for_an_in_progress_stop_then_restarts(monkeypatch):
     # Installation Manager recovery and conversation-reconciliation work
     # performed during a normal application startup. Keep those startup
     # operations out of the concurrency timing window.
-    monkeypatch.setattr(api, "_recover_installation_manager_operations", lambda: None)
-    monkeypatch.setattr(api, "_bootstrap_installation_manager_graph", lambda: None)
-    monkeypatch.setattr(api, "_recover_committed_plugin_removals", lambda: None)
+    monkeypatch.setattr(api, "_recover_installation_manager_state", lambda: None)
     monkeypatch.setattr(api, "_reconcile_conversation_turns", lambda: None)
     monkeypatch.setattr(api, "start_auto_start_tools", lambda: None)
     api.start()
@@ -6604,7 +6591,7 @@ def test_api_startup_recovers_committed_plugin_removal(tmp_path):
         },
     )
 
-    api._recover_committed_plugin_removals()
+    api._recover_installation_manager_state()
 
     assert api.plugin_registry.get_entry("sample.plugin") is None
     assert not quarantine.exists()
@@ -6688,7 +6675,7 @@ def test_api_startup_defers_credential_cleanup_when_secret_service_is_unavailabl
     )
 
     with caplog.at_level("WARNING", logger="vramd.api.server"):
-        api._recover_committed_plugin_removals()
+        api._recover_installation_manager_state()
 
     recovered = next(
         item for item in api.installation_manager_state_store.read_state()["operations"]
@@ -6719,7 +6706,7 @@ def test_api_startup_defers_credential_cleanup_when_secret_service_is_unavailabl
     # package's registry entry while leaving its package directory in place.
     assert api.plugin_registry.unregister_installation("sample.plugin")
     with caplog.at_level("WARNING", logger="vramd.api.server"):
-        api._recover_committed_plugin_removals()
+        api._recover_installation_manager_state()
     assert api.plugin_registry.get_entry("sample.plugin").plugin_version == "2.0.0"
     assert (replacement / "payload" / "readme.txt").read_bytes() == b"Package payload"
     assert cleanup_calls == {"config": 1, "credentials": 1}
@@ -6735,7 +6722,7 @@ def test_api_startup_defers_credential_cleanup_when_secret_service_is_unavailabl
     # A subsequent startup must not retry or warn about the superseded cleanup.
     caplog.clear()
     with caplog.at_level("WARNING", logger="vramd.api.server"):
-        api._recover_committed_plugin_removals()
+        api._recover_installation_manager_state()
     assert "superseded and retained" not in caplog.text
     assert cleanup_calls == {"config": 1, "credentials": 1}
     assert api.plugin_registry.get_entry("sample.plugin").plugin_version == "2.0.0"
