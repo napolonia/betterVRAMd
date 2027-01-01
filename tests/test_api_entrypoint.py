@@ -140,3 +140,40 @@ def test_restart_does_not_reexec_when_api_cleanup_fails(monkeypatch):
 
     execv.assert_not_called()
     manager.stop.assert_called_once_with()
+
+
+def test_runtime_owner_is_registered_before_manager_start_and_stopped_with_manager(monkeypatch):
+    config = SimpleNamespace(api_enabled=True, log_level="INFO", debug=False)
+    events = []
+
+    class Manager:
+        def __init__(self):
+            self.components = {}
+
+        def register_component(self, name, component):
+            events.append(("register", name))
+            self.components[name] = component
+
+        def start(self):
+            events.append(("manager_start",))
+
+        def stop(self):
+            events.append(("manager_stop",))
+
+    manager = Manager()
+    api = Mock()
+    api.address = ("127.0.0.1", 8080)
+    api.restart_requested = False
+    api.wait_for_shutdown.side_effect = KeyboardInterrupt
+
+    monkeypatch.setattr(api_main, "load_config", lambda: config)
+    monkeypatch.setattr(api_main, "VRAMdManager", lambda _config: manager)
+    monkeypatch.setattr(api_main, "BetterVRAMdAPI", lambda _manager, _config: api)
+
+    assert api_main.main() == 0
+    assert events == [
+        ("register", "toolbox_runtime_owner"),
+        ("manager_start",),
+        ("manager_stop",),
+    ]
+    assert api.stop.call_count == 1
