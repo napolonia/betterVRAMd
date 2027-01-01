@@ -25,7 +25,7 @@ class ToolboxRuntimeOwnerProcess:
             if state_path is not None
             else default_installation_manager_state_path()
         )
-        self.client = RuntimeOwnerClient(self.state_path)
+        self.client = RuntimeOwnerClient(self.state_path, timeout=60.0)
         self.process: Any | None = None
         self._ready = False
 
@@ -39,6 +39,7 @@ class ToolboxRuntimeOwnerProcess:
         self.client = ensure_runtime_owner(
             self.state_path,
             on_spawn=remember_process,
+            client_factory=lambda path: RuntimeOwnerClient(path, timeout=60.0),
         )
         self._ready = True
 
