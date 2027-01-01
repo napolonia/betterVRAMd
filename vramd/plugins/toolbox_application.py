@@ -999,6 +999,15 @@ class ToolboxApplication:
                 data["conversation_id"], data["overlay"],
             )
 
+        if operation == "toolbox.integration-config-overlay.clear-conversation":
+            data = self._validate_payload(
+                payload, allowed={"conversation_id"}, required={"conversation_id"}
+            )
+            conversation_id = data["conversation_id"]
+            if not isinstance(conversation_id, str) or not conversation_id.strip():
+                raise ValueError("conversation_id must be non-empty text.")
+            return self.context.clear_chat_integration_config_overlays(conversation_id)
+
         if operation == "toolbox.integration-config-overlay.clear":
             data = self._validate_payload(
                 payload,
