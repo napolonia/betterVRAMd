@@ -2058,21 +2058,36 @@ def test_request_retry_route_rejects_invalid_ids(api_server, request_path):
     assert "request ID" in payload["error"]["message"]
 
 
-def test_api_shutdown_cleanup_leaves_persistent_runtime_owner_untouched(tmp_path):
+def test_api_shutdown_cleanup_leaves_persistent_runtime_owner_untouched(tmp_path, monkeypatch):
     manager = FakeManager()
     api = BetterVRAMdAPI(manager, manager.config, port=0, queue_worker=False)
 
     class _PersistentStateStore:
         path = tmp_path / "installation_manager.json"
 
+    class _StopSpy:
+        def __init__(self):
+            self.calls = 0
+
+        def stop_all(self):
+            self.calls += 1
+
+    spy = _StopSpy()
     api.installation_manager_state_store = _PersistentStateStore()
     api._toolbox_runtime_owner = object()
+    api.plugin_runtime_service = spy
+    api.integration_connections = spy
+    api.managed_service_runtime = spy
+    integration_process_stops = []
+    monkeypatch.setattr(
+        api, "stop_all_integration_processes",
+        lambda: integration_process_stops.append(True),
+    )
 
     api._stop_in_process_toolbox_runtime(reason="test API shutdown")
 
-    # The guard must return before touching any caller-side compatibility
-    # runtime. In particular it must not instantiate a second runtime graph.
-    assert not hasattr(api, "_toolbox_application_runtime")
+    assert spy.calls == 0
+    assert integration_process_stops == []
 
 
 @pytest.mark.parametrize(
