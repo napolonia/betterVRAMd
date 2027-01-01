@@ -196,8 +196,21 @@ Next: continue Section 4A audit for remaining normal-path API access to Toolbox-
 
 The `_build_chat_tool_catalog()` boundary has now been implemented and locally validated. Runtime Owner builds a fresh catalog snapshot from its installed Plugin discovery and canonical per-chat Tool availability service, returning model-facing definitions plus exact ephemeral-name-to-action bindings. The typed client validates the snapshot; the API reconstructs its existing `ModelToolCatalog` for inference and dispatch. The explicit embedded/test compatibility path dispatches through the local Toolbox application. Worker orchestration, queued catalog lifetime, function-name resolution, and continuation callbacks remain API-side. The existing builder still enforces fail-closed availability filtering and the 128-definition cap. Focused validation: the first run passed 11 tests and exposed a test-fixture branch-selection error in the API delegation test; after correcting the fixture to clear its injected lifecycle/runtime owner references, the isolated failing test passed (**1 passed in 15.06s**), completing the 12-test focused slice.
 
-**Next audit finding (2027-01-01, validation pending):** `resolve_plugin_approval()` selected the persistent Runtime Owner only when `_toolbox_runtime_owner` was already cached on the API object. A pending approval can survive an API restart, while owner attachment is lazy, so the first approval-resolution request after restart could incorrectly enter the API-local compatibility transaction. Updated the method to attach through `_get_toolbox_runtime_owner()` when a canonical installation state path exists and no explicit in-process lifecycle owner was injected. Added a regression test for the uncached persistent-owner case. Preserve the explicit lifecycle-owner/pathless embedded fallback and API-owned Worker continuation delivery. Focused local validation is pending.
+**Lazy Runtime Owner attachment during approval resolution (2027-01-01):** `resolve_plugin_approval()` previously selected the persistent Runtime Owner only when `_toolbox_runtime_owner` was already cached on the API object. A pending approval can survive an API restart, while owner attachment is lazy, so the first approval-resolution request after restart could incorrectly enter the API-local compatibility transaction. Updated the method to attach through `_get_toolbox_runtime_owner()` when a canonical installation state path exists and no explicit in-process lifecycle owner was injected. The explicit lifecycle-owner/pathless embedded fallback and API-owned Worker continuation delivery remain unchanged. Added `test_pending_approval_lazily_attaches_persistent_runtime_owner`.
 
+The first implementation attempt placed the lazy attachment in `cancel_plugin_action()` rather than `resolve_plugin_approval()`; the focused regression exposed that placement error. The misplaced change was reverted and the attachment was moved to the approval resolver itself.
+
+- Corrected implementation commit: `78c7552debd019b848f4efe09d9b14e9917b42f9`.
+- **User validation completed on 2027-01-01:** the focused approval-resolution selection passed (**3 passed in 87.55s**), including the lazy-attachment regression, native Worker live-turn resume, and existing approval review/revoke behavior.
+
+Validation command:
+```bash
+.venv/bin/python -m pytest \
+  tests/test_api_server.py::test_pending_approval_lazily_attaches_persistent_runtime_owner \
+  tests/test_api_server.py::test_native_worker_approval_resolution_reports_live_turn_resume \
+  tests/test_api_server.py::test_plugin_approval_api_reviews_chat_scope_and_revokes_exact_action \
+  -q --tb=short
+```
 
 1. Continue auditing `vramd/api/server.py` for normal-path Toolbox domain logic that still belongs to the Runtime Owner/application context.
 2. Distinguish intentional HTTP adaptation and explicitly injected in-process test compatibility seams from normal persistent-owner execution. Do not remove deliberate compatibility paths merely to make the API file smaller.
@@ -322,4 +335,4 @@ Use these for detailed design, implementation history, exact operation contracts
 - `docs/TODO_NOW_TEMP.md` — general project handover and prior work. Its P6 material is not the active P9 roadmap.
 - `docs/ARCHITECTURE.md`, `docs/ROADMAP.md`, `docs/DEVELOPMENT_STATUS.md`, and `docs/TOOLBOX/` — permanent architecture and project direction. Consult the relevant sections before changing ownership contracts.
 
-**Next session entry point:** inspect and design the Runtime Owner boundary for `_build_chat_tool_catalog()` as described in Section 4A. The chat approval-resolution flow has been audited and its direct fallback is explicitly compatibility-only. Startup/recovery, runtime-graph, chat-scoped Integration selection/overlay, conversation-deletion overlay cleanup, and approval mutation checkpoints are user-validated; full-suite validation may continue independently.
+**Next session entry point:** continue the Section 4A audit of `vramd/api/server.py` for remaining normal-path Toolbox domain logic that should be delegated to the persistent Runtime Owner. The chat Tool catalog boundary and lazy Runtime Owner attachment for approval resolution are implemented and user-validated. Preserve API-owned Worker continuation delivery and explicit embedded compatibility paths. Startup/recovery, runtime-graph, chat-scoped Integration selection/overlay, conversation-deletion overlay cleanup, approval listing/mutation, Tool catalog construction, and approval resolution checkpoints are user-validated; full-suite validation may continue independently.
