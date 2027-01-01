@@ -720,8 +720,10 @@ class ToolboxApplicationContext:
             stored, adapter_type=component.get("adapter_type", "mcp.stdio")
         )
 
-    def list_global_integration_selections(self) -> dict[str, Any]:
-        """Return global Tool-to-Integration defaults and eligible instances."""
+    def list_global_integration_selections(
+        self, conversation_id: str | None = None
+    ) -> dict[str, Any]:
+        """Return global defaults and, when requested, effective chat selections."""
         catalog_provider = getattr(self, "integration_component_catalog_provider", None)
         graph = getattr(self, "runtime_graph", None)
         catalog_builder = (
@@ -758,9 +760,22 @@ class ToolboxApplicationContext:
                     "config_valid": record.config_valid,
                     "config_needs_migration": record.config_needs_migration,
                 } for record in records]
-                result = self.integration_config_store.resolve_selection(
+                global_result = self.integration_config_store.resolve_selection(
                     catalog, tool=tool.ref, integration=integration_ref
                 )
+                effective_result = (
+                    self.integration_config_store.resolve_selection(
+                        catalog, tool=tool.ref, integration=integration_ref,
+                        chat_id=conversation_id,
+                    ) if conversation_id is not None else global_result
+                )
+                def selection_data(result):
+                    return {
+                        "status": result.status,
+                        "instance_id": result.selected.instance_id if result.selected is not None else None,
+                        "source": result.source,
+                        "error": result.error,
+                    }
                 selections.append({
                     "tool": {
                         "plugin_id": tool.ref.plugin_id,
@@ -780,19 +795,11 @@ class ToolboxApplicationContext:
                         "error": integration_resolution.error,
                     },
                     "instances": instances,
-                    "global_selection": {
-                        "status": result.status,
-                        "instance_id": result.selected.instance_id if result.selected is not None else None,
-                        "source": result.source,
-                        "error": result.error,
-                    },
-                    "effective_selection": {
-                        "status": result.status,
-                        "instance_id": result.selected.instance_id if result.selected is not None else None,
-                        "source": result.source,
-                        "error": result.error,
-                    },
-                    "chat_override_active": False,
+                    "global_selection": selection_data(global_result),
+                    "effective_selection": selection_data(effective_result),
+                    "chat_override_active": (
+                        conversation_id is not None and effective_result.source == "chat"
+                    ),
                 })
         return {"data": selections}
 
@@ -839,6 +846,155 @@ class ToolboxApplicationContext:
             integration=ComponentRef(integration_plugin_id, integration_component_id),
         )
         return {"cleared": removed, "conversation_id": None}
+
+    def set_chat_integration_selection(
+        self, tool_plugin_id: str, tool_component_id: str,
+        integration_plugin_id: str, integration_component_id: str,
+        instance_id: str, conversation_id: str,
+    ) -> dict[str, Any]:
+        """Persist a chat-scoped Tool-to-Integration selection."""
+        catalog_provider = getattr(self, "integration_component_catalog_provider", None)
+        graph = getattr(self, "runtime_graph", None)
+        catalog_builder = (
+            catalog_provider if callable(catalog_provider) else
+            getattr(getattr(graph, "integration_component_catalog", None), "build", None)
+        )
+        if not callable(catalog_builder):
+            raise IntegrationConfigError(
+                "integration_unavailable", "Integration component catalog is unavailable."
+            )
+        catalog = catalog_builder()
+        tool_ref = ComponentRef(tool_plugin_id, tool_component_id)
+        integration_ref = ComponentRef(integration_plugin_id, integration_component_id)
+        instance_ref = IntegrationInstanceRef(integration_ref, instance_id)
+        self.integration_config_store.set_selection(
+            catalog, tool=tool_ref, integration=integration_ref,
+            instance=instance_ref, chat_id=conversation_id,
+        )
+        result = self.integration_config_store.resolve_selection(
+            catalog, tool=tool_ref, integration=integration_ref,
+            chat_id=conversation_id,
+        )
+        return {
+            "saved": True,
+            "instance_id": result.selected.instance_id if result.selected is not None else None,
+            "source": result.source,
+            "conversation_id": conversation_id,
+        }
+
+    def clear_chat_integration_selection(
+        self, tool_plugin_id: str, tool_component_id: str,
+        integration_plugin_id: str, integration_component_id: str,
+        conversation_id: str,
+    ) -> dict[str, Any]:
+        """Clear one chat-scoped Tool-to-Integration selection."""
+        removed = self.integration_config_store.clear_selection(
+            tool=ComponentRef(tool_plugin_id, tool_component_id),
+            integration=ComponentRef(integration_plugin_id, integration_component_id),
+            chat_id=conversation_id,
+        )
+        return {"cleared": removed, "conversation_id": conversation_id}
+
+    def _chat_integration_overlay_context(
+        self, plugin_id: str, component_id: str, instance_id: str
+    ):
+        catalog, component, component_ref, _integration_type, _cardinality = (
+            self.resolve_integration_instance_component(
+                plugin_id, component_id, allow_unready=True
+            )
+        )
+        ref = IntegrationInstanceRef(component_ref, instance_id)
+        records = self.integration_config_store.list_instances_for_component(
+            catalog, component_ref, require_ready=False
+        )
+        record = next((item for item in records if item.instance.ref == ref), None)
+        if record is None:
+            raise IntegrationConfigError(
+                "instance_not_found", "Integration instance was not found."
+            )
+        return catalog, component, ref, record
+
+    def get_chat_integration_config_overlay(
+        self, plugin_id: str, component_id: str, instance_id: str,
+        conversation_id: str,
+    ) -> dict[str, Any]:
+        catalog, component, ref, record = self._chat_integration_overlay_context(
+            plugin_id, component_id, instance_id
+        )
+        overlay = self.integration_config_store.get_chat_config_overlay(
+            ref=ref, chat_id=conversation_id
+        )
+        effective = self.integration_config_store.resolve_effective_config(
+            catalog, ref, chat_id=conversation_id
+        )
+        return {
+            "conversation_id": conversation_id,
+            "plugin_id": plugin_id,
+            "component_id": component_id,
+            "instance_id": instance_id,
+            "base_config": dict(record.config),
+            "config_schema": dict(component.get("config_schema") or {}),
+            "overlay": overlay,
+            "effective_config": effective,
+            "effective_config_fingerprint": (
+                self.integration_config_store.effective_config_fingerprint(effective)
+            ),
+        }
+
+    def put_chat_integration_config_overlay(
+        self, plugin_id: str, component_id: str, instance_id: str,
+        conversation_id: str, overlay: Mapping[str, Any],
+    ) -> dict[str, Any]:
+        catalog, _component, ref, _record = self._chat_integration_overlay_context(
+            plugin_id, component_id, instance_id
+        )
+        effective = self.integration_config_store.put_chat_config_overlay(
+            catalog, ref, chat_id=conversation_id, overlay=overlay
+        )
+        stored_overlay = self.integration_config_store.get_chat_config_overlay(
+            ref=ref, chat_id=conversation_id
+        )
+        return {
+            "conversation_id": conversation_id,
+            "plugin_id": plugin_id,
+            "component_id": component_id,
+            "instance_id": instance_id,
+            "overlay": stored_overlay,
+            "effective_config": effective,
+            "effective_config_fingerprint": (
+                self.integration_config_store.effective_config_fingerprint(effective)
+            ),
+        }
+
+    def clear_chat_integration_config_overlay(
+        self, plugin_id: str, component_id: str, instance_id: str,
+        conversation_id: str, path: tuple[str, ...] | None = None,
+    ) -> dict[str, Any]:
+        catalog, _component, ref, _record = self._chat_integration_overlay_context(
+            plugin_id, component_id, instance_id
+        )
+        if path is None:
+            cleared = self.integration_config_store.clear_chat_config_overlay(
+                ref=ref, chat_id=conversation_id
+            )
+        else:
+            cleared = self.integration_config_store.clear_chat_config_overlay_path(
+                ref=ref, chat_id=conversation_id, path=path
+            )
+        effective = self.integration_config_store.resolve_effective_config(
+            catalog, ref, chat_id=conversation_id
+        )
+        return {
+            "cleared": cleared,
+            "conversation_id": conversation_id,
+            "plugin_id": plugin_id,
+            "component_id": component_id,
+            "instance_id": instance_id,
+            "effective_config": effective,
+            "effective_config_fingerprint": (
+                self.integration_config_store.effective_config_fingerprint(effective)
+            ),
+        }
 
     def remove_integration_instance(
         self, plugin_id: str, component_id: str, instance_id: str
