@@ -550,10 +550,23 @@ class ToolboxApplicationContext:
     def remove_integration_instance(
         self, plugin_id: str, component_id: str, instance_id: str
     ) -> dict[str, Any]:
-        # Resolve the installed declaration before touching persisted state.
-        self.resolve_integration_instance_component(
-            plugin_id, component_id, allow_unready=True
+        # Require the package and Integration declaration to remain registered,
+        # but permit removal while the component is disabled or dependency-blocked.
+        manifest = self.resolve_installed_plugin_manifest(plugin_id)
+        declared = next(
+            (
+                item for item in manifest.get("components", [])
+                if isinstance(item, Mapping)
+                and item.get("id") == component_id
+                and item.get("type") == "integration"
+            ),
+            None,
         )
+        if declared is None:
+            raise IntegrationConfigError(
+                "integration_component_not_found",
+                "Installed Integration component was not found.",
+            )
         ref = IntegrationInstanceRef(
             ComponentRef(plugin_id, component_id), instance_id
         )
