@@ -193,25 +193,28 @@ def test_package_mutation_preserves_active_integration_lease_blocker():
 
     runtime, state = make_runtime()
     tracker = IntegrationUsageTracker()
-    instance_ref = IntegrationInstanceRef(
-        ComponentRef("sample.plugin", "provider"), "primary"
-    )
-    tracker.acquire(instance_ref)
+    instance_refs = [
+        IntegrationInstanceRef(ComponentRef("sample.plugin", "provider"), "primary"),
+        IntegrationInstanceRef(ComponentRef("sample.plugin", "provider"), "secondary"),
+    ]
+    for instance_ref in instance_refs:
+        tracker.acquire(instance_ref)
     manager = IntegrationConnectionManager(
         start_process=lambda *_args: None,
         stop_process=lambda *_args: None,
         usage_tracker=tracker,
     )
-    manager._connections[(
-        "sample.plugin", "provider", "primary", "fingerprint"
-    )] = object()
+    manager._connections.update({
+        ("sample.plugin", "provider", "primary", "fingerprint-a"): object(),
+        ("sample.plugin", "provider", "secondary", "fingerprint-b"): object(),
+    })
     runtime.connection_manager = manager
 
     with pytest.raises(IntegrationConnectionError) as caught:
         runtime.begin_package_mutation("sample.plugin")
 
     assert caught.value.code == "integration_in_use"
-    assert tracker.usage_count(instance_ref) == 1
+    assert [tracker.usage_count(item) for item in instance_refs] == [1, 1]
     assert "sample.plugin" not in state.mutating_plugins
 
 
