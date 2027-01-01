@@ -394,7 +394,14 @@ def handle_shell(args: argparse.Namespace) -> int:
     debug = config.debug
 
     try:
-        manager = create_application(config)
+        from vramd.plugins.toolbox_runtime_owner_process import (
+            register_runtime_owner_component,
+        )
+
+        manager = create_application(
+            config,
+            configure_manager=register_runtime_owner_component,
+        )
     except Exception as exc:
         report_error(exc, debug)
         return 1
@@ -471,7 +478,11 @@ def handle_shell(args: argparse.Namespace) -> int:
                     exit_code = 1
                     continue
 
-                if command_requires_manager(command_args):
+                from vramd.cli.main import command_requires_toolbox_runtime_owner
+                if (
+                    command_requires_manager(command_args)
+                    or command_requires_toolbox_runtime_owner(command_args)
+                ):
                     result = handler(command_args, manager)
                 else:
                     result = handler(command_args)
