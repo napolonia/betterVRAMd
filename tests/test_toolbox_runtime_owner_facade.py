@@ -532,3 +532,19 @@ def test_facade_forwards_plugin_config_operations():
         ("get", "sample.plugin"),
         ("set", "sample.plugin", config),
     ]
+
+def test_facade_forwards_component_catalog_read():
+    class Client:
+        def __init__(self):
+            self.calls = 0
+
+        def list_component_catalog(self):
+            self.calls += 1
+            return [{"plugin_id": "sample.plugin", "component_id": "sample.tool"}]
+
+    client = Client()
+    facade = ToolboxRuntimeOwnerFacade(client)
+    assert facade.list_component_catalog() == [
+        {"plugin_id": "sample.plugin", "component_id": "sample.tool"}
+    ]
+    assert client.calls == 1
