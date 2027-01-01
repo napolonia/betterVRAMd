@@ -459,3 +459,32 @@ def test_typed_owner_client_rejects_non_object_sandbox_policy_result():
     )
     with pytest.raises(RuntimeError, match="invalid sandbox policy snapshot"):
         client.get_sandbox_policy()
+
+
+def test_typed_owner_client_maps_plugin_config_operations_to_rpc():
+    transport = _Client()
+    client = ToolboxRuntimeOwnerClient("installation_manager.json", client=transport)
+
+    assert client.get_plugin_config("sample.plugin") == {"ok": True}
+    config = {"timeout": 30, "reserved": {"tool": True}}
+    assert client.set_plugin_config("sample.plugin", config) == {"ok": True}
+    assert transport.calls == [
+        ("toolbox.plugin-config.get", {"plugin_id": "sample.plugin"}),
+        ("toolbox.plugin-config.set", {
+            "plugin_id": "sample.plugin", "config": config
+        }),
+    ]
+
+
+def test_typed_owner_client_rejects_non_object_plugin_config_result():
+    import pytest
+
+    class InvalidClient:
+        def call(self, operation, payload=None):
+            return []
+
+    client = ToolboxRuntimeOwnerClient(
+        "installation_manager.json", client=InvalidClient()
+    )
+    with pytest.raises(RuntimeError, match="invalid plugin configuration"):
+        client.get_plugin_config("sample.plugin")
