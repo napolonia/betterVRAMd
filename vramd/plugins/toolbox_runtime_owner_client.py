@@ -243,6 +243,48 @@ class ToolboxRuntimeOwnerClient:
             raise RuntimeError("Runtime Owner returned invalid Integration removal result.")
         return result
 
+    def list_global_integration_selections(self) -> dict[str, Any]:
+        result = self._client.call("toolbox.integration-selections.list")
+        if not isinstance(result, dict):
+            raise RuntimeError("Runtime Owner returned invalid global Integration selections.")
+        return result
+
+    def set_global_integration_selection(
+        self, tool_plugin_id: str, tool_component_id: str,
+        integration_plugin_id: str, integration_component_id: str,
+        instance_id: str,
+    ) -> dict[str, Any]:
+        result = self._client.call(
+            "toolbox.integration-selections.set",
+            {
+                "tool_plugin_id": tool_plugin_id,
+                "tool_component_id": tool_component_id,
+                "integration_plugin_id": integration_plugin_id,
+                "integration_component_id": integration_component_id,
+                "instance_id": instance_id,
+            },
+        )
+        if not isinstance(result, dict):
+            raise RuntimeError("Runtime Owner returned invalid global Integration selection.")
+        return result
+
+    def clear_global_integration_selection(
+        self, tool_plugin_id: str, tool_component_id: str,
+        integration_plugin_id: str, integration_component_id: str,
+    ) -> dict[str, Any]:
+        result = self._client.call(
+            "toolbox.integration-selections.clear",
+            {
+                "tool_plugin_id": tool_plugin_id,
+                "tool_component_id": tool_component_id,
+                "integration_plugin_id": integration_plugin_id,
+                "integration_component_id": integration_component_id,
+            },
+        )
+        if not isinstance(result, dict):
+            raise RuntimeError("Runtime Owner returned invalid global Integration selection clear result.")
+        return result
+
     def get_plugin_config(self, plugin_id: str) -> dict[str, Any]:
         result = self._client.call(
             "toolbox.plugin-config.get", {"plugin_id": plugin_id}
