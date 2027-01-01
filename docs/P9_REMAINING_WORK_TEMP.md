@@ -544,3 +544,9 @@ User ran the Stage 1 focused command:
 ```
 
 This validates the focused CLI, Integration process runtime, package management service and Runtime Owner mutation-guard regression selection. Live CLI package-update acceptance remains the next checkpoint; broader Stage 2 suites follow it.
+
+### Separate package-update confirmations (2027-01-01)
+
+The interactive `toolbox manage update` flow now asks two independent questions: first whether to update the named package from the supplied archive, then whether to continue knowing the Runtime Owner may orderly-stop that package's runtime during replacement. Declining either cancels before package recovery or Runtime Owner attachment. `--yes` continues to bypass both prompts as the deliberate non-interactive confirmation path.
+
+Implementation commits: `233fd3c` (CLI prompts), `17f055e` (regression assertion for both prompts). User should verify the two-prompt flow live; Stage 1 acceptance is still pending.
