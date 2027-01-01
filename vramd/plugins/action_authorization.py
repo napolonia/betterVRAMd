@@ -16,7 +16,7 @@ from typing import Any, Callable, Mapping
 
 _IDENTIFIER = re.compile(r"^[a-z][a-z0-9._-]{1,63}$")
 _SCOPE_IDENTIFIER = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
-_SCOPE_TYPES = frozenset({"chat", "agent"})
+_SCOPE_TYPES = frozenset({"chat", "agent", "cli"})
 MAX_PENDING_APPROVALS = 256
 PENDING_TTL_SECONDS = 300.0
 
@@ -45,7 +45,7 @@ class ActionExecutionContext:
 
     def __post_init__(self) -> None:
         if self.scope_type not in _SCOPE_TYPES:
-            raise ValueError("scope_type must be chat or agent.")
+            raise ValueError("scope_type must be chat, agent, or cli.")
         if not isinstance(self.scope_id, str) or not _SCOPE_IDENTIFIER.fullmatch(self.scope_id):
             raise ValueError("Invalid execution scope identifier.")
         if type(self.tools_enabled) is not bool or type(self.tool_active) is not bool:
@@ -178,6 +178,7 @@ class ActionAuthorizationService:
         self._lock = threading.RLock()
         self._pending: dict[str, _Pending] = {}
         self._once: dict[str, _Pending] = {}
+        self._ephemeral_remembered: dict[tuple[str, str, str, str, str], str] = {}
 
     @staticmethod
     def _identity(*values: str) -> None:
@@ -223,15 +224,25 @@ class ActionAuthorizationService:
         permissions, fingerprint = self._action(plugin_id, component_id, action_id)
         if self._automatic_action(plugin_id, component_id, action_id):
             return ActionAuthorizationDecision(True, "application_auto_approved")
-        if context.scope_type == "chat" and self._any_chat_authorized(
+        if context.scope_type in {"chat", "cli"} and self._any_chat_authorized(
             plugin_id, component_id
         ):
             return ActionAuthorizationDecision(True, "tool_authorized_in_any_chat")
-        if self._store.has(plugin_id, component_id, action_id, context.scope_type, context.scope_id, fingerprint):
-            return ActionAuthorizationDecision(True, "remembered_approval")
         now = self._clock()
         with self._lock:
             self._expire(now)
+            if context.scope_type == "cli":
+                key = (
+                    context.scope_type, context.scope_id,
+                    plugin_id, component_id, action_id,
+                )
+                if self._ephemeral_remembered.get(key) == fingerprint:
+                    return ActionAuthorizationDecision(True, "session_remembered_approval")
+            elif self._store.has(
+                plugin_id, component_id, action_id,
+                context.scope_type, context.scope_id, fingerprint,
+            ):
+                return ActionAuthorizationDecision(True, "remembered_approval")
             if len(self._pending) >= MAX_PENDING_APPROVALS:
                 raise ActionAuthorizationError("Too many pending approvals.", code="approval_queue_full")
             request_id = secrets.token_urlsafe(24)
@@ -309,7 +320,15 @@ class ActionAuthorizationService:
         pending = self._take_request_for_context(
             request_id, plugin_id, component_id, action_id, context
         )
-        self._store.remember(pending)
+        if pending.scope_type == "cli":
+            key = (
+                pending.scope_type, pending.scope_id,
+                pending.plugin_id, pending.component_id, pending.action_id,
+            )
+            with self._lock:
+                self._ephemeral_remembered[key] = pending.fingerprint
+        else:
+            self._store.remember(pending)
 
     def deny_for_context(
         self, request_id: str, plugin_id: str, component_id: str,
@@ -327,7 +346,16 @@ class ActionAuthorizationService:
         return token
 
     def remember(self, request_id: str) -> None:
-        self._store.remember(self._take_request(request_id))
+        pending = self._take_request(request_id)
+        if pending.scope_type == "cli":
+            key = (
+                pending.scope_type, pending.scope_id,
+                pending.plugin_id, pending.component_id, pending.action_id,
+            )
+            with self._lock:
+                self._ephemeral_remembered[key] = pending.fingerprint
+        else:
+            self._store.remember(pending)
 
     def consume_once(self, token: str, plugin_id: str, component_id: str,
                      action_id: str, context: ActionExecutionContext) -> bool:
@@ -351,10 +379,38 @@ class ActionAuthorizationService:
         self._identity(plugin_id, component_id, action_id)
         if scope_type not in _SCOPE_TYPES or not isinstance(scope_id, str) or not _SCOPE_IDENTIFIER.fullmatch(scope_id):
             raise ActionAuthorizationError("Invalid approval scope.", code="approval_scope_invalid")
+        if scope_type == "cli":
+            key = (scope_type, scope_id, plugin_id, component_id, action_id)
+            with self._lock:
+                return self._ephemeral_remembered.pop(key, None) is not None
         return self._store.revoke(plugin_id, component_id, action_id, scope_type, scope_id)
 
     def list_approvals(self, scope_type: str, scope_id: str) -> list[dict[str, Any]]:
+        if scope_type == "cli":
+            with self._lock:
+                return [
+                    {
+                        "plugin_id": plugin_id,
+                        "component_id": component_id,
+                        "action_id": action_id,
+                    }
+                    for (kind, identity, plugin_id, component_id, action_id)
+                    in self._ephemeral_remembered
+                    if kind == scope_type and identity == scope_id
+                ]
         return self._store.list_for_scope(scope_type, scope_id)
+
+    def clear_scope(self, scope_type: str, scope_id: str) -> None:
+        if scope_type not in _SCOPE_TYPES or not isinstance(scope_id, str) or not _SCOPE_IDENTIFIER.fullmatch(scope_id):
+            raise ActionAuthorizationError("Invalid approval scope.", code="approval_scope_invalid")
+        with self._lock:
+            for collection in (self._pending, self._once):
+                for key, pending in list(collection.items()):
+                    if pending.scope_type == scope_type and pending.scope_id == scope_id:
+                        collection.pop(key, None)
+            for key in list(self._ephemeral_remembered):
+                if key[0] == scope_type and key[1] == scope_id:
+                    self._ephemeral_remembered.pop(key, None)
 
     def invoke(self, runtime_service: Any, plugin_id: str, component_id: str,
                action_id: str, arguments: dict[str, Any], context: ActionExecutionContext,
