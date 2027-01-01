@@ -562,6 +562,22 @@ def _service() -> ToolboxReadOnlyService:
     return ToolboxReadOnlyService()
 
 
+def _recover_manage_package_state(
+    service: PackageManagementService | None = None,
+) -> PackageManagementService:
+    """Run local Installation Manager recovery before any Manage operation."""
+    package_service = service or PackageManagementService()
+    pending = package_service.recover()
+    for item in pending:
+        print(
+            "Package cleanup remains pending: "
+            f"operation {item['operation_id']} for Plugin {item['plugin_id']} "
+            f"({item['phase']}). Conflicting package changes will be blocked.",
+            file=sys.stderr,
+        )
+    return package_service
+
+
 def _plugin_name(plugin) -> str:
     if isinstance(plugin.manifest, dict):
         metadata = plugin.manifest.get("plugin", {})
@@ -651,11 +667,13 @@ def handle_package_inspect(package_path: Path) -> int:
 
 
 def handle_manage_install(args: argparse.Namespace) -> int:
+    package_service = _recover_manage_package_state()
+
     def report_progress(message: str) -> None:
         if not getattr(args, "quiet", False):
             print(f"Install: {message}", file=sys.stderr, flush=True)
 
-    result = PackageManagementService().install_package(
+    result = package_service.install_package(
         args.package_file,
         progress_callback=report_progress,
     )
@@ -681,6 +699,8 @@ def handle_manage_update(args: argparse.Namespace) -> int:
         ):
             print("Update cancelled.")
             return 1
+    package_service = _recover_manage_package_state()
+    package_service.ensure_package_cleanup_ready(args.plugin_id)
     config = load_config()
     _require_package_runtime_preflight(config, args.plugin_id, "update")
     result = ToolboxAPIClient(config).update_package(args.plugin_id, args.package_file)
@@ -707,6 +727,8 @@ def handle_manage_uninstall(args: argparse.Namespace) -> int:
         if not confirmed:
             print("Uninstall cancelled.")
             return 1
+    package_service = _recover_manage_package_state()
+    package_service.ensure_package_cleanup_ready(args.plugin_id)
     config = load_config()
     _require_package_runtime_preflight(config, args.plugin_id, "uninstall")
     result = ToolboxAPIClient(config).uninstall_package(
@@ -727,6 +749,7 @@ def handle_manage_uninstall(args: argparse.Namespace) -> int:
 
 
 def handle_manage_list(_args: argparse.Namespace) -> int:
+    _recover_manage_package_state()
     service = _service()
     if not service.discovery.plugins:
         print("No registered Toolbox packages.")
@@ -757,6 +780,7 @@ def handle_manage_list(_args: argparse.Namespace) -> int:
 
 
 def handle_manage_show(args: argparse.Namespace) -> int:
+    _recover_manage_package_state()
     service = _service()
     plugin = service.plugin(args.plugin_id)
     if plugin is None:
@@ -797,6 +821,7 @@ def handle_manage_show(args: argparse.Namespace) -> int:
 
 
 def handle_manage_components(args: argparse.Namespace) -> int:
+    _recover_manage_package_state()
     service = _service()
     if args.plugin_id is not None and service.plugin(args.plugin_id) is None:
         raise ValueError(f"Toolbox package '{args.plugin_id}' was not found.")
