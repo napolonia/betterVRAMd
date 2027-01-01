@@ -2847,7 +2847,7 @@ This confirms the focused local package recovery/install coverage. It does not m
 
 ### Chat-scoped Tool availability through the Runtime Owner
 
-<badge color="info">IMPLEMENTED · USER VALIDATION PENDING</badge>
+<badge color="success">IMPLEMENTED · USER VALIDATED</badge>
 
 - Added the allowlisted owner operation `toolbox.tools.availability.chat.set`. Its payload contains only the Tool identity, persisted conversation identity, and nullable `active` override. `null` clears the chat override and restores global availability behavior.
 - Conversation existence is now checked inside `ToolboxApplicationContext` using the owner's canonical conversation database provider. The owner then delegates installed-manifest validation, installation identity, global-disable protection, persistence, and effective-state projection to its canonical `ToolAvailabilityService`.
@@ -2870,4 +2870,19 @@ This confirms the focused local package recovery/install coverage. It does not m
   tests/test_api_server.py::test_plugin_tool_availability_api_rejects_chat_enable_when_global_disabled \\
   -q --tb=short
 ```
+- No WebUI files changed; no JavaScript validation is needed.
+
+- User validation on Python 3.14.4 / pytest 9.2.0: the bounded eight-test application/context/client/facade/API selection passed **8/8 in 23.02s**. No WebUI files changed; no JavaScript validation is needed.
+
+
+### Remaining API-side Toolbox references audit
+
+<badge color="success">AUDITED · OWNER PATHS VERIFIED</badge>
+
+- Tool component configuration reads now call `get_plugin_config()`, which delegates to the Runtime Owner in the normal persistent-owner path. The API-local `PluginConfigStore` remains only in the explicitly injected in-process application compatibility path.
+- Tool-result summary preference resolution now consumes the canonical `list_plugin_tools()` projection. It no longer independently resolves a manifest or reads the API-local summary-preference store. If inventory resolution fails, summary generation fails closed (disabled) and logs the reason.
+- User validation:
+  - `test_tool_component_settings_read_package_config_from_runtime_owner`: **1 passed in 9.68s**.
+  - Native Worker summary preference, missing-manifest-default, and inventory delegation selection: **3 passed in 29.48s**.
+- The remaining direct references to `plugin_action_authorization`, `plugin_tool_availability`, and `plugin_runtime_service` are in the API's explicitly in-process compatibility/fallback path or the deliberate functional-test execution mode. The normal persistent Runtime Owner approval path delegates to `resolve_tool_approval()`; normal Tool invocation delegates to `invoke_tool_action()`. The API retains only Worker continuation delivery and HTTP response adaptation.
 - No WebUI files changed; no JavaScript validation is needed.
