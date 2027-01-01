@@ -614,6 +614,71 @@ def register_commands(subparsers) -> None:
     settings_show = settings_commands.add_parser("show", help="Show global settings and per-Tool preferences.")
     settings_show.set_defaults(handler=handle_settings_show, requires_manager=False)
 
+    auto_start = settings_commands.add_parser(
+        "auto-start", help="Enable or disable the global Tool Auto-start master."
+    )
+    auto_start_commands = auto_start.add_subparsers(dest="toolbox_settings_auto_start_command")
+    for action, enabled in (("enable", True), ("disable", False)):
+        command_parser = auto_start_commands.add_parser(action)
+        command_parser.set_defaults(
+            handler=handle_settings_auto_start,
+            enabled=enabled,
+            requires_manager=False,
+        )
+
+    tool_settings = settings_commands.add_parser(
+        "tool", help="Manage one installed Tool's global preferences."
+    )
+    tool_settings_commands = tool_settings.add_subparsers(dest="toolbox_settings_tool_command")
+
+    for group, actions, help_text in (
+        ("availability", (("enable", True), ("disable", False)), "global availability"),
+        ("auto-start", (("enable", True), ("disable", False)), "Auto-start preference"),
+        ("summary", (("enable", True), ("disable", False), ("default", None)), "Tool-result summary preference"),
+    ):
+        group_parser = tool_settings_commands.add_parser(group, help=f"Set {help_text}.")
+        group_commands = group_parser.add_subparsers(dest="toolbox_settings_tool_action")
+        for action, value in actions:
+            command_parser = group_commands.add_parser(action)
+            command_parser.add_argument("tool", metavar="PLUGIN/COMPONENT")
+            command_parser.set_defaults(
+                handler=handle_settings_tool_preference,
+                preference=group,
+                value=value,
+                requires_manager=False,
+            )
+
+    any_chat = tool_settings_commands.add_parser(
+        "any-chat", help="Manage authorization for this Tool in every chat."
+    )
+    any_chat_commands = any_chat.add_subparsers(dest="toolbox_settings_any_chat_action")
+    authorize = any_chat_commands.add_parser(
+        "authorize", help="Authorize this Tool to run in any chat."
+    )
+    authorize.add_argument("tool", metavar="PLUGIN/COMPONENT")
+    authorize.add_argument(
+        "--confirm",
+        action="store_true",
+        required=True,
+        help="Confirm that this broad authorization removes per-chat action approval prompts.",
+    )
+    authorize.set_defaults(
+        handler=handle_settings_tool_preference,
+        preference="any-chat",
+        value=True,
+        requires_manager=False,
+    )
+    revoke = any_chat_commands.add_parser(
+        "revoke", help="Require normal per-chat action approval again."
+    )
+    revoke.add_argument("tool", metavar="PLUGIN/COMPONENT")
+    revoke.set_defaults(
+        handler=handle_settings_tool_preference,
+        preference="any-chat",
+        value=False,
+        requires_manager=False,
+    )
+
 
 def _runtime_owner() -> ToolboxRuntimeOwnerFacade:
     """Attach the CLI to the installation's persistent Runtime Owner."""
@@ -1144,6 +1209,65 @@ def handle_integrations_defaults_clear(args: argparse.Namespace) -> int:
     print(
         f"{'Cleared' if result.get('cleared') else 'No explicit default to clear'} "
         f"for {tool_plugin}/{tool_component} -> {integration_plugin}/{integration_component}."
+    )
+    return 0
+
+
+def _parse_tool_reference(reference: str) -> tuple[str, str]:
+    parts = reference.split("/")
+    if len(parts) != 2 or not all(part.strip() for part in parts):
+        raise ValueError("Tool reference must be PLUGIN/COMPONENT.")
+    return parts[0].strip(), parts[1].strip()
+
+
+def handle_settings_auto_start(args: argparse.Namespace) -> int:
+    result = _runtime_owner().set_auto_start_enabled(args.enabled)
+    state = "enabled" if result["auto_start_enabled"] else "disabled"
+    print(f"Global Tool Auto-start is now {state}.")
+    return 0
+
+
+def handle_settings_tool_preference(args: argparse.Namespace) -> int:
+    plugin_id, component_id = _parse_tool_reference(args.tool)
+    owner = _runtime_owner()
+    if args.preference == "availability":
+        result = owner.set_tool_global_availability(
+            plugin_id, component_id, args.value
+        )
+        label = "global availability"
+        enabled = result.get("global_enabled", args.value)
+    elif args.preference == "auto-start":
+        result = owner.set_tool_auto_start_preference(
+            plugin_id, component_id, args.value
+        )
+        label = "Auto-start"
+        enabled = result.get("auto_start", args.value)
+    elif args.preference == "summary":
+        result = owner.set_tool_summary_preference(
+            plugin_id, component_id, args.value
+        )
+        effective = result.get("summary_enabled")
+        state = "manifest default" if args.value is None else (
+            "enabled" if effective else "disabled"
+        )
+        print(f"Tool-result summary for {plugin_id}/{component_id}: {state}.")
+        return 0
+    elif args.preference == "any-chat":
+        if args.value:
+            print(
+                "WARNING: any-chat authorization allows this Tool's declared actions "
+                "in every chat without per-chat action approval prompts."
+            )
+        result = owner.set_tool_any_chat_authorization(
+            plugin_id, component_id, args.value
+        )
+        label = "any-chat authorization"
+        enabled = result.get("any_chat_authorized", args.value)
+    else:
+        raise ValueError("Unsupported Tool preference.")
+    print(
+        f"{label.capitalize()} for {plugin_id}/{component_id} is now "
+        f"{'enabled' if enabled else 'disabled'}."
     )
     return 0
 
