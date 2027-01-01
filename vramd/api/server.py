@@ -1964,6 +1964,41 @@ class BetterVRAMdAPI:
             scope_type, scope_id
         )
 
+    def approve_plugin_action_once(self, request_id: str) -> str:
+        if getattr(self, "_toolbox_lifecycle_owner", None) is not None:
+            self._get_toolbox_application_runtime()
+            result = self._toolbox_application.dispatch(
+                "toolbox.approvals.approve-once", {"request_id": request_id}
+            )
+            return result["approval_token"]
+        return self._get_toolbox_runtime_owner().approve_plugin_action_once(request_id)
+
+    def remember_plugin_action(self, request_id: str) -> dict[str, Any]:
+        if getattr(self, "_toolbox_lifecycle_owner", None) is not None:
+            self._get_toolbox_application_runtime()
+            return self._toolbox_application.dispatch(
+                "toolbox.approvals.remember", {"request_id": request_id}
+            )
+        return self._get_toolbox_runtime_owner().remember_plugin_action(request_id)
+
+    def revoke_plugin_approval(
+        self, plugin_id: str, component_id: str, action_id: str,
+        scope_type: str, scope_id: str,
+    ) -> bool:
+        if getattr(self, "_toolbox_lifecycle_owner", None) is not None:
+            self._get_toolbox_application_runtime()
+            result = self._toolbox_application.dispatch(
+                "toolbox.approvals.revoke",
+                {
+                    "plugin_id": plugin_id, "component_id": component_id,
+                    "action_id": action_id, "scope_type": scope_type,
+                    "scope_id": scope_id,
+                },
+            )
+            return result["revoked"]
+        return self._get_toolbox_runtime_owner().revoke_plugin_approval(
+            plugin_id, component_id, action_id, scope_type, scope_id
+        )
     def get_toolbox_settings(self) -> dict[str, Any]:
         """Read global Toolbox settings from the persistent Runtime Owner."""
         if getattr(self, "_toolbox_lifecycle_owner", None) is not None:
@@ -9372,9 +9407,9 @@ class BetterVRAMdAPI:
                         raise ApiRequestError(400, "Approval operation requires a request_id.")
                     try:
                         if path.endswith("/approve-once"):
-                            token = owner.plugin_action_authorization.approve_once(payload["request_id"])
+                            token = owner.approve_plugin_action_once(payload["request_id"])
                             return {"data": {"approval_token": token}}
-                        owner.plugin_action_authorization.remember(payload["request_id"])
+                        owner.remember_plugin_action(payload["request_id"])
                         return {"data": {"remembered": True}}
                     except ActionAuthorizationError as exc:
                         status = 404 if exc.code == "approval_request_expired" else 409
@@ -9386,7 +9421,7 @@ class BetterVRAMdAPI:
                     if set(payload) != required:
                         raise ApiRequestError(400, "Approval revocation requires the exact action and scope identity.")
                     try:
-                        revoked = owner.plugin_action_authorization.revoke(
+                        revoked = owner.revoke_plugin_approval(
                             payload["plugin_id"], payload["component_id"], payload["action_id"],
                             payload["scope_type"], payload["scope_id"],
                         )
