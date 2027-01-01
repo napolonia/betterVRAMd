@@ -103,7 +103,10 @@ def command_requires_manager(args: argparse.Namespace) -> bool:
 
 def command_requires_toolbox_runtime_owner(args: argparse.Namespace) -> bool:
     """Identify CLI commands whose live Toolbox work belongs to Runtime Owner."""
-    if getattr(args, "command", None) != "toolbox":
+    command = getattr(args, "command", None)
+    if command == "chat":
+        return True
+    if command != "toolbox":
         return False
     toolbox_command = getattr(args, "toolbox_command", None)
     if toolbox_command == "integrations":
