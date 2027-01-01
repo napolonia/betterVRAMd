@@ -440,7 +440,7 @@ def test_toolbox_manage_update_guides_active_integration_use_and_retries_once(
     assert "Retrying once automatically" in error_output
 
 
-def test_toolbox_manage_update_reports_blocker_if_automatic_retry_is_still_blocked(
+def test_toolbox_manage_update_reports_committed_dependency_without_retry(
     monkeypatch, tmp_path, capsys
 ):
     package = tmp_path / "replacement.bvrplugin"
@@ -476,7 +476,7 @@ def test_toolbox_manage_update_reports_blocker_if_automatic_retry_is_still_block
     assert "Update blocked:" in error_output
     assert "committed dependency" in error_output
     assert "Stopping the target package cannot release it" in error_output
-    assert "No dependent package or process was force-stopped" in error_output
+    assert "No dependent package or process was force-stopped" not in error_output
 
 
 def test_toolbox_manage_update_rejects_missing_package_path_without_runtime_owner(
