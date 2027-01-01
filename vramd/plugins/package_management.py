@@ -627,6 +627,40 @@ class PackageManagementService:
             })
         return ownership
 
+    def recover(self) -> list[dict[str, str]]:
+        """Recover package journals and committed-removal cleanup independently of the API.
+
+        The Installation Manager operation lock serializes this recovery with
+        package transactions in other processes. Returned entries identify
+        committed removals whose cleanup remains unresolved after recovery.
+        """
+        with installation_manager_operation_lock(self.state_store.path):
+            self._recover_and_bootstrap()
+            state = self.state_store.read_state()
+        pending: list[dict[str, str]] = []
+        for operation in state.get("operations", []):
+            if (
+                not isinstance(operation, dict)
+                or operation.get("operation_type") != "remove"
+                or not operation.get("commit_marker")
+                or operation.get("phase") not in {"committed", "cleanup_pending"}
+            ):
+                continue
+            plan = operation.get("plan_snapshot")
+            target = plan.get("target") if isinstance(plan, dict) else None
+            plugin_id = target.get("plugin_id") if isinstance(target, dict) else None
+            pending.append({
+                "operation_id": str(operation.get("operation_id", "unknown")),
+                "plugin_id": plugin_id if isinstance(plugin_id, str) else "unknown",
+                "phase": str(operation.get("phase", "unknown")),
+            })
+        return pending
+
+    def ensure_package_cleanup_ready(self, plugin_id: str) -> None:
+        """Fail closed when this package has unresolved committed-removal cleanup."""
+        with installation_manager_operation_lock(self.state_store.path):
+            self._ensure_no_pending_cleanup(plugin_id)
+
     def _recover_and_bootstrap(self) -> None:
         provider_environment = PythonProviderEnvironmentManager(
             interpreter=self.python_executable
@@ -910,7 +944,7 @@ class PackageManagementService:
             detail = "The previous uninstall's configuration or credential cleanup could not be completed."
         raise PackageManagementServiceError(
             "cleanup_pending",
-            f"Cannot change Plugin {plugin_id}: {detail} Resolve the pending cleanup before updating or uninstalling this Plugin; a fresh install is only allowed after package removal has fully committed.",
+            f"Cannot change Plugin {plugin_id}: removal operation {latest.get('operation_id', 'unknown')} remains {latest.get('phase', 'pending')} ({detail}) Resolve the pending cleanup before updating or uninstalling this Plugin; a fresh install is only allowed after package removal has fully committed.",
         )
 
     @staticmethod
