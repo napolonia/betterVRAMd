@@ -153,6 +153,28 @@ class ToolboxRuntimeOwnerFacade:
             plugin_id, component_id, instance_id
         )
 
+    def list_global_integration_selections(self) -> dict[str, Any]:
+        return self._client.list_global_integration_selections()
+
+    def set_global_integration_selection(
+        self, tool_plugin_id: str, tool_component_id: str,
+        integration_plugin_id: str, integration_component_id: str,
+        instance_id: str,
+    ) -> dict[str, Any]:
+        return self._client.set_global_integration_selection(
+            tool_plugin_id, tool_component_id, integration_plugin_id,
+            integration_component_id, instance_id,
+        )
+
+    def clear_global_integration_selection(
+        self, tool_plugin_id: str, tool_component_id: str,
+        integration_plugin_id: str, integration_component_id: str,
+    ) -> dict[str, Any]:
+        return self._client.clear_global_integration_selection(
+            tool_plugin_id, tool_component_id,
+            integration_plugin_id, integration_component_id,
+        )
+
     def get_plugin_config(self, plugin_id: str) -> dict[str, Any]:
         return self._client.get_plugin_config(plugin_id)
 
