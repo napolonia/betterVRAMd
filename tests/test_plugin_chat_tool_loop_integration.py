@@ -412,6 +412,10 @@ def mock_tool_chat(tmp_path):
         workspace_root=tmp_path / "plugin-workspaces",
     )
     api.plugin_runtime_service = runtime
+    # This fixture has no canonical Installation Manager state path, so HTTP
+    # inventory reads use the same pathless application runtime as embedded
+    # hosts rather than attaching to the user's persistent Runtime Owner.
+    api._toolbox_lifecycle_owner = api._get_toolbox_application_runtime()
     started = runtime.start("mock-test-tool")
     assert started["state"] == "running", started
     # Match the real-runtime stability check: a successful initialize handshake
