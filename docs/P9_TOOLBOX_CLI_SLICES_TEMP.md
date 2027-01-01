@@ -2433,7 +2433,7 @@ node --test tests/test_toolbox_navigation.js
 
 ### Global Integration instance CRUD and reads through the Runtime Owner
 
-<badge color="info">IMPLEMENTED · USER VALIDATION PENDING</badge>
+<badge color="success">COMPLETE · USER-VALIDATED</badge>
 
 - Migrated the global Integration instance collection and item operations behind authenticated Runtime Owner RPC:
   - `toolbox.integration-instances.list` — list all ready Integration instances or one declared component's inventory/readiness.
@@ -2470,9 +2470,21 @@ node --test tests/test_toolbox_navigation.js
   tests/test_api_server.py::test_integration_instance_api_enforces_manifest_cardinality_and_component_type \\
   tests/test_api_server.py::test_integration_instance_api_manages_connections_while_blocked_and_guards_active_mutation \\
   tests/test_api_server.py::test_integration_chat_config_overlay_api_reads_merges_and_resets_paths \\
-  tests/test_api_server.py::test_integration_selection_api_supports_global_defaults_chat_overrides_and_reset
-  tests/test_api_server.py::test_api_integration_instance_adapters_delegate_to_injected_runtime_owner \\
+  tests/test_api_server.py::test_integration_selection_api_supports_global_defaults_chat_overrides_and_reset \\
+  tests/test_api_server.py::test_api_integration_instance_adapters_delegate_to_injected_runtime_owner
 
 node --test tests/test_toolbox_navigation.js
+```
+
+- **User validation passed:** Python focused selection: **29 passed in 45.74s** on Python 3.14.4 / pytest 9.2.0. `node --test tests/test_toolbox_navigation.js`: **29 passed, 0 failed** in 644.63ms.
+- The first validation attempt exposed an active-use error mapping gap on update and two stale JavaScript ownership assertions. The follow-up fixes are recorded above; the final bounded selections are green. No production changes were required after the corrected validation.
+
+**Final user-run result:**
+```text
+Python 3.14.4 / pytest 9.2.0
+29 passed in 45.74s
+
+node --test tests/test_toolbox_navigation.js
+29 passed, 0 failed in 644.63ms
 ```
 
