@@ -53,7 +53,9 @@ The change is documented in the historical P9 file under **“Remaining API-side
 - `a551a6d` — startup/recovery regression tests.
 - `6d0d0cf` — Tool-inventory preparation uses shared recovery.
 
-The user has not yet reported the following four-test validation result. Run this exact bounded selection:
+User validation completed on 2027-01-01: the exact four-test selection passed **4 passed in 7.12s**.
+
+Command used:
 
 ```bash
 .venv/bin/python -m pytest \
@@ -64,7 +66,7 @@ The user has not yet reported the following four-test validation result. Run thi
   -q --tb=short
 ```
 
-If it fails, fix only the failing behavior/test seam and rerun this selection. Do not continue the API-boundary audit until it passes.
+The API-boundary audit is now unblocked.
 
 Recent adjacent user validation already recorded in the historical document:
 - Tool component settings read through Runtime Owner: **1 passed in 9.68s**.
@@ -80,6 +82,16 @@ These are separate checkpoints, not substitutes for the four tests above.
 ### A. Finish P9.0.3 API/Runtime Owner boundary audit
 
 After the immediate tests pass:
+
+**Audit checkpoint — approval listing route**
+
+- The API route `GET /v1/plugins/approvals` bypassed the existing `BetterVRAMdAPI.list_plugin_approvals()` adapter and read `plugin_action_authorization.list_approvals()` directly from the API-local application context.
+- Changed the route to use the adapter. Normal persistent-owner execution now reads through the typed Runtime Owner facade; the explicit in-process lifecycle-owner compatibility path remains intact.
+- Added `test_plugin_approval_api_delegates_listing_to_runtime_owner_adapter`.
+- Implementation commits: `0b58d8c65aa0cc4b4e53053620787a740d531b74` (API route), `45fc4450df77ba85bdc5475ccec7331b3c65c4a5` (regression test).
+- **User validation pending.** Run the focused approval API tests before treating this correction as validated.
+
+**Next concrete audit boundary:** chat-scoped Integration selection and configuration-overlay routes still call `owner.integration_config_store` directly and build/read the component catalog in the API process. The Runtime Owner currently exposes Integration instance CRUD and global selection operations, but not equivalent chat-scoped selection/overlay operations. Audit these routes and their persistence/locking contract before deciding the smallest owner-operation extraction.
 
 1. Continue auditing `vramd/api/server.py` for normal-path Toolbox domain logic that still belongs to the Runtime Owner/application context.
 2. Distinguish intentional HTTP adaptation and explicitly injected in-process test compatibility seams from normal persistent-owner execution. Do not remove deliberate compatibility paths merely to make the API file smaller.
