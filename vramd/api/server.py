@@ -2309,7 +2309,11 @@ class BetterVRAMdAPI:
             context.registry = self.plugin_registry
             context.plugin_root = self.plugin_root
             context.integration_component_catalog_provider = self._build_integration_component_catalog
-            return self._toolbox_application.dispatch("toolbox.components.catalog", {})
+            result = self._toolbox_application.dispatch("toolbox.components.catalog", {})
+            items = result.get("items") if isinstance(result, dict) else result
+            if not isinstance(items, list):
+                raise RuntimeError("Toolbox returned an invalid component readiness catalogue.")
+            return items
         try:
             return self._get_toolbox_runtime_owner().list_component_catalog()
         except Exception as exc:
@@ -2803,7 +2807,11 @@ class BetterVRAMdAPI:
                 {"conversation_id": conversation_id}
                 if conversation_id is not None else {}
             )
-            return self._toolbox_application.dispatch("toolbox.tools.list", payload)
+            result = self._toolbox_application.dispatch("toolbox.tools.list", payload)
+            items = result.get("items") if isinstance(result, dict) else result
+            if not isinstance(items, list):
+                raise RuntimeError("Toolbox returned an invalid Tool inventory.")
+            return items
         return self._get_toolbox_runtime_owner().list_plugin_tools(conversation_id)
 
     def list_installed_plugins(self) -> dict[str, Any]:
