@@ -966,6 +966,11 @@ class ToolboxApplicationContext:
             ),
         }
 
+    def clear_chat_integration_config_overlays(self, conversation_id: str) -> dict[str, int]:
+        """Remove every Integration config overlay owned by a deleted conversation."""
+        removed = self.integration_config_store.clear_chat_config_overlays(conversation_id)
+        return {"removed": removed}
+
     def clear_chat_integration_config_overlay(
         self, plugin_id: str, component_id: str, instance_id: str,
         conversation_id: str, path: tuple[str, ...] | None = None,
