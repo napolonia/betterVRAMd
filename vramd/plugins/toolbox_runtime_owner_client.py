@@ -359,6 +359,20 @@ class ToolboxRuntimeOwnerClient:
             raise RuntimeError("Runtime Owner returned invalid Toolbox settings.")
         return result
 
+    def list_plugin_tools(
+        self, conversation_id: str | None = None
+    ) -> list[dict[str, Any]]:
+        payload = (
+            {"conversation_id": conversation_id}
+            if conversation_id is not None else {}
+        )
+        result = self._client.call("toolbox.tools.list", payload)
+        if not isinstance(result, list) or any(
+            not isinstance(item, dict) for item in result
+        ):
+            raise RuntimeError("Runtime Owner returned an invalid Tool inventory.")
+        return result
+
     def set_tool_global_availability(
         self, plugin_id: str, component_id: str, enabled: bool
     ) -> dict[str, Any]:
