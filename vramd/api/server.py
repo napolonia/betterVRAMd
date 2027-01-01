@@ -2516,8 +2516,16 @@ class BetterVRAMdAPI:
             self._get_toolbox_application_runtime()
             # Keep the application context on the same replaceable policy
             # service exposed by the API compatibility adapter.
-            self._toolbox_application.context.tool_availability = (
-                self.plugin_tool_availability
+            application_context = self._toolbox_application.context
+            api_context = getattr(self, "_toolbox_context", None)
+            if api_context is not None and application_context is not api_context:
+                application_context.discover_plugins = api_context.discover_plugins
+                application_context.tool_summary_preferences = (
+                    api_context.tool_summary_preferences
+                )
+            application_context.tool_availability = self.plugin_tool_availability
+            application_context.tool_summary_preferences = (
+                self.plugin_tool_summary_preferences
             )
             payload = (
                 {"conversation_id": conversation_id}
