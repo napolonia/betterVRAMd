@@ -618,21 +618,12 @@ def _retry_manage_update_after_blocker(
         )
     print(guidance, file=sys.stderr)
 
-    if getattr(args, "yes", False) or not sys.stdin.isatty():
-        print(
-            "Resolve the blocker, then rerun this update command. "
-            "A non-interactive retry is never automatic.",
-            file=sys.stderr,
-        )
-        return None
-
-    try:
-        answer = input("Have you resolved the blocker and want to retry the update? [y/N] ").strip()
-    except EOFError:
-        answer = ""
-    if answer.lower() not in {"y", "yes"}:
-        print("Update cancelled.")
-        return None
+    print(
+        "The update workflow already has confirmation to orderly-stop this "
+        "package's own runtime. Retrying once automatically after that stop "
+        "attempt; dependent packages will not be stopped.",
+        file=sys.stderr,
+    )
     try:
         return owner.update_package(plugin_id, package_path)
     except Exception as retry_error:
