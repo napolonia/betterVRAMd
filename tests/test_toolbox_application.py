@@ -1434,6 +1434,8 @@ def test_application_dispatches_bounded_plugin_configuration_operations():
         )
 
 def test_application_dispatches_component_catalog_read():
+    import pytest
+
     context = SimpleNamespace(component_catalog_snapshot=lambda: [
         {"plugin_id": "sample.plugin", "component_id": "sample.tool"}
     ])
