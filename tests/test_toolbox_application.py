@@ -1532,3 +1532,27 @@ def test_application_dispatches_installed_plugin_inventory_reads():
         application.dispatch("toolbox.plugins.list", {"unexpected": True})
     with pytest.raises(ValueError, match="missing required fields"):
         application.dispatch("toolbox.plugins.get", {})
+
+
+
+def test_application_dispatches_tool_inventory_reads():
+    inventory = [{"plugin_id": "sample.plugin", "component_id": "sample.tool"}]
+    context = SimpleNamespace(
+        tool_inventory_snapshot=lambda conversation_id=None: (
+            inventory if conversation_id == "chat-123" else []
+        )
+    )
+    application = application_module.ToolboxApplication(
+        context=context, runtime_graph=object()
+    )
+
+    assert application.dispatch("toolbox.tools.list", {}) == []
+    assert application.dispatch(
+        "toolbox.tools.list", {"conversation_id": "chat-123"}
+    ) == inventory
+
+    import pytest
+    with pytest.raises(ValueError, match="unsupported fields"):
+        application.dispatch("toolbox.tools.list", {"unexpected": True})
+    with pytest.raises(ValueError, match="conversation_id"):
+        application.dispatch("toolbox.tools.list", {"conversation_id": ""})
