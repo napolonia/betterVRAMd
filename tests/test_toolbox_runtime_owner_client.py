@@ -656,3 +656,41 @@ def test_typed_owner_client_rejects_invalid_installed_plugin_inventory():
     import pytest
     with pytest.raises(RuntimeError, match="invalid installed plugin inventory"):
         client.list_installed_plugins()
+
+
+
+def test_typed_owner_client_maps_tool_inventory_reads_to_rpc():
+    class InventoryClient:
+        def __init__(self):
+            self.calls = []
+
+        def call(self, operation, payload=None):
+            self.calls.append((operation, payload))
+            return [{"plugin_id": "sample.plugin", "component_id": "sample.tool"}]
+
+    fake = InventoryClient()
+    client = ToolboxRuntimeOwnerClient("installation_manager.json", client=fake)
+
+    assert client.list_plugin_tools() == [
+        {"plugin_id": "sample.plugin", "component_id": "sample.tool"}
+    ]
+    assert client.list_plugin_tools("chat-123") == [
+        {"plugin_id": "sample.plugin", "component_id": "sample.tool"}
+    ]
+    assert fake.calls == [
+        ("toolbox.tools.list", {}),
+        ("toolbox.tools.list", {"conversation_id": "chat-123"}),
+    ]
+
+
+def test_typed_owner_client_rejects_invalid_tool_inventory():
+    class InvalidClient:
+        def call(self, _operation, _payload=None):
+            return {"tools": []}
+
+    client = ToolboxRuntimeOwnerClient(
+        "installation_manager.json", client=InvalidClient()
+    )
+    import pytest
+    with pytest.raises(RuntimeError, match="invalid Tool inventory"):
+        client.list_plugin_tools()
