@@ -153,8 +153,54 @@ class ToolboxRuntimeOwnerFacade:
             plugin_id, component_id, instance_id
         )
 
-    def list_global_integration_selections(self) -> dict[str, Any]:
-        return self._client.list_global_integration_selections()
+    def list_global_integration_selections(
+        self, conversation_id: str | None = None
+    ) -> dict[str, Any]:
+        return self._client.list_global_integration_selections(conversation_id)
+
+    def set_chat_integration_selection(
+        self, tool_plugin_id: str, tool_component_id: str,
+        integration_plugin_id: str, integration_component_id: str,
+        instance_id: str, conversation_id: str,
+    ) -> dict[str, Any]:
+        return self._client.set_chat_integration_selection(
+            tool_plugin_id, tool_component_id, integration_plugin_id,
+            integration_component_id, instance_id, conversation_id,
+        )
+
+    def clear_chat_integration_selection(
+        self, tool_plugin_id: str, tool_component_id: str,
+        integration_plugin_id: str, integration_component_id: str,
+        conversation_id: str,
+    ) -> dict[str, Any]:
+        return self._client.clear_chat_integration_selection(
+            tool_plugin_id, tool_component_id, integration_plugin_id,
+            integration_component_id, conversation_id,
+        )
+
+    def get_chat_integration_config_overlay(
+        self, plugin_id: str, component_id: str, instance_id: str,
+        conversation_id: str,
+    ) -> dict[str, Any]:
+        return self._client.get_chat_integration_config_overlay(
+            plugin_id, component_id, instance_id, conversation_id
+        )
+
+    def put_chat_integration_config_overlay(
+        self, plugin_id: str, component_id: str, instance_id: str,
+        conversation_id: str, overlay: Mapping[str, Any],
+    ) -> dict[str, Any]:
+        return self._client.put_chat_integration_config_overlay(
+            plugin_id, component_id, instance_id, conversation_id, overlay
+        )
+
+    def clear_chat_integration_config_overlay(
+        self, plugin_id: str, component_id: str, instance_id: str,
+        conversation_id: str, path: tuple[str, ...] | None = None,
+    ) -> dict[str, Any]:
+        return self._client.clear_chat_integration_config_overlay(
+            plugin_id, component_id, instance_id, conversation_id, path
+        )
 
     def set_global_integration_selection(
         self, tool_plugin_id: str, tool_component_id: str,
