@@ -123,7 +123,7 @@ The typed Runtime Owner surface initially had only Integration instance CRUD and
 - Implementation commits: `ba7ddaa` (context operations), `f773f11` (application dispatch), `d7ef48e` (typed client), `44acaa6` (facade), `00c7113` (API adapters), `24b824f` (route delegation).
 - Test commits: `475b291`, `725a226`, `fdb4f88`, `ee524f1`, `3e944d5`.
 - Follow-up compatibility fix: `e2876f8` preserves the no-argument global-list adapter contract for existing narrow test doubles.
-- **Local validation pending.** Do not treat this implementation as validated until the focused commands below pass.
+- **User validation completed on 2027-01-01:** the eight-test focused command initially reported 7 passed and one stale expected-call-shape failure. After correcting that test expectation in `a8a10d6`, the isolated failing test passed (**1 passed in 3.71s**). Together these results validate all eight focused tests. The chat-scoped Integration selection/config-overlay slice is now user-validated.
 
 Focused validation command:
 ```bash
@@ -143,7 +143,7 @@ Adjacent boundary to inspect after this checkpoint: conversation deletion still 
 
 Keep conversation existence checks in the API adapter. Preserve current Integration store validation, locking, blocked-dependency readability, secret redaction, and response/error semantics. Do not change disabled-connection behavior.
 
-Next: validate the new slice locally, then resume the Section 4A audit at the next remaining API-to-store boundary.
+Next: resume the Section 4A audit at the conversation-deletion Integration overlay cleanup path.
 
 1. Continue auditing `vramd/api/server.py` for normal-path Toolbox domain logic that still belongs to the Runtime Owner/application context.
 2. Distinguish intentional HTTP adaptation and explicitly injected in-process test compatibility seams from normal persistent-owner execution. Do not remove deliberate compatibility paths merely to make the API file smaller.
