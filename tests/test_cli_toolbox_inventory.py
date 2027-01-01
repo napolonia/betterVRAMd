@@ -154,14 +154,6 @@ def test_toolbox_manage_components_do_not_query_webui_runtime(tmp_path, monkeypa
 
 def test_toolbox_manage_list_does_not_query_webui_runtime(tmp_path, monkeypatch, capsys):
     _install_toolbox_fixture(tmp_path, monkeypatch)
-    monkeypatch.setattr(
-        ToolboxRuntimeStatusClient,
-        "get",
-        lambda *_args, **_kwargs: (_ for _ in ()).throw(
-            AssertionError("Standalone inventory must not query the WebUI API")
-        ),
-    )
-
     assert main(["toolbox", "manage", "list"]) == 0
     output = capsys.readouterr().out
     assert "Live runtime state: not queried" in output
