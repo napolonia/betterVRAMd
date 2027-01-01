@@ -2012,6 +2012,7 @@ class BetterVRAMdAPI:
         """Read global Toolbox settings from the persistent Runtime Owner."""
         if getattr(self, "_toolbox_lifecycle_owner", None) is not None:
             self._get_toolbox_application_runtime()
+            self._toolbox_context.tool_availability_store = self.plugin_tool_availability_store
             return self._toolbox_application.dispatch("toolbox.settings.get", {})
         return self._get_toolbox_runtime_owner().get_toolbox_settings()
 
@@ -2021,6 +2022,7 @@ class BetterVRAMdAPI:
             raise ValueError("auto_start_enabled must be a boolean.")
         if getattr(self, "_toolbox_lifecycle_owner", None) is not None:
             self._get_toolbox_application_runtime()
+            self._toolbox_context.tool_availability_store = self.plugin_tool_availability_store
             return self._toolbox_application.dispatch(
                 "toolbox.settings.set", {"auto_start_enabled": enabled}
             )
