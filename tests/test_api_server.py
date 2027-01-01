@@ -7082,6 +7082,9 @@ def test_api_launches_integration_after_service_and_injects_provider_endpoint(
 def test_api_shutdown_stops_integration_processes_before_managed_services():
     manager = FakeManager()
     api = BetterVRAMdAPI(manager, manager.config, port=0, queue_worker=False)
+    # The test owns an embedded runtime explicitly; production Runtime Owner
+    # shutdown remains delegated to the application manager.
+    api._toolbox_lifecycle_owner = api._get_toolbox_application_runtime()
     events = []
 
     class FakeManagedServiceRuntime:
