@@ -2541,3 +2541,28 @@ node --test tests/test_toolbox_navigation.js
 30 passed, 0 failed in 432.94ms
 ```
 
+
+### API shutdown and startup rollback preserve the persistent Runtime Owner
+
+<badge color="info">IMPLEMENTED · USER VALIDATION PENDING</badge>
+
+- API shutdown and startup rollback no longer call local PluginRuntimeService, Integration connection/process, or Managed Service cleanup when the API is attached to an installation with a canonical installation_manager_state_store.path.
+- The persistent Runtime Owner owns those processes and leases. Stopping the HTTP listener, or rolling back a failed listener/worker startup, must not terminate owner-managed processes or affect another API client.
+- Retained the legacy in-process cleanup path only for the explicit _toolbox_lifecycle_owner test/embedded seam and pathless partial adapters.
+- Startup rollback preserves its prior cleanup scope: it stops the local Plugin Runtime and Integration processes, and only stops Managed Services when Integration cleanup succeeds. It does not newly call integration_connections.stop_all().
+- Added a focused API regression test proving that a persistent-owner API skips all local process cleanup calls.
+- Implementation commits:
+  - 7f305fb407e4af6ed21f6d884aafdc5049ee8a4c — guard API shutdown and startup rollback cleanup.
+  - 4e78d350b0e3ef56194c55895af7098c344c1754 — preserve startup rollback cleanup scope.
+  - 29d19d306c1e3eb5b3a375058a6dc63e8645db94, 2f732fc486200dc220aafcb4c578f94866502a02 — add and refine regression coverage.
+- Validation pending. Do not run the full tests/test_api_server.py module.
+- Bounded validation commands:
+```bash
+.venv/bin/python -m pytest \
+  tests/test_api_server.py::test_api_shutdown_cleanup_leaves_persistent_runtime_owner_untouched \
+  tests/test_api_server.py::test_api_start_rolls_back_when_thread_start_fails \
+  tests/test_toolbox_runtime_owner.py \
+  tests/test_runtime_owner.py
+
+node --test tests/test_toolbox_navigation.js
+```
