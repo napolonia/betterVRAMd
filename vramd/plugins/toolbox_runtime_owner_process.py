@@ -44,7 +44,11 @@ class ToolboxRuntimeOwnerProcess:
         if self.process is not None:
             child_pid = getattr(self.process, "pid", None)
             owner_identity = self.client.call("owner.ping")
-            owner_pid = owner_identity.get("pid") if isinstance(owner_identity, dict) else None
+            owner_pid = (
+                owner_identity.get("pid")
+                if isinstance(owner_identity, dict)
+                else None
+            )
             if child_pid is not None and owner_pid != child_pid:
                 # A concurrent manager won the singleton lock. Do not claim
                 # shutdown ownership of the process that won the race.
