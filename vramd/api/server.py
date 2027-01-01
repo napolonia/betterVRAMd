@@ -2414,6 +2414,86 @@ class BetterVRAMdAPI:
                 raise
             raise IntegrationConfigError(exc.code, str(exc)) from exc
 
+    def list_global_integration_selections(self) -> dict[str, Any]:
+        if getattr(self, "_toolbox_lifecycle_owner", None) is not None:
+            self._get_toolbox_application_runtime()
+            context = self._toolbox_context
+            context.registry = self.plugin_registry
+            context.plugin_root = self.plugin_root
+            context.integration_config_store = self.integration_config_store
+            return self._toolbox_application.dispatch(
+                "toolbox.integration-selections.list", {}
+            )
+        try:
+            return self._get_toolbox_runtime_owner().list_global_integration_selections()
+        except Exception as exc:
+            from vramd.plugins.runtime_owner import RuntimeOwnerRemoteError
+            if not isinstance(exc, RuntimeOwnerRemoteError):
+                raise
+            raise IntegrationConfigError(exc.code, str(exc)) from exc
+
+    def set_global_integration_selection(
+        self, tool_plugin_id: str, tool_component_id: str,
+        integration_plugin_id: str, integration_component_id: str,
+        instance_id: str,
+    ) -> dict[str, Any]:
+        payload = {
+            "tool_plugin_id": tool_plugin_id,
+            "tool_component_id": tool_component_id,
+            "integration_plugin_id": integration_plugin_id,
+            "integration_component_id": integration_component_id,
+            "instance_id": instance_id,
+        }
+        if getattr(self, "_toolbox_lifecycle_owner", None) is not None:
+            self._get_toolbox_application_runtime()
+            context = self._toolbox_context
+            context.registry = self.plugin_registry
+            context.plugin_root = self.plugin_root
+            context.integration_config_store = self.integration_config_store
+            return self._toolbox_application.dispatch(
+                "toolbox.integration-selections.set", payload
+            )
+        try:
+            return self._get_toolbox_runtime_owner().set_global_integration_selection(
+                tool_plugin_id, tool_component_id, integration_plugin_id,
+                integration_component_id, instance_id,
+            )
+        except Exception as exc:
+            from vramd.plugins.runtime_owner import RuntimeOwnerRemoteError
+            if not isinstance(exc, RuntimeOwnerRemoteError):
+                raise
+            raise IntegrationConfigError(exc.code, str(exc)) from exc
+
+    def clear_global_integration_selection(
+        self, tool_plugin_id: str, tool_component_id: str,
+        integration_plugin_id: str, integration_component_id: str,
+    ) -> dict[str, Any]:
+        payload = {
+            "tool_plugin_id": tool_plugin_id,
+            "tool_component_id": tool_component_id,
+            "integration_plugin_id": integration_plugin_id,
+            "integration_component_id": integration_component_id,
+        }
+        if getattr(self, "_toolbox_lifecycle_owner", None) is not None:
+            self._get_toolbox_application_runtime()
+            context = self._toolbox_context
+            context.registry = self.plugin_registry
+            context.plugin_root = self.plugin_root
+            context.integration_config_store = self.integration_config_store
+            return self._toolbox_application.dispatch(
+                "toolbox.integration-selections.clear", payload
+            )
+        try:
+            return self._get_toolbox_runtime_owner().clear_global_integration_selection(
+                tool_plugin_id, tool_component_id,
+                integration_plugin_id, integration_component_id,
+            )
+        except Exception as exc:
+            from vramd.plugins.runtime_owner import RuntimeOwnerRemoteError
+            if not isinstance(exc, RuntimeOwnerRemoteError):
+                raise
+            raise IntegrationConfigError(exc.code, str(exc)) from exc
+
     def start_plugin_components(
         self, plugin_id: str, *, tool_component_ids: list[str] | None = None,
         conversation_id: str | None = None,
