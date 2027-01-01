@@ -550,3 +550,9 @@ This validates the focused CLI, Integration process runtime, package management 
 The interactive `toolbox manage update` flow now asks two independent questions: first whether to update the named package from the supplied archive, then whether to continue knowing the Runtime Owner may orderly-stop that package's runtime during replacement. Declining either cancels before package recovery or Runtime Owner attachment. `--yes` continues to bypass both prompts as the deliberate non-interactive confirmation path.
 
 Implementation commits: `233fd3c` (CLI prompts), `17f055e` (regression assertion for both prompts). User should verify the two-prompt flow live; Stage 1 acceptance is still pending.
+
+### Package-update retry remains blocked (2027-01-01)
+
+Live CLI acceptance exposed an unhandled exception when the user explicitly accepted the single retry but the dependency blocker was still present. The retry path now catches the same recognized blocker classes, reports that the update remains blocked, and returns a normal command failure with instructions to resolve the blocker and rerun. Unexpected retry errors still propagate normally. A regression test covers a dependency blocker on both the initial attempt and retry. User should rerun the live scenario; focused test execution is pending.
+
+Implementation commits: `6e8392c` (handle a blocker on retry), `84c4e3b` (regression test).
