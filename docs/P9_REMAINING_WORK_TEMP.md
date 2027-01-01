@@ -676,3 +676,23 @@ User reran the isolated CLI package and Tool chat integration selection after co
 ```
 
 This confirms the two CLI Runtime Owner test updates and the embedded Toolbox context synchronization test correction. Together with the previously user-confirmed three targeted fixes (two conversation API cases and terminal cursor), the recent focused regressions are resolved. Next validation: rerun the four-module focused selection (`test_conversation_api.py`, `test_library.py`, `test_cli_inference_streaming.py`, `test_api_server.py`), then rerun the full Python suite. Stage 2 remains open pending full-suite and live acceptance.
+
+
+### Stage 2 live acceptance — package lifecycle and update diagnostics (2027-01-01)
+
+The user reports live CLI acceptance for package lifecycle operations:
+- Tool package install works.
+- Tool package update works.
+- Tool package uninstall works with both keep-data and delete-data policies.
+
+Two Integration-package update diagnostics were then observed:
+
+1. A mistyped/nonexistent archive path reached the Runtime Owner and surfaced as a Python traceback (package_source_unavailable). The CLI now checks that the archive exists and is a regular, non-symlink file before prompting, recovery, or Runtime Owner attachment. Expected package input/validation failures are reported as concise CLI errors rather than escaping as tracebacks.
+2. Updating mock.integration was blocked by provider_payload_package_owned: another installed package still consumes a provider implementation owned by mock.integration. This is a committed dependency, not an active runtime lease. The CLI previously retried every dependency_removal_blocked result, although stopping the target package cannot release a committed consumer edge. It now retries dependency blockers only when their detail explicitly identifies active use; committed provider ownership blockers are reported without a pointless retry. Dependency ownership remains fail-closed and no dependent package is stopped.
+
+Implementation:
+- dae1d5e — local package-path validation and blocker-aware retry classification.
+- 2611e87 — remove unused local stat binding.
+- a4946bf — regression tests for missing archive paths and non-retryable committed dependency blockers.
+
+Focused validation pending: run tests/test_cli_toolbox_inventory.py and the relevant package/Integration mutation tests. The user's broader Python suite remains deferred while short live acceptance and focused checks continue. Integration connection/provider dependency behavior remains the active investigation; do not weaken ownership guards or treat a committed provider consumer edge as a runtime process blocker.
