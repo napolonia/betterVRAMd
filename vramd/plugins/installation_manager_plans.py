@@ -927,7 +927,35 @@ def build_package_update_preview_plan(
     ):
         raise InstallationPlanError("update_replacement_mismatch", "Replacement install preview must target the same package.")
     if removal_plan.get("executable") is not True or replacement_install_plan.get("executable") is not True:
-        raise InstallationPlanError("update_plan_blocked", "Both removal and replacement previews must be executable.")
+        details = []
+        for label, preview in (
+            ("removal", removal_plan),
+            ("replacement", replacement_install_plan),
+        ):
+            if preview.get("executable") is True:
+                continue
+            issues = preview.get("blocking_issues", [])
+            for issue in issues[:8]:
+                if not isinstance(issue, Mapping):
+                    continue
+                parts = [str(issue.get("code", "unknown_blocker"))]
+                for field in ("component_id", "requirement_id", "provider_id", "provider_installation_id", "resource_id"):
+                    value = issue.get(field)
+                    if isinstance(value, str) and value:
+                        parts.append(f"{field}={value}")
+                message = issue.get("message")
+                if isinstance(message, str) and message:
+                    parts.append(message)
+                details.append(f"{label}: " + "; ".join(parts)[:384])
+        suffix = "; ".join(details) if details else (
+            "The preview did not provide structured blocker details."
+        )
+        if len(details) > 8:
+            suffix += f"; and {len(details) - 8} more"
+        raise InstallationPlanError(
+            "update_plan_blocked",
+            "Package update preview is not executable: " + suffix,
+        )
 
     providers = {item["installation_id"]: item for item in state_snapshot["providers"]}
     resources = {item["resource_id"]: item for item in state_snapshot["resources"]}
