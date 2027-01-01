@@ -383,7 +383,7 @@ P9.2 is split so the read-only package tooling can be validated independently fr
 **Acceptance:** global Integration selection can be administered from CLI and is immediately reflected in the WebUI because both use the same store.
 
 ### P9.5 — Tool and global Toolbox settings
-<badge color="warning">NOT STARTED</badge>
+<badge color="info">IN PROGRESS</badge>
 
 - Implement the global Auto-start master.
 - Implement per-Tool global availability, per-Tool Auto-start, manifest-schema configuration, Tool-result summarisation preference (including manifest-default reset), and any-chat authorization.
@@ -392,6 +392,35 @@ P9.2 is split so the read-only package tooling can be validated independently fr
 - Use read-modify-write for full plugin config objects so unrelated values and reserved host-managed fields survive.
 
 **Acceptance:** every Settings control for Tools and the Auto-start master is available in CLI with the same persistence and validation semantics as WebUI.
+
+#### P9.5.1 — Runtime Owner-backed Tool preference mutations
+
+<badge color="info">IMPLEMENTED · USER VALIDATION PENDING</badge>
+
+- Added CLI commands:
+  - `toolbox settings auto-start enable|disable` for the global Auto-start master.
+  - `toolbox settings tool availability enable|disable PLUGIN/COMPONENT`.
+  - `toolbox settings tool auto-start enable|disable PLUGIN/COMPONENT`.
+  - `toolbox settings tool summary enable|disable|default PLUGIN/COMPONENT`, where `default` clears the override and restores the manifest default.
+  - `toolbox settings tool any-chat authorize PLUGIN/COMPONENT --confirm` and `revoke`. Authorization requires an explicit confirmation flag and prints a warning explaining that declared actions can run in every chat without per-chat action approval prompts.
+- Every mutation attaches to the authenticated persistent Runtime Owner and uses existing typed owner methods. CLI handlers do not open or write ToolAvailabilityStore, ToolSummaryPreferenceStore, or PluginConfigStore.
+- Existing owner-side validation remains authoritative for installed Tool identity, availability, per-Tool Auto-start config preservation, manifest summary defaults, and any-chat authorization. No Integration Auto-start behavior or per-chat selection is changed.
+- This is a CLI-only change. No WebUI files changed; no JavaScript validation is needed.
+- Implementation commits:
+  - `451e92f000786e6e14f168aa2c71053c41f04dbb` — CLI Runtime Owner preference commands.
+  - `1a37a303673402360708e9e5b1987350dcfc2f04` — CLI command and confirmation regression tests.
+  - `20f2af66917e749d4f8b08af8af39644d02cda67` — clarify CLI ownership documentation.
+- Bounded validation:
+```bash
+.venv/bin/python -m pytest \
+  tests/test_cli_toolbox_inventory.py \
+  tests/test_toolbox_runtime_owner_client.py \
+  tests/test_toolbox_runtime_owner_facade.py \
+  tests/test_toolbox_application.py \
+  tests/test_toolbox_runtime_owner.py \
+  tests/test_runtime_owner.py
+```
+
 
 ### P9.6 — Sandbox policy administration
 <badge color="warning">NOT STARTED</badge>
