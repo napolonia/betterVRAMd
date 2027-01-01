@@ -583,3 +583,19 @@ def test_toolbox_package_preflight_fails_closed_when_api_is_unavailable(
         "toolbox", "manage", "update", "sample.search", "package.bvrplugin", "--yes"
     ]) == 1
     assert "API unavailable" in capsys.readouterr().err
+
+
+def test_toolbox_manage_list_runs_local_package_recovery_first(
+    tmp_path, monkeypatch, capsys
+):
+    _install_toolbox_fixture(tmp_path, monkeypatch)
+    calls = []
+
+    monkeypatch.setattr(
+        "vramd.cli.toolbox.PackageManagementService.recover",
+        lambda _self: calls.append("recover") or [],
+    )
+
+    assert main(["toolbox", "manage", "list"]) == 0
+    assert calls == ["recover"]
+    assert "Sample Search (sample.search)" in capsys.readouterr().out
