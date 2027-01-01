@@ -556,3 +556,33 @@ def test_typed_owner_client_rejects_non_object_plugin_config_result():
     )
     with pytest.raises(RuntimeError, match="invalid plugin configuration"):
         client.get_plugin_config("sample.plugin")
+
+def test_typed_owner_client_maps_component_catalog_read_to_rpc():
+    class CatalogClient:
+        def __init__(self):
+            self.calls = []
+
+        def call(self, operation, payload=None):
+            self.calls.append((operation, payload))
+            return [{"plugin_id": "sample.plugin", "component_id": "sample.tool"}]
+
+    transport = CatalogClient()
+    client = ToolboxRuntimeOwnerClient("installation_manager.json", client=transport)
+    assert client.list_component_catalog() == [
+        {"plugin_id": "sample.plugin", "component_id": "sample.tool"}
+    ]
+    assert transport.calls == [("toolbox.components.catalog", {})]
+
+
+def test_typed_owner_client_rejects_invalid_component_catalog_result():
+    import pytest
+
+    class InvalidClient:
+        def call(self, operation, payload=None):
+            return {"items": []}
+
+    client = ToolboxRuntimeOwnerClient(
+        "installation_manager.json", client=InvalidClient()
+    )
+    with pytest.raises(RuntimeError, match="invalid component readiness catalogue"):
+        client.list_component_catalog()
