@@ -538,3 +538,15 @@ test("Toolbox Manage exposes confirmed dependent-component Force Shutdown", () =
   assert.match(toolboxRuntime, /unrelated active Tool operations/);
   assert.match(toolboxRuntime, /self\.stop_integration_connection\(ref\.plugin_id, ref\.component_id\)/);
 });
+
+
+test("manifest-declared plugin configuration reads and writes through Runtime Owner", () => {
+  assert.match(toolboxApplication, /toolbox\\.plugin-config\\.get/);
+  assert.match(toolboxApplication, /toolbox\\.plugin-config\\.set/);
+  assert.match(toolboxContext, /def set_plugin_config\\(/);
+  assert.match(toolboxContext, /validate_integration_config\\(schema, component_config\\)/);
+  assert.match(server, /config = owner\\.get_plugin_config\\(plugin_id\\)/);
+  assert.match(server, /config = owner\\.set_plugin_config\\(plugin_id, payload\\)/);
+  assert.doesNotMatch(server, /def _validate_plugin_component_config\\(/);
+  assert.doesNotMatch(server, /owner\\.plugin_config_store\\.(?:get_config|set_config)\\(plugin_id/);
+});
