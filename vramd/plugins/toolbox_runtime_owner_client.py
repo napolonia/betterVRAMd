@@ -244,7 +244,7 @@ class ToolboxRuntimeOwnerClient:
         return result
 
     def list_global_integration_selections(self) -> dict[str, Any]:
-        result = self._client.call("toolbox.integration-selections.list")
+        result = self._client.call("toolbox.integration-selections.list", {})
         if not isinstance(result, dict):
             raise RuntimeError("Runtime Owner returned invalid global Integration selections.")
         return result
