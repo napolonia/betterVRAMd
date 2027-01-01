@@ -3571,10 +3571,15 @@ class BetterVRAMdAPI:
         state_path = getattr(state_store, "path", None)
         lifecycle_owner = getattr(self, "_toolbox_lifecycle_owner", None)
         if state_path is not None and lifecycle_owner is None:
-            # Respect the application-level lifecycle adapter seam. In tests
-            # and embedded hosts it resolves to the local application runtime;
-            # in a normal installation it attaches to the persistent owner.
-            lifecycle_owner = self._get_toolbox_lifecycle_owner()
+            lifecycle_owner = getattr(self, "_toolbox_runtime_owner", None)
+            if lifecycle_owner is None:
+                # The application manager owns the production Runtime Owner
+                # component and will stop it after the API has drained.
+                logger.debug(
+                    "Runtime Owner shutdown is delegated to the application manager during %s",
+                    reason,
+                )
+                return
         if (
             state_path is not None
             and lifecycle_owner is not None
