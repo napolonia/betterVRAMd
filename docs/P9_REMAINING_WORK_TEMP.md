@@ -1,47 +1,78 @@
 # P9 — Remaining Work and Active Handover
 
 **Branch:** `vmm-sleep-wake`  
-**Status:** ACTIVE · CLI chat Runtime Owner lifecycle regression, update blocker UX, and final acceptance  
+**Status:** ACTIVE · CLI update workflow, stabilisation, and final usability polish  
 **Purpose:** This is the concise working roadmap for finishing P9. It supersedes the older documents as the source of truth for *what remains and what to do next*. It does not replace their implementation history or architectural detail.
 
 > **Start here in every P9 session.** Read this document first, then consult the referenced sections of `docs/P9_TOOLBOX_CLI_SLICES_TEMP.md` for implementation history and exact contracts. Do not try to reconcile or rewrite that large historical file as part of ordinary slice work.
 
 ## Current handover — P9 CLI completion (2027-01-01)
 
-**This section is the current source of truth for the next action.** The detailed sections below record earlier implementation stages; where their status or next-step wording conflicts with this handover, follow this section and update the older wording when the relevant slice is next touched.
+**This is the active handover and source of truth for the next steps.** The detailed sections below retain the implementation history and earlier validation checkpoints.
 
-The user has tested CLI package install and uninstall, including both `--keep-data` and `--delete-data`; the changes are reflected in WebUI. CLI update still needs its active-use/dependency-ownership blocker handled with an actionable stop-first flow for both Integration and Tool updates. Do not weaken the owner safeguards or silently stop/force-stop a runtime.
+### Confirmed latest CLI chat correction
 
-The user also confirmed the WebUI duplicate Tool-result presentation issue is fixed. Keep it closed.
+The user confirmed that the Runtime Owner socket/lifecycle issue is fixed:
+- `vramd shell` → `chat` → `/tools` now returns the Tool inventory.
+- The Runtime Owner is gone after the shell application exits, as required.
 
-**Runtime Owner lifecycle decision:** betterVRAMd is one application. The application manager owns the Runtime Owner process and its child processes. The manager starts the Runtime Owner when required and stops it during application shutdown. CLI chat and shell must use that same manager-owned lifecycle; no detached/self-starting Runtime Owner may survive application exit. A CLI attaching to a WebUI-owned Runtime Owner must not shut it down.
+A second issue was exposed: inventory visibility did not mean opted-in Tool runtimes and their dependencies had started. WebUI startup already calls the shared `start_auto_start_tools()` operation, but CLI chat did not.
 
-The CLI chat and shell registration changes are implemented. CLI chat now registers the Runtime Owner before manager startup, and applies the existing Toolbox Auto-start policy before accepting chat input. The latest focused test run is:
+The correction is committed as **`8515c85`**:
+- CLI chat starts its manager and manager-owned Runtime Owner.
+- It invokes the existing Runtime Owner `start_auto_start_tools()` operation before accepting chat input.
+- It respects persisted global and per-Tool Auto-start settings. It does not start every globally enabled Tool and does not change per-chat availability rules or Integration dependency/selection rules.
 
-```text
-82 collected
-78 passed
-4 failed
+The user was asked to verify that `mock-test-tool` has its individual Auto-start preference enabled if it still does not start, and to check whether `web.search`'s Integration connection and dependent Service become ready after Auto-start.
+
+### Latest focused test result
+
+The user ran:
+
+```bash
+.venv/bin/python -m pytest \
+  tests/test_cli_inference.py \
+  tests/test_cli_shell.py \
+  tests/test_cli_toolbox_inventory.py \
+  tests/test_cli_execution.py \
+  -q --tb=short
 ```
 
-All four failures are in `tests/test_cli_inference.py`:
+Result: **82 collected, 78 passed, 4 failed**. All four failures are in `tests/test_cli_inference.py`:
 - `test_non_tty_chat_omits_banner_and_prompt`
 - `test_chat_without_model_flag_preserves_manager_active_then_default_resolution`
 - `test_chat_prompt_interrupt_returns_130`
 - `test_non_tty_chat_reports_file_bearing_inference_progress`
 
-The shell, Toolbox inventory, and CLI execution modules passed (78 tests total). Diagnose the complete captured exceptions before changing code. The likely interaction is the new Tool-session Auto-start path requiring the manager-owned Runtime Owner in tests that use minimal fake Managers, but confirm this rather than assuming. Preserve production lifecycle ownership; update test fixtures or inject/stub the Tool session if that is what the traceback supports.
+The shell, Toolbox inventory, and CLI execution tests passed (78 tests total). The four failures return 1 before the expected chat result. Inspect their complete captured exceptions/tracebacks and fake Manager fixtures before deciding whether this is a production regression or a test-fixture gap. A likely interaction is the new CLI chat Auto-start/Tool-session path expecting a manager-owned Runtime Owner in tests using minimal fake Managers, but confirm this. Preserve the real application lifecycle and Auto-start behavior.
 
-### Next actions
+### Agreed remaining work, in order
 
-1. Inspect the current `vmm-sleep-wake` branch head and the CLI chat/shell registration diff.
-2. Diagnose the four inference-test failures from full tracebacks and make the smallest correction that preserves manager-owned Runtime Owner startup/shutdown.
-3. Re-run the four focused CLI modules. The user runs tests locally; record results only after they report them.
-4. Ask the user to test standalone `vramd chat` and `vramd shell` → `chat` → `/tools`, including exit. Confirm no Runtime Owner process remains after the owning application exits, while a CLI attached to a WebUI-owned instance leaves it running.
-5. Finish the actionable stop-first update flow for active Integration/Tool package ownership blocks.
-6. Once focused tests and live update acceptance are green, run broader Python and JavaScript suites; then address the small CLI usability annoyances the user identifies.
+The goal is to finish this phase with a reliable, tested CLI and Toolbox foundation, not expand scope.
 
-**Workflow:** use GitHub for repository inspection and edits; do not use Desktop Commander or create a branch. The user runs local tests/builds/live checks. Keep changes bounded and update this roadmap only with confirmed implementation and validation evidence.
+**Stage 1: Finish the CLI update workflow**
+- Implement guided handling of active-use and dependency-ownership blockers.
+- Apply the same behavior to Integration and Tool updates.
+- Explain which Integration/Tool must be stopped first and offer a clear stop action where safe.
+- Preserve dependency ownership, compatibility checks, mutation guards/barriers, and rollback safety. Do not silently stop or force-stop a runtime.
+- Keep CLI and WebUI behavior consistent through the shared Runtime Owner.
+
+**Stage 2: Stabilisation and testing**
+- Fix/resolve the four focused CLI inference-test failures above, based on their actual tracebacks and assertions.
+- Run focused tests first, then the broader Python and JavaScript suites.
+- Distinguish genuine regressions from stale or incorrectly configured tests; do not assume a failure is stale without examining it.
+- Fix genuine defects and perform live CLI/WebUI acceptance, including update behavior and CLI chat Auto-start/dependency readiness.
+- Keep the already user-confirmed WebUI duplicate Tool-card issue closed.
+
+**Stage 3: CLI usability polish**
+- Only after the update workflow and stabilisation are complete, address the smaller CLI usability issues the user identifies.
+- No speculative redesign, unrelated cleanup, or scope expansion.
+
+### Immediate next action
+
+Inspect the current `vmm-sleep-wake` branch head and the four failing `tests/test_cli_inference.py` cases with full tracebacks. Make the smallest correction that preserves manager-owned Runtime Owner startup/shutdown and the shared Auto-start policy. Then rerun the four focused CLI modules and continue with Stage 1/Stage 2 in the agreed order above.
+
+**Workflow constraints:** Use GitHub for repository inspection and edits; do not use Desktop Commander or create a branch. The user runs local tests/builds/live checks. Keep implementation slices bounded, record user validation only after the user reports it, and update this roadmap rather than duplicating the P9 handover elsewhere.
 
 ## 1. Current position
 
