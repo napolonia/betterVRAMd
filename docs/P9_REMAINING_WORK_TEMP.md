@@ -46,6 +46,16 @@ Result: **82 collected, 78 passed, 4 failed**. All four failures are in `tests/t
 
 The shell, Toolbox inventory, and CLI execution tests passed (78 tests total). The four failures return 1 before the expected chat result. Inspect their complete captured exceptions/tracebacks and fake Manager fixtures before deciding whether this is a production regression or a test-fixture gap. A likely interaction is the new CLI chat Auto-start/Tool-session path expecting a manager-owned Runtime Owner in tests using minimal fake Managers, but confirm this. Preserve the real application lifecycle and Auto-start behavior.
 
+### CLI inference test-fixture correction (2027-01-01)
+
+The four failures above were caused by inference-focused tests passing minimal fake Managers into `handle_chat()` without isolating the separate Toolbox session dependency. Chat startup intentionally applies the manager-owned Runtime Owner Auto-start policy; the minimal test doubles cannot provide the real API/application services used by `CLIToolSession`.
+
+- Added a small `_stub_cli_tool_session()` helper to the four inference-only tests. It isolates chat prompt/inference behavior from Toolbox startup.
+- Dedicated tests for CLI Tool-session Auto-start, inventory reuse, chat-scoped availability and cleanup remain unchanged and continue to exercise the Toolbox integration separately.
+- No production code or Runtime Owner lifecycle/Auto-start behavior was changed.
+- Commit: `1cc8c24893b01bf66f17d6d45de7d1350c706ff0`.
+- **User validation pending:** rerun the four previously failing tests, then the four focused CLI modules. Do not mark the correction validated until results are reported.
+
 ### Agreed remaining work, in order
 
 The goal is to finish this phase with a reliable, tested CLI and Toolbox foundation, not expand scope.
