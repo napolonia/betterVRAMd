@@ -156,6 +156,8 @@ class ToolboxRuntimeOwnerFacade:
     def list_global_integration_selections(
         self, conversation_id: str | None = None
     ) -> dict[str, Any]:
+        if conversation_id is None:
+            return self._client.list_global_integration_selections()
         return self._client.list_global_integration_selections(conversation_id)
 
     def set_chat_integration_selection(
