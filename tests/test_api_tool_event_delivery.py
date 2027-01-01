@@ -66,7 +66,7 @@ def test_api_toolbox_lifecycle_adapters_delegate_only_to_persistent_owner():
     calls = []
 
     class Owner:
-        def plugin_runtime_snapshot(self):
+        def runtime_snapshot(self):
             calls.append(("snapshot",))
             return {"plugins": [{"plugin_id": "sample.plugin"}]}
 
