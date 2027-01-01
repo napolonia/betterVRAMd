@@ -827,3 +827,8 @@ A focused run of `tests/test_cli_toolbox_package.py` reported two failures in th
 
 - Commit `ee6227c` updates both tests to create a temporary existing package-file fixture and pass its path. Production validation and recovery ordering are unchanged.
 - **User validation pending:** rerun `tests/test_cli_toolbox_package.py` and the broader focused selection.
+
+
+Follow-up fixture assertion correction:
+- Commit `47abfe7` updates the expected Runtime Owner package path to `str(package_file.absolute())`, matching the temporary archive created by the test. The prior assertion still expected the old repository-relative fixture path.
+- **User validation pending:** rerun `tests/test_cli_toolbox_package.py`.
