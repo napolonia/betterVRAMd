@@ -2669,3 +2669,35 @@ User validation completed after the follow-up fixes: `.venv/bin/python -m pytest
 - User validation: `.venv/bin/python -m pytest tests/test_package_management_service.py tests/test_cli_toolbox_package.py tests/test_cli_toolbox_inventory.py -q` → **45 passed in 3.80s** (Python 3.14.4, pytest 9.2.0).
 
 This confirms the focused local package recovery/install coverage. It does not mark standalone update/uninstall complete; those remain gated on runtime-owner lifecycle coordination.
+
+
+### CLI Integration connection CRUD through the persistent Runtime Owner
+
+<badge color="info">IMPLEMENTED · USER VALIDATION PENDING</badge>
+
+- Added Runtime Owner attachment for standalone CLI Integration administration. The CLI derives the canonical `installation_manager.json` state path from the shared `PackageManagementService` state store and connects through `ToolboxRuntimeOwnerFacade`; it does not call the WebUI API or mutate a CLI-local IntegrationConfigStore.
+- Migrated `integrations list` and `integrations show` to the owner's authoritative Integration inventory. Filtered inventory retains the owner's readiness projection. Detailed output continues to show only non-secret configuration and explicitly states that credential values/bindings are not displayed.
+- Added:
+  - `integrations add PLUGIN/COMPONENT --instance INSTANCE [--config-file FILE] [--disabled]`
+  - `integrations update PLUGIN/COMPONENT/INSTANCE [--config-file FILE] [--enable | --disable]`
+  - `integrations enable PLUGIN/COMPONENT/INSTANCE`
+  - `integrations disable PLUGIN/COMPONENT/INSTANCE`
+  - `integrations remove PLUGIN/COMPONENT/INSTANCE`
+- Configuration files must contain a JSON object. Update without `--config-file` preserves the current configuration; enable/disable also preserve the current configuration. Manifest schema validation, single/multiple cardinality, active-use lease protection, and selection cleanup remain in the canonical owner context/store. The CLI does not duplicate those rules.
+- This slice does not change Integration Auto-start semantics, runtime process lifecycle, global Tool → Integration defaults, chat-specific overrides, or credential management.
+- Implementation commits:
+  - `b020b0290dd7e04ad73759b2cf74552a8aaa5038` — owner-backed CLI Integration list/show and named connection CRUD/enablement commands.
+  - `a35e8127ae8e4ddd080ab4250af68f60b97514ab` — CLI Integration command regression tests.
+- Do not run the full `tests/test_api_server.py` module.
+- Bounded validation:
+```bash
+.venv/bin/python -m pytest \
+  tests/test_cli_toolbox_inventory.py \
+  tests/test_toolbox_runtime_owner_client.py \
+  tests/test_toolbox_runtime_owner_facade.py \
+  tests/test_toolbox_application.py \
+  tests/test_toolbox_runtime_owner.py \
+  tests/test_runtime_owner.py
+
+node --test tests/test_toolbox_navigation.js
+```
