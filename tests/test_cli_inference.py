@@ -607,39 +607,3 @@ def test_chat_command_requires_manager_owned_runtime_owner():
     args = create_parser().parse_args(["chat"])
     assert command_requires_toolbox_runtime_owner(args)
 
-
-def test_chat_registers_runtime_owner_before_application_start(monkeypatch):
-    from vramd.cli import main as cli_main
-    from vramd.cli.execution import run_with_manager
-
-    calls = []
-
-    class Manager:
-        config = SimpleNamespace(debug=False)
-
-        def register_component(self, name, component):
-            calls.append(("register", name))
-
-        def start(self):
-            calls.append(("start",))
-
-        def stop(self):
-            calls.append(("stop",))
-
-    manager = Manager()
-
-    def create_application(config, *, configure_manager):
-        configure_manager(manager)
-        manager.start()
-        return manager
-
-    monkeypatch.setattr(cli_main, "create_application", create_application)
-    monkeypatch.setattr(cli_main, "load_config", lambda: SimpleNamespace(
-        debug=False, model_copy=lambda update: SimpleNamespace(debug=False)
-    ))
-    monkeypatch.setattr(cli_main, "run_with_manager", lambda operation, **kwargs: (
-        calls.append(("configure", kwargs.get("configure_manager") is not None)) or 0
-    ))
-    assert command_requires_toolbox_runtime_owner(
-        create_parser().parse_args(["chat"])
-    )
