@@ -642,3 +642,30 @@ def test_facade_forwards_model_tool_catalog_requests():
     assert facade.build_model_tool_catalog("chat-123") == {
         "conversation_id": "chat-123"
     }
+
+
+def test_facade_exposes_ephemeral_cli_tool_lifecycle_methods():
+    class Client:
+        def invoke_cli_tool_action(self, *args, **kwargs):
+            return {"args": args, "kwargs": kwargs}
+
+        def resolve_cli_tool_approval(self, *args):
+            return {"approval": args}
+
+        def close_cli_tool_session(self, *args):
+            return {"closed": args}
+
+    facade = ToolboxRuntimeOwnerFacade(Client())
+    assert facade.invoke_cli_tool_action(
+        "plugin", "tool", "action", {"q": "x"}, "cli-session",
+        request_id=7,
+    ) == {
+        "args": ("plugin", "tool", "action", {"q": "x"}, "cli-session"),
+        "kwargs": {"request_id": 7},
+    }
+    assert facade.resolve_cli_tool_approval(
+        "cli-session", "approval", "a" * 32, "deny"
+    ) == {"approval": ("cli-session", "approval", "a" * 32, "deny")}
+    assert facade.close_cli_tool_session("cli-session") == {
+        "closed": ("cli-session",)
+    }
