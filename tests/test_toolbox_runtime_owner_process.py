@@ -44,7 +44,9 @@ def test_manager_component_starts_and_stops_only_the_child_it_launched(monkeypat
     component.start()
     component.stop()
 
-    client.call.assert_called_once_with("owner.shutdown")
+    assert [item.args for item in client.call.call_args_list] == [
+        ("owner.ping",), ("owner.shutdown",)
+    ]
     assert process.wait_calls == [60]
     assert not process.terminated
 
