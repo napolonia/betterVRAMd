@@ -1477,6 +1477,9 @@ def test_application_dispatches_global_integration_selection_operations():
         clear_chat_integration_config_overlay=lambda *args, **kwargs: (
             calls.append(("overlay_clear", *args, kwargs)) or {"cleared": True}
         ),
+        clear_chat_integration_config_overlays=lambda conversation_id: (
+            calls.append(("overlay_clear_conversation", conversation_id)) or {"removed": 2}
+        ),
     )
     application = application_module.ToolboxApplication(
         context=context, runtime_graph=SimpleNamespace()
@@ -1522,6 +1525,10 @@ def test_application_dispatches_global_integration_selection_operations():
         "toolbox.integration-config-overlay.clear",
         {**overlay_identity, "path": ["headers", "accept"]},
     ) == {"cleared": True}
+    assert application.dispatch(
+        "toolbox.integration-config-overlay.clear-conversation",
+        {"conversation_id": "chat-1"},
+    ) == {"removed": 2}
     assert calls == [
         ("list", None),
         ("list", "chat-1"),
@@ -1532,6 +1539,7 @@ def test_application_dispatches_global_integration_selection_operations():
         ("overlay_get", "sample.plugin", "provider", "personal", "chat-1"),
         ("overlay_put", "sample.plugin", "provider", "personal", "chat-1", {"region": "eu"}),
         ("overlay_clear", "sample.plugin", "provider", "personal", "chat-1", {"path": ("headers", "accept")}),
+        ("overlay_clear_conversation", "chat-1"),
     ]
     with pytest.raises(ValueError, match="must be non-empty text"):
         application.dispatch(
