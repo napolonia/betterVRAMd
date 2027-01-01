@@ -8637,6 +8637,50 @@ def test_api_sandbox_policy_adapters_delegate_to_injected_runtime_owner():
     ]
 
 
+def test_api_integration_instance_adapters_delegate_to_injected_runtime_owner():
+    calls = []
+    owner = SimpleNamespace(
+        list_integration_instances=lambda plugin_id=None, component_id=None: (
+            calls.append(("list", plugin_id, component_id))
+            or {"data": [], "readiness": None}
+        ),
+        get_integration_instance=lambda plugin_id, component_id, instance_id: (
+            calls.append(("get", plugin_id, component_id, instance_id))
+            or {"instance_id": instance_id}
+        ),
+        create_integration_instance=lambda *args: (
+            calls.append(("create", *args)) or {"created": True}
+        ),
+        update_integration_instance=lambda *args: (
+            calls.append(("update", *args)) or {"updated": True}
+        ),
+        remove_integration_instance=lambda *args: (
+            calls.append(("remove", *args)) or {"removed": True}
+        ),
+    )
+    api = object.__new__(BetterVRAMdAPI)
+    api._toolbox_runtime_owner = owner
+    api._toolbox_lifecycle_owner = None
+    config = {"region": "eu"}
+
+    assert api.list_integration_instances() == {"data": [], "readiness": None}
+    assert api.get_integration_instance(
+        "sample.plugin", "sample.integration", "personal"
+    ) == {"instance_id": "personal"}
+    assert api.create_integration_instance(
+        "sample.plugin", "sample.integration", "personal", config, True
+    ) == {"created": True}
+    assert api.update_integration_instance(
+        "sample.plugin", "sample.integration", "personal", config, False
+    ) == {"updated": True}
+    assert api.remove_integration_instance(
+        "sample.plugin", "sample.integration", "personal"
+    ) == {"removed": True}
+    assert [call[0] for call in calls] == [
+        "list", "get", "create", "update", "remove"
+    ]
+
+
 def test_api_plugin_config_adapters_delegate_to_injected_runtime_owner():
     calls = []
     config = {"timeout": 30, "bettervramd_auto_start_tools": {"sample_tool": True}}
