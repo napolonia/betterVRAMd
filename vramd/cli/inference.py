@@ -257,7 +257,7 @@ def _format_cli_tool_result(value):
                         item, ensure_ascii=False, indent=2, default=str
                     ))
             if rendered:
-                return "\\n".join(rendered)
+                return "\n".join(rendered)
 
         structured = value.get("structuredContent")
         if isinstance(structured, dict):
