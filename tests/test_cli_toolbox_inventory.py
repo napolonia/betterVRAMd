@@ -333,6 +333,38 @@ def test_toolbox_manage_uninstall_cancel_does_not_attach_runtime_owner(
     assert "Uninstall cancelled." in capsys.readouterr().out
 
 
+def test_toolbox_manage_update_yes_allows_deliberate_noninteractive_owner_call(
+    monkeypatch, tmp_path, capsys
+):
+    package = tmp_path / "replacement.bvrplugin"
+    package.write_bytes(b"replacement")
+    monkeypatch.setattr(sys, "stdin", SimpleNamespace(isatty=lambda: False))
+    calls = []
+    _mock_manage_package_recovery(monkeypatch, calls)
+
+    class Owner:
+        def update_package(self, plugin_id, package_path):
+            calls.append(("update", plugin_id, package_path))
+            return {
+                "plugin_id": plugin_id, "version": "2.0.0",
+                "status": "updated", "cleanup_pending": False,
+            }
+
+    monkeypatch.setattr(
+        "vramd.cli.toolbox._runtime_owner",
+        lambda: calls.append(("attach-owner",)) or Owner(),
+    )
+
+    assert main([
+        "toolbox", "manage", "update", "sample.search",
+        str(package), "--yes",
+    ]) == 0
+    assert [item[0] for item in calls] == [
+        "recover", "cleanup-ready", "attach-owner", "update"
+    ]
+    assert "Plugin sample.search v2.0.0: updated." in capsys.readouterr().out
+
+
 def test_toolbox_manage_update_fails_closed_without_terminal_or_yes(
     monkeypatch, capsys, tmp_path
 ):
