@@ -436,6 +436,7 @@ P9.2 is split so the read-only package tooling can be validated independently fr
 - Implementation commits:
   - `695ba2bd841b5a35ca489ba349f98047552ea25d` — CLI Tool config show/set.
   - `71b8ac4c0562751754d01f18b941c59a2ce64f01` — CLI config regression tests.
+  - `31f7a5f35293f2f06ed0d8418a104dc7278ad112` — validate the local JSON patch before Runtime Owner startup/contact.
 - Bounded validation:
 ```bash
 .venv/bin/python -m pytest \
