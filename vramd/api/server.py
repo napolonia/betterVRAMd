@@ -8774,6 +8774,71 @@ class BetterVRAMdAPI:
                         )}
                     except IntegrationConfigError as exc:
                         owner._raise_integration_instance_api_error(exc)
+                if path == "/v1/plugins/runtime":
+                    try:
+                        return {"data": owner.plugin_runtime_snapshot()}
+                    except Exception as exc:
+                        logger.exception("Plugin runtime snapshot could not be resolved")
+                        raise ApiRequestError(
+                            503, "Plugin runtime state is unavailable.", "plugin_runtime_unavailable"
+                        ) from exc
+                if path.startswith("/v1/plugins/") and path.endswith("/runtime"):
+                    plugin_id = unquote(
+                        path[len("/v1/plugins/"):-len("/runtime")].rstrip("/")
+                    )
+                    if not plugin_id or "/" in plugin_id:
+                        raise ApiRequestError(400, "Invalid plugin id.")
+                    try:
+                        snapshot = owner.plugin_runtime_snapshot()
+                    except Exception as exc:
+                        logger.exception("Plugin runtime state could not be resolved")
+                        raise ApiRequestError(
+                            503, "Plugin runtime state is unavailable.", "plugin_runtime_unavailable"
+                        ) from exc
+                    plugins = snapshot.get("plugins", {}) if isinstance(snapshot, Mapping) else {}
+                    plugin_state = plugins.get(plugin_id) if isinstance(plugins, Mapping) else None
+                    if not isinstance(plugin_state, Mapping):
+                        plugin_state = {"plugin_id": plugin_id, "state": "stopped"}
+                    else:
+                        plugin_state = dict(plugin_state)
+                        plugin_state.setdefault("plugin_id", plugin_id)
+                    return {"data": plugin_state}
+                if path == "/v1/plugins/settings":
+                    return {"data": owner.get_toolbox_settings()}
+                if path == "/v1/plugins/sandbox-policy":
+                    try:
+                        return {"data": owner.get_sandbox_policy()}
+                    except SandboxPolicyStoreError as exc:
+                        raise ApiRequestError(500, str(exc), exc.code) from exc
+                if path == "/v1/plugins/approvals":
+                    parameters = parse_qs(query, keep_blank_values=True)
+                    if set(parameters) != {"scope_type", "scope_id"}:
+                        raise ApiRequestError(
+                            400, "Approval listing requires scope_type and scope_id."
+                        )
+                    scope_types = parameters["scope_type"]
+                    scope_ids = parameters["scope_id"]
+                    if (
+                        len(scope_types) != 1 or len(scope_ids) != 1
+                        or not scope_types[0] or not scope_ids[0]
+                    ):
+                        raise ApiRequestError(
+                            400, "Approval listing requires one non-empty scope_type and scope_id."
+                        )
+                    scope_type = scope_types[0]
+                    scope_id = unquote(scope_ids[0])
+                    if scope_type == "chat":
+                        try:
+                            owner.manager.conversation_database.get_conversation(scope_id)
+                        except ConversationNotFoundError as exc:
+                            raise ApiRequestError(404, "Conversation not found.") from exc
+                    try:
+                        approvals = owner.plugin_action_authorization.list_approvals(
+                            scope_type, scope_id
+                        )
+                    except ValueError as exc:
+                        raise ApiRequestError(400, str(exc), "approval_scope_invalid") from exc
+                    return {"data": approvals}
                 if path.startswith("/v1/plugins/") and path.endswith("/config"):
                     plugin_id = unquote(path[len("/v1/plugins/"):-len("/config")].rstrip("/"))
                     if not plugin_id or "/" in plugin_id:
