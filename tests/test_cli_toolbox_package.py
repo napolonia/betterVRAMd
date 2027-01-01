@@ -171,7 +171,7 @@ def test_manage_update_recovers_and_checks_cleanup_before_api_preflight(
     assert calls == [
         "recover",
         ("cleanup-ready", "sample.search"),
-        ("update", "sample.search", str(Path("new.bvrplugin").absolute())),
+        ("update", "sample.search", str(package_file.absolute())),
     ]
 
 
