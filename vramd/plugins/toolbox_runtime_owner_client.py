@@ -243,10 +243,103 @@ class ToolboxRuntimeOwnerClient:
             raise RuntimeError("Runtime Owner returned invalid Integration removal result.")
         return result
 
-    def list_global_integration_selections(self) -> dict[str, Any]:
-        result = self._client.call("toolbox.integration-selections.list", {})
+    def list_global_integration_selections(
+        self, conversation_id: str | None = None
+    ) -> dict[str, Any]:
+        payload = (
+            {"conversation_id": conversation_id}
+            if conversation_id is not None else {}
+        )
+        result = self._client.call("toolbox.integration-selections.list", payload)
         if not isinstance(result, dict):
-            raise RuntimeError("Runtime Owner returned invalid global Integration selections.")
+            raise RuntimeError("Runtime Owner returned invalid Integration selections.")
+        return result
+
+    def set_chat_integration_selection(
+        self, tool_plugin_id: str, tool_component_id: str,
+        integration_plugin_id: str, integration_component_id: str,
+        instance_id: str, conversation_id: str,
+    ) -> dict[str, Any]:
+        result = self._client.call(
+            "toolbox.integration-selections.chat-set",
+            {
+                "tool_plugin_id": tool_plugin_id,
+                "tool_component_id": tool_component_id,
+                "integration_plugin_id": integration_plugin_id,
+                "integration_component_id": integration_component_id,
+                "instance_id": instance_id,
+                "conversation_id": conversation_id,
+            },
+        )
+        if not isinstance(result, dict):
+            raise RuntimeError("Runtime Owner returned invalid chat Integration selection.")
+        return result
+
+    def clear_chat_integration_selection(
+        self, tool_plugin_id: str, tool_component_id: str,
+        integration_plugin_id: str, integration_component_id: str,
+        conversation_id: str,
+    ) -> dict[str, Any]:
+        result = self._client.call(
+            "toolbox.integration-selections.chat-clear",
+            {
+                "tool_plugin_id": tool_plugin_id,
+                "tool_component_id": tool_component_id,
+                "integration_plugin_id": integration_plugin_id,
+                "integration_component_id": integration_component_id,
+                "conversation_id": conversation_id,
+            },
+        )
+        if not isinstance(result, dict):
+            raise RuntimeError("Runtime Owner returned invalid chat Integration selection clear result.")
+        return result
+
+    def get_chat_integration_config_overlay(
+        self, plugin_id: str, component_id: str, instance_id: str,
+        conversation_id: str,
+    ) -> dict[str, Any]:
+        result = self._client.call(
+            "toolbox.integration-config-overlay.get",
+            {
+                "plugin_id": plugin_id, "component_id": component_id,
+                "instance_id": instance_id, "conversation_id": conversation_id,
+            },
+        )
+        if not isinstance(result, dict):
+            raise RuntimeError("Runtime Owner returned invalid Integration config overlay.")
+        return result
+
+    def put_chat_integration_config_overlay(
+        self, plugin_id: str, component_id: str, instance_id: str,
+        conversation_id: str, overlay: Mapping[str, Any],
+    ) -> dict[str, Any]:
+        result = self._client.call(
+            "toolbox.integration-config-overlay.put",
+            {
+                "plugin_id": plugin_id, "component_id": component_id,
+                "instance_id": instance_id, "conversation_id": conversation_id,
+                "overlay": dict(overlay),
+            },
+        )
+        if not isinstance(result, dict):
+            raise RuntimeError("Runtime Owner returned invalid Integration config overlay update.")
+        return result
+
+    def clear_chat_integration_config_overlay(
+        self, plugin_id: str, component_id: str, instance_id: str,
+        conversation_id: str, path: tuple[str, ...] | None = None,
+    ) -> dict[str, Any]:
+        payload = {
+            "plugin_id": plugin_id, "component_id": component_id,
+            "instance_id": instance_id, "conversation_id": conversation_id,
+        }
+        if path is not None:
+            payload["path"] = list(path)
+        result = self._client.call(
+            "toolbox.integration-config-overlay.clear", payload
+        )
+        if not isinstance(result, dict):
+            raise RuntimeError("Runtime Owner returned invalid Integration config overlay clear result.")
         return result
 
     def set_global_integration_selection(
