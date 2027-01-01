@@ -2819,7 +2819,7 @@ This confirms the focused local package recovery/install coverage. It does not m
 
 ### Tool inventory through the Runtime Owner
 
-<badge color="info">IMPLEMENTED · VALIDATION PENDING</badge>
+<badge color="success">IMPLEMENTED · USER VALIDATED</badge>
 
 - Moved installed Tool declaration projection into `ToolboxApplicationContext.tool_inventory_snapshot(conversation_id)`. The projection combines installed manifests with canonical availability/readiness state and Tool result-summary defaults/overrides.
 - Added the allowlisted `toolbox.tools.list` application operation. Its optional conversation scope is validated but remains ephemeral, preserving the existing CLI/API distinction: the owner operation does not require the scope ID to be a persisted conversation.
@@ -2842,4 +2842,4 @@ This confirms the focused local package recovery/install coverage. It does not m
   tests/test_api_server.py::test_tool_list_exposes_manifest_default_effective_value_and_override \
   -q --tb=short
 ```
-- No WebUI files changed; no JavaScript validation is needed.
+- User validation on Python 3.14.4 / pytest 9.2.0: the bounded seven-test application/client/facade/API selection passed **7/7 in 70.04s**. This includes global/chat-scoped availability and manifest-default/effective Tool-summary projection. No WebUI files changed; no JavaScript validation is needed.
