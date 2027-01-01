@@ -54,10 +54,10 @@ The four failures above were caused by inference-focused tests passing minimal f
 
 The goal is to finish this phase with a reliable, tested CLI and Toolbox foundation, not expand scope.
 
-**Stage 1: Finish the CLI update workflow**
-- Implement guided handling of active-use and dependency-ownership blockers.
-- Apply the same behavior to Integration and Tool updates.
-- Explain which Integration/Tool must be stopped first and offer a clear stop action where safe.
+**Stage 1: Finish the CLI package update workflow (`toolbox manage update`)**
+- There is one package update command. It updates a package as a whole, whether that package provides Tools, Integrations, or both. Do not create or assume separate Tool-update and Integration-update CLI workflows.
+- Implement guided handling of active-use and dependency-ownership blockers surfaced by the shared Runtime Owner/package update path.
+- Explain which runtime or dependent consumer is preventing the update and offer a clear, explicit stop/retry action only where the existing ownership APIs prove it is safe.
 - Preserve dependency ownership, compatibility checks, mutation guards/barriers, and rollback safety. Do not silently stop or force-stop a runtime.
 - Keep CLI and WebUI behavior consistent through the shared Runtime Owner.
 
@@ -74,7 +74,7 @@ The goal is to finish this phase with a reliable, tested CLI and Toolbox foundat
 
 ### Immediate next action
 
-Resume **Stage 1**. Inspect the shared Integration and Tool update blocker flows, trace how active-use and dependency-ownership blockers are surfaced to CLI callers, and implement guided stop/retry handling in one bounded slice. Keep the two update paths behaviorally consistent and preserve all mutation guards, dependency ownership, compatibility checks, and rollback safety. The focused CLI suite is green; broader Stage 2 stabilisation follows completion of the update workflow.
+Resume **Stage 1** on the single `vramd toolbox manage update` command. Inspect how the shared Runtime Owner and package-management transaction surface active Plugin/Integration/Managed Service use and dependency-ownership blockers; then implement guided stop/retry handling at the CLI boundary without creating separate Tool or Integration update flows. Preserve all mutation guards, dependency ownership, compatibility checks, and rollback safety. The focused CLI suite is green; broader Stage 2 stabilisation follows completion of this workflow.
 
 **Workflow constraints:** Use GitHub for repository inspection and edits; do not use Desktop Commander or create a branch. The user runs local tests/builds/live checks. Keep implementation slices bounded, record user validation only after the user reports it, and update this roadmap rather than duplicating the P9 handover elsewhere.
 
@@ -499,3 +499,8 @@ The interactive CLI chat path also uses the Runtime Owner through its session-sc
 ### CLI chat Toolbox Auto-start correction (2027-01-01)
 
 CLI chat now invokes the Runtime Owner's existing `start_auto_start_tools()` operation after the manager has started and before accepting chat input. This applies the same persisted global and per-Tool Auto-start policy used by API startup. It does not implicitly start every globally enabled Tool: only Tools opted into Auto-start are eligible, and existing Integration selection/dependency readiness rules remain authoritative.
+
+
+### Update-workflow scope clarification (2027-01-01)
+
+The user confirmed that the intended update entrypoint is the single `vramd toolbox manage update` command. It updates an entire installed package, regardless of whether its manifest provides Tools, Integrations, or both. Do not conflate this with Integration instance configuration CRUD (`toolbox integrations update`), which is not the P9 update workflow. Stage 1 is scoped only to guided blocker handling for package update.
