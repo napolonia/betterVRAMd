@@ -185,6 +185,20 @@ class ToolboxRuntimeOwnerClient:
             raise RuntimeError("Runtime Owner returned invalid Integration instances.")
         return result
 
+    def get_integration_instance(
+        self, plugin_id: str, component_id: str, instance_id: str
+    ) -> dict[str, Any]:
+        result = self._client.call(
+            "toolbox.integration-instances.get",
+            {
+                "plugin_id": plugin_id, "component_id": component_id,
+                "instance_id": instance_id,
+            },
+        )
+        if not isinstance(result, dict):
+            raise RuntimeError("Runtime Owner returned invalid Integration instance.")
+        return result
+
     def create_integration_instance(
         self, plugin_id: str, component_id: str, instance_id: str,
         config: Mapping[str, Any], enabled: bool = True,
