@@ -635,6 +635,9 @@ def test_shell_registers_runtime_owner_before_manager_start(monkeypatch):
             return self
 
     class Manager:
+        def register_component(self, name, component):
+            events.append(("register", name))
+
         def stop(self):
             events.append(("stop",))
 
@@ -652,4 +655,7 @@ def test_shell_registers_runtime_owner_before_manager_start(monkeypatch):
     monkeypatch.setattr(builtins, "input", lambda _prompt="": "exit")
 
     assert shell.handle_shell(SimpleNamespace(debug=None, quiet=True)) == 0
-    assert events == [("configure",), ("start",), ("stop",)]
+    assert events == [
+        ("configure",), ("register", "toolbox_runtime_owner"),
+        ("start",), ("stop",),
+    ]
