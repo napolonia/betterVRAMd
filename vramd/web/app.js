@@ -7235,12 +7235,23 @@
       || typeof activity.name !== "string"
     ) return;
 
-    const existing = [...area.querySelectorAll(".chat-tool-activity")]
-      .find((item) => item.dataset.toolActivityId === activity.activity_id);
-    const wasAwaitingApproval = existing?.dataset.toolStatus === "awaiting_approval";
     const requestId = activity.request_id == null ? "" : String(activity.request_id);
-    const eventId = typeof activity.tool_event_id === "string"
-      ? activity.tool_event_id : activity.activity_id;
+    const toolCallId = typeof activity.tool_call_id === "string"
+      ? activity.tool_call_id : "";
+    const toolEventId = typeof activity.tool_event_id === "string"
+      ? activity.tool_event_id : "";
+    const existing = [...area.querySelectorAll(".chat-tool-activity")]
+      .find((item) => (
+        item.dataset.toolActivityId === activity.activity_id
+        || (toolEventId && item.dataset.toolEventId === toolEventId)
+        || (
+          requestId && toolCallId
+          && item.dataset.requestId === requestId
+          && item.dataset.toolCallId === toolCallId
+        )
+      ));
+    const wasAwaitingApproval = existing?.dataset.toolStatus === "awaiting_approval";
+    const eventId = toolEventId || activity.activity_id;
     const state = typeof activity.status === "string" ? activity.status : "running";
     const event = {
       id: eventId,
@@ -7299,6 +7310,8 @@
     node.dataset.toolActivityId = activity.activity_id;
     node.dataset.toolStatus = state;
     if (requestId) node.dataset.requestId = requestId;
+    if (toolCallId) node.dataset.toolCallId = toolCallId;
+    if (toolEventId) node.dataset.toolEventId = toolEventId;
     existing?.remove();
 
     const ownerMessage = requestId
@@ -7377,8 +7390,17 @@
     ));
     for (const event of selected) {
       if (typeof event.id !== "string") continue;
+      const requestId = event.request_id == null ? "" : String(event.request_id);
+      const toolCallId = typeof event.tool_call_id === "string" ? event.tool_call_id : "";
       const existing = [...area.querySelectorAll(".chat-tool-event")]
-        .find((item) => item.dataset.toolEventId === event.id);
+        .find((item) => (
+          item.dataset.toolEventId === event.id
+          || (
+            requestId && toolCallId
+            && item.dataset.requestId === requestId
+            && item.dataset.toolCallId === toolCallId
+          )
+        ));
       const wasAwaitingApproval = existing?.dataset.toolStatus === "awaiting_approval";
       existing?.remove();
       const node = renderToolEventNode(event, {
@@ -7388,8 +7410,8 @@
       });
       if (!node) continue;
       node.dataset.toolStatus = typeof event.status === "string" ? event.status : "";
-      const requestId = event.request_id == null ? "" : String(event.request_id);
       if (requestId) node.dataset.requestId = requestId;
+      if (toolCallId) node.dataset.toolCallId = toolCallId;
       const ownerMessage = requestId
         ? [...area.querySelectorAll(".chat-message.assistant[data-request-id]")]
           .find((message) => message.dataset.requestId === requestId)
