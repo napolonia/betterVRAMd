@@ -206,7 +206,7 @@ def test_shell_reports_recoverable_command_errors_on_stderr_and_returns_failure(
 
     manager = Manager()
     monkeypatch.setattr(shell, "load_config", lambda: Config())
-    monkeypatch.setattr(shell, "create_application", lambda _config: manager)
+    monkeypatch.setattr(shell, "create_application", lambda _config, **_kwargs: manager)
     monkeypatch.setattr(shell, "_configure_readline", lambda _parser: None)
     lines = iter(("model", 'run "unterminated', "not-a-command", "exit"))
     monkeypatch.setattr(builtins, "input", lambda _prompt="": next(lines))
@@ -241,7 +241,7 @@ def test_shell_preserves_interrupt_exit_code_for_prompt_and_commands(
 
     manager = Manager()
     monkeypatch.setattr(shell, "load_config", lambda: Config())
-    monkeypatch.setattr(shell, "create_application", lambda _config: manager)
+    monkeypatch.setattr(shell, "create_application", lambda _config, **_kwargs: manager)
     monkeypatch.setattr(shell, "_configure_readline", lambda _parser: None)
 
     def interrupted_command(_args, _manager):
@@ -299,7 +299,7 @@ def test_non_tty_shell_omits_banner_and_prompt(monkeypatch, capsys):
             return False
 
     monkeypatch.setattr(shell, "load_config", lambda: Config())
-    monkeypatch.setattr(shell, "create_application", lambda _config: Manager())
+    monkeypatch.setattr(shell, "create_application", lambda _config, **_kwargs: Manager())
     monkeypatch.setattr(shell.sys, "stdin", PipedInput())
     monkeypatch.setattr(shell, "_configure_readline", lambda _parser: None)
     lines = iter(("version", "exit"))
@@ -407,7 +407,7 @@ def test_shell_preserves_interrupt_status_when_manager_shutdown_fails(
             raise RuntimeError("shutdown failed")
 
     monkeypatch.setattr(shell, "load_config", lambda: Config())
-    monkeypatch.setattr(shell, "create_application", lambda _config: Manager())
+    monkeypatch.setattr(shell, "create_application", lambda _config, **_kwargs: Manager())
     monkeypatch.setattr(shell, "_configure_readline", lambda _parser: None)
     monkeypatch.setattr(
         builtins,
