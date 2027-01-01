@@ -250,7 +250,7 @@ The API-restart edge case for pending approvals, cancellation and Force Quit is 
 
 ### B. Complete P9.2.3 Manage update/uninstall as standalone operations
 
-<badge color="info">IMPLEMENTED · FOCUSED VALIDATION PENDING</badge>
+<badge color="success">IMPLEMENTED · FOCUSED VALIDATION PASSED · LIVE ACCEPTANCE PENDING</badge>
 
 The CLI mutation path has been moved off the WebUI API and onto the existing persistent Runtime Owner operations. Do not rebuild package update/uninstall transactions.
 
@@ -271,8 +271,11 @@ Implementation commits:
 - `73f8ef0a2dfa559eb24fd6caef9a18f120e9656a`, `8b8179f8d442e31e7a8e62f63a36b5be2d8e9d60`, `10761def086fb4e33f07fc7fe61ce69a2e0559b2`, `87c516c42f08fe48dab3425ac73228defd163353` — standalone CLI owner dispatch and removal of API dependencies/help cleanup.
 - `47c52be370fe728171ecfc4204d61bf8c4bf3240`, `190ba57ed8ab63078e09b7a0502e89dae4df2e6a`, `d6e1cb23dd983ccfc992febeb5d26eb58e07e2b0`, `17c703c8f7a8c08d227743b2d2461f91d51d4241` — CLI regression coverage, including explicit non-interactive `--yes` use.
 - `4046486c9d03269b3207b01b98e3c853c54cc24a` — long-timeout regression coverage.
+- `3f535243ca765281e89884f206ea275469a1eaa0` — preserve zero-argument facade forwarding for global Integration selection listing.
 
-Focused validation pending. Run:
+**User focused validation completed on 2027-01-01:** the complete 76-test Section B selection passed (**76 passed in 8.57s**). The first run exposed a facade compatibility issue; after the forwarding fix above, the full selection passed.
+
+Validation command:
 ```bash
 .venv/bin/python -m pytest \
   tests/test_cli_toolbox_inventory.py \
@@ -287,7 +290,7 @@ Focused validation pending. Run:
   -q --tb=short
 ```
 
-After the focused tests pass, the remaining acceptance is a live CLI update and uninstall with the WebUI/API stopped, plus confirmation that API and CLI contend through the same live Runtime Owner guards. Do not mark P9.2.3 complete until those live checks are reported by the user.
+Focused validation is complete. Remaining acceptance: perform a live CLI update and uninstall with the WebUI/API stopped, plus confirm that API and CLI contend through the same live Runtime Owner guards. Do not mark P9.2.3 complete until those live checks are reported by the user.
 
 Historical details: `P9_TOOLBOX_CLI_SLICES_TEMP.md`, sections **P9.2.3**, **Owner-side package uninstall operation**, **Owner-side package update operation**, and **CLI standalone package recovery regression coverage**.
 
