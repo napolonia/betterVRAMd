@@ -391,6 +391,174 @@ class ToolboxApplicationContext:
             )
         return catalog, component, component_ref, integration_type, cardinality
 
+    @staticmethod
+    def _integration_instance_data(record: Any, *, adapter_type: str = "mcp.stdio") -> dict[str, Any]:
+        return {
+            "plugin_id": record.instance.ref.component.plugin_id,
+            "component_id": record.instance.ref.component.component_id,
+            "instance_id": record.instance.ref.instance_id,
+            "integration_type": record.instance.integration_type,
+            "adapter_type": adapter_type,
+            "enabled": record.instance.enabled,
+            "config": dict(record.config),
+            "config_valid": record.config_valid,
+            "config_needs_migration": record.config_needs_migration,
+            "config_issues": [
+                str(getattr(issue, "message", issue))
+                for issue in record.config_issues
+            ],
+        }
+
+    def list_integration_instances(
+        self, plugin_id: str | None = None, component_id: str | None = None
+    ) -> dict[str, Any]:
+        """Return the global Integration instance inventory and optional readiness."""
+        if (plugin_id is None) != (component_id is None):
+            raise IntegrationConfigError(
+                "invalid_component_ref",
+                "Specify plugin_id and component_id together.",
+            )
+        graph = getattr(self, "runtime_graph", None)
+        catalog_builder = getattr(
+            getattr(graph, "integration_component_catalog", None), "build", None
+        )
+        if not callable(catalog_builder):
+            raise IntegrationConfigError(
+                "integration_unavailable", "Integration component catalog is unavailable."
+            )
+        catalog = catalog_builder()
+        readiness = None
+        if plugin_id is not None and component_id is not None:
+            catalog, component, component_ref, _integration_type, _cardinality = (
+                self.resolve_integration_instance_component(
+                    plugin_id, component_id, allow_unready=True
+                )
+            )
+            resolution = catalog.get(component_ref)
+            readiness = None if resolution is None else {
+                "status": resolution.status,
+                "enabled": resolution.enabled,
+                "error": resolution.error,
+                "blockers": [
+                    f"{ref.plugin_id}/{ref.component_id}"
+                    for ref in resolution.blockers
+                ],
+            }
+            resolutions = [resolution]
+        else:
+            resolutions = [
+                item for item in catalog.resolutions
+                if item.component.component_type == "integration"
+                and item.status == "ready"
+            ]
+        records: list[dict[str, Any]] = []
+        for resolution in resolutions:
+            if resolution is None:
+                continue
+            records.extend(
+                self._integration_instance_data(
+                    record,
+                    adapter_type=resolution.component.adapter_type or "mcp.stdio",
+                )
+                for record in self.integration_config_store.list_instances_for_component(
+                    catalog,
+                    resolution.component.ref,
+                    require_ready=plugin_id is None,
+                )
+            )
+        return {"data": records, "readiness": readiness}
+
+    def create_integration_instance(
+        self, plugin_id: str, component_id: str, instance_id: str,
+        config: Mapping[str, Any], enabled: bool,
+    ) -> dict[str, Any]:
+        catalog, component, component_ref, integration_type, cardinality = (
+            self.resolve_integration_instance_component(
+                plugin_id, component_id, allow_unready=True
+            )
+        )
+        records = self.integration_config_store.list_instances_for_component(
+            catalog, component_ref, require_ready=False
+        )
+        if any(item.instance.ref.instance_id == instance_id for item in records):
+            raise IntegrationConfigError(
+                "instance_exists", "Integration instance already exists."
+            )
+        if cardinality == "single" and records:
+            raise IntegrationConfigError(
+                "integration_instance_cardinality_exceeded",
+                "Single-cardinality Integration already has a configured instance.",
+            )
+        ref = IntegrationInstanceRef(component_ref, instance_id)
+        stored = self.integration_config_store.put_instance(
+            catalog, ref, integration_type, config=dict(config), enabled=enabled,
+            max_instances_for_component=1 if cardinality == "single" else None,
+            require_ready=False,
+        )
+        return self._integration_instance_data(
+            stored, adapter_type=component.get("adapter_type", "mcp.stdio")
+        )
+
+    def update_integration_instance(
+        self, plugin_id: str, component_id: str, instance_id: str,
+        config: Mapping[str, Any], enabled: bool,
+    ) -> dict[str, Any]:
+        catalog, component, component_ref, integration_type, cardinality = (
+            self.resolve_integration_instance_component(
+                plugin_id, component_id, allow_unready=True
+            )
+        )
+        records = self.integration_config_store.list_instances_for_component(
+            catalog, component_ref, require_ready=False
+        )
+        existing = next(
+            (item for item in records if item.instance.ref.instance_id == instance_id),
+            None,
+        )
+        if existing is None:
+            raise IntegrationConfigError(
+                "instance_not_found", "Integration instance was not found."
+            )
+        if cardinality == "single" and len(records) > 1:
+            raise IntegrationConfigError(
+                "integration_instance_cardinality_invalid",
+                "Single-cardinality Integration has multiple configured instances.",
+            )
+        ref = IntegrationInstanceRef(component_ref, instance_id)
+        stored = self.integration_config_store.put_instance(
+            catalog, ref, integration_type, config=dict(config), enabled=enabled,
+            require_ready=False,
+        )
+        return self._integration_instance_data(
+            stored, adapter_type=component.get("adapter_type", "mcp.stdio")
+        )
+
+    def remove_integration_instance(
+        self, plugin_id: str, component_id: str, instance_id: str
+    ) -> dict[str, Any]:
+        # Resolve the installed declaration before touching persisted state.
+        self.resolve_integration_instance_component(
+            plugin_id, component_id, allow_unready=True
+        )
+        ref = IntegrationInstanceRef(
+            ComponentRef(plugin_id, component_id), instance_id
+        )
+        try:
+            removed = self.integration_config_store.remove_instance(ref)
+        except Exception as exc:
+            from .integrations import IntegrationInUseError
+            if isinstance(exc, IntegrationInUseError):
+                raise IntegrationConfigError(
+                    "integration_instance_in_use",
+                    "Integration instance is currently in use.",
+                ) from exc
+            raise
+        if not removed:
+            raise IntegrationConfigError(
+                "instance_not_found", "Integration instance was not found."
+            )
+        return {"removed": True, "selections_cleared": True}
+
     def resolve_tool_integration_instance(
         self,
         *,
