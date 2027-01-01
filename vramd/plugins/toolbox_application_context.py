@@ -418,9 +418,11 @@ class ToolboxApplicationContext:
                 "invalid_component_ref",
                 "Specify plugin_id and component_id together.",
             )
+        catalog_provider = getattr(self, "integration_component_catalog_provider", None)
         graph = getattr(self, "runtime_graph", None)
-        catalog_builder = getattr(
-            getattr(graph, "integration_component_catalog", None), "build", None
+        catalog_builder = (
+            catalog_provider if callable(catalog_provider) else
+            getattr(getattr(graph, "integration_component_catalog", None), "build", None)
         )
         if not callable(catalog_builder):
             raise IntegrationConfigError(
@@ -555,9 +557,11 @@ class ToolboxApplicationContext:
 
     def list_global_integration_selections(self) -> dict[str, Any]:
         """Return global Tool-to-Integration defaults and eligible instances."""
+        catalog_provider = getattr(self, "integration_component_catalog_provider", None)
         graph = getattr(self, "runtime_graph", None)
-        catalog_builder = getattr(
-            getattr(graph, "integration_component_catalog", None), "build", None
+        catalog_builder = (
+            catalog_provider if callable(catalog_provider) else
+            getattr(getattr(graph, "integration_component_catalog", None), "build", None)
         )
         if not callable(catalog_builder):
             raise IntegrationConfigError(
@@ -633,9 +637,11 @@ class ToolboxApplicationContext:
         instance_id: str,
     ) -> dict[str, Any]:
         """Persist a global default for one declared Tool dependency."""
+        catalog_provider = getattr(self, "integration_component_catalog_provider", None)
         graph = getattr(self, "runtime_graph", None)
-        catalog_builder = getattr(
-            getattr(graph, "integration_component_catalog", None), "build", None
+        catalog_builder = (
+            catalog_provider if callable(catalog_provider) else
+            getattr(getattr(graph, "integration_component_catalog", None), "build", None)
         )
         if not callable(catalog_builder):
             raise IntegrationConfigError(
