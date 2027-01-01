@@ -1,7 +1,7 @@
 # P9 — Remaining Work and Active Handover
 
 **Branch:** `vmm-sleep-wake`  
-**Status:** ACTIVE · ephemeral CLI native Tool invocation and live acceptance  
+**Status:** ACTIVE · CLI native Tool invocation validated; broader P9 validation remains  
 **Purpose:** This is the concise working roadmap for finishing P9. It supersedes the older documents as the source of truth for *what remains and what to do next*. It does not replace their implementation history or architectural detail.
 
 > **Start here in every P9 session.** Read this document first, then consult the referenced sections of `docs/P9_TOOLBOX_CLI_SLICES_TEMP.md` for implementation history and exact contracts. Do not try to reconcile or rewrite that large historical file as part of ordinary slice work.
@@ -801,13 +801,21 @@ Implementation:
 Focused validation pending: run tests/test_cli_toolbox_inventory.py and the relevant package/Integration mutation tests. The user's broader Python suite remains deferred while short live acceptance and focused checks continue. Integration connection/provider dependency behavior remains the active investigation; do not weaken ownership guards or treat a committed provider consumer edge as a runtime process blocker.
 
 
-### CLI chat native Tool result visibility (2027-01-01)
+### CLI chat native Tool invocation and result visibility — validated (2027-01-01)
 
-The CLI chat native Tool-call path previously printed only a completion/failure status. It now displays the actual Tool result immediately after each invocation, before the result is submitted back to the Worker. MCP text content blocks are rendered as readable text; structured and other result values are pretty-printed as JSON. Failed Tool responses display their error details. The existing `--quiet` behavior suppresses this output.
+The CLI chat native Tool-call path now displays the actual Tool result immediately after each invocation, before submitting it back to the Worker. MCP text content blocks are rendered as readable text; structured and other result values are pretty-printed as JSON. Failed calls display their error details. The existing `--quiet` behavior suppresses this output.
+
+**User validation completed:**
+- The focused native invocation architecture selection passed **233 tests**.
+- After adding terminal result display, `tests/test_cli_inference.py` passed **28 tests in 5.54s**.
+- The user then performed a live `vramd chat` Web Search request. The terminal displayed three actual search results, including the Python Developer's Guide, the official Python Source Releases page, and Python version support information.
+- The model received the returned results and produced a final answer. The user identified the earlier poor response as insufficient generation budget (`-n`), not a Tool invocation or Web Search integration defect.
+
+This validates the complete CLI native Tool round-trip: canonical Tool catalogue and readiness, model-generated Tool call, Runtime Owner dispatch, Integration execution, result display, result submission to the same Worker turn, and resumed model inference. CLI chat remains ephemeral; no persistent conversation or Tool-event history was introduced.
 
 Implementation commits:
 - `a64cc3f` — display native Tool results in CLI chat.
 - `e35768d` — render multiple MCP text blocks on separate lines.
 - `8a9d9e8`, `719ceb2` — regression coverage for structured and MCP text result rendering.
 
-**User validation pending:** run `tests/test_cli_inference.py` and verify a live `vramd chat` Web Search call displays the returned search content in the terminal.
+**Status:** CLI native Tool calling and visible result round-trip are validated. Do not reopen or modify the Web Search schema/integration on the basis of the earlier low-`-n` response. Continue with the remaining broader P9 validation.
