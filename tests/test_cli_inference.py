@@ -933,3 +933,32 @@ def test_cli_tool_activity_request_ids_are_isolated_from_webui_stream_ids():
 
     assert result == {"ok": True}
     assert captured["kwargs"]["request_id"] == "cli-session-abc:17"
+
+
+def test_cli_tool_invocation_recovers_terminal_result_after_owner_rpc_timeout():
+    binding = SimpleNamespace(
+        plugin_id="sample.plugin", component_id="tool", action_id="read"
+    )
+
+    class Session:
+        def invoke_tool_action(self, *_args, **_kwargs):
+            raise TimeoutError("owner RPC timed out after dispatch")
+
+        def get_tool_event(self, event_id):
+            return {
+                "tool_event_id": event_id,
+                "session_id": "cli-session",
+                "status": "completed",
+                "result": {"done": True},
+            }
+
+    result = inference._invoke_cli_tool_action_interruptibly(
+        Session(), binding, {}, request_id="cli-session:1",
+        tool_call_id="call-1", tool_name="tool_read", event_id="f" * 32,
+    )
+
+    assert result == {
+        "ok": True,
+        "result": {"done": True},
+        "tool_event_id": "f" * 32,
+    }
