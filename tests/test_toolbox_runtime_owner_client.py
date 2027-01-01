@@ -809,3 +809,44 @@ def test_typed_owner_client_rejects_invalid_tool_inventory():
     import pytest
     with pytest.raises(RuntimeError, match="invalid Tool inventory"):
         client.list_plugin_tools()
+
+def test_typed_owner_client_builds_model_tool_catalog_snapshot():
+    snapshot = {
+        "definitions": [{"type": "function", "function": {"name": "tool_opaque"}}],
+        "bindings": {
+            "tool_opaque": {
+                "plugin_id": "sample.plugin",
+                "component_id": "sample.tool",
+                "action_id": "lookup",
+            }
+        },
+    }
+
+    class CatalogClient:
+        def __init__(self):
+            self.calls = []
+
+        def call(self, operation, payload=None):
+            self.calls.append((operation, payload))
+            return snapshot
+
+    fake = CatalogClient()
+    client = ToolboxRuntimeOwnerClient("installation_manager.json", client=fake)
+
+    assert client.build_model_tool_catalog("chat-123") == snapshot
+    assert fake.calls == [
+        ("toolbox.tools.model-catalog", {"conversation_id": "chat-123"})
+    ]
+
+
+def test_typed_owner_client_rejects_invalid_model_tool_catalog_bindings():
+    class InvalidClient:
+        def call(self, _operation, _payload=None):
+            return {"definitions": [], "bindings": {"tool_bad": {"plugin_id": "x"}}}
+
+    client = ToolboxRuntimeOwnerClient(
+        "installation_manager.json", client=InvalidClient()
+    )
+    import pytest
+    with pytest.raises(RuntimeError, match="invalid model Tool bindings"):
+        client.build_model_tool_catalog("chat-123")
