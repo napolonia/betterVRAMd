@@ -2492,7 +2492,7 @@ node --test tests/test_toolbox_navigation.js
 
 ### Global Integration defaults through the Runtime Owner
 
-<badge color="info">IMPLEMENTED · USER VALIDATION PENDING</badge>
+<badge color="success">COMPLETE · USER-VALIDATED</badge>
 
 - Migrated global Tool-to-Integration default listing, setting, and clearing behind authenticated Runtime Owner operations:
   - `toolbox.integration-selections.list`
@@ -2528,3 +2528,16 @@ node --test tests/test_toolbox_navigation.js
 
 node --test tests/test_toolbox_navigation.js
 ```
+
+- **User validation passed:** Python focused selection: **26 passed in 23.64s** on Python 3.14.4 / pytest 9.2.0. `node --test tests/test_toolbox_navigation.js`: **30 passed, 0 failed** in 432.94ms.
+- The first Python attempt reported **25 passed, 1 failed** because the typed-client test expected an explicit empty object while the list operation correctly sent a null/empty RPC payload. The test expectation was corrected; the production implementation was unchanged. The rerun passed. No production changes were required after validation.
+
+**Final user-run result:**
+```text
+Python 3.14.4 / pytest 9.2.0
+26 passed in 23.64s
+
+node --test tests/test_toolbox_navigation.js
+30 passed, 0 failed in 432.94ms
+```
+
