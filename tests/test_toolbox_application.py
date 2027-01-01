@@ -1699,3 +1699,36 @@ def test_application_dispatches_tool_inventory_reads():
         application.dispatch("toolbox.tools.list", {"unexpected": True})
     with pytest.raises(ValueError, match="conversation_id"):
         application.dispatch("toolbox.tools.list", {"conversation_id": ""})
+
+def test_application_dispatches_model_tool_catalog_requests():
+    snapshot = {
+        "definitions": [{"type": "function", "function": {"name": "tool_opaque"}}],
+        "bindings": {
+            "tool_opaque": {
+                "plugin_id": "sample.plugin",
+                "component_id": "sample.tool",
+                "action_id": "lookup",
+            }
+        },
+    }
+    context = SimpleNamespace(
+        model_tool_catalog_snapshot=lambda conversation_id: (
+            snapshot if conversation_id == "chat-123" else {}
+        )
+    )
+    application = application_module.ToolboxApplication(
+        context=context, runtime_graph=object()
+    )
+
+    assert application.dispatch(
+        "toolbox.tools.model-catalog", {"conversation_id": "chat-123"}
+    ) == snapshot
+
+    import pytest
+    with pytest.raises(ValueError, match="conversation_id"):
+        application.dispatch("toolbox.tools.model-catalog", {"conversation_id": ""})
+    with pytest.raises(ValueError, match="unsupported fields"):
+        application.dispatch(
+            "toolbox.tools.model-catalog",
+            {"conversation_id": "chat-123", "extra": True},
+        )
