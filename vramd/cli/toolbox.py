@@ -595,6 +595,47 @@ def _confirm_package_operation(prompt: str, *, expected: str | None = None) -> b
     return answer == expected if expected is not None else answer.lower() in {"y", "yes"}
 
 
+def _retry_manage_update_after_blocker(
+    owner, plugin_id: str, package_path: str, args: argparse.Namespace,
+    error: Exception,
+):
+    code = getattr(error, "code", None)
+    if code not in {"integration_in_use", "dependency_removal_blocked"}:
+        raise error
+
+    print(f"Update blocked: {error}", file=sys.stderr)
+    if code == "integration_in_use":
+        guidance = (
+            "An Integration connection from this package is still leased by an active "
+            "operation. Let that operation finish, or stop its owning consumer through "
+            "the normal lifecycle controls, before retrying."
+        )
+    else:
+        guidance = (
+            "The dependency details above identify active use or ownership blockers. "
+            "Stop the dependent consumer(s) through their normal lifecycle controls "
+            "before retrying. No dependent package or process was force-stopped."
+        )
+    print(guidance, file=sys.stderr)
+
+    if getattr(args, "yes", False) or not sys.stdin.isatty():
+        print(
+            "Resolve the blocker, then rerun this update command. "
+            "A non-interactive retry is never automatic.",
+            file=sys.stderr,
+        )
+        return None
+
+    try:
+        answer = input("Have you resolved the blocker and want to retry the update? [y/N] ").strip()
+    except EOFError:
+        answer = ""
+    if answer.lower() not in {"y", "yes"}:
+        print("Update cancelled.")
+        return None
+    return owner.update_package(plugin_id, package_path)
+
+
 def handle_manage_update(args: argparse.Namespace, manager=None) -> int:
     if not getattr(args, "yes", False):
         if not _confirm_package_operation(
@@ -606,7 +647,15 @@ def handle_manage_update(args: argparse.Namespace, manager=None) -> int:
     package_service = _recover_manage_package_state()
     package_service.ensure_package_cleanup_ready(args.plugin_id)
     package_path = str(args.package_file.expanduser().absolute())
-    result = _runtime_owner().update_package(args.plugin_id, package_path)
+    owner = _runtime_owner()
+    try:
+        result = owner.update_package(args.plugin_id, package_path)
+    except Exception as exc:
+        result = _retry_manage_update_after_blocker(
+            owner, args.plugin_id, package_path, args, exc
+        )
+        if result is None:
+            return 1
     print(
         f"Plugin {result.get('plugin_id', args.plugin_id)} "
         f"v{result.get('version', 'unknown')}: {result.get('status', 'updated')}."
