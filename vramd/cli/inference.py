@@ -79,9 +79,15 @@ class CLIToolSession:
         new_tool_event_id=None,
     ):
         event_id = new_tool_event_id or uuid.uuid4().hex
+        # Keep CLI activity correlation out of the API's numeric request-id
+        # namespace so a shared Runtime Owner cannot publish it into a WebUI stream.
+        owner_request_id = (
+            f"{self.session_id}:{request_id}"
+            if request_id is not None else self.session_id
+        )
         return self._owner().invoke_cli_tool_action(
             plugin_id, component_id, action_id, arguments, self.session_id,
-            request_id=request_id, tool_call_id=tool_call_id, tool_name=tool_name,
+            request_id=owner_request_id, tool_call_id=tool_call_id, tool_name=tool_name,
             new_tool_event_id=event_id,
         )
 
