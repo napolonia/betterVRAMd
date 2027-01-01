@@ -3560,13 +3560,12 @@ class BetterVRAMdAPI:
     def _stop_in_process_toolbox_runtime(
         self, *, reason: str, stop_connections: bool = True
     ) -> None:
-        """Stop only a caller-owned compatibility runtime, never the persistent owner.
+        """Stop only a caller-owned compatibility runtime.
 
-        The production API attaches to the installation's Runtime Owner. Its
-        processes and leases outlive this HTTP server, including failed API
-        startup attempts. The in-process graph exists only for embedded
-        adapters and tests that have no canonical installation state path (or
-        explicitly inject the legacy lifecycle-owner seam).
+        In production, the application manager owns the Runtime Owner process
+        and stops it during manager teardown after the HTTP server has drained.
+        This method handles only embedded adapters and tests that use an
+        in-process compatibility graph.
         """
         state_store = getattr(self, "installation_manager_state_store", None)
         state_path = getattr(state_store, "path", None)
