@@ -2488,3 +2488,42 @@ node --test tests/test_toolbox_navigation.js
 29 passed, 0 failed in 644.63ms
 ```
 
+
+
+### Global Integration defaults through the Runtime Owner
+
+<badge color="info">IMPLEMENTED · USER VALIDATION PENDING</badge>
+
+- Migrated global Tool-to-Integration default listing, setting, and clearing behind authenticated Runtime Owner operations:
+  - `toolbox.integration-selections.list`
+  - `toolbox.integration-selections.set`
+  - `toolbox.integration-selections.clear`
+- The canonical `ToolboxApplicationContext` now builds the global selection inventory from the owner Integration component catalog and canonical `IntegrationConfigStore`; it owns global selection validation, persistence, resolution, and clear behavior.
+- The API's global selection GET/POST/DELETE paths now delegate through typed Runtime Owner client/facade methods. Existing HTTP response shapes and error mapping are preserved.
+- **Chat-specific Integration selection overrides remain outside this slice.** Requests carrying `conversation_id` continue through the existing API path and are not moved into the Runtime Owner. Chat config overlays and runtime selection resolution are unchanged.
+- The API's in-process owner test seam passes its canonical catalog provider into the context, preserving test/runtime catalog injection without moving chat-specific behavior.
+- Implementation commits:
+  - `2194bfbfbd43f29891c83f96713aa8982b1e37da` — owner context global selection inventory/set/clear.
+  - `80313ac722b2d29fbb03322f72d6dd1cef0fb812` — allowlisted owner application operations.
+  - `f36f2fe070fb7f98013af534c3a0a0f2aa908c20` — typed Runtime Owner client.
+  - `493e1a7418c808329394382dde4243ecc0bb9c21` — Runtime Owner facade.
+  - `68c36022486dfc37bc6cc61376dbce6c1ff02edf`, `86e1edd4ef8cd8eeb3c41bc65a1239b2e702203b`, `abcbbcb0ae0d1658bbc51e833051bee9117aa49a` — API adapters, global route delegation, and catalog-provider test seam.
+  - `0e4a361018b6ceda0776c1ac278c1685e323c5c6`, `e5aa7f3ebc609388c098604192f887c1ab8bfda9`, `33f9a532245190d0729c5c5fa22884491cf3c5d6`, `5f3d615048444277d0379a325dab51b4c83b4983`, `2e3d39078cd887aed8786520ada7e831e7eb8e07`, `9fcf8228968fa6ab3e3c524fba1bb36e3330a7f5` — dispatch, client, facade, API adapter, and WebUI source regression coverage.
+  - `0af6ef9230c6e34f61103219576145f9d6dd9390` — canonical catalog-provider selection in context.
+  - `66753bf817abbe5060505ad0c0d63242075cc2fe` — fail-closed catalog-unavailable handling for global writes.
+- **Validation pending.** Do not run the full `tests/test_api_server.py` module.
+- Bounded validation commands:
+```bash
+.venv/bin/python -m pytest \\
+  tests/test_toolbox_application.py::test_application_dispatches_global_integration_selection_operations \\
+  tests/test_toolbox_runtime_owner_client.py::test_typed_owner_client_maps_global_integration_selection_operations_to_rpc \\
+  tests/test_toolbox_runtime_owner_facade.py::test_facade_forwards_global_integration_selection_operations \\
+  tests/test_toolbox_runtime_owner.py \\
+  tests/test_runtime_owner.py \\
+  tests/test_api_server.py::test_api_global_integration_selection_adapters_delegate_to_injected_runtime_owner \\
+  tests/test_api_server.py::test_integration_selection_api_supports_global_defaults_chat_overrides_and_reset \\
+  tests/test_api_server.py::test_integration_selection_api_remains_readable_when_dependency_is_blocked \\
+  tests/test_api_server.py::test_integration_selection_api_rejects_disabled_or_undeclared_instances
+
+node --test tests/test_toolbox_navigation.js
+```
