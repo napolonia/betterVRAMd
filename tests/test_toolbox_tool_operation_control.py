@@ -237,7 +237,7 @@ def test_operation_control_reads_session_local_events_without_database():
     }
     control = ToolboxToolOperationControl(
         event_reader=lambda event_id: event if event_id == EVENT_ID else None,
-        state=_state(),
+        state=ToolboxToolOperationState(),
     )
 
     assert control.read_tool_event(EVENT_ID) == event
