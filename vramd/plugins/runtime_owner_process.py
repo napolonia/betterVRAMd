@@ -32,6 +32,22 @@ def _resolved_state_path(state_path: str | os.PathLike[str] | None) -> Path:
     )
 
 
+def connect_runtime_owner(
+    state_path: str | os.PathLike[str] | None = None,
+    *,
+    client_factory: Callable[[Path], Any] = RuntimeOwnerClient,
+) -> RuntimeOwnerClient:
+    """Attach to a manager-started Runtime Owner without launching a process."""
+    client = client_factory(_resolved_state_path(state_path))
+    try:
+        client.call("owner.ping")
+    except Exception as exc:
+        raise RuntimeOwnerBootstrapError(
+            "The application manager has not started the Toolbox Runtime Owner."
+        ) from exc
+    return client
+
+
 def ensure_runtime_owner(
     state_path: str | os.PathLike[str] | None = None,
     *,
@@ -168,6 +184,7 @@ if __name__ == "__main__":
 
 __all__ = [
     "RuntimeOwnerBootstrapError",
+    "connect_runtime_owner",
     "ensure_runtime_owner",
     "run_owner_process",
     "main",
