@@ -2528,27 +2528,6 @@ class BetterVRAMdAPI:
             instance_override_id=instance_override_id,
         )
 
-    def _validate_plugin_component_config(self, plugin_id: str, config: dict[str, Any]) -> None:
-        """Validate each declared Tool component's settings within plugin config."""
-        manifest = self._resolve_installed_plugin_manifest(plugin_id)
-        components = manifest.get("components", []) if isinstance(manifest, dict) else []
-        for component in components:
-            if not isinstance(component, dict) or component.get("type") != "tool":
-                continue
-            schema = component.get("config_schema")
-            if not isinstance(schema, dict):
-                continue
-            properties = schema.get("properties", {})
-            keys = properties.keys() if isinstance(properties, dict) else ()
-            component_config = {key: config[key] for key in keys if key in config}
-            try:
-                validate_integration_config(schema, component_config)
-            except ConfigSchemaError as exc:
-                raise PluginConfigError(
-                    "invalid_config",
-                    f"Settings for Tool component {component.get('id', 'unknown')} do not match its declared schema: {exc}",
-                ) from exc
-
     def _resolve_tool_component_settings(
         self, plugin_id: str, tool_component: dict[str, Any]
     ) -> dict[str, Any]:
