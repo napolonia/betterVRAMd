@@ -809,6 +809,19 @@ class ToolboxApplication:
                     raise ValueError(f"{field} must be non-empty text.")
             return self.context.list_integration_instances(plugin_id, component_id)
 
+        if operation == "toolbox.integration-instances.get":
+            data = self._validate_payload(
+                payload,
+                allowed={"plugin_id", "component_id", "instance_id"},
+                required={"plugin_id", "component_id", "instance_id"},
+            )
+            for field in ("plugin_id", "component_id", "instance_id"):
+                if not isinstance(data[field], str) or not data[field].strip():
+                    raise ValueError(f"{field} must be non-empty text.")
+            return self.context.get_integration_instance(
+                data["plugin_id"], data["component_id"], data["instance_id"]
+            )
+
         if operation == "toolbox.integration-instances.create":
             data = self._validate_payload(
                 payload,
