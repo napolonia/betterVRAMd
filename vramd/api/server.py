@@ -2546,6 +2546,15 @@ class BetterVRAMdAPI:
             integration_selections=integration_selections,
         )
 
+    def plugin_runtime_status(self, plugin_id: str) -> dict[str, Any]:
+        """Read one package process status from the canonical Runtime Owner."""
+        if getattr(self, "_toolbox_lifecycle_owner", None) is not None:
+            self._get_toolbox_application_runtime()
+            return self._toolbox_application.dispatch(
+                "toolbox.runtime.plugin-status", {"plugin_id": plugin_id}
+            )
+        return self._get_toolbox_runtime_owner().plugin_runtime_status(plugin_id)
+
     def plugin_runtime_snapshot(self) -> dict[str, Any]:
         """Read live Toolbox process state from its persistent Runtime Owner."""
         return self._get_toolbox_lifecycle_owner().plugin_runtime_snapshot()
@@ -8660,20 +8669,13 @@ class BetterVRAMdAPI:
                     if not re.fullmatch(r"[a-z][a-z0-9._-]{1,63}", plugin_id):
                         raise ApiRequestError(400, "Invalid plugin id.")
                     try:
-                        snapshot = owner.plugin_runtime_snapshot()
+                        state = owner.plugin_runtime_status(plugin_id)
                     except Exception as exc:
                         logger.exception("Plugin runtime status could not be resolved")
                         raise ApiRequestError(
                             503, "Plugin runtime status is unavailable.", "plugin_runtime_unavailable"
                         ) from exc
-                    plugins = snapshot.get("plugins", {}) if isinstance(snapshot, dict) else {}
-                    state = plugins.get(plugin_id) if isinstance(plugins, dict) else None
-                    if not isinstance(state, dict):
-                        state = {
-                            "state": "stopped", "pid": None, "exit_code": None,
-                            "cleanup_pending": False, "failure": None,
-                        }
-                    return {"data": {"plugin_id": plugin_id, **state}}
+                    return {"data": state}
                 if path == "/v1/plugins/settings":
                     try:
                         return {"data": owner.get_toolbox_settings()}
