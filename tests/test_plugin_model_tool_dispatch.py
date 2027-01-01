@@ -5,7 +5,6 @@ import pytest
 
 from vramd.api.server import BetterVRAMdAPI
 from vramd.inference.base import InferenceToolCall
-from vramd.plugins.action_authorization import ActionExecutionContext
 from vramd.plugins.action_authorization import ActionAuthorizationError
 from vramd.plugins.model_tool_catalog import ModelToolBinding, ModelToolCatalog
 
@@ -88,7 +87,7 @@ def test_approval_required_stops_remaining_calls():
     api = _api()
     invocations = []
 
-    def invoke(plugin_id, component_id, action_id, arguments, context, **kwargs):
+    def invoke(plugin_id, component_id, action_id, arguments, conversation_id, **kwargs):
         invocations.append(action_id)
         if action_id == "read":
             return {
@@ -113,7 +112,7 @@ def test_approval_required_stops_remaining_calls():
 def test_duplicate_call_ids_reject_batch_before_any_invocation():
     api = _api()
     invocations = []
-    api.invoke_plugin_action = lambda *args, **kwargs: invocations.append(args)
+    api._invoke_owner_tool_action = lambda *args, **kwargs: invocations.append(args)
 
     with pytest.raises(ActionAuthorizationError) as error:
         api.dispatch_model_tool_calls(
