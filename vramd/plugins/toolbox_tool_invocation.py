@@ -206,6 +206,17 @@ class ToolboxToolInvocationService:
                 # A normal result wins if completion races a cancellation request.
                 service.consume_cancel_request(event_id)
                 service.consume_force_quit_request(event_id)
+                if not isinstance(response, dict):
+                    safe_error = {
+                        "code": "tool_action_response_invalid",
+                        "message": "Tool action returned an invalid response.",
+                    }
+                    service._update_ephemeral_event(
+                        context.scope_id, event_id, "failed", error=safe_error
+                    )
+                    raise ActionAuthorizationError(
+                        safe_error["message"], code=safe_error["code"]
+                    )
                 if response.get("ok") is True:
                     database.update_tool_event(
                         context.scope_id, event_id, "completed",
