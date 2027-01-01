@@ -252,3 +252,53 @@ def test_any_chat_authorization_does_not_bypass_tool_availability(tmp_path):
             ActionExecutionContext("chat", "chat-a", True, False),
         )
     assert error.value.code == "tool_not_available"
+
+
+
+def test_cli_scope_remembers_approval_only_in_memory_for_one_session(tmp_path):
+    service, store, _manifest_data = _service(tmp_path)
+    scope_id = "cli-session-123"
+    context = ActionExecutionContext("cli", scope_id, True, True)
+    event_context = ActionExecutionContext(
+        "cli", scope_id, True, True, "a" * 32
+    )
+
+    # CLI authorization must not consult or write the persistent approval store.
+    store.has = lambda *_args: (_ for _ in ()).throw(
+        AssertionError("CLI approval must not read the persistent store")
+    )
+    decision = service.request(
+        "sample.plugin", "sample.tool", "read", event_context
+    )
+    assert not decision.allowed
+    service.remember_for_context(
+        decision.approval_request.request_id,
+        "sample.plugin", "sample.tool", "read", event_context,
+    )
+
+    remembered = service.request(
+        "sample.plugin", "sample.tool", "read", context
+    )
+    assert remembered.allowed
+    assert remembered.reason == "session_remembered_approval"
+
+    service.clear_scope("cli", scope_id)
+    after_close = service.request(
+        "sample.plugin", "sample.tool", "read", context
+    )
+    assert not after_close.allowed
+
+
+def test_cli_scope_pending_approvals_are_cleared_with_session(tmp_path):
+    service, _store, _manifest_data = _service(tmp_path)
+    context = ActionExecutionContext("cli", "cli-session-456", True, True)
+    decision = service.request(
+        "sample.plugin", "sample.tool", "read", context
+    )
+    request_id = decision.approval_request.request_id
+
+    service.clear_scope("cli", context.scope_id)
+
+    with pytest.raises(ActionAuthorizationError) as error:
+        service.approve_once(request_id)
+    assert error.value.code == "approval_request_expired"
