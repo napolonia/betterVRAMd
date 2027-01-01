@@ -907,3 +907,29 @@ def test_cli_chat_uses_native_tools_and_keeps_tool_protocol_in_memory_history(
     assert second_messages[2]["tool_call_id"] == "call-1"
     assert '"latest":"3.14.2"' in second_messages[2]["content"]
     assert FakeToolSession.instance.closed is True
+
+
+def test_cli_tool_activity_request_ids_are_isolated_from_webui_stream_ids():
+    captured = {}
+
+    class Owner:
+        def invoke_cli_tool_action(self, *args, **kwargs):
+            captured["args"] = args
+            captured["kwargs"] = kwargs
+            return {"ok": True}
+
+    class API:
+        def _get_toolbox_runtime_owner(self):
+            return Owner()
+
+    session = inference.CLIToolSession(SimpleNamespace())
+    session._api = API()
+    session.session_id = "cli-session-abc"
+
+    result = session.invoke_tool_action(
+        "sample.plugin", "tool", "read", {},
+        request_id=17, tool_call_id="call-17", tool_name="tool_read",
+    )
+
+    assert result == {"ok": True}
+    assert captured["kwargs"]["request_id"] == "cli-session-abc:17"
