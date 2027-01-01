@@ -1170,6 +1170,8 @@ class VRAMdManager:
         timeout: float | None = None,
         force: bool = False,
         thinking: bool | None = None,
+        tools: Sequence[Mapping[str, Any]] | None = None,
+        native_model_turn: bool = False,
         on_token: Callable[[str], None] | None = None,
         on_event: Callable[[str, str], None] | None = None,
         on_turn_event: Callable[[dict[str, Any]], None] | None = None,
@@ -1184,6 +1186,12 @@ class VRAMdManager:
             raise TypeError("on_event must be callable.")
         if on_progress is not None and not callable(on_progress):
             raise TypeError("on_progress must be callable.")
+        if on_turn_event is not None and not callable(on_turn_event):
+            raise TypeError("on_turn_event must be callable.")
+        if on_turn_started is not None and not callable(on_turn_started):
+            raise TypeError("on_turn_started must be callable.")
+        if type(native_model_turn) is not bool:
+            raise TypeError("native_model_turn must be a boolean.")
 
         with self._operation_lock:
             if self.state != ManagerState.RUNNING:
@@ -1224,7 +1232,13 @@ class VRAMdManager:
                 "timeout": timeout,
                 "force": force,
                 "thinking": thinking,
+                "tools": tools,
+                "native_model_turn": native_model_turn,
             }
+            if on_turn_event is not None:
+                execution_options["on_turn_event"] = on_turn_event
+            if on_turn_started is not None:
+                execution_options["on_turn_started"] = on_turn_started
             if on_token is not None:
                 execution_options["on_token"] = on_token
             if on_event is not None:
@@ -1254,6 +1268,9 @@ class VRAMdManager:
         on_token: Callable[[str], None] | None = None,
         on_event: Callable[[str, str], None] | None = None,
         on_turn_event: Callable[[dict[str, Any]], None] | None = None,
+        on_turn_started: Callable[[str, Callable[[dict[str, Any]], Any]], None] | None = None,
+        tools: Sequence[Mapping[str, Any]] | None = None,
+        native_model_turn: bool = False,
         on_request_started: Callable[[int], None] | None = None,
         on_progress: Callable[[str, str], None] | None = None,
     ) -> InferenceResult:
@@ -1292,6 +1309,8 @@ class VRAMdManager:
                     timeout=timeout,
                     thinking=thinking,
                     force=force,
+                    tools=tools,
+                    native_model_turn=native_model_turn,
                 )
 
             with self._inference_condition:
@@ -1311,6 +1330,8 @@ class VRAMdManager:
                     "request_id": request.request_id,
                     "on_token": on_token,
                     "on_event": on_event,
+                    "on_turn_event": on_turn_event,
+                    "on_turn_started": on_turn_started,
                 }
                 if on_progress is not None:
                     execute_options["on_progress"] = on_progress
