@@ -10,7 +10,7 @@
 
 P9 is the work to make `vramd toolbox` a complete terminal administration surface for the existing WebUI Toolbox, using the same domain services and persistent stores. CLI operations must work independently of the WebUI/API process. Runtime state and package mutations must be owned and coordinated by the persistent Runtime Owner, not inferred from persisted settings or obtained by calling the WebUI API.
 
-The Runtime Owner architecture and a substantial portion of its operation surface are implemented. The remaining work is primarily:
+The Runtime Owner architecture and a substantial portion of its operation surface are implemented. The Runtime Owner is an application-managed process: the manager starts it, owns its child process handle, and shuts it down with the application. CLI commands may attach to an already-running WebUI-owned instance, but must not take over its shutdown. The remaining work is primarily:
 1. finish the current API-to-owner boundary audit and validate the latest shared recovery change;
 2. connect the remaining Manage lifecycle commands to the Runtime Owner and prove safe standalone semantics;
 3. finish and validate the remaining Settings CLI commands;
@@ -306,11 +306,11 @@ Requirements:
 2. Preserve package-level lifecycle semantics and the full Tool → Integration → Managed Service dependency graph.
 3. Preserve startup ordering, rollback, stop/reap guarantees, leases, process-sharing safety and uncertain-child fail-closed behavior.
 4. Force Shutdown must retain dependency closure, active Tool operation interruption, durable terminal-event verification and explicit danger confirmation.
-5. A successful `manage start` must not be immediately undone when the one-shot CLI process exits. Runtime Owner lifetime, reattachment and shutdown behavior must be explicit and tested.
+5. Runtime Owner lifetime follows the application manager. A CLI command that starts the Runtime Owner must shut it down before exiting; if it attaches to an owner already started by the WebUI manager, it must leave shutdown to that manager. No Runtime Owner may be left running independently after its owning application exits.
 6. Runtime status must be authoritative. If the owner cannot establish status, report unknown/error; never fabricate stopped/ready.
 7. Test concurrent CLI/API operations and owner shutdown/restart behavior.
 
-**Acceptance:** start/stop/Force Shutdown work with API/WebUI stopped, preserve dependency semantics, and have persistent, truthful lifecycle behavior.
+**Acceptance:** start/stop/Force Shutdown work with API/WebUI stopped, preserve dependency semantics, and obey application-scoped lifetime. A one-shot CLI invocation leaves no Runtime Owner or managed child processes running when it exits.
 
 Historical details: `P9_TOOLBOX_CLI_SLICES_TEMP.md`, **P9.2.4** and Runtime Owner lifecycle/dispatcher sections.
 
@@ -405,3 +405,15 @@ Use these for detailed design, implementation history, exact operation contracts
 - `docs/ARCHITECTURE.md`, `docs/ROADMAP.md`, `docs/DEVELOPMENT_STATUS.md`, and `docs/TOOLBOX/` — permanent architecture and project direction. Consult the relevant sections before changing ownership contracts.
 
 **Next session entry point:** continue auditing `vramd/api/server.py` for remaining normal-path Toolbox domain logic that should be delegated to the persistent Runtime Owner. The chat Tool catalog boundary and lazy Runtime Owner attachment for approval resolution, cancellation, and Force Quit are implemented and user-validated. Preserve API-owned Worker continuation delivery and explicit embedded compatibility paths.
+
+
+### Runtime Owner application-lifetime correction (2027-01-01)
+
+The previous P9.2.4 requirement that a successful one-shot CLI `manage start` survive CLI exit was not an approved product decision and is superseded. betterVRAMd is one application: the application manager owns the Runtime Owner process and all package/Integration/Managed Service children. Manager shutdown must stop the Runtime Owner, which performs strict child cleanup before releasing its endpoint and singleton lock.
+
+Implementation in progress:
+- API entrypoint registers the Runtime Owner process as a manager-owned component before manager startup.
+- CLI commands that use live Runtime Owner operations register the same component before manager startup; the normal CLI manager teardown then shuts down a Runtime Owner launched by that CLI invocation.
+- A CLI attaching to a Runtime Owner already started by a live WebUI manager does not claim shutdown ownership.
+- Client facades are attach-only; process launch belongs to the manager component.
+- Startup rollback and shutdown failures retain strict Runtime Owner cleanup behavior.
