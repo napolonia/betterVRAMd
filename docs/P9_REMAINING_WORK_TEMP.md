@@ -551,8 +551,10 @@ The interactive `toolbox manage update` flow now asks two independent questions:
 
 Implementation commits: `233fd3c` (CLI prompts), `17f055e` (regression assertion for both prompts). User should verify the two-prompt flow live; Stage 1 acceptance is still pending.
 
-### Package-update retry remains blocked (2027-01-01)
+### Package-update retry workflow correction (2027-01-01)
 
-Live CLI acceptance exposed an unhandled exception when the user explicitly accepted the single retry but the dependency blocker was still present. The retry path now catches the same recognized blocker classes, reports that the update remains blocked, and returns a normal command failure with instructions to resolve the blocker and rerun. Unexpected retry errors still propagate normally. A regression test covers a dependency blocker on both the initial attempt and retry. User should rerun the live scenario; focused test execution is pending.
+The user clarified that the second confirmation already authorizes the Runtime Owner to orderly-stop the package's own runtime during replacement. The CLI must not ask a third time whether to retry after an active-use blocker. It now makes one automatic retry for the recognized `integration_in_use` and `dependency_removal_blocked` errors. The Runtime Owner's existing mutation guard/barrier remains responsible for orderly stopping the package's own runtime and Integration processes; the CLI does not stop dependent packages. If the automatic retry remains blocked, the command reports the blocker and exits with failure. Unexpected retry errors still propagate.
 
-Implementation commits: `6e8392c` (handle a blocker on retry), `84c4e3b` (regression test).
+The retry is automatic for interactive and `--yes` invocations because both have already passed the applicable confirmation path. Regression tests now assert two confirmation prompts only, one automatic retry, clean reporting when the retry remains blocked, and no dependent-package force stop.
+
+Implementation commits: `d164040` (automatic retry after confirmed orderly-stop), `ae5623b` (automatic retry regression coverage). Focused test execution and live CLI validation are pending.
