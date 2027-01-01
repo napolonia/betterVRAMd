@@ -2877,6 +2877,18 @@ This confirms the focused local package recovery/install coverage. It does not m
 
 ### Remaining API-side Toolbox references audit
 
+- Follow-up finding: API startup still contained a second implementation of package-journal recovery and committed-removal cleanup, duplicating `PackageManagementService`. Replaced it with a thin `_recover_installation_manager_state()` adapter that constructs the shared service and calls its locked `recover()` method. Removed the API-owned recovery/bootstrap implementation and its duplicate credential/configuration cleanup logic. Tool-inventory preparation now uses the same shared recovery path.
+- Implementation commits: `d6bed32` (shared recovery adapter and removal of API duplicate), `a551a6d` (startup and recovery regression tests), `6d0d0cf` (Tool inventory preparation follows shared recovery).
+- Focused validation pending:
+```bash
+.venv/bin/python -m pytest \\
+  tests/test_api_server.py::test_api_startup_uses_shared_package_recovery_before_tool_auto_start \\
+  tests/test_api_server.py::test_api_startup_recovers_committed_plugin_removal \\
+  tests/test_api_server.py::test_api_startup_defers_credential_cleanup_when_secret_service_is_unavailable \\
+  tests/test_api_server.py::test_api_start_waits_for_an_in_progress_stop_then_restarts \\
+  -q --tb=short
+```
+
 <badge color="success">AUDITED · OWNER PATHS VERIFIED</badge>
 
 - Tool component configuration reads now call `get_plugin_config()`, which delegates to the Runtime Owner in the normal persistent-owner path. The API-local `PluginConfigStore` remains only in the explicitly injected in-process application compatibility path.
