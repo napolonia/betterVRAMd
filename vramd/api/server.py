@@ -3361,19 +3361,6 @@ class BetterVRAMdAPI:
     def cancel_plugin_action(self, conversation_id: str, tool_event_id: str) -> dict[str, Any]:
         """Route cancellation to the owner that holds the exact live process handle."""
         owner = getattr(self, "_toolbox_runtime_owner", None)
-        if (
-            owner is None
-            and getattr(self, "_toolbox_lifecycle_owner", None) is None
-            and getattr(
-                getattr(self, "installation_manager_state_store", None),
-                "path",
-                None,
-            ) is not None
-        ):
-            # Pending approvals can outlive the API process that first created
-            # them. Attach lazily here as well, rather than treating an owner
-            # that has not yet been cached in this process as an embedded host.
-            owner = self._get_toolbox_runtime_owner()
         if owner is not None:
             try:
                 return owner.cancel_tool_action(conversation_id, tool_event_id)
@@ -3849,6 +3836,18 @@ class BetterVRAMdAPI:
         # Native Worker Tool events are owned by the persistent Runtime Owner.
         # Only the API-local Worker continuation registry remains on this side.
         owner = getattr(self, "_toolbox_runtime_owner", None)
+        if (
+            owner is None
+            and getattr(self, "_toolbox_lifecycle_owner", None) is None
+            and getattr(
+                getattr(self, "installation_manager_state_store", None),
+                "path",
+                None,
+            ) is not None
+        ):
+            # Pending approvals can outlive the API process that first created
+            # them. Attach lazily here rather than entering the embedded fallback.
+            owner = self._get_toolbox_runtime_owner()
         if owner is not None:
             try:
                 resolved = owner.resolve_tool_approval(
