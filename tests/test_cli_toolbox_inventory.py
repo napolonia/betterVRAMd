@@ -112,8 +112,11 @@ def test_toolbox_manage_show_reports_package_metadata(tmp_path, monkeypatch, cap
     assert "Search [tool]" in output
 
 
-def test_toolbox_integrations_list_handles_empty_inventory(tmp_path, monkeypatch, capsys):
-    _install_toolbox_fixture(tmp_path, monkeypatch)
+def test_toolbox_integrations_list_handles_empty_inventory(monkeypatch, capsys):
+    owner = SimpleNamespace(
+        list_integration_instances=lambda *_args: {"data": [], "readiness": None}
+    )
+    monkeypatch.setattr("vramd.cli.toolbox._runtime_owner", lambda: owner)
 
     assert main(["toolbox", "integrations", "list"]) == 0
     output = capsys.readouterr().out
