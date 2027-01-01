@@ -1266,13 +1266,14 @@ def handle_settings_tool_config_show(args: argparse.Namespace) -> int:
 
 def handle_settings_tool_config_set(args: argparse.Namespace) -> int:
     plugin_id, component_id = _parse_tool_reference(args.tool)
+    # Validate the local file before starting or contacting the Runtime Owner.
+    patch = _read_tool_config_patch(args.config_file)
     owner = _runtime_owner()
     current = owner.get_plugin_config(plugin_id)
     if not isinstance(current, dict):
         raise ToolboxRuntimeStatusUnavailable(
             "Runtime Owner returned invalid existing plugin configuration."
         )
-    patch = _read_tool_config_patch(args.config_file)
     # Merge only explicitly supplied top-level settings. This preserves
     # unrelated plugin settings and reserved betterVRAMd host-managed fields.
     updated = dict(current)
