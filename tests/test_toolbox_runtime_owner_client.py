@@ -670,6 +670,36 @@ def test_typed_owner_client_rejects_non_object_plugin_config_result():
     with pytest.raises(RuntimeError, match="invalid plugin configuration"):
         client.get_plugin_config("sample.plugin")
 
+def test_typed_owner_client_maps_approval_mutations_to_rpc():
+    class ApprovalClient:
+        def __init__(self):
+            self.calls = []
+
+        def call(self, operation, payload=None):
+            self.calls.append((operation, payload))
+            if operation.endswith("approve-once"):
+                return {"approval_token": "token-1"}
+            if operation.endswith("remember"):
+                return {"remembered": True}
+            return {"revoked": True}
+
+    transport = ApprovalClient()
+    client = ToolboxRuntimeOwnerClient("installation_manager.json", client=transport)
+    assert client.approve_plugin_action_once("request-1") == "token-1"
+    assert client.remember_plugin_action("request-1") == {"remembered": True}
+    assert client.revoke_plugin_approval(
+        "sample.plugin", "sample_tool", "run", "global", "default"
+    ) is True
+    assert transport.calls == [
+        ("toolbox.approvals.approve-once", {"request_id": "request-1"}),
+        ("toolbox.approvals.remember", {"request_id": "request-1"}),
+        ("toolbox.approvals.revoke", {
+            "plugin_id": "sample.plugin", "component_id": "sample_tool",
+            "action_id": "run", "scope_type": "global", "scope_id": "default",
+        }),
+    ]
+
+
 def test_typed_owner_client_maps_component_catalog_read_to_rpc():
     class CatalogClient:
         def __init__(self):
