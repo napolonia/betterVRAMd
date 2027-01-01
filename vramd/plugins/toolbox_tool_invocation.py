@@ -15,11 +15,11 @@ logger = logging.getLogger(__name__)
 
 
 class ToolboxToolInvocationService:
-    """Owns the durable Tool-event transaction around authorized dispatch.
+    """Owns authorized Tool dispatch and its scope-specific event lifecycle.
 
-    The host supplies the canonical database, authorization/availability
-    services, and the trusted dispatch capability. The service never creates
-    a second runtime or conversation database.
+    Chat events use the canonical conversation database. CLI events and
+    approval state remain in memory until the CLI session closes. Both paths
+    use the same authorization, availability and trusted dispatch services.
     """
 
     def __init__(
