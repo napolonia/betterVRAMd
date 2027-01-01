@@ -1,8 +1,8 @@
-"""Detached POSIX process bootstrap for the persistent Toolbox Runtime Owner.
+"""POSIX process bootstrap used by the application manager for Toolbox Runtime Owner.
 
-The launcher treats an authenticated owner ping as the only readiness signal.
-PID records, socket existence and the subprocess handle are never considered
-proof that a Runtime Owner is active.
+The manager retains the subprocess handle and shuts the owner down with the
+application. Authenticated ping remains the only readiness signal; PID records,
+socket existence and the subprocess handle are never proof of readiness.
 """
 from __future__ import annotations
 
