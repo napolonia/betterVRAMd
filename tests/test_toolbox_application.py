@@ -979,6 +979,34 @@ def test_application_uninstall_delete_policy_uses_owner_credential_store(monkeyp
 
     assert calls == [("credential-store",), ("service-init", credential_store)]
 
+def test_application_lists_approval_records_through_authorization_service():
+    approvals = [{
+        "plugin_id": "sample.plugin",
+        "component_id": "sample_tool",
+        "action_id": "run",
+    }]
+    calls = []
+    authorization = SimpleNamespace(
+        list_approvals=lambda scope_type, scope_id: (
+            calls.append((scope_type, scope_id)) or approvals
+        )
+    )
+    application = application_module.ToolboxApplication(
+        context=SimpleNamespace(action_authorization=authorization),
+        runtime_graph=SimpleNamespace(),
+    )
+
+    assert application.dispatch("toolbox.approvals.list", {
+        "scope_type": "chat", "scope_id": "chat-1",
+    }) == approvals
+    assert calls == [("chat", "chat-1")]
+
+    import pytest
+    with pytest.raises(ValueError, match="unsupported fields"):
+        application.dispatch("toolbox.approvals.list", {
+            "scope_type": "chat", "scope_id": "chat-1", "extra": True,
+        })
+
 def test_application_reads_and_updates_global_toolbox_auto_start_setting():
     values = {"enabled": False}
     store = SimpleNamespace(
