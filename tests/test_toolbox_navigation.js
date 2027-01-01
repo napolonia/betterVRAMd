@@ -579,11 +579,11 @@ test("global Integration defaults are read and mutated through the persistent Ru
     "toolbox.integration-selections.list",
     "toolbox.integration-selections.set",
     "toolbox.integration-selections.clear",
-  ]) assert.match(toolboxApplication, new RegExp(operation.replace(/[.*+?^${}()|[\\]\\\\]/g, "\\\\$&")));
-  assert.match(toolboxContext, /def list_global_integration_selections\\(/);
-  assert.match(toolboxContext, /def set_global_integration_selection\\(/);
-  assert.match(toolboxContext, /def clear_global_integration_selection\\(/);
-  assert.match(server, /def list_global_integration_selections\\(/);
-  assert.match(server, /def set_global_integration_selection\\(/);
-  assert.match(server, /def clear_global_integration_selection\\(/);
+  ]) assert.ok(toolboxApplication.includes(operation));
+  assert.ok(toolboxContext.includes("def list_global_integration_selections("));
+  assert.ok(toolboxContext.includes("def set_global_integration_selection("));
+  assert.ok(toolboxContext.includes("def clear_global_integration_selection("));
+  assert.ok(server.includes("def list_global_integration_selections("));
+  assert.ok(server.includes("def set_global_integration_selection("));
+  assert.ok(server.includes("def clear_global_integration_selection("));
 });
