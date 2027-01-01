@@ -2429,3 +2429,45 @@ node --test tests/test_toolbox_navigation.js
 
 node --test tests/test_toolbox_navigation.js
 ```
+
+
+### Global Integration instance CRUD and reads through the Runtime Owner
+
+<badge color="info">IMPLEMENTED · USER VALIDATION PENDING</badge>
+
+- Migrated the global Integration instance collection and item operations behind authenticated Runtime Owner RPC:
+  - `toolbox.integration-instances.list` — list all ready Integration instances or one declared component's inventory/readiness.
+  - `toolbox.integration-instances.get` — read one exact instance.
+  - `toolbox.integration-instances.create` — create an instance after manifest, catalog, cardinality, and config-schema checks.
+  - `toolbox.integration-instances.update` — replace the complete config and enabled state after validating the existing record and cardinality.
+  - `toolbox.integration-instances.remove` — remove the instance through the canonical store, preserving the usage-tracker barrier and atomic pruning of global selections, chat overrides, and config overlays.
+- The canonical `ToolboxApplicationContext` owns manifest/catalog resolution, record projection, schema/cardinality validation, and all instance-store mutations. The API routes are HTTP adapters over typed client/facade methods; the in-process API test seam dispatches through the same owner application operations.
+- Preserved endpoint paths, request/response shapes, non-secret config projection, adapter type, readiness response, default instance enabled state, complete-config replacement, cardinality behavior, active-use protection, and selection/overlay pruning.
+- Removal validates that the package and Integration declaration remain registered but deliberately does not require the Integration component to be enabled or dependency-ready. This preserves the ability to remove a connection while its component is disabled or blocked; no disabled-connection Auto-start semantics are changed.
+- Global selection management, chat-specific selection overrides, config overlays, Integration process lifecycle, and Service dependency leases remain outside this slice.
+- Implementation commits:
+  - `b75eb7194ada3bb940e9027c9a18c4cabf965c94`, `5023630c375fc490c317d063717ab639b1902ba1`, `8a6e63b7daa209045ebbfdee8fbc5777b9124362` — context-owned list/get/create/update/remove and disabled-safe removal.
+  - `a5dc24ebe66e5dbd03ee4d2315c4a14d220cc346`, `559657d6d454b44ed02236bf08fefe5045de9d10` — allowlisted owner application operations.
+  - `9e89864efd4825fcc8aa22ed340ccdb45054ad81`, `682faf55ed1958375dd678860071f34cf60dfb52` — typed owner client.
+  - `611a401afa0a517709ca7c85c694136eca25c4ec`, `0329eb979d10b2d207cda87938e861eb8741a472` — owner facade.
+  - `4f3c875c0d08a7f51bdc5b1ee5e99c8a29e56b21`, `e354d7081f3ae68ec8f51fc0a2ee25ba1eaeccdd`, `f0f441172bd0fabccdfcc3743efe568aa5f50527`, `204b4001fe31adc2700d0cca97c1e4aaadace1b8`, `aa3fe61cc2d301f5ac169eb32d936acaa348ac71` — API adapters and collection/item route delegation.
+  - `9ec96867686ddee3b3dc0d1fc361293a66f2255f`, `29f5abb9d882feee7779fc9a75c5b9c5d0dd5817`, `bc68cb2c0cd24a78bae74fadee737f22c8b4732d`, `66cb3e1023ed015a00b8cd6e47c1da8586b831cc`, `365c864cf873f3d658be769f64675ba3ad6c4d05` — context, owner application, client, facade, and WebUI source regression coverage.
+- **Validation pending.** The user should run the bounded Python and Node selections below. Do not run the full `tests/test_api_server.py` module.
+- Bounded validation commands:
+```bash
+.venv/bin/python -m pytest \\
+  tests/test_toolbox_application_context.py::test_application_context_owns_global_integration_instance_crud \\
+  tests/test_toolbox_application.py::test_application_dispatches_global_integration_instance_operations \\
+  tests/test_toolbox_runtime_owner_client.py::test_typed_owner_client_maps_integration_instance_operations_to_rpc \\
+  tests/test_toolbox_runtime_owner_facade.py::test_facade_forwards_integration_instance_operations \\
+  tests/test_toolbox_runtime_owner.py \\
+  tests/test_runtime_owner.py \\
+  tests/test_api_server.py::test_integration_instance_api_create_inspect_update_and_remove \\
+  tests/test_api_server.py::test_integration_instance_api_enforces_manifest_cardinality_and_component_type \\
+  tests/test_api_server.py::test_integration_instance_api_manages_connections_while_blocked_and_guards_active_mutation \\
+  tests/test_api_server.py::test_integration_chat_config_overlay_api_reads_merges_and_resets_paths \\
+  tests/test_api_server.py::test_integration_selection_api_supports_global_defaults_chat_overrides_and_reset
+
+node --test tests/test_toolbox_navigation.js
+```
+
