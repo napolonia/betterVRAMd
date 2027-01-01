@@ -1992,6 +1992,20 @@ class BetterVRAMdAPI:
             plugin_id, data_policy=data_policy
         )
 
+    def list_plugin_approvals(
+        self, scope_type: str, scope_id: str
+    ) -> list[dict[str, Any]]:
+        """Read approval records through the canonical Runtime Owner."""
+        if getattr(self, "_toolbox_lifecycle_owner", None) is not None:
+            self._get_toolbox_application_runtime()
+            return self._toolbox_application.dispatch(
+                "toolbox.approvals.list",
+                {"scope_type": scope_type, "scope_id": scope_id},
+            )
+        return self._get_toolbox_runtime_owner().list_plugin_approvals(
+            scope_type, scope_id
+        )
+
     def get_toolbox_settings(self) -> dict[str, Any]:
         """Read global Toolbox settings from the persistent Runtime Owner."""
         if getattr(self, "_toolbox_lifecycle_owner", None) is not None:
@@ -3307,6 +3321,19 @@ class BetterVRAMdAPI:
                 request_id=request_id,
                 tool_call_id=tool_call_id,
                 tool_name=tool_name,
+            )
+        injected_delivery = getattr(self, "_tool_event_delivery_service", None)
+        if injected_delivery is not None:
+            return injected_delivery.invoke(
+                plugin_id,
+                component_id,
+                action_id,
+                arguments,
+                conversation_id,
+                request_id=request_id,
+                tool_call_id=tool_call_id,
+                tool_name=tool_name,
+                on_event=self._publish_owner_tool_event,
             )
         state_store = getattr(self, "installation_manager_state_store", None)
         state_path = getattr(state_store, "path", None)
@@ -8605,6 +8632,68 @@ class BetterVRAMdAPI:
                         lambda: owner.manager.discover_models(directory=directory),
                     )
                     return {"data": discovered}
+                if path == "/v1/plugins/runtime":
+                    try:
+                        return {"data": owner.plugin_runtime_snapshot()}
+                    except Exception as exc:
+                        logger.exception("Plugin runtime snapshot could not be resolved")
+                        raise ApiRequestError(
+                            503, "Plugin runtime status is unavailable.", "plugin_runtime_unavailable"
+                        ) from exc
+                if path.startswith("/v1/plugins/") and path.endswith("/runtime"):
+                    plugin_id = unquote(
+                        path[len("/v1/plugins/"):-len("/runtime")].rstrip("/")
+                    )
+                    if not re.fullmatch(r"[a-z][a-z0-9._-]{1,63}", plugin_id):
+                        raise ApiRequestError(400, "Invalid plugin id.")
+                    try:
+                        snapshot = owner.plugin_runtime_snapshot()
+                    except Exception as exc:
+                        logger.exception("Plugin runtime status could not be resolved")
+                        raise ApiRequestError(
+                            503, "Plugin runtime status is unavailable.", "plugin_runtime_unavailable"
+                        ) from exc
+                    plugins = snapshot.get("plugins", {}) if isinstance(snapshot, dict) else {}
+                    state = plugins.get(plugin_id) if isinstance(plugins, dict) else None
+                    if not isinstance(state, dict):
+                        state = {
+                            "state": "stopped", "pid": None, "exit_code": None,
+                            "cleanup_pending": False, "failure": None,
+                        }
+                    return {"data": {"plugin_id": plugin_id, **state}}
+                if path == "/v1/plugins/settings":
+                    try:
+                        return {"data": owner.get_toolbox_settings()}
+                    except Exception as exc:
+                        logger.exception("Toolbox settings could not be read")
+                        raise ApiRequestError(
+                            500, "Toolbox settings are unavailable.", "toolbox_settings_unavailable"
+                        ) from exc
+                if path == "/v1/plugins/sandbox-policy":
+                    try:
+                        return {"data": owner.get_sandbox_policy()}
+                    except SandboxPolicyStoreError as exc:
+                        status = 400 if exc.code.startswith("invalid_") else 500
+                        raise ApiRequestError(status, str(exc), exc.code) from exc
+                if path == "/v1/plugins/approvals":
+                    parameters = parse_qs(query, keep_blank_values=True)
+                    if set(parameters) != {"scope_type", "scope_id"}:
+                        raise ApiRequestError(
+                            400, "Approval listing requires scope_type and scope_id."
+                        )
+                    scope_types = parameters["scope_type"]
+                    scope_ids = parameters["scope_id"]
+                    if len(scope_types) != 1 or len(scope_ids) != 1:
+                        raise ApiRequestError(
+                            400, "Specify one approval scope_type and scope_id."
+                        )
+                    try:
+                        approvals = owner.list_plugin_approvals(
+                            scope_types[0], scope_ids[0]
+                        )
+                    except ValueError as exc:
+                        raise ApiRequestError(400, str(exc), "invalid_approval_scope") from exc
+                    return {"data": approvals}
                 if path == "/v1/plugins/integrations/instances":
                     parameters = parse_qs(query, keep_blank_values=True)
                     if set(parameters) - {"plugin_id", "component_id"}:
@@ -11332,7 +11421,7 @@ class BetterVRAMdAPI:
                             else:
                                 status = 500
                                 logger.exception("Owner-backed plugin package update failed")
-                            raise ApiRequestError(status, str(exc), api_error_code) from exc
+                            raise ApiRequestError(status, str(exc), _api_error_code) from exc
                     finally:
                         if temporary_path is not None:
                             try:
