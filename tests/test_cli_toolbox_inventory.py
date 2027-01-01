@@ -895,3 +895,84 @@ def test_toolbox_settings_any_chat_authorization_requires_explicit_confirmation(
         "sample.search/search",
     ]) == 2
     assert "--confirm" in capsys.readouterr().err
+
+
+def test_toolbox_tool_config_show_reads_through_runtime_owner(capsys, monkeypatch):
+    calls = []
+    owner = SimpleNamespace(
+        get_plugin_config=lambda plugin_id: calls.append(plugin_id) or {
+            "endpoint": "https://example.invalid",
+            "bettervramd_auto_start_tools": {"search": True},
+        }
+    )
+    monkeypatch.setattr("vramd.cli.toolbox._runtime_owner", lambda: owner)
+
+    assert main([
+        "toolbox", "settings", "tool", "config", "show", "sample.search/search"
+    ]) == 0
+    output = capsys.readouterr().out
+    assert '"endpoint": "https://example.invalid"' in output
+    assert '"bettervramd_auto_start_tools"' in output
+    assert calls == ["sample.search"]
+
+
+def test_toolbox_tool_config_set_merges_patch_and_preserves_reserved_fields(
+    tmp_path, monkeypatch, capsys
+):
+    config_file = tmp_path / "settings.json"
+    config_file.write_text(
+        '{"endpoint":"https://new.example.invalid","timeout":30}',
+        encoding="utf-8",
+    )
+    calls = []
+    current = {
+        "endpoint": "https://old.example.invalid",
+        "unrelated_setting": "keep-me",
+        "bettervramd_auto_start_tools": {"search": True},
+        "other_host_field": {"preserve": True},
+    }
+
+    class Owner:
+        def get_plugin_config(self, plugin_id):
+            calls.append(("get", plugin_id))
+            return dict(current)
+
+        def set_plugin_config(self, plugin_id, config):
+            calls.append(("set", plugin_id, config))
+            return config
+
+    monkeypatch.setattr("vramd.cli.toolbox._runtime_owner", Owner)
+
+    assert main([
+        "toolbox", "settings", "tool", "config", "set",
+        "sample.search/search", str(config_file),
+    ]) == 0
+    output = capsys.readouterr().out
+    assert "unrelated and host-managed settings were preserved" in output
+    assert calls == [
+        ("get", "sample.search"),
+        ("set", "sample.search", {
+            "endpoint": "https://new.example.invalid",
+            "timeout": 30,
+            "unrelated_setting": "keep-me",
+            "bettervramd_auto_start_tools": {"search": True},
+            "other_host_field": {"preserve": True},
+        }),
+    ]
+
+
+def test_toolbox_tool_config_rejects_non_object_patch_before_owner(
+    tmp_path, monkeypatch, capsys
+):
+    config_file = tmp_path / "settings.json"
+    config_file.write_text('["not", "an", "object"]', encoding="utf-8")
+    monkeypatch.setattr(
+        "vramd.cli.toolbox._runtime_owner",
+        lambda: (_ for _ in ()).throw(AssertionError("owner must not be contacted")),
+    )
+
+    assert main([
+        "toolbox", "settings", "tool", "config", "set",
+        "sample.search/search", str(config_file),
+    ]) == 1
+    assert "must contain a JSON object" in capsys.readouterr().err
