@@ -2452,6 +2452,10 @@ node --test tests/test_toolbox_navigation.js
   - `611a401afa0a517709ca7c85c694136eca25c4ec`, `0329eb979d10b2d207cda87938e861eb8741a472` — owner facade.
   - `4f3c875c0d08a7f51bdc5b1ee5e99c8a29e56b21`, `e354d7081f3ae68ec8f51fc0a2ee25ba1eaeccdd`, `f0f441172bd0fabccdfcc3743efe568aa5f50527`, `204b4001fe31adc2700d0cca97c1e4aaadace1b8`, `aa3fe61cc2d301f5ac169eb32d936acaa348ac71` — API adapters and collection/item route delegation.
   - `9ec96867686ddee3b3dc0d1fc361293a66f2255f`, `29f5abb9d882feee7779fc9a75c5b9c5d0dd5817`, `bc68cb2c0cd24a78bae74fadee737f22c8b4732d`, `66cb3e1023ed015a00b8cd6e47c1da8586b831cc`, `365c864cf873f3d658be769f64675ba3ad6c4d05`, `846f4055dd75ed1cfa9e7d9668fb02e4fd69616d` — context, owner application, client, facade, API adapter, and WebUI source regression coverage.
+- Follow-up fixes after the first user validation attempt:
+  - The Python selection reported **116 passed, 1 failed**. The failure exposed that `IntegrationConfigStore.put_instance()` raises `IntegrationInUseError` directly during an active connection update. The context now translates that condition to the stable `IntegrationConfigError("integration_instance_in_use", ...)` contract, so both in-process and persistent-owner paths preserve the API's HTTP 409 mapping. Commit: `1922c5b2385efb0a16c0c396032c1174259a761c`.
+  - The Node selection reported **27 passed, 2 failed**. Both failures were stale source assertions: one expected readiness assembly in the API instead of the canonical context; the other expected old API-owner call syntax for sandbox policy. Assertions now verify context-owned readiness and the Runtime Owner client delegation. Commit: `68a0c6c58e58698ab33fc4a4f1a1af6493f2319e`.
+  - These are implementation/test corrections only; user validation remains pending.
 - **Validation pending.** The user should run the bounded Python and Node selections below. Do not run the full `tests/test_api_server.py` module.
 - Bounded validation commands:
 ```bash
