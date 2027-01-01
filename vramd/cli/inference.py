@@ -83,9 +83,10 @@ class CLIToolSession:
             if callable(getter):
                 getter().close_cli_tool_session(self.session_id)
         finally:
-            return self._api.plugin_tool_availability_store.clear_chat_overrides(
+            cleared = self._api.plugin_tool_availability_store.clear_chat_overrides(
                 self.session_id
             )
+        return cleared
 
 
 class ToolCommandUsageError(ValueError):
