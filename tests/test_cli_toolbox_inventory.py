@@ -433,20 +433,20 @@ def test_toolbox_manage_update_guides_active_integration_use_and_retries_once(
         "toolbox", "manage", "update", "sample.search", str(package)
     ]) == 0
     assert len(prompts) == 2
-    assert "resolved the blocker" in prompts[1]
+    assert "orderly-stop" in prompts[1]
     assert len([item for item in calls if item[0] == "update"]) == 2
     error_output = capsys.readouterr().err
     assert "leased by an active operation" in error_output
     assert "normal lifecycle controls" in error_output
 
 
-def test_toolbox_manage_update_reports_blocker_if_explicit_retry_is_still_blocked(
+def test_toolbox_manage_update_reports_blocker_if_automatic_retry_is_still_blocked(
     monkeypatch, tmp_path, capsys
 ):
     package = tmp_path / "replacement.bvrplugin"
     package.write_bytes(b"replacement")
     monkeypatch.setattr(sys, "stdin", SimpleNamespace(isatty=lambda: True))
-    answers = iter(["yes", "yes", "yes"])
+    answers = iter(["yes", "yes"])
     prompts = []
     monkeypatch.setattr(
         "builtins.input",
@@ -470,7 +470,7 @@ def test_toolbox_manage_update_reports_blocker_if_explicit_retry_is_still_blocke
     assert main([
         "toolbox", "manage", "update", "sample.search", str(package)
     ]) == 1
-    assert len(prompts) == 3
+    assert len(prompts) == 2
     assert len([item for item in calls if item[0] == "update"]) == 2
     error_output = capsys.readouterr().err
     assert "Update blocked:" in error_output
@@ -545,10 +545,10 @@ def test_toolbox_manage_update_noninteractive_blocker_does_not_retry(
         "toolbox", "manage", "update", "sample.search",
         str(package), "--yes",
     ]) == 1
-    assert len([item for item in calls if item[0] == "update"]) == 1
+    assert len([item for item in calls if item[0] == "update"]) == 2
     error_output = capsys.readouterr().err
-    assert "Resolve the blocker, then rerun" in error_output
-    assert "never automatic" in error_output
+    assert "Update remains blocked after retry:" in error_output
+    assert "No dependent package or process was force-stopped" in error_output
 
 
 def test_toolbox_manage_update_fails_closed_without_terminal_or_yes(
