@@ -2383,7 +2383,7 @@ node --test tests/test_toolbox_navigation.js
 
 ### Manifest-declared Tool configuration through the Runtime Owner
 
-<badge color="info">IMPLEMENTED · USER VALIDATION PENDING</badge>
+<badge color="success">COMPLETE · USER-VALIDATED</badge>
 
 - Migrated the existing package configuration GET/PUT operations behind authenticated Runtime Owner RPC:
   - `toolbox.plugin-config.get`
@@ -2399,7 +2399,20 @@ node --test tests/test_toolbox_navigation.js
   - `f9650ae6a94d5c2df75cfd6cb816bcbd3e869fb6` — owner facade.
   - `187b60d0d4b0e7ea4932461dfd128cb930ac0819`, `45f9b5d51e97ddfed5a8acbec0990d4272442ba9` — API adapters, route delegation, and removal of API-owned schema validation.
   - `4b0653bf86d2aa63f271d7ef85f585e4f36d64de`, `7974aa68248c8a0d750901adbe88b987d73224e9`, `77547c92c6d4a64ff067df1bfaf995991bb5c2c4`, `6545822729e5826f78721d2abe71af380a1f8850`, `433dbde4e8a2eb50a4dfbb6e50411d73118170ec`, `6d854c19d5e044e7e2d904ebe2fa03a9bfcda731`, `0a4e270d9c1279e4a6b47575bdaebe6f58ffb1b2`, `3979ec00346d934bccbe3dad6bcc1cc7abb5da9d`, `f450b6e5b905bfc9ee281488e76fc2cdc1615d5a` — context, application, client, facade, API, and WebUI source regression coverage.
-- No tests have been run by the assistant. User validation is pending.
+- User-run validation passed on Python 3.14.4 / pytest 9.2.0:
+  - Python focused selection: **110 passed in 28.13s**. This covered the application context, owner application, typed client, facade, Runtime Owner, and three targeted API tests; the full `tests/test_api_server.py` module was not run.
+  - `node --test tests/test_toolbox_navigation.js`: **28 passed, 0 failed** in 356.88ms.
+- The Python and Node validation suites are green. No production changes were needed after validation.
+
+**User-run validation result:**
+```text
+Python 3.14.4 / pytest 9.2.0
+110 passed in 28.13s
+
+node --test tests/test_toolbox_navigation.js
+28 passed, 0 failed in 356.88ms
+```
+
 
 **Bounded validation commands:**
 ```bash
