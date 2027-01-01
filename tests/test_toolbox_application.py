@@ -1453,18 +1453,29 @@ def test_application_dispatches_global_integration_selection_operations():
 
     calls = []
     context = SimpleNamespace(
-        list_global_integration_selections=lambda: {"data": []},
+        list_global_integration_selections=lambda conversation_id=None: (
+            calls.append(("list", conversation_id)) or {"data": []}
+        ),
         set_global_integration_selection=lambda *args: (
             calls.append(("set", *args)) or {"saved": True, "conversation_id": None}
         ),
         clear_global_integration_selection=lambda *args: (
             calls.append(("clear", *args)) or {"cleared": True, "conversation_id": None}
         ),
+        set_chat_integration_selection=lambda *args: (
+            calls.append(("chat_set", *args)) or {"saved": True}
+        ),
+        clear_chat_integration_selection=lambda *args: (
+            calls.append(("chat_clear", *args)) or {"cleared": True}
+        ),
     )
     application = application_module.ToolboxApplication(
         context=context, runtime_graph=SimpleNamespace()
     )
     assert application.dispatch("toolbox.integration-selections.list", {}) == {"data": []}
+    assert application.dispatch(
+        "toolbox.integration-selections.list", {"conversation_id": "chat-1"}
+    ) == {"data": []}
     selection = {
         "tool_plugin_id": "sample.tool",
         "tool_component_id": "search",
@@ -1479,12 +1490,22 @@ def test_application_dispatches_global_integration_selection_operations():
         "toolbox.integration-selections.clear",
         {key: value for key, value in selection.items() if key != "instance_id"},
     ) == {"cleared": True, "conversation_id": None}
+    chat_selection = {**selection, "conversation_id": "chat-1"}
+    assert application.dispatch(
+        "toolbox.integration-selections.chat-set", chat_selection
+    ) == {"saved": True}
+    assert application.dispatch(
+        "toolbox.integration-selections.chat-clear",
+        {key: value for key, value in chat_selection.items() if key != "instance_id"},
+    ) == {"cleared": True}
     assert calls == [
+        ("list", None),
+        ("list", "chat-1"),
         ("set", "sample.tool", "search", "sample.integration", "provider", "personal"),
         ("clear", "sample.tool", "search", "sample.integration", "provider"),
+        ("chat_set", "sample.tool", "search", "sample.integration", "provider", "personal", "chat-1"),
+        ("chat_clear", "sample.tool", "search", "sample.integration", "provider", "chat-1"),
     ]
-    with pytest.raises(ValueError, match="unsupported fields"):
-        application.dispatch("toolbox.integration-selections.list", {"conversation_id": "chat"})
     with pytest.raises(ValueError, match="must be non-empty text"):
         application.dispatch(
             "toolbox.integration-selections.set", {**selection, "instance_id": ""}
