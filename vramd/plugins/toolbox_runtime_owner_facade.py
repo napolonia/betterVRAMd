@@ -118,6 +118,34 @@ class ToolboxRuntimeOwnerFacade:
     ) -> dict[str, Any]:
         return self._client.update_package(plugin_id, package_path)
 
+    def list_integration_instances(
+        self, plugin_id: str | None = None, component_id: str | None = None
+    ) -> dict[str, Any]:
+        return self._client.list_integration_instances(plugin_id, component_id)
+
+    def create_integration_instance(
+        self, plugin_id: str, component_id: str, instance_id: str,
+        config: Mapping[str, Any], enabled: bool = True,
+    ) -> dict[str, Any]:
+        return self._client.create_integration_instance(
+            plugin_id, component_id, instance_id, config, enabled
+        )
+
+    def update_integration_instance(
+        self, plugin_id: str, component_id: str, instance_id: str,
+        config: Mapping[str, Any], enabled: bool,
+    ) -> dict[str, Any]:
+        return self._client.update_integration_instance(
+            plugin_id, component_id, instance_id, config, enabled
+        )
+
+    def remove_integration_instance(
+        self, plugin_id: str, component_id: str, instance_id: str
+    ) -> dict[str, Any]:
+        return self._client.remove_integration_instance(
+            plugin_id, component_id, instance_id
+        )
+
     def get_plugin_config(self, plugin_id: str) -> dict[str, Any]:
         return self._client.get_plugin_config(plugin_id)
 
