@@ -153,21 +153,13 @@ def test_manage_update_recovers_and_checks_cleanup_before_api_preflight(
         def ensure_package_cleanup_ready(self, plugin_id):
             calls.append(("cleanup-ready", plugin_id))
 
-    class _APIClient:
-        def __init__(self, _config):
-            pass
-
+    class _RuntimeOwner:
         def update_package(self, plugin_id, package_path):
             calls.append(("update", plugin_id, package_path))
-            return {"id": plugin_id, "version": "2.0.0", "status": "updated"}
+            return {"plugin_id": plugin_id, "version": "2.0.0", "status": "updated"}
 
     monkeypatch.setattr(toolbox, "PackageManagementService", _PackageService)
-    monkeypatch.setattr(toolbox, "ToolboxAPIClient", _APIClient)
-    monkeypatch.setattr(toolbox, "load_config", lambda: object())
-    monkeypatch.setattr(
-        toolbox, "_require_package_runtime_preflight",
-        lambda _config, plugin_id, operation: calls.append(("runtime", plugin_id, operation)),
-    )
+    monkeypatch.setattr(toolbox, "_runtime_owner", lambda: _RuntimeOwner())
 
     result = toolbox.handle_manage_update(
         SimpleNamespace(yes=True, plugin_id="sample.search", package_file=Path("new.bvrplugin"))
@@ -177,8 +169,7 @@ def test_manage_update_recovers_and_checks_cleanup_before_api_preflight(
     assert calls == [
         "recover",
         ("cleanup-ready", "sample.search"),
-        ("runtime", "sample.search", "update"),
-        ("update", "sample.search", Path("new.bvrplugin")),
+        ("update", "sample.search", str(Path("new.bvrplugin").absolute())),
     ]
 
 
@@ -210,8 +201,8 @@ def test_manage_update_blocks_when_local_recovery_leaves_cleanup_pending(
 
     monkeypatch.setattr(toolbox, "PackageManagementService", _PackageService)
     monkeypatch.setattr(
-        toolbox, "_require_package_runtime_preflight",
-        lambda *_args: (_ for _ in ()).throw(AssertionError("API preflight must not run")),
+        toolbox, "_runtime_owner",
+        lambda: (_ for _ in ()).throw(AssertionError("Runtime Owner must not be accessed")),
     )
 
     with pytest.raises(PackageManagementServiceError, match="remove-pending"):
