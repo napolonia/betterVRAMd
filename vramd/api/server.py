@@ -3361,6 +3361,18 @@ class BetterVRAMdAPI:
     def cancel_plugin_action(self, conversation_id: str, tool_event_id: str) -> dict[str, Any]:
         """Route cancellation to the owner that holds the exact live process handle."""
         owner = getattr(self, "_toolbox_runtime_owner", None)
+        if (
+            owner is None
+            and getattr(self, "_toolbox_lifecycle_owner", None) is None
+            and getattr(
+                getattr(self, "installation_manager_state_store", None),
+                "path",
+                None,
+            ) is not None
+        ):
+            # Live operations belong to the persistent owner and can outlive
+            # this API process. Reattach before consulting API-local controls.
+            owner = self._get_toolbox_runtime_owner()
         if owner is not None:
             try:
                 return owner.cancel_tool_action(conversation_id, tool_event_id)
@@ -3385,6 +3397,17 @@ class BetterVRAMdAPI:
     def force_quit_plugin_action(self, conversation_id: str, tool_event_id: str) -> dict[str, Any]:
         """Route Force Quit to the owner that holds the exact live process handle."""
         owner = getattr(self, "_toolbox_runtime_owner", None)
+        if (
+            owner is None
+            and getattr(self, "_toolbox_lifecycle_owner", None) is None
+            and getattr(
+                getattr(self, "installation_manager_state_store", None),
+                "path",
+                None,
+            ) is not None
+        ):
+            # Force Quit must reach the owner that holds the live process handle.
+            owner = self._get_toolbox_runtime_owner()
         if owner is not None:
             try:
                 return owner.force_quit_tool_action(conversation_id, tool_event_id)
