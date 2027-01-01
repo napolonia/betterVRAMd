@@ -8389,53 +8389,21 @@ class BetterVRAMdAPI:
                     return {"data": discovered}
                 if path == "/v1/plugins/integrations/instances":
                     parameters = parse_qs(query, keep_blank_values=True)
+                    if set(parameters) - {"plugin_id", "component_id"}:
+                        raise ApiRequestError(400, "Integration instance listing accepts only plugin_id and component_id.")
                     plugin_ids = parameters.get("plugin_id", [])
                     component_ids = parameters.get("component_id", [])
-                    if set(parameters) - {"plugin_id", "component_id"}:
-                        raise ApiRequestError(400, "Integration instance listing contains unsupported query parameters.")
                     if len(plugin_ids) > 1 or len(component_ids) > 1:
                         raise ApiRequestError(400, "Specify at most one plugin_id and component_id.")
                     if bool(plugin_ids) != bool(component_ids):
                         raise ApiRequestError(400, "Specify plugin_id and component_id together.")
+                    plugin_id = unquote(plugin_ids[0]) if plugin_ids else None
+                    component_id = unquote(component_ids[0]) if component_ids else None
                     try:
-                        catalog = owner._build_integration_component_catalog()
-                        if plugin_ids:
-                            _catalog, _component, component_ref, _type, _cardinality = (
-                                owner._integration_instance_component(
-                                    plugin_ids[0], component_ids[0], allow_unready=True
-                                )
-                            )
-                            resolutions = [catalog.get(component_ref)]
-                        else:
-                            resolutions = [
-                                item for item in catalog.resolutions
-                                if item.component.component_type == "integration"
-                                and item.status == "ready"
-                            ]
-                        records = []
-                        for resolution in resolutions:
-                            if resolution is None:
-                                continue
-                            records.extend(
-                                owner._integration_instance_api_data(
-                                    record, adapter_type=resolution.component.adapter_type or "mcp.stdio"
-                                )
-                                for record in owner.integration_config_store.list_instances_for_component(
-                                    catalog, resolution.component.ref, require_ready=False
-                                )
-                            )
-                        resolution = catalog.get(component_ref) if plugin_ids else None
-                        readiness = None if resolution is None else {
-                            "status": resolution.status,
-                            "enabled": resolution.enabled,
-                            "error": resolution.error,
-                            "blockers": [
-                                f"{ref.plugin_id}/{ref.component_id}"
-                                for ref in resolution.blockers
-                            ],
-                        }
-                        return {"data": records, "readiness": readiness}
-                    except (IntegrationConfigError, IntegrationInUseError) as exc:
+                        return {"data": owner.list_integration_instances(
+                            plugin_id, component_id
+                        )}
+                    except IntegrationConfigError as exc:
                         owner._raise_integration_instance_api_error(exc)
                 if path == "/v1/plugins/integrations/selections":
                     parameters = parse_qs(query, keep_blank_values=True)
@@ -9009,36 +8977,11 @@ class BetterVRAMdAPI:
                     if type(enabled) is not bool:
                         raise ApiRequestError(400, "'enabled' must be a boolean.")
                     try:
-                        catalog, component, component_ref, integration_type, cardinality = (
-                            owner._integration_instance_component(
-                                payload["plugin_id"], payload["component_id"], allow_unready=True
-                            )
-                        )
-                        records = owner.integration_config_store.list_instances_for_component(
-                            catalog, component_ref, require_ready=False
-                        )
-                        if any(
-                            item.instance.ref.instance_id == payload["instance_id"]
-                            for item in records
-                        ):
-                            raise IntegrationConfigError(
-                                "instance_exists", "Integration instance already exists."
-                            )
-                        if cardinality == "single" and records:
-                            raise IntegrationConfigError(
-                                "integration_instance_cardinality_exceeded",
-                                "Single-cardinality Integration already has a configured instance.",
-                            )
-                        ref = IntegrationInstanceRef(component_ref, payload["instance_id"])
-                        stored = owner.integration_config_store.put_instance(
-                            catalog, ref, integration_type, config=config, enabled=enabled,
-                            max_instances_for_component=1 if cardinality == "single" else None,
-                            require_ready=False,
-                        )
-                        return {"data": owner._integration_instance_api_data(
-                            stored, adapter_type=component.get("adapter_type", "mcp.stdio")
+                        return {"data": owner.create_integration_instance(
+                            payload["plugin_id"], payload["component_id"],
+                            payload["instance_id"], config, enabled,
                         )}
-                    except (IntegrationConfigError, IntegrationInUseError) as exc:
+                    except IntegrationConfigError as exc:
                         owner._raise_integration_instance_api_error(exc)
                 if path == "/v1/plugins/integrations/selections":
                     required = {
@@ -11089,35 +11032,11 @@ class BetterVRAMdAPI:
                     if type(payload["enabled"]) is not bool:
                         raise ApiRequestError(400, "'enabled' must be a boolean.")
                     try:
-                        catalog, component, component_ref, integration_type, cardinality = (
-                            owner._integration_instance_component(plugin_id, component_id, allow_unready=True)
-                        )
-                        records = owner.integration_config_store.list_instances_for_component(
-                            catalog, component_ref, require_ready=False
-                        )
-                        existing = next(
-                            (item for item in records if item.instance.ref.instance_id == instance_id),
-                            None,
-                        )
-                        if existing is None:
-                            raise IntegrationConfigError(
-                                "instance_not_found", "Integration instance was not found."
-                            )
-                        if cardinality == "single" and len(records) > 1:
-                            raise IntegrationConfigError(
-                                "integration_instance_cardinality_invalid",
-                                "Single-cardinality Integration has multiple configured instances.",
-                            )
-                        ref = IntegrationInstanceRef(component_ref, instance_id)
-                        stored = owner.integration_config_store.put_instance(
-                            catalog, ref, integration_type,
-                            config=payload["config"], enabled=payload["enabled"],
-                            require_ready=False,
-                        )
-                        return {"data": owner._integration_instance_api_data(
-                            stored, adapter_type=component.get("adapter_type", "mcp.stdio")
+                        return {"data": owner.update_integration_instance(
+                            plugin_id, component_id, instance_id,
+                            payload["config"], payload["enabled"],
                         )}
-                    except (IntegrationConfigError, IntegrationInUseError) as exc:
+                    except IntegrationConfigError as exc:
                         owner._raise_integration_instance_api_error(exc)
                 if path.startswith("/v1/plugins/") and path.endswith("/package"):
                     plugin_id = unquote(path[len("/v1/plugins/"):-len("/package")].rstrip("/"))
@@ -11389,18 +11308,10 @@ class BetterVRAMdAPI:
                     if payload:
                         raise ApiRequestError(400, "Integration instance removal does not accept request options.")
                     try:
-                        ref = IntegrationInstanceRef(
-                            ComponentRef(plugin_id, component_id), instance_id
-                        )
-                        removed = owner.integration_config_store.remove_instance(ref)
-                        if not removed:
-                            raise IntegrationConfigError(
-                                "instance_not_found", "Integration instance was not found."
-                            )
-                        # The store atomically prunes global and chat-specific selections
-                        # that referenced this instance before the delete is committed.
-                        return {"data": {"removed": True, "selections_cleared": True}}
-                    except (IntegrationConfigError, IntegrationInUseError) as exc:
+                        return {"data": owner.remove_integration_instance(
+                            plugin_id, component_id, instance_id
+                        )}
+                    except IntegrationConfigError as exc:
                         owner._raise_integration_instance_api_error(exc)
                 if path.startswith("/v1/plugins/"):
                     plugin_id = unquote(path[len("/v1/plugins/"):])
