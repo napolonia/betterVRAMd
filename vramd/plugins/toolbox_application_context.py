@@ -344,6 +344,38 @@ class ToolboxApplicationContext:
             raise RuntimeError("Toolbox application runtime is unavailable.")
         return runtime.stop_plugin_components(plugin_id)
 
+    def plugin_inventory_snapshot(self) -> dict[str, Any]:
+        """Return the JSON-safe installed-package and orphan inventory."""
+        discovered = self.discover_installed_plugins()
+        return {
+            "plugins": [
+                {
+                    "id": item.entry.plugin_id,
+                    "version": item.entry.plugin_version,
+                    "installed_at": item.entry.installed_at,
+                    "status": item.status,
+                    "manifest": item.manifest,
+                    "error_code": item.error_code,
+                    "error": item.error,
+                }
+                for item in discovered.plugins
+            ],
+            "orphans": [
+                {"name": item.name, "status": item.status}
+                for item in discovered.orphans
+            ],
+        }
+
+    def get_installed_plugin(self, plugin_id: str) -> dict[str, Any] | None:
+        """Return one registered package projection, or None when absent."""
+        if not isinstance(plugin_id, str) or not plugin_id.strip() or len(plugin_id) > 128:
+            raise ValueError("plugin_id must be non-empty text of at most 128 characters.")
+        inventory = self.plugin_inventory_snapshot()
+        return next(
+            (item for item in inventory["plugins"] if item["id"] == plugin_id),
+            None,
+        )
+
     def resolve_installed_plugin_manifest(self, plugin_id: str) -> dict[str, Any]:
         """Resolve a manifest only from a validated registered installation."""
         try:
