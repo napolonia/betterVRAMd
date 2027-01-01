@@ -8572,106 +8572,11 @@ class BetterVRAMdAPI:
                 if path.startswith("/v1/plugins/integrations/instances/"):
                     plugin_id, component_id, instance_id = owner._parse_integration_instance_path(path)
                     try:
-                        catalog, component, component_ref, _type, _cardinality = (
-                            owner._integration_instance_component(plugin_id, component_id, allow_unready=True)
-                        )
-                        records = owner.integration_config_store.list_instances_for_component(
-                            catalog, component_ref, require_ready=False
-                        )
-                        record = next(
-                            (item for item in records if item.instance.ref.instance_id == instance_id),
-                            None,
-                        )
-                        if record is None:
-                            raise IntegrationConfigError(
-                                "instance_not_found", "Integration instance was not found."
-                            )
-                        return {"data": owner._integration_instance_api_data(
-                            record, adapter_type=component.get("adapter_type", "mcp.stdio")
+                        return {"data": owner.get_integration_instance(
+                            plugin_id, component_id, instance_id
                         )}
-                    except (IntegrationConfigError, IntegrationInUseError) as exc:
+                    except IntegrationConfigError as exc:
                         owner._raise_integration_instance_api_error(exc)
-                if path == "/v1/plugins/settings":
-                    return {"data": owner.get_toolbox_settings()}
-                if path == "/v1/plugins/tools":
-                    parameters = parse_qs(query, keep_blank_values=True)
-                    conversation_ids = parameters.get("conversation_id", [])
-                    if len(conversation_ids) > 1:
-                        raise ApiRequestError(400, "Specify at most one conversation_id.")
-                    conversation_id = unquote(conversation_ids[0]) if conversation_ids else None
-                    if conversation_id is not None:
-                        try:
-                            owner.manager.conversation_database.get_conversation(conversation_id)
-                        except ConversationNotFoundError as exc:
-                            raise ApiRequestError(404, "Conversation not found.") from exc
-                    try:
-                        tools = owner.list_plugin_tools(conversation_id)
-                    except (PluginRegistryError, PluginDiscoveryError) as exc:
-                        raise ApiRequestError(500, "Installed plugin inventory is unavailable.", "plugin_discovery_failed") from exc
-                    return {"data": tools}
-                if path == "/v1/plugins/sandbox-policy":
-                    try:
-                        snapshot = owner.get_sandbox_policy()
-                    except SandboxPolicyStoreError as exc:
-                        status = 409 if exc.code.startswith("unsafe_") else 500
-                        raise ApiRequestError(status, str(exc), exc.code) from exc
-                    return {"data": {
-                        "global_defaults": snapshot["global_defaults"],
-                        "plugin_overrides": snapshot["plugin_overrides"],
-                        "filesystem_baseline": [
-                            {"scope": "installed package", "access": "read-only"},
-                            {"scope": "trusted application and Python runtime", "access": "read-only"},
-                            {"scope": "private plugin data", "access": "read-write"},
-                            {"scope": "private plugin workspace", "access": "read-write"},
-                            {"scope": "host workspace and other host paths", "access": "denied"},
-                        ],
-                        "capabilities": {
-                            "network_access": "supported",
-                            "process_execution": "supported",
-                            "environment_variables": "supported",
-                            "resource_limits": {
-                                "open_files": "supported",
-                                "cpu_seconds": "supported",
-                                "memory_bytes": "requires delegated cgroup v2",
-                                "process_count": "requires delegated cgroup v2",
-                            },
-                            "system_information": "unsupported",
-                            "device_access": "unsupported",
-                            "clipboard_access": "unsupported",
-                            "desktop_automation": "unsupported",
-                        },
-                    }}
-                if path == "/v1/plugins/runtime":
-                    return {"data": owner.plugin_runtime_snapshot()}
-                if path == "/v1/plugins/approvals":
-                    parameters = parse_qs(query, keep_blank_values=True)
-                    scope_types = parameters.get("scope_type", ["chat"])
-                    scope_ids = parameters.get("scope_id", [])
-                    if len(scope_types) != 1 or len(scope_ids) != 1 or not scope_ids[0].strip():
-                        raise ApiRequestError(
-                            400, "Approval review requires one scope_type and one scope_id."
-                        )
-                    scope_type, scope_id = scope_types[0], unquote(scope_ids[0])
-                    if scope_type != "chat":
-                        raise ApiRequestError(
-                            400, "Only chat approvals can be reviewed through this API."
-                        )
-                    try:
-                        owner.manager.conversation_database.get_conversation(scope_id)
-                    except ConversationNotFoundError as exc:
-                        raise ApiRequestError(404, "Conversation not found.") from exc
-                    return {"data": owner.plugin_action_authorization.list_approvals(
-                        scope_type, scope_id
-                    )}
-                if path.startswith("/v1/plugins/") and path.endswith("/runtime"):
-                    plugin_id = unquote(path[len("/v1/plugins/"):-len("/runtime")].rstrip("/"))
-                    if not plugin_id or "/" in plugin_id:
-                        raise ApiRequestError(400, "Invalid plugin id.")
-                    try:
-                        return {"data": owner.plugin_runtime_service.status(plugin_id)}
-                    except PluginRuntimeServiceError as exc:
-                        status = 400 if exc.code == "invalid_plugin_id" else 500
-                        raise ApiRequestError(status, str(exc), exc.code) from exc
                 if path.startswith("/v1/plugins/") and path.endswith("/config"):
                     plugin_id = unquote(path[len("/v1/plugins/"):-len("/config")].rstrip("/"))
                     if not plugin_id or "/" in plugin_id:
