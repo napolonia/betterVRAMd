@@ -1254,6 +1254,19 @@ class ToolboxApplication:
                 raise ValueError("plugin_id must be non-empty text.")
             return self.context.clear_plugin_sandbox_policy_overrides(plugin_id)
 
+        if operation == "toolbox.tools.model-catalog":
+            data = self._validate_payload(
+                payload, allowed={"conversation_id"}, required={"conversation_id"}
+            )
+            conversation_id = data.get("conversation_id")
+            if (
+                not isinstance(conversation_id, str)
+                or not conversation_id.strip()
+                or len(conversation_id) > 256
+            ):
+                raise ValueError("conversation_id must be non-empty text of at most 256 characters.")
+            return self.context.model_tool_catalog_snapshot(conversation_id)
+
         if operation == "toolbox.tools.list":
             data = self._validate_payload(
                 payload, allowed={"conversation_id"}, required=set()
