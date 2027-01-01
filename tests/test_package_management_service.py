@@ -441,7 +441,11 @@ def _update_service(tmp_path, monkeypatch, *, removal_executable=True, update_ex
         "vramd.plugins.package_management.build_uninstall_preview_plan",
         lambda **kwargs: (
             observed.__setitem__("active_references", kwargs["active_references"])
-            or {"executable": removal_executable, "blocking_issues": [{"code": "in_use"}]}
+            or {"executable": removal_executable, "blocking_issues": [{
+                "code": "in_use",
+                "provider_installation_id": "service-1",
+                "message": "An active consumer still uses this provider.",
+            }]}
         ),
     )
     monkeypatch.setattr(
@@ -502,9 +506,12 @@ def test_package_management_service_blocks_update_when_dependency_is_active(
         tmp_path, monkeypatch, removal_executable=False
     )
 
-    with pytest.raises(PackageManagementServiceError, match="active use"):
+    with pytest.raises(PackageManagementServiceError, match="active use") as caught:
         service.update_package("sample.search", package)
 
+    assert caught.value.code == "dependency_removal_blocked"
+    assert "service-1" in str(caught.value)
+    assert "active consumer still uses this provider" in str(caught.value)
     assert observed["executed"] is False
     assert state_store.created_plan is None
 
