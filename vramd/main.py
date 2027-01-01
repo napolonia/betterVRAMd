@@ -1,6 +1,6 @@
 """Application initialization for betterVRAMd."""
 import sys
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 
 from vramd.core.config import VRAMdConfig, load_config
 from vramd.core.manager import VRAMdManager
@@ -13,11 +13,15 @@ from vramd.core.manager import VRAMdManager
 
 def create_application(
     config: VRAMdConfig | None = None,
+    *,
+    configure_manager: Callable[[VRAMdManager], None] | None = None,
 ) -> VRAMdManager:
     """Create, initialize and return a running application manager."""
     manager = VRAMdManager(config=config)
 
     try:
+        if configure_manager is not None:
+            configure_manager(manager)
         manager.start()
     except Exception as startup_error:
         try:
