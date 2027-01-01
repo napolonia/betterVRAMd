@@ -240,6 +240,35 @@ def _handle_tools_command(message, session):
 
 
 
+def _format_cli_tool_result(value):
+    """Render a native Tool result for the interactive CLI."""
+    if isinstance(value, str):
+        return value
+
+    if isinstance(value, dict):
+        content = value.get("content")
+        if isinstance(content, list):
+            rendered = []
+            for item in content:
+                if isinstance(item, dict) and isinstance(item.get("text"), str):
+                    rendered.append(item["text"])
+                else:
+                    rendered.append(json.dumps(
+                        item, ensure_ascii=False, indent=2, default=str
+                    ))
+            if rendered:
+                return "\\n".join(rendered)
+
+        structured = value.get("structuredContent")
+        if isinstance(structured, dict):
+            return json.dumps(
+                structured, ensure_ascii=False, indent=2, default=str
+            )
+
+    return json.dumps(value, ensure_ascii=False, indent=2, default=str)
+
+
+
 
 def _run_cli_tool_operation_interruptibly(
     session, event_id, operation, *, recover_pending_approval=True,
@@ -576,6 +605,13 @@ def _dispatch_cli_tool_call(
                 f"Tool {binding.plugin_id}/{binding.component_id}: {status}.",
                 file=sys.stderr if status == "failed" else sys.stdout,
             )
+    if not quiet:
+        heading = "Tool result" if response.get("ok") is True else "Tool error details"
+        print(f"{heading} ({binding.plugin_id}/{binding.component_id}):")
+        rendered_result = _format_cli_tool_result(content_value)
+        if rendered_result:
+            print(rendered_result)
+
     try:
         content = json.dumps(
             content_value, ensure_ascii=False, allow_nan=False, separators=(",", ":")
