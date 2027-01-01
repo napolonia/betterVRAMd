@@ -552,7 +552,12 @@ class ToolboxApplicationContext:
     ) -> dict[str, Any]:
         # Require the package and Integration declaration to remain registered,
         # but permit removal while the component is disabled or dependency-blocked.
-        manifest = self.resolve_installed_plugin_manifest(plugin_id)
+        try:
+            manifest = self.resolve_installed_plugin_manifest(plugin_id)
+        except ActionAuthorizationError as exc:
+            raise IntegrationConfigError(
+                "plugin_not_found", "Installed Integration plugin was not found."
+            ) from exc
         declared = next(
             (
                 item for item in manifest.get("components", [])
