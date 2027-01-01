@@ -314,12 +314,10 @@ def _invoke_cli_tool_action_interruptibly(
         try:
             response = event_response()
         except Exception as event_error:
-            if getattr(event_error, "code", None) == "tool_event_not_found":
-                thread.join()
-                if error is not None:
-                    raise error
-                raise event_error
-            response = None
+            thread.join()
+            if error is not None:
+                raise error from event_error
+            raise event_error
         if response is not None:
             thread.join()
             return response
@@ -330,11 +328,9 @@ def _invoke_cli_tool_action_interruptibly(
             try:
                 response = event_response()
             except Exception as exc:
-                if getattr(exc, "code", None) == "tool_event_not_found":
-                    if error is not None:
-                        raise error
-                    raise
-                response = None
+                if error is not None:
+                    raise error from exc
+                raise
             if response is not None:
                 thread.join()
                 return response
