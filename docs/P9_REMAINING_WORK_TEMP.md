@@ -6,6 +6,43 @@
 
 > **Start here in every P9 session.** Read this document first, then consult the referenced sections of `docs/P9_TOOLBOX_CLI_SLICES_TEMP.md` for implementation history and exact contracts. Do not try to reconcile or rewrite that large historical file as part of ordinary slice work.
 
+## Current handover — P9 CLI completion (2027-01-01)
+
+**This section is the current source of truth for the next action.** The detailed sections below record earlier implementation stages; where their status or next-step wording conflicts with this handover, follow this section and update the older wording when the relevant slice is next touched.
+
+The user has tested CLI package install and uninstall, including both `--keep-data` and `--delete-data`; the changes are reflected in WebUI. CLI update still needs its active-use/dependency-ownership blocker handled with an actionable stop-first flow for both Integration and Tool updates. Do not weaken the owner safeguards or silently stop/force-stop a runtime.
+
+The user also confirmed the WebUI duplicate Tool-result presentation issue is fixed. Keep it closed.
+
+**Runtime Owner lifecycle decision:** betterVRAMd is one application. The application manager owns the Runtime Owner process and its child processes. The manager starts the Runtime Owner when required and stops it during application shutdown. CLI chat and shell must use that same manager-owned lifecycle; no detached/self-starting Runtime Owner may survive application exit. A CLI attaching to a WebUI-owned Runtime Owner must not shut it down.
+
+The CLI chat and shell registration changes are implemented. CLI chat now registers the Runtime Owner before manager startup, and applies the existing Toolbox Auto-start policy before accepting chat input. The latest focused test run is:
+
+```text
+82 collected
+78 passed
+4 failed
+```
+
+All four failures are in `tests/test_cli_inference.py`:
+- `test_non_tty_chat_omits_banner_and_prompt`
+- `test_chat_without_model_flag_preserves_manager_active_then_default_resolution`
+- `test_chat_prompt_interrupt_returns_130`
+- `test_non_tty_chat_reports_file_bearing_inference_progress`
+
+The shell, Toolbox inventory, and CLI execution modules passed (78 tests total). Diagnose the complete captured exceptions before changing code. The likely interaction is the new Tool-session Auto-start path requiring the manager-owned Runtime Owner in tests that use minimal fake Managers, but confirm this rather than assuming. Preserve production lifecycle ownership; update test fixtures or inject/stub the Tool session if that is what the traceback supports.
+
+### Next actions
+
+1. Inspect the current `vmm-sleep-wake` branch head and the CLI chat/shell registration diff.
+2. Diagnose the four inference-test failures from full tracebacks and make the smallest correction that preserves manager-owned Runtime Owner startup/shutdown.
+3. Re-run the four focused CLI modules. The user runs tests locally; record results only after they report them.
+4. Ask the user to test standalone `vramd chat` and `vramd shell` → `chat` → `/tools`, including exit. Confirm no Runtime Owner process remains after the owning application exits, while a CLI attached to a WebUI-owned instance leaves it running.
+5. Finish the actionable stop-first update flow for active Integration/Tool package ownership blocks.
+6. Once focused tests and live update acceptance are green, run broader Python and JavaScript suites; then address the small CLI usability annoyances the user identifies.
+
+**Workflow:** use GitHub for repository inspection and edits; do not use Desktop Commander or create a branch. The user runs local tests/builds/live checks. Keep changes bounded and update this roadmap only with confirmed implementation and validation evidence.
+
 ## 1. Current position
 
 P9 is the work to make `vramd toolbox` a complete terminal administration surface for the existing WebUI Toolbox, using the same domain services and persistent stores. CLI operations must work independently of the WebUI/API process. Runtime state and package mutations must be owned and coordinated by the persistent Runtime Owner, not inferred from persisted settings or obtained by calling the WebUI API.
@@ -246,7 +283,7 @@ The API-restart edge case for pending approvals, cancellation and Force Quit is 
 
 **Section 4A acceptance:** satisfied by the focused implementation/audit checkpoints recorded above. The full test suite remains independently tracked and is not implied by these focused validations.
 
-**Next work:** proceed to **P9.2.3 Manage update/uninstall as standalone operations** (Section B below). Inspect the existing owner-side update/uninstall implementations before changing CLI code; preserve shared recovery, mutation guards/barriers, package planning, journal/rollback and cleanup-pending semantics.
+**Historical transition note:** this was the next action at the time of the Section 4A audit. It has since been implemented and focused-validated as recorded in Section B. Follow the current handover at the top of this document for today's work.
 
 ### B. Complete P9.2.3 Manage update/uninstall as standalone operations
 
@@ -294,7 +331,7 @@ Focused validation is complete. Remaining acceptance: perform a live CLI update 
 
 Historical details: `P9_TOOLBOX_CLI_SLICES_TEMP.md`, sections **P9.2.3**, **Owner-side package uninstall operation**, **Owner-side package update operation**, and **CLI standalone package recovery regression coverage**.
 
-### C. Implement P9.2.4 Manage runtime lifecycle
+### C. P9.2.4 Manage runtime lifecycle — manager registration implemented; acceptance pending
 
 Add/complete:
 - `toolbox manage start PLUGIN`
@@ -306,7 +343,7 @@ Requirements:
 2. Preserve package-level lifecycle semantics and the full Tool → Integration → Managed Service dependency graph.
 3. Preserve startup ordering, rollback, stop/reap guarantees, leases, process-sharing safety and uncertain-child fail-closed behavior.
 4. Force Shutdown must retain dependency closure, active Tool operation interruption, durable terminal-event verification and explicit danger confirmation.
-5. Runtime Owner lifetime follows the application manager. A CLI command that starts the Runtime Owner must shut it down before exiting; if it attaches to an owner already started by the WebUI manager, it must leave shutdown to that manager. No Runtime Owner may be left running independently after its owning application exits.
+5. **Current approved lifecycle:** Runtime Owner lifetime follows the application manager. The manager starts it and shuts it down with the application. CLI chat/shell must register and use the same manager-owned component; a CLI attaching to a WebUI-owned instance must leave shutdown to the WebUI manager. No Runtime Owner may run independently after its owning application exits. (This supersedes the earlier one-shot persistence wording.)
 6. Runtime status must be authoritative. If the owner cannot establish status, report unknown/error; never fabricate stopped/ready.
 7. Test concurrent CLI/API operations and owner shutdown/restart behavior.
 
@@ -404,7 +441,7 @@ Use these for detailed design, implementation history, exact operation contracts
 - `docs/TODO_NOW_TEMP.md` — general project handover and prior work. Its P6 material is not the active P9 roadmap.
 - `docs/ARCHITECTURE.md`, `docs/ROADMAP.md`, `docs/DEVELOPMENT_STATUS.md`, and `docs/TOOLBOX/` — permanent architecture and project direction. Consult the relevant sections before changing ownership contracts.
 
-**Next session entry point:** validate the manager-owned Runtime Owner lifecycle correction with focused tests and live API/CLI start-stop checks. Then continue P9.2.4 Manage lifecycle work. Preserve API-owned Worker continuation delivery and explicit embedded compatibility paths.
+**Historical next-session note superseded by the current handover above.** Preserve API-owned Worker continuation delivery and explicit embedded compatibility paths.
 
 
 ### Runtime Owner application-lifetime correction (2027-01-01)
