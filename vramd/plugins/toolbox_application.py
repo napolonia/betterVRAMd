@@ -916,6 +916,10 @@ class ToolboxApplication:
                 data["integration_plugin_id"], data["integration_component_id"],
             )
 
+        if operation == "toolbox.components.catalog":
+            self._validate_payload(payload, allowed=set(), required=set())
+            return self.context.component_catalog_snapshot()
+
         if operation == "toolbox.plugin-config.get":
             data = self._validate_payload(
                 payload, allowed={"plugin_id"}, required={"plugin_id"}
