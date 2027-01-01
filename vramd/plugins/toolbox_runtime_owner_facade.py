@@ -248,6 +248,20 @@ class ToolboxRuntimeOwnerFacade:
     ) -> list[dict[str, Any]]:
         return self._client.list_plugin_approvals(scope_type, scope_id)
 
+    def approve_plugin_action_once(self, request_id: str) -> str:
+        return self._client.approve_plugin_action_once(request_id)
+
+    def remember_plugin_action(self, request_id: str) -> dict[str, Any]:
+        return self._client.remember_plugin_action(request_id)
+
+    def revoke_plugin_approval(
+        self, plugin_id: str, component_id: str, action_id: str,
+        scope_type: str, scope_id: str,
+    ) -> bool:
+        return self._client.revoke_plugin_approval(
+            plugin_id, component_id, action_id, scope_type, scope_id
+        )
+
     def get_toolbox_settings(self) -> dict[str, Any]:
         return self._client.get_toolbox_settings()
 
