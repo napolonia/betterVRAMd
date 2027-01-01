@@ -22,6 +22,7 @@ class ToolboxRuntimeOwnerClient:
         timeout: float = 2.0,
         install_timeout: float = 1800.0,
         package_operation_timeout: float | None = None,
+        runtime_operation_timeout: float = 900.0,
         client: Any | None = None,
     ) -> None:
         self._client = client or RuntimeOwnerClient(state_path, timeout=timeout)
@@ -36,6 +37,13 @@ class ToolboxRuntimeOwnerClient:
         )
         self._package_client = (
             RuntimeOwnerClient(state_path, timeout=long_operation_timeout)
+            if client is None else self._client
+        )
+        # Starting persisted Auto-start policy can launch several components
+        # and wait for their readiness checks. It is a synchronous owner
+        # operation, so it must not inherit the short control-RPC timeout.
+        self._runtime_operation_client = (
+            RuntimeOwnerClient(state_path, timeout=runtime_operation_timeout)
             if client is None else self._client
         )
 
@@ -640,7 +648,7 @@ class ToolboxRuntimeOwnerClient:
         return result
 
     def start_auto_start_tools(self) -> dict[str, Any]:
-        return self._client.call("toolbox.runtime.auto-start")
+        return self._runtime_operation_client.call("toolbox.runtime.auto-start")
 
     def start_plugin_components(
         self,
