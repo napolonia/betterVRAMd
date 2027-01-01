@@ -1732,3 +1732,56 @@ def test_application_dispatches_model_tool_catalog_requests():
             "toolbox.tools.model-catalog",
             {"conversation_id": "chat-123", "extra": True},
         )
+
+
+def test_application_routes_ephemeral_cli_invocation_approval_and_session_close():
+    from vramd.plugins.action_authorization import ActionExecutionContext
+
+    calls = []
+
+    class Invocation:
+        def invoke(self, plugin_id, component_id, action_id, arguments, context, **kwargs):
+            calls.append(("invoke", plugin_id, component_id, action_id, arguments, context, kwargs))
+            return {"ok": True, "tool_event_id": "c" * 32}
+
+        def resolve_cli_approval(self, session_id, request_id, event_id, decision):
+            calls.append(("approval", session_id, request_id, event_id, decision))
+            return {"ok": True, "tool_event_id": event_id}
+
+        def clear_cli_scope(self, session_id):
+            calls.append(("close", session_id))
+            return 2
+
+    application = application_module.ToolboxApplication(
+        context=SimpleNamespace(tool_invocation_service=Invocation()),
+        runtime_graph=object(),
+    )
+    session_id = "cli-session-123"
+    invoked = application.dispatch("toolbox.cli.tool.invoke", {
+        "plugin_id": "sample.plugin",
+        "component_id": "tool",
+        "action_id": "read",
+        "arguments": {"query": "hello"},
+        "session_id": session_id,
+        "new_tool_event_id": "c" * 32,
+    })
+    assert invoked == {"ok": True, "tool_event_id": "c" * 32}
+    assert isinstance(calls[0][5], ActionExecutionContext)
+    assert calls[0][5].scope_type == "cli"
+    assert calls[0][5].scope_id == session_id
+    assert calls[0][6]["new_tool_event_id"] == "c" * 32
+
+    approval = application.dispatch("toolbox.cli.tool.approval.resolve", {
+        "session_id": session_id,
+        "request_id": "approval-1",
+        "tool_event_id": "c" * 32,
+        "decision": "allow_once",
+    })
+    assert approval == {"ok": True, "tool_event_id": "c" * 32}
+
+    closed = application.dispatch("toolbox.cli.tool.session.close", {
+        "session_id": session_id,
+    })
+    assert closed == {"closed": True, "discarded_events": 2}
+    assert calls[1] == ("approval", session_id, "approval-1", "c" * 32, "allow_once")
+    assert calls[2] == ("close", session_id)
