@@ -35,6 +35,7 @@ from .toolbox_tool_operation_control import ToolboxToolOperationControl
 from .toolbox_tool_activity import ToolboxToolActivityService
 from .components import ComponentRef
 from .integrations import IntegrationInUseError, IntegrationInstanceRef
+from .model_tool_catalog import build_model_tool_catalog
 
 
 logger = logging.getLogger(__name__)
@@ -442,6 +443,24 @@ class ToolboxApplicationContext:
                     ),
                 })
         return tools
+
+    def model_tool_catalog_snapshot(self, conversation_id: str) -> dict[str, Any]:
+        """Build one fresh model-facing catalog under canonical discovery and policy."""
+        discovery = self.discover_installed_plugins()
+        catalog = build_model_tool_catalog(
+            discovery.plugins, self.tool_availability, conversation_id
+        )
+        return {
+            "definitions": [dict(item) for item in catalog.definitions],
+            "bindings": {
+                name: {
+                    "plugin_id": binding.plugin_id,
+                    "component_id": binding.component_id,
+                    "action_id": binding.action_id,
+                }
+                for name, binding in catalog.bindings().items()
+            },
+        }
 
     def get_installed_plugin(self, plugin_id: str) -> dict[str, Any] | None:
         """Return one registered package projection, or None when absent."""
