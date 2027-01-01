@@ -751,6 +751,15 @@ def build_uninstall_preview_plan(
                 "provider_installation_id": provider_id,
                 "message": "The provider installation is not in an installed state and cannot be treated as ordinary uninstall cleanup.",
             })
+        elif (
+            ownership_record is not None
+            and ownership_status == "package-owned"
+            and not supplier_is_target
+        ):
+            # Releasing the last consumer edge does not transfer ownership of
+            # another installed package's provider to this consumer package.
+            # Keep the provider declaration available for future consumers.
+            action = "retain_supplier_package"
         else:
             action = "cleanup_eligible"
 
