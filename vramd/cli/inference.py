@@ -4,6 +4,7 @@ import queue
 import shlex
 import sys
 import threading
+import time
 import uuid
 
 from vramd.cli.execution import report_error, run_with_manager
@@ -232,6 +233,312 @@ def _handle_tools_command(message, session):
     return True
 
 
+
+
+def _invoke_cli_tool_action_interruptibly(
+    session, binding, arguments, *, request_id, tool_call_id, tool_name, event_id,
+):
+    outcome = {}
+    finished = threading.Event()
+
+    def invoke():
+        try:
+            outcome["result"] = session.invoke_tool_action(
+                binding.plugin_id,
+                binding.component_id,
+                binding.action_id,
+                arguments,
+                request_id=request_id,
+                tool_call_id=tool_call_id,
+                tool_name=tool_name,
+                new_tool_event_id=event_id,
+            )
+        except BaseException as exc:
+            outcome["error"] = exc
+        finally:
+            finished.set()
+
+    thread = threading.Thread(
+        target=invoke, name="cli-tool-invocation", daemon=True
+    )
+    thread.start()
+    try:
+        while not finished.wait(0.1):
+            pass
+    except KeyboardInterrupt:
+        cancel_sent = False
+        while not finished.is_set():
+            try:
+                event = session.get_tool_event(event_id)
+                status = event.get("status") if isinstance(event, dict) else None
+                if status == "running" and not cancel_sent:
+                    session.cancel_tool_action(event_id)
+                    cancel_sent = True
+                elif status in {"completed", "failed", "cancelled", "interrupted"}:
+                    break
+            except Exception:
+                # The event may not have reached the Runtime Owner yet. Keep
+                # checking until the invocation returns or becomes cancellable.
+                pass
+            time.sleep(0.1)
+        thread.join()
+        raise
+    thread.join()
+    if "error" in outcome:
+        raise outcome["error"]
+    result = outcome.get("result")
+    if not isinstance(result, dict):
+        raise RuntimeError("Runtime Owner returned an invalid CLI Tool result.")
+    return result
+
+
+def _dispatch_cli_tool_call(
+    session,
+    catalog,
+    event,
+    *,
+    request_id,
+    submit_tool_result,
+    interactive,
+):
+    call_id = event.get("tool_call_id")
+    function_name = event.get("name")
+    arguments = event.get("arguments")
+    turn_id = event.get("turn_id")
+    if (
+        not isinstance(call_id, str) or not call_id or len(call_id) > 128
+        or not isinstance(function_name, str) or not function_name
+        or not isinstance(turn_id, str) or not turn_id
+        or not isinstance(arguments, dict)
+    ):
+        raise RuntimeError("Worker returned a malformed native Tool call.")
+    binding = catalog.resolve(function_name)
+    if binding is None:
+        content = json.dumps({
+            "error": {
+                "code": "tool_name_unrecognized",
+                "message": "The model returned a Tool name outside this request's catalogue.",
+            }
+        }, separators=(",", ":"))
+        submit_tool_result({
+            "turn_id": turn_id,
+            "tool_call_id": call_id,
+            "status": "failed",
+            "content": content,
+        })
+        return
+
+    try:
+        encoded = json.dumps(
+            arguments, ensure_ascii=False, allow_nan=False, separators=(",", ":")
+        ).encode("utf-8")
+    except (TypeError, ValueError, UnicodeError) as exc:
+        raise RuntimeError("Worker returned invalid Tool arguments.") from exc
+    if len(encoded) > 256 * 1024:
+        content = json.dumps({
+            "error": {
+                "code": "tool_arguments_too_large",
+                "message": "Tool arguments exceed the supported size limit.",
+            }
+        }, separators=(",", ":"))
+        submit_tool_result({
+            "turn_id": turn_id,
+            "tool_call_id": call_id,
+            "status": "failed",
+            "content": content,
+        })
+        return
+
+    event_id = uuid.uuid4().hex
+    summary_enabled = session.tool_summary_enabled(
+        binding.plugin_id, binding.component_id
+    )
+    try:
+        response = _invoke_cli_tool_action_interruptibly(
+            session, binding, arguments,
+            request_id=request_id,
+            tool_call_id=call_id,
+            tool_name=function_name,
+            event_id=event_id,
+        )
+    except KeyboardInterrupt:
+        raise
+    except Exception as exc:
+        response = {
+            "ok": False,
+            "tool_event_id": event_id,
+            "error": {
+                "code": str(getattr(exc, "code", "tool_invocation_failed"))[:128],
+                "message": "Tool action could not be invoked.",
+            },
+        }
+
+    approval = response.get("approval_request")
+    if isinstance(approval, dict):
+        permissions = approval.get("permissions")
+        permission_text = (
+            ", ".join(str(item) for item in permissions)
+            if isinstance(permissions, list) and permissions else "no declared permissions"
+        )
+        if interactive:
+            print(
+                f"Tool {binding.plugin_id}/{binding.component_id} requires approval "
+                f"({permission_text})."
+            )
+            choice = input(
+                "Allow once [y], remember for this CLI chat [r], deny [N]? "
+            ).strip().lower()
+            decision = (
+                "allow_once" if choice in {"y", "yes"}
+                else "remember" if choice in {"r", "remember"}
+                else "deny"
+            )
+        else:
+            print(
+                f"Tool {binding.plugin_id}/{binding.component_id} requires approval; "
+                "denying because this CLI session is non-interactive.",
+                file=sys.stderr,
+            )
+            decision = "deny"
+        response = session.resolve_tool_approval(
+            approval.get("request_id", ""),
+            response.get("tool_event_id", event_id),
+            decision,
+        )
+
+    tool_event_id = response.get("tool_event_id", event_id)
+    if response.get("ok") is True:
+        status = "completed"
+        content_value = response.get("result")
+        print(f"Tool {binding.plugin_id}/{binding.component_id}: completed.")
+    else:
+        error = response.get("error")
+        error = error if isinstance(error, dict) else {
+            "code": "tool_action_failed",
+            "message": "Tool action failed.",
+        }
+        denied = response.get("status") == "cancelled" or error.get("code") == "user_denied"
+        status = "denied" if denied else "failed"
+        content_value = {"error": error}
+        print(
+            f"Tool {binding.plugin_id}/{binding.component_id}: {status}.",
+            file=sys.stderr if status == "failed" else sys.stdout,
+        )
+    try:
+        content = json.dumps(
+            content_value, ensure_ascii=False, allow_nan=False, separators=(",", ":")
+        )
+    except (TypeError, ValueError, UnicodeError, RecursionError):
+        status = "failed"
+        content = json.dumps({
+            "error": {
+                "code": "tool_result_serialization_failed",
+                "message": "Tool result could not be transferred to the model.",
+            }
+        }, separators=(",", ":"))
+    payload = {
+        "turn_id": turn_id,
+        "tool_call_id": call_id,
+        "status": status,
+        "content": content,
+        "summary_enabled": summary_enabled,
+    }
+    if isinstance(tool_event_id, str) and tool_event_id:
+        payload["tool_event_id"] = tool_event_id
+    submit_tool_result(payload)
+
+
+def _run_cli_native_tool_turn(
+    app,
+    *,
+    model,
+    messages,
+    max_tokens,
+    force,
+    catalog,
+    session,
+    on_event,
+    on_progress,
+    interactive,
+):
+    events = queue.Queue()
+    finished = threading.Event()
+    state = {}
+
+    def run_inference():
+        try:
+            state["result"] = app.run(
+                model=model,
+                messages=messages,
+                max_tokens=max_tokens,
+                force=force,
+                tools=list(catalog.definitions),
+                native_model_turn=True,
+                on_event=lambda channel, value: events.put(("event", channel, value)),
+                on_progress=lambda stage, message: events.put(
+                    ("progress", stage, message)
+                ),
+                on_request_started=lambda request_id: state.update(
+                    request_id=request_id
+                ),
+                on_turn_event=lambda event: events.put(("worker_event", event)),
+                on_turn_started=lambda turn_id, submit: events.put(
+                    ("turn_started", turn_id, submit)
+                ),
+            )
+        except BaseException as exc:
+            state["error"] = exc
+        finally:
+            finished.set()
+
+    thread = threading.Thread(
+        target=run_inference, name="cli-native-tool-turn", daemon=True
+    )
+    thread.start()
+    try:
+        while not finished.is_set() or not events.empty():
+            try:
+                item = events.get(timeout=0.1)
+            except queue.Empty:
+                continue
+            kind = item[0]
+            if kind == "event":
+                on_event(item[1], item[2])
+            elif kind == "progress":
+                on_progress(item[1], item[2])
+            elif kind == "turn_started":
+                state["turn_id"] = item[1]
+                state["submit_tool_result"] = item[2]
+            elif kind == "worker_event":
+                event = item[1]
+                if not isinstance(event, dict) or event.get("type") != "tool_call":
+                    continue
+                submit = state.get("submit_tool_result")
+                if not callable(submit):
+                    raise RuntimeError(
+                        "Native Worker Tool call arrived before turn registration."
+                    )
+                _dispatch_cli_tool_call(
+                    session,
+                    catalog,
+                    event,
+                    request_id=state.get("request_id"),
+                    submit_tool_result=submit,
+                    interactive=interactive,
+                )
+    except BaseException:
+        cancel = getattr(app, "cancel_active_request", None)
+        if callable(cancel):
+            try:
+                cancel()
+            except Exception:
+                pass
+        thread.join()
+        raise
+    thread.join()
+    if "error" in state:
+        raise state["error"]
+    return state.get("result")
 
 
 
