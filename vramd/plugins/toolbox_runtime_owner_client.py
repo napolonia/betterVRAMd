@@ -399,6 +399,14 @@ class ToolboxRuntimeOwnerClient:
             raise RuntimeError("Runtime Owner returned invalid Tool summary preference.")
         return result
 
+    def plugin_runtime_status(self, plugin_id: str) -> dict[str, Any]:
+        result = self._client.call(
+            "toolbox.runtime.plugin-status", {"plugin_id": plugin_id}
+        )
+        if not isinstance(result, dict):
+            raise RuntimeError("Runtime Owner returned an invalid plugin runtime status.")
+        return result
+
     def runtime_snapshot(self) -> dict[str, Any]:
         result = self._client.call("toolbox.runtime.snapshot")
         if not isinstance(result, dict):
