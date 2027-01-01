@@ -6189,13 +6189,12 @@ def test_native_worker_tool_call_passes_effective_summary_preference(api_server,
             if function_name == "trusted-tool-name" else None
         )
     )
-    manifest = {
-        "plugin": {"id": "sample.plugin", "name": "Sample"},
-        "components": [{
-            "id": "sample_tool", "type": "tool", "summary_enabled": True,
-        }],
-    }
-    monkeypatch.setattr(api, "_resolve_installed_plugin_manifest", lambda _plugin_id: manifest)
+    inventory = [{
+        "plugin_id": "sample.plugin",
+        "component_id": "sample_tool",
+        "summary_enabled": True,
+    }]
+    monkeypatch.setattr(api, "list_plugin_tools", lambda *_args: inventory)
     monkeypatch.setattr(
         api, "dispatch_model_tool_calls",
         lambda _request_id, calls: [{
@@ -6218,29 +6217,25 @@ def test_native_worker_tool_call_passes_effective_summary_preference(api_server,
     )
 
     assert submitted[0]["summary_enabled"] is True
-    api.plugin_tool_summary_preferences.set_override(
-        "sample.plugin", "sample_tool", False
-    )
+    inventory[0]["summary_enabled"] = False
     assert api._tool_result_summary_enabled("sample.plugin", "sample_tool") is False
-    api.plugin_tool_summary_preferences.set_override(
-        "sample.plugin", "sample_tool", None
-    )
+    inventory[0]["summary_enabled"] = True
     assert api._tool_result_summary_enabled("sample.plugin", "sample_tool") is True
 
 
 def test_tool_summary_preference_without_manifest_field_defaults_disabled(api_server, monkeypatch):
     _manager, api, _base = api_server
-    manifest = {
-        "plugin": {"id": "sample.plugin", "name": "Sample"},
-        "components": [{"id": "sample_tool", "type": "tool"}],
-    }
-    monkeypatch.setattr(api, "_resolve_installed_plugin_manifest", lambda _plugin_id: manifest)
+    inventory = [{
+        "plugin_id": "sample.plugin",
+        "component_id": "sample_tool",
+        "summary_enabled": False,
+    }]
+    monkeypatch.setattr(api, "list_plugin_tools", lambda *_args: inventory)
 
     assert api._tool_result_summary_enabled("sample.plugin", "sample_tool") is False
-    api.plugin_tool_summary_preferences.set_override(
-        "sample.plugin", "sample_tool", True
-    )
+    inventory[0]["summary_enabled"] = True
     assert api._tool_result_summary_enabled("sample.plugin", "sample_tool") is True
+
 
 
 def test_tool_summary_preference_api_resolves_manifest_default_and_user_override(api_server, monkeypatch):
