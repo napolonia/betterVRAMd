@@ -73,6 +73,9 @@ class ConversationManager:
 def conversation_api(tmp_path):
     manager = ConversationManager(tmp_path)
     api = BetterVRAMdAPI(manager, manager.config, port=0, queue_worker=False)
+    # This fixture uses the embedded compatibility runtime; persistent-owner
+    # attachment is covered by dedicated Runtime Owner IPC tests.
+    api._toolbox_lifecycle_owner = api._get_toolbox_application_runtime()
     api.start()
     host, port = api.address
     yield manager, f"http://{host}:{port}"
