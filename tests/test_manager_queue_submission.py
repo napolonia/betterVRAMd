@@ -350,3 +350,59 @@ def test_synchronous_run_reconstructs_typed_context_failure(manager):
     assert captured.value.context_diagnostics == diagnostics
 
 
+
+
+
+def test_synchronous_run_forwards_native_tool_catalog_and_turn_callbacks(manager):
+    manager._resolve_model = lambda model: model
+    tools = [{
+        "type": "function",
+        "function": {
+            "name": "tool_test",
+            "description": "Test Tool",
+            "parameters": {"type": "object", "properties": {}},
+        },
+    }]
+    received_events = []
+    registered_turns = []
+    submitted_tool_results = []
+
+    def execute_next(
+        *,
+        request_id,
+        on_turn_event,
+        on_turn_started,
+        **_kwargs,
+    ):
+        request = manager.scheduler.next_request(request_id=request_id)
+        assert request.native_model_turn is True
+        assert request.tools == tools
+        on_turn_event({"type": "tool_call", "tool_call_id": "call-1"})
+        on_turn_started(
+            request.turn_id,
+            lambda payload: submitted_tool_results.append(payload) or {"accepted": True},
+        )
+        return manager.scheduler.complete(
+            request_id,
+            result=InferenceResult(text="completed"),
+        )
+
+    manager.execute_next = execute_next
+
+    result = manager.run(
+        model="demo",
+        messages=[{"role": "user", "content": "use the Tool"}],
+        tools=tools,
+        native_model_turn=True,
+        on_turn_event=received_events.append,
+        on_turn_started=lambda turn_id, submit: registered_turns.append(
+            (turn_id, submit)
+        ),
+    )
+
+    assert result.text == "completed"
+    assert received_events == [{"type": "tool_call", "tool_call_id": "call-1"}]
+    assert len(registered_turns) == 1
+    assert registered_turns[0][0]
+    assert registered_turns[0][1]({"result": "ok"}) == {"accepted": True}
+    assert submitted_tool_results == [{"result": "ok"}]
