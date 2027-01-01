@@ -4,6 +4,7 @@ from pathlib import Path
 from unittest.mock import Mock
 
 from vramd.plugins import toolbox_runtime_owner_process as component_module
+from vramd.plugins.runtime_owner_process import RuntimeOwnerBootstrapError
 
 
 class _Process:
@@ -128,7 +129,7 @@ def test_failed_owner_startup_is_reaped_during_manager_rollback(monkeypatch, tmp
 
     def ensure(_path, *, on_spawn, client_factory):
         on_spawn(process)
-        raise component_module.RuntimeOwnerBootstrapError("startup timed out")
+        raise RuntimeOwnerBootstrapError("startup timed out")
 
     monkeypatch.setattr(component_module, "ensure_runtime_owner", ensure)
     component = component_module.ToolboxRuntimeOwnerProcess(
@@ -137,7 +138,7 @@ def test_failed_owner_startup_is_reaped_during_manager_rollback(monkeypatch, tmp
 
     import pytest
     with pytest.raises(
-        component_module.RuntimeOwnerBootstrapError,
+        RuntimeOwnerBootstrapError,
         match="startup timed out",
     ):
         component.start()
