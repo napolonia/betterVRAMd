@@ -2556,8 +2556,14 @@ class BetterVRAMdAPI:
         return self._get_toolbox_runtime_owner().plugin_runtime_status(plugin_id)
 
     def plugin_runtime_snapshot(self) -> dict[str, Any]:
-        """Read live Toolbox process state from its persistent Runtime Owner."""
-        return self._get_toolbox_lifecycle_owner().plugin_runtime_snapshot()
+        """Read package-process state through the active Runtime Owner attachment."""
+        if getattr(self, "_toolbox_lifecycle_owner", None) is not None:
+            # API adapter fixtures explicitly inject the in-process lifecycle
+            # graph. Preserve this endpoint's package-process snapshot contract;
+            # the broader application snapshot also includes component activity.
+            self._get_toolbox_application_runtime()
+            return self.plugin_runtime_service.snapshot()
+        return self._get_toolbox_runtime_owner().runtime_snapshot()
 
     def force_shutdown_plugin_components(self, plugin_id: str) -> dict[str, Any]:
         """Delegate guarded Tool interruption and package shutdown to the Runtime Owner."""
