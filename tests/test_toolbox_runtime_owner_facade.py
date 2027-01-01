@@ -197,6 +197,28 @@ def test_facade_reads_exact_durable_tool_event():
     assert client.calls == ["d" * 32]
 
 
+def test_facade_forwards_chat_tool_availability():
+    class Client:
+        def __init__(self):
+            self.calls = []
+
+        def set_tool_chat_availability(
+            self, plugin_id, component_id, conversation_id, active
+        ):
+            self.calls.append((plugin_id, component_id, conversation_id, active))
+            return {"conversation_id": conversation_id, "chat_override": active}
+
+    client = Client()
+    facade = ToolboxRuntimeOwnerFacade(client)
+
+    assert facade.set_tool_chat_availability(
+        "sample.plugin", "sample_tool", "chat-1", False
+    ) == {"conversation_id": "chat-1", "chat_override": False}
+    assert client.calls == [
+        ("sample.plugin", "sample_tool", "chat-1", False)
+    ]
+
+
 def test_facade_delegates_package_update_to_owner_client():
     class Client:
         def __init__(self):
