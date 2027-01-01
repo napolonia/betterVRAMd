@@ -2785,3 +2785,32 @@ This confirms the focused local package recovery/install coverage. It does not m
 - **User validation passed:** the bounded Python selection completed with **130 passed in 11.42s** on Python 3.14.4 / pytest 9.2.0. This includes CLI Integration inventory/defaults, typed owner client/facade, owner application, and Runtime Owner tests. No JavaScript validation was required because no WebUI files changed.
 - The initial 130-test attempt had one failure because the empty-inventory CLI test unnecessarily launched a detached Runtime Owner. The test was corrected to inject an empty owner result; production code was unchanged. Commit `ad79a9fcc8e75dbe4eea2ebe050e7f98c01e80c4` contains that test-only correction.
 
+
+
+
+### Installed package inventory through the Runtime Owner
+
+<badge color="info">IMPLEMENTED · USER VALIDATION PENDING</badge>
+
+- Added canonical package inventory projections to `ToolboxApplicationContext`: registered package identity/version/install timestamp, validated status/manifest/error fields, and orphan directory name/status. Filesystem paths are not exposed over IPC.
+- Added allowlisted owner operations `toolbox.plugins.list` and `toolbox.plugins.get`, with strict empty-payload and plugin-ID validation.
+- Added typed Runtime Owner client and facade methods. The API `GET /v1/plugins` and `GET /v1/plugins/{plugin_id}` adapters now use those methods instead of discovering packages from the API instance's local registry/root.
+- Preserved the existing HTTP response shape, including the separate `orphans` collection and 404 for an unknown package. The API's explicit in-process lifecycle test seam dispatches through the same Toolbox application operations.
+- This is a read-side ownership migration only. It does not change package install/update/uninstall transactions, discovery validation, package runtime lifecycle, or the Tool inventory route (`GET /v1/plugins/tools`), which remains a separate follow-up.
+- Implementation commits:
+  - `4a5dcb5`, `6efd822` — context inventory projection and allowlisted application operations.
+  - `9a580df`, `6758c7c` — typed owner client and facade.
+  - `55605f8`, `e5dfc84` — API inventory delegation and bounded detail identifier.
+  - `c9f564e`, `0e88193`, `3fab7d5`, `52d035b`, `99baf1c` — application, client, facade and API regression coverage.
+- Bounded validation:
+```bash
+.venv/bin/python -m pytest \
+  tests/test_toolbox_application.py::test_application_dispatches_installed_plugin_inventory_reads \
+  tests/test_toolbox_runtime_owner_client.py::test_typed_owner_client_maps_installed_plugin_inventory_reads_to_rpc \
+  tests/test_toolbox_runtime_owner_client.py::test_typed_owner_client_rejects_invalid_installed_plugin_inventory \
+  tests/test_toolbox_runtime_owner_facade.py::test_facade_forwards_installed_plugin_inventory_reads \
+  tests/test_api_server.py::test_plugin_inventory_api_delegates_to_injected_runtime_owner \
+  tests/test_api_server.py::test_plugin_api_installs_registers_lists_and_looks_up_package \
+  -q --tb=short
+```
+- No WebUI files changed; no JavaScript validation is needed.
