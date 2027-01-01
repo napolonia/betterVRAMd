@@ -2604,7 +2604,7 @@ node --test tests/test_toolbox_navigation.js
 
 ### Component readiness catalogue through the Runtime Owner
 
-<badge color="info">IMPLEMENTED · USER VALIDATION PENDING</badge>
+<badge color="success">COMPLETE · USER-VALIDATED</badge>
 
 - Added the allowlisted owner operation `toolbox.components.catalog`. The canonical application context builds and serializes the component readiness catalogue, including nested dependency state, blocker errors, cycle detection, and the existing depth limit.
 - Added typed Runtime Owner client and facade methods. The API `GET /v1/plugins/components` route now delegates to the persistent owner and retains the existing `{"data": [...]}` response and 503 error contract.
@@ -2634,6 +2634,9 @@ node --test tests/test_toolbox_navigation.js
 node --test tests/test_toolbox_navigation.js
 ```
 
+
+- **User validation passed:** focused Python selection: **26 passed in 15.40s** (Python 3.14.4, pytest 9.2.0). `node --test tests/test_toolbox_navigation.js`: **31 passed, 0 failed** in 754.77ms.
+- No production changes were required after validation. The catalogue ownership slice is closed.
 
 ### Plugin-suite regression triage after Tool configuration and Integration ownership migrations
 
