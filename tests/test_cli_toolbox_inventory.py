@@ -604,3 +604,147 @@ def test_toolbox_manage_list_runs_local_package_recovery_first(
     assert main(["toolbox", "manage", "list"]) == 0
     assert calls == ["recover"]
     assert "Sample Search (sample.search)" in capsys.readouterr().out
+
+
+def test_toolbox_integrations_list_and_show_use_runtime_owner(monkeypatch, capsys):
+    from vramd.cli.toolbox import handle_integrations_list
+    calls = []
+    record = {
+        "plugin_id": "sample.integration",
+        "component_id": "provider",
+        "instance_id": "personal",
+        "integration_type": "sample.provider",
+        "adapter_type": "mcp.stdio",
+        "enabled": True,
+        "config": {"endpoint": "https://example.test"},
+        "config_valid": True,
+        "config_needs_migration": False,
+        "config_issues": [],
+    }
+
+    class Owner:
+        def list_integration_instances(self, plugin_id=None, component_id=None):
+            calls.append(("list", plugin_id, component_id))
+            return {"data": [record], "readiness": {
+                "status": "ready", "error": None,
+            }}
+
+    monkeypatch.setattr("vramd.cli.toolbox._runtime_owner", Owner)
+    assert main(["toolbox", "integrations", "list", "--plugin", "sample.integration",
+                 "--component", "provider"]) == 0
+    output = capsys.readouterr().out
+    assert "sample.integration/provider/personal" in output
+    assert "Configuration: valid" in output
+    assert "Component readiness: ready" in output
+    assert calls == [("list", "sample.integration", "provider")]
+
+    assert main(["toolbox", "integrations", "show",
+                 "sample.integration/provider/personal"]) == 0
+    output = capsys.readouterr().out
+    assert "https://example.test" in output
+    assert "Credential values and bindings are not displayed." in output
+
+
+def test_toolbox_integrations_add_and_update_use_owner_and_preserve_unmodified_fields(
+    tmp_path, monkeypatch, capsys
+):
+    from vramd.cli.toolbox import ToolboxRuntimeStatusUnavailable
+    calls = []
+    record = {
+        "plugin_id": "sample.integration",
+        "component_id": "provider",
+        "instance_id": "personal",
+        "enabled": True,
+        "config": {"endpoint": "https://old.example", "region": "eu"},
+    }
+
+    class Owner:
+        def create_integration_instance(self, *args):
+            calls.append(("create", *args))
+            return {"enabled": args[-1]}
+
+        def list_integration_instances(self, plugin_id, component_id):
+            return {"data": [record], "readiness": {"status": "ready"}}
+
+        def update_integration_instance(self, *args):
+            calls.append(("update", *args))
+            return {"enabled": args[-1]}
+
+    monkeypatch.setattr("vramd.cli.toolbox._runtime_owner", Owner)
+    config_path = tmp_path / "integration.json"
+    config_path.write_text(json.dumps({"endpoint": "https://new.example"}), encoding="utf-8")
+
+    assert main([
+        "toolbox", "integrations", "add", "sample.integration/provider",
+        "--instance", "personal", "--config-file", str(config_path), "--disabled",
+    ]) == 0
+    assert calls[0] == (
+        "create", "sample.integration", "provider", "personal",
+        {"endpoint": "https://new.example"}, False,
+    )
+    capsys.readouterr()
+
+    assert main([
+        "toolbox", "integrations", "update", "sample.integration/provider/personal",
+        "--config-file", str(config_path), "--disable",
+    ]) == 0
+    assert calls[1] == (
+        "update", "sample.integration", "provider", "personal",
+        {"endpoint": "https://new.example"}, False,
+    )
+
+
+def test_toolbox_integrations_enable_disable_and_remove_use_owner(monkeypatch, capsys):
+    calls = []
+    record = {
+        "plugin_id": "sample.integration", "component_id": "provider",
+        "instance_id": "personal", "enabled": False,
+        "config": {"endpoint": "https://example.test"},
+    }
+
+    class Owner:
+        def list_integration_instances(self, plugin_id, component_id):
+            return {"data": [record], "readiness": None}
+
+        def update_integration_instance(self, *args):
+            calls.append(("update", *args))
+            return {"enabled": args[-1]}
+
+        def remove_integration_instance(self, *args):
+            calls.append(("remove", *args))
+            return {"removed": True}
+
+    monkeypatch.setattr("vramd.cli.toolbox._runtime_owner", Owner)
+    reference = "sample.integration/provider/personal"
+    assert main(["toolbox", "integrations", "enable", reference]) == 0
+    capsys.readouterr()
+    assert main(["toolbox", "integrations", "disable", reference]) == 0
+    capsys.readouterr()
+    assert main(["toolbox", "integrations", "remove", reference]) == 0
+    assert calls == [
+        ("update", "sample.integration", "provider", "personal",
+         {"endpoint": "https://example.test"}, True),
+        ("update", "sample.integration", "provider", "personal",
+         {"endpoint": "https://example.test"}, False),
+        ("remove", "sample.integration", "provider", "personal"),
+    ]
+
+
+def test_toolbox_integrations_reject_invalid_reference_and_non_object_config(
+    tmp_path, monkeypatch, capsys
+):
+    from vramd.cli.toolbox import _runtime_owner
+    monkeypatch.setattr(
+        "vramd.cli.toolbox._runtime_owner",
+        lambda: (_ for _ in ()).throw(AssertionError("owner must not be contacted")),
+    )
+    assert main(["toolbox", "integrations", "remove", "not-a-reference"]) == 1
+    assert "PLUGIN/COMPONENT/INSTANCE" in capsys.readouterr().err
+
+    config_path = tmp_path / "invalid.json"
+    config_path.write_text("[]", encoding="utf-8")
+    assert main([
+        "toolbox", "integrations", "add", "sample.integration/provider",
+        "--instance", "personal", "--config-file", str(config_path),
+    ]) == 1
+    assert "JSON object" in capsys.readouterr().err
