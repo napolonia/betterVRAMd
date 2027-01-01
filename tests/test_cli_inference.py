@@ -452,6 +452,9 @@ def test_cli_tools_commands_are_session_scoped_and_do_not_submit_inference(
 
         instances = []
 
+        def start_auto_start_tools(self):
+            self.auto_start_called = True
+
         def list_tools(self):
             return [{
                 "plugin_id": "web.search",
