@@ -108,8 +108,8 @@ The typed Runtime Owner surface initially had only Integration instance CRUD and
 - The in-process application runtime deliberately receives an API adapter callback for Tool Auto-start, so `start_tool_components` is not a method bound to the runtime object. Updated the runtime-graph test to assert the callback delegates to the API adapter.
 - The persistent Runtime Owner contract is `runtime_snapshot()`; the facade retains `plugin_runtime_snapshot()` only as a compatibility alias. Updated the API adapter test double to expose the canonical owner method.
 - Test-only commits: `ef845cfd8dd2e59d2a603e3794d08200ccf46080` and `13029f1a69fb32a73c7bd010ebd94d398cdc5089`.
-- Follow-up local result: the snapshot fixture correction passed; the first revised graph test still failed because it invoked real plugin discovery without an installed-plugin fixture. Corrected it again to stub `runtime.start_plugin_components` and verify the graph callback delegates to that runtime operation. Test commit: `91413951285493703697a537bf6128c0236b8a13`. Validation remains pending.
-- **User validation pending** for the two corrected tests.
+- Follow-up local result: the snapshot fixture correction passed; the first revised graph test still failed because it invoked real plugin discovery without an installed-plugin fixture. Corrected it again to stub `runtime.start_plugin_components` and verify the graph callback delegates to that runtime operation. Test commit: `91413951285493703697a537bf6128c0236b8a13`.
+- User validation completed: the two corrected runtime-graph/owner-fixture tests passed (**2 passed in 5.51s**).
 
 **Boundary conclusion:** these are normal-path domain operations, not HTTP adaptation. The API retains request-shape validation, conversation existence checks, URL/path parsing, and HTTP error/status mapping. Catalog construction, instance lookup, selection resolution/mutation, overlay validation/persistence, effective-config resolution, and fingerprinting now execute inside the Runtime Owner/application context.
 
@@ -139,11 +139,34 @@ Focused validation command:
   -q --tb=short
 ```
 
-Adjacent boundary to inspect after this checkpoint: conversation deletion still attempts Integration overlay cleanup through `owner.manager.integration_config_store` in the API process. Determine whether this must become a Runtime Owner operation so cleanup targets the canonical owner-held store.
+**Conversation-deletion Integration overlay cleanup boundary**
 
-Keep conversation existence checks in the API adapter. Preserve current Integration store validation, locking, blocked-dependency readability, secret redaction, and response/error semantics. Do not change disabled-connection behavior.
+The conversation DELETE route previously reached through `owner.manager.integration_config_store.clear_chat_config_overlays()` after the conversation database committed the deletion. This bypassed the canonical Runtime Owner in persistent-owner execution.
 
-Next: resume the Section 4A audit at the conversation-deletion Integration overlay cleanup path.
+Implementation now delegates bulk cleanup through the owner/application boundary:
+- Added `ToolboxApplicationContext.clear_chat_integration_config_overlays()`, which invokes the existing store bulk-delete method and returns the removed count.
+- Added the `toolbox.integration-config-overlay.clear-conversation` application operation, typed client method, and Runtime Owner facade method.
+- Added the API adapter for persistent-owner execution and the explicit in-process compatibility path.
+- Replaced API-local store access in the DELETE route with the adapter. Conversation deletion remains in the API. Overlay cleanup remains best-effort after deletion: failures are logged and do not change the successful deletion response.
+- Added application-dispatch, typed-client, API-adapter, and conversation-delete success/failure regression coverage.
+- Implementation commits: `21c7587` (context), `00817ef` (application), `590ba97` (client), `2d51358` (facade), `7b394c2` (API).
+- Test commits: `fac792b` (application), `382084a` (client), `8efda1b` (API tests).
+- **Local validation pending.** Do not treat this cleanup boundary as validated until the focused command below passes.
+
+Focused validation:
+```bash
+.venv/bin/python -m pytest \
+  tests/test_api_server.py::test_conversation_delete_cleans_integration_config_overlays \
+  tests/test_api_server.py::test_conversation_delete_succeeds_when_integration_overlay_cleanup_fails \
+  tests/test_api_server.py::test_api_global_integration_selection_adapters_delegate_to_injected_runtime_owner \
+  tests/test_toolbox_application.py::test_application_dispatches_global_integration_selection_operations \
+  tests/test_toolbox_runtime_owner_client.py::test_typed_owner_client_maps_global_integration_selection_operations_to_rpc \
+  -q --tb=short
+```
+
+Preserve the established behavior: conversation existence/deletion remains API/database work; cleanup is owner-held and best-effort. Do not change disabled-connection behavior.
+
+Next after this focused validation: continue Section 4A audit for any remaining normal-path API access to Toolbox-owned state or lifecycle.
 
 1. Continue auditing `vramd/api/server.py` for normal-path Toolbox domain logic that still belongs to the Runtime Owner/application context.
 2. Distinguish intentional HTTP adaptation and explicitly injected in-process test compatibility seams from normal persistent-owner execution. Do not remove deliberate compatibility paths merely to make the API file smaller.
