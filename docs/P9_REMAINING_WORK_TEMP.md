@@ -832,3 +832,12 @@ A focused run of `tests/test_cli_toolbox_package.py` reported two failures in th
 Follow-up fixture assertion correction:
 - Commit `47abfe7` updates the expected Runtime Owner package path to `str(package_file.absolute())`, matching the temporary archive created by the test. The prior assertion still expected the old repository-relative fixture path.
 - **User validation pending:** rerun `tests/test_cli_toolbox_package.py`.
+
+
+### Manager lifecycle tests updated for CLI native Tool callbacks (2027-01-01)
+
+A bounded validation selection containing `tests/test_manager_module_lifecycle.py` found three stale mock-call expectations after `VRAMdManager.run()` and `_execute_inference()` gained native Tool-turn support. Runtime calls correctly pass `tools=None`, `native_model_turn=False`, `on_turn_event=None`, and `on_turn_started=None`; the tests still asserted the pre-native-Tool call signatures.
+
+- Commit `4c8fd55` updates only those three expected call signatures. No production behavior changed.
+- The user is intentionally excluding `tests/test_api_server.py` and `tests/test_conversation_api.py` from this validation pass because together they take more than 30 minutes. Continue with bounded selections and do not request those suites unless a specific issue requires them.
+- **User validation pending:** rerun `tests/test_manager_module_lifecycle.py` and the bounded selection.
