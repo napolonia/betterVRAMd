@@ -468,10 +468,23 @@ class ToolboxApplication:
                     "tool_event_id must be a 32-character lowercase hexadecimal identity."
                 )
             service = getattr(self.context, "tool_invocation_service", None)
-            if service is None:
-                raise RuntimeError("Tool invocation service is unavailable.")
             try:
-                event = service.get_tool_event(tool_event_id)
+                if service is not None:
+                    event = service.get_tool_event(tool_event_id)
+                else:
+                    # Compatibility for minimal embedded contexts. Production
+                    # Runtime Owner contexts always bind the invocation service,
+                    # which can read both durable chat and ephemeral CLI events.
+                    database_provider = getattr(
+                        self.context, "conversation_database_provider", None
+                    )
+                    database = database_provider() if callable(database_provider) else None
+                    if database is None:
+                        raise ActionAuthorizationError(
+                            "Tool event storage is unavailable.",
+                            code="tool_event_storage_unavailable",
+                        )
+                    event = database.get_tool_event(tool_event_id)
             except Exception as exc:
                 if getattr(exc, "code", None) == "tool_event_not_found":
                     raise
