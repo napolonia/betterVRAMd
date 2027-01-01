@@ -175,6 +175,12 @@ class ToolboxRuntimeOwnerFacade:
             integration_plugin_id, integration_component_id,
         )
 
+    def list_installed_plugins(self) -> dict[str, Any]:
+        return self._client.list_installed_plugins()
+
+    def get_installed_plugin(self, plugin_id: str) -> dict[str, Any] | None:
+        return self._client.get_installed_plugin(plugin_id)
+
     def list_component_catalog(self) -> list[dict[str, Any]]:
         return self._client.list_component_catalog()
 
