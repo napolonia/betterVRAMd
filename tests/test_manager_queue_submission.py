@@ -376,7 +376,7 @@ def test_synchronous_run_forwards_native_tool_catalog_and_turn_callbacks(manager
     ):
         request = manager.scheduler.next_request(request_id=request_id)
         assert request.native_model_turn is True
-        assert request.tools == tools
+        assert request.tools == tuple(tools)
         on_turn_event({"type": "tool_call", "tool_call_id": "call-1"})
         on_turn_started(
             request.turn_id,
