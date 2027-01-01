@@ -429,3 +429,27 @@ def test_facade_forwards_sandbox_policy_operations():
         ("plugin", "sample.plugin", {"process_execution": False}),
         ("clear", "sample.plugin"),
     ]
+
+
+def test_facade_forwards_plugin_config_operations():
+    class Client:
+        def __init__(self):
+            self.calls = []
+
+        def get_plugin_config(self, plugin_id):
+            self.calls.append(("get", plugin_id))
+            return {"theme": "dark"}
+
+        def set_plugin_config(self, plugin_id, config):
+            self.calls.append(("set", plugin_id, dict(config)))
+            return dict(config)
+
+    client = Client()
+    facade = ToolboxRuntimeOwnerFacade(client)
+    assert facade.get_plugin_config("sample.plugin") == {"theme": "dark"}
+    config = {"timeout": 30}
+    assert facade.set_plugin_config("sample.plugin", config) == config
+    assert client.calls == [
+        ("get", "sample.plugin"),
+        ("set", "sample.plugin", config),
+    ]
