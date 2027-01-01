@@ -2510,6 +2510,7 @@ node --test tests/test_toolbox_navigation.js
   - `68c36022486dfc37bc6cc61376dbce6c1ff02edf`, `86e1edd4ef8cd8eeb3c41bc65a1239b2e702203b`, `abcbbcb0ae0d1658bbc51e833051bee9117aa49a` — API adapters, global route delegation, and catalog-provider test seam.
   - `0e4a361018b6ceda0776c1ac278c1685e323c5c6`, `e5aa7f3ebc609388c098604192f887c1ab8bfda9`, `33f9a532245190d0729c5c5fa22884491cf3c5d6`, `5f3d615048444277d0379a325dab51b4c83b4983`, `2e3d39078cd887aed8786520ada7e831e7eb8e07`, `9fcf8228968fa6ab3e3c524fba1bb36e3330a7f5` — dispatch, client, facade, API adapter, and WebUI source regression coverage.
   - `0af6ef9230c6e34f61103219576145f9d6dd9390` — canonical catalog-provider selection in context.
+  - `1a9223d2a9bbbeede0ccce27dbefeeb704625c18` — list RPC now sends an explicit empty object payload, matching the strict client contract.
   - `66753bf817abbe5060505ad0c0d63242075cc2fe` — fail-closed catalog-unavailable handling for global writes.
 - **Validation pending.** Do not run the full `tests/test_api_server.py` module.
 - Bounded validation commands:
