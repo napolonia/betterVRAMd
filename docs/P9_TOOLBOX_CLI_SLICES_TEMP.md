@@ -2446,7 +2446,7 @@ node --test tests/test_toolbox_navigation.js
 - Removal validates that the package and Integration declaration remain registered but deliberately does not require the Integration component to be enabled or dependency-ready. This preserves the ability to remove a connection while its component is disabled or blocked; no disabled-connection Auto-start semantics are changed.
 - Global selection management, chat-specific selection overrides, config overlays, Integration process lifecycle, and Service dependency leases remain outside this slice.
 - Implementation commits:
-  - `b75eb7194ada3bb940e9027c9a18c4cabf965c94`, `5023630c375fc490c317d063717ab639b1902ba1`, `8a6e63b7daa209045ebbfdee8fbc5777b9124362` — context-owned list/get/create/update/remove and disabled-safe removal.
+  - `b75eb7194ada3bb940e9027c9a18c4cabf965c94`, `5023630c375fc490c317d063717ab639b1902ba1`, `8a6e63b7daa209045ebbfdee8fbc5777b9124362`, `c8b4c97cf8c7814cf66701010ff4c788c37ad020` — context-owned list/get/create/update/remove, disabled-safe removal, and missing-package error mapping.
   - `a5dc24ebe66e5dbd03ee4d2315c4a14d220cc346`, `559657d6d454b44ed02236bf08fefe5045de9d10` — allowlisted owner application operations.
   - `9e89864efd4825fcc8aa22ed340ccdb45054ad81`, `682faf55ed1958375dd678860071f34cf60dfb52` — typed owner client.
   - `611a401afa0a517709ca7c85c694136eca25c4ec`, `0329eb979d10b2d207cda87938e861eb8741a472` — owner facade.
