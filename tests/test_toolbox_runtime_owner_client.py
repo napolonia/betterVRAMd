@@ -596,6 +596,13 @@ def test_typed_owner_client_maps_global_integration_selection_operations_to_rpc(
         "sample.plugin", "sample.integration", "personal", "chat-1",
         path=("headers", "accept"),
     ) == {"ok": True}
+    cleanup_client = ToolboxRuntimeOwnerClient(
+        "installation_manager.json",
+        client=type("CleanupClient", (), {"call": lambda self, operation, payload=None: (
+            transport.calls.append((operation, payload)) or {"removed": 2}
+        )})(),
+    )
+    assert cleanup_client.clear_chat_integration_config_overlays("chat-1") == {"removed": 2}
     assert transport.calls == [
         ("toolbox.integration-selections.list", {}),
         ("toolbox.integration-selections.list", {"conversation_id": "chat-1"}),
@@ -631,6 +638,7 @@ def test_typed_owner_client_maps_global_integration_selection_operations_to_rpc(
             "instance_id": "personal", "conversation_id": "chat-1",
             "path": ["headers", "accept"],
         }),
+        ("toolbox.integration-config-overlay.clear-conversation", {"conversation_id": "chat-1"}),
     ]
 
 
