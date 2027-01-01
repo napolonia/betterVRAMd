@@ -579,3 +579,21 @@ def test_facade_forwards_component_catalog_read():
         {"plugin_id": "sample.plugin", "component_id": "sample.tool"}
     ]
     assert client.calls == 1
+
+
+
+def test_facade_forwards_installed_plugin_inventory_reads():
+    class Client:
+        def list_installed_plugins(self):
+            return {"plugins": [{"id": "sample.plugin"}], "orphans": []}
+
+        def get_installed_plugin(self, plugin_id):
+            return {"id": plugin_id}
+
+    facade = ToolboxRuntimeOwnerFacade(Client())
+    assert facade.list_installed_plugins() == {
+        "plugins": [{"id": "sample.plugin"}], "orphans": []
+    }
+    assert facade.get_installed_plugin("sample.plugin") == {
+        "id": "sample.plugin"
+    }
