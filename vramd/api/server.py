@@ -2447,7 +2447,13 @@ class BetterVRAMdAPI:
                 raise
             raise IntegrationConfigError(exc.code, str(exc)) from exc
 
-    def list_global_integration_selections(self) -> dict[str, Any]:
+    def list_global_integration_selections(
+        self, conversation_id: str | None = None
+    ) -> dict[str, Any]:
+        payload = (
+            {"conversation_id": conversation_id}
+            if conversation_id is not None else {}
+        )
         if getattr(self, "_toolbox_lifecycle_owner", None) is not None:
             self._get_toolbox_application_runtime()
             context = self._toolbox_context
@@ -2456,10 +2462,12 @@ class BetterVRAMdAPI:
             context.integration_config_store = self.integration_config_store
             context.integration_component_catalog_provider = self._build_integration_component_catalog
             return self._toolbox_application.dispatch(
-                "toolbox.integration-selections.list", {}
+                "toolbox.integration-selections.list", payload
             )
         try:
-            return self._get_toolbox_runtime_owner().list_global_integration_selections()
+            return self._get_toolbox_runtime_owner().list_global_integration_selections(
+                conversation_id
+            )
         except Exception as exc:
             from vramd.plugins.runtime_owner import RuntimeOwnerRemoteError
             if not isinstance(exc, RuntimeOwnerRemoteError):
@@ -2523,6 +2531,160 @@ class BetterVRAMdAPI:
             return self._get_toolbox_runtime_owner().clear_global_integration_selection(
                 tool_plugin_id, tool_component_id,
                 integration_plugin_id, integration_component_id,
+            )
+        except Exception as exc:
+            from vramd.plugins.runtime_owner import RuntimeOwnerRemoteError
+            if not isinstance(exc, RuntimeOwnerRemoteError):
+                raise
+            raise IntegrationConfigError(exc.code, str(exc)) from exc
+
+    def set_chat_integration_selection(
+        self, tool_plugin_id: str, tool_component_id: str,
+        integration_plugin_id: str, integration_component_id: str,
+        instance_id: str, conversation_id: str,
+    ) -> dict[str, Any]:
+        payload = {
+            "tool_plugin_id": tool_plugin_id,
+            "tool_component_id": tool_component_id,
+            "integration_plugin_id": integration_plugin_id,
+            "integration_component_id": integration_component_id,
+            "instance_id": instance_id,
+            "conversation_id": conversation_id,
+        }
+        if getattr(self, "_toolbox_lifecycle_owner", None) is not None:
+            self._get_toolbox_application_runtime()
+            context = self._toolbox_context
+            context.registry = self.plugin_registry
+            context.plugin_root = self.plugin_root
+            context.integration_config_store = self.integration_config_store
+            context.integration_component_catalog_provider = self._build_integration_component_catalog
+            return self._toolbox_application.dispatch(
+                "toolbox.integration-selections.chat-set", payload
+            )
+        try:
+            return self._get_toolbox_runtime_owner().set_chat_integration_selection(
+                tool_plugin_id, tool_component_id, integration_plugin_id,
+                integration_component_id, instance_id, conversation_id,
+            )
+        except Exception as exc:
+            from vramd.plugins.runtime_owner import RuntimeOwnerRemoteError
+            if not isinstance(exc, RuntimeOwnerRemoteError):
+                raise
+            raise IntegrationConfigError(exc.code, str(exc)) from exc
+
+    def clear_chat_integration_selection(
+        self, tool_plugin_id: str, tool_component_id: str,
+        integration_plugin_id: str, integration_component_id: str,
+        conversation_id: str,
+    ) -> dict[str, Any]:
+        payload = {
+            "tool_plugin_id": tool_plugin_id,
+            "tool_component_id": tool_component_id,
+            "integration_plugin_id": integration_plugin_id,
+            "integration_component_id": integration_component_id,
+            "conversation_id": conversation_id,
+        }
+        if getattr(self, "_toolbox_lifecycle_owner", None) is not None:
+            self._get_toolbox_application_runtime()
+            context = self._toolbox_context
+            context.registry = self.plugin_registry
+            context.plugin_root = self.plugin_root
+            context.integration_config_store = self.integration_config_store
+            context.integration_component_catalog_provider = self._build_integration_component_catalog
+            return self._toolbox_application.dispatch(
+                "toolbox.integration-selections.chat-clear", payload
+            )
+        try:
+            return self._get_toolbox_runtime_owner().clear_chat_integration_selection(
+                tool_plugin_id, tool_component_id, integration_plugin_id,
+                integration_component_id, conversation_id,
+            )
+        except Exception as exc:
+            from vramd.plugins.runtime_owner import RuntimeOwnerRemoteError
+            if not isinstance(exc, RuntimeOwnerRemoteError):
+                raise
+            raise IntegrationConfigError(exc.code, str(exc)) from exc
+
+    def get_chat_integration_config_overlay(
+        self, plugin_id: str, component_id: str, instance_id: str,
+        conversation_id: str,
+    ) -> dict[str, Any]:
+        payload = {
+            "plugin_id": plugin_id, "component_id": component_id,
+            "instance_id": instance_id, "conversation_id": conversation_id,
+        }
+        if getattr(self, "_toolbox_lifecycle_owner", None) is not None:
+            self._get_toolbox_application_runtime()
+            context = self._toolbox_context
+            context.registry = self.plugin_registry
+            context.plugin_root = self.plugin_root
+            context.integration_config_store = self.integration_config_store
+            context.integration_component_catalog_provider = self._build_integration_component_catalog
+            return self._toolbox_application.dispatch(
+                "toolbox.integration-config-overlay.get", payload
+            )
+        try:
+            return self._get_toolbox_runtime_owner().get_chat_integration_config_overlay(
+                plugin_id, component_id, instance_id, conversation_id
+            )
+        except Exception as exc:
+            from vramd.plugins.runtime_owner import RuntimeOwnerRemoteError
+            if not isinstance(exc, RuntimeOwnerRemoteError):
+                raise
+            raise IntegrationConfigError(exc.code, str(exc)) from exc
+
+    def put_chat_integration_config_overlay(
+        self, plugin_id: str, component_id: str, instance_id: str,
+        conversation_id: str, overlay: Mapping[str, Any],
+    ) -> dict[str, Any]:
+        payload = {
+            "plugin_id": plugin_id, "component_id": component_id,
+            "instance_id": instance_id, "conversation_id": conversation_id,
+            "overlay": dict(overlay),
+        }
+        if getattr(self, "_toolbox_lifecycle_owner", None) is not None:
+            self._get_toolbox_application_runtime()
+            context = self._toolbox_context
+            context.registry = self.plugin_registry
+            context.plugin_root = self.plugin_root
+            context.integration_config_store = self.integration_config_store
+            context.integration_component_catalog_provider = self._build_integration_component_catalog
+            return self._toolbox_application.dispatch(
+                "toolbox.integration-config-overlay.put", payload
+            )
+        try:
+            return self._get_toolbox_runtime_owner().put_chat_integration_config_overlay(
+                plugin_id, component_id, instance_id, conversation_id, overlay
+            )
+        except Exception as exc:
+            from vramd.plugins.runtime_owner import RuntimeOwnerRemoteError
+            if not isinstance(exc, RuntimeOwnerRemoteError):
+                raise
+            raise IntegrationConfigError(exc.code, str(exc)) from exc
+
+    def clear_chat_integration_config_overlay(
+        self, plugin_id: str, component_id: str, instance_id: str,
+        conversation_id: str, path: tuple[str, ...] | None = None,
+    ) -> dict[str, Any]:
+        payload = {
+            "plugin_id": plugin_id, "component_id": component_id,
+            "instance_id": instance_id, "conversation_id": conversation_id,
+        }
+        if path is not None:
+            payload["path"] = list(path)
+        if getattr(self, "_toolbox_lifecycle_owner", None) is not None:
+            self._get_toolbox_application_runtime()
+            context = self._toolbox_context
+            context.registry = self.plugin_registry
+            context.plugin_root = self.plugin_root
+            context.integration_config_store = self.integration_config_store
+            context.integration_component_catalog_provider = self._build_integration_component_catalog
+            return self._toolbox_application.dispatch(
+                "toolbox.integration-config-overlay.clear", payload
+            )
+        try:
+            return self._get_toolbox_runtime_owner().clear_chat_integration_config_overlay(
+                plugin_id, component_id, instance_id, conversation_id, path
             )
         except Exception as exc:
             from vramd.plugins.runtime_owner import RuntimeOwnerRemoteError
