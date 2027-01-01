@@ -2843,3 +2843,31 @@ This confirms the focused local package recovery/install coverage. It does not m
   -q --tb=short
 ```
 - User validation on Python 3.14.4 / pytest 9.2.0: the bounded seven-test application/client/facade/API selection passed **7/7 in 70.04s**. This includes global/chat-scoped availability and manifest-default/effective Tool-summary projection. No WebUI files changed; no JavaScript validation is needed.
+
+
+### Chat-scoped Tool availability through the Runtime Owner
+
+<badge color="info">IMPLEMENTED · USER VALIDATION PENDING</badge>
+
+- Added the allowlisted owner operation `toolbox.tools.availability.chat.set`. Its payload contains only the Tool identity, persisted conversation identity, and nullable `active` override. `null` clears the chat override and restores global availability behavior.
+- Conversation existence is now checked inside `ToolboxApplicationContext` using the owner's canonical conversation database provider. The owner then delegates installed-manifest validation, installation identity, global-disable protection, persistence, and effective-state projection to its canonical `ToolAvailabilityService`.
+- Added typed Runtime Owner client/facade methods and an API adapter. The existing `POST /v1/plugins/tools/availability` payload and response remain unchanged. The API no longer reads its conversation database or mutates its local Tool availability service for chat-scoped updates.
+- Missing conversations retain HTTP 404 with `conversation_not_found`; globally disabled Tools retain the existing conflict behavior. Clearing an override with `active: null` is preserved.
+- Implementation commits:
+  - `40216af`, `9be6d7b` — canonical context validation and application operation.
+  - `61f1876`, `0fc1d87`, `7b36fcd` — typed client, facade and API delegation.
+  - `089196c`, `5565abc`, `150559b`, `e4e69c8`, `260653d`, `a9b4aa1`, `5ed1b8b`, `24c1182` — application/context/client/facade/API regression coverage and fixture corrections.
+- Bounded validation:
+```bash
+.venv/bin/python -m pytest \\
+  tests/test_toolbox_application.py::test_application_sets_chat_tool_availability_through_context \\
+  tests/test_toolbox_application_context.py::test_application_context_validates_conversation_before_setting_tool_chat_availability \\
+  tests/test_toolbox_runtime_owner_client.py::test_typed_owner_client_maps_chat_tool_availability_to_allowlisted_rpc \\
+  tests/test_toolbox_runtime_owner_client.py::test_typed_owner_client_rejects_non_object_chat_tool_availability_result \\
+  tests/test_toolbox_runtime_owner_facade.py::test_facade_forwards_chat_tool_availability \\
+  tests/test_api_server.py::test_api_chat_tool_availability_delegates_to_injected_runtime_owner \\
+  tests/test_api_server.py::test_plugin_tool_availability_api_persists_global_and_chat_state \\
+  tests/test_api_server.py::test_plugin_tool_availability_api_rejects_chat_enable_when_global_disabled \\
+  -q --tb=short
+```
+- No WebUI files changed; no JavaScript validation is needed.
