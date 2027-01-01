@@ -85,7 +85,6 @@ from vramd.plugins import (
     PluginInstallTransactionError,
     PluginRegistry,
     PluginRegistryError,
-    PluginUninstallError,
     default_plugin_root,
     discover_installed_plugins,
     install_and_register,
@@ -97,13 +96,10 @@ from vramd.plugins import (
     SandboxPolicyStoreError,
     FilesystemGrant,
     FilesystemAccess,
-    bootstrap_registered_provider_graph,
     InstallationExecutionError,
     InstallationPlanError,
     InstallationManagerStateError,
     InstallationManagerStateStore,
-    PythonProviderEnvironmentManager,
-    recover_installation_manager_operations,
     PythonArtifactCache,
     inspect_package,
     ActionApprovalStore,
@@ -112,11 +108,8 @@ from vramd.plugins import (
     ActionExecutionContext,
 )
 from vramd.api.image_context import filter_message_image_context, resolve_image_context
-from vramd.plugins.credentials import PluginCredentialError, PluginCredentialStore
-from vramd.plugins.uninstallation import recover_committed_uninstall
 from vramd.plugins.installation_manager_resolver import ProviderResolutionError, compare_versions
 from vramd.plugins.runtime_service import PluginRuntimeServiceError
-from vramd.plugins.installation_manager_lock import installation_manager_operation_lock
 from vramd.plugins.package_management import PackageManagementService, PackageManagementServiceError
 from vramd.plugins.integration_process_runtime import (
     IntegrationCredentialStoreState,
@@ -5889,286 +5882,26 @@ class BetterVRAMdAPI:
         with self._lifecycle_lock:
             self._start_locked()
 
-    def _restore_registry_entry_from_install_journal(
-        self, plugin_id: str, removal_created_at: str, operations: list[dict[str, Any]]
-    ) -> bool:
-        """Restore only a replacement whose exact directory is proven by a later install journal."""
-        try:
-            if self.plugin_registry.get_entry(plugin_id) is not None:
-                return True
-            destination = self.plugin_root / plugin_id
-            info = destination.lstat()
-            if stat.S_ISLNK(info.st_mode) or not stat.S_ISDIR(info.st_mode):
-                return False
-            directory_identity = [
-                info.st_dev, info.st_ino, stat.S_IFMT(info.st_mode)
-            ]
-        except FileNotFoundError:
-            return False
-        except Exception:
-            logger.exception(
-                "Could not inspect replacement package directory for %s",
-                plugin_id,
-            )
-            return False
-
-        candidates = sorted(
-            (
-                item for item in operations
-                if item.get("operation_type") == "install"
-                and item.get("commit_marker") is True
-                and item.get("created_at", "") > removal_created_at
-            ),
-            key=lambda item: item.get("created_at", ""),
-            reverse=True,
+    def _recover_installation_manager_state(self) -> list[dict[str, str]]:
+        """Run shared journal recovery before API startup exposes Toolbox state."""
+        service = PackageManagementService(
+            registry=self.plugin_registry,
+            plugin_root=self.plugin_root,
+            state_store=self.installation_manager_state_store,
+            python_executable=sys.executable,
+            config_store=self.plugin_config_store,
+            credential_store=self.plugin_credential_store,
         )
-        for operation in candidates:
-            plan = operation.get("plan_snapshot")
-            package = plan.get("package") if isinstance(plan, dict) else None
-            if not isinstance(package, dict) or package.get("plugin_id") != plugin_id:
-                continue
-            steps = {
-                item.get("step_id"): item
-                for item in operation.get("steps", [])
-                if isinstance(item, dict)
-            }
-            package_step = steps.get("package_directory_publication")
-            graph_step = steps.get("manager_graph_commit")
-            registry_step = steps.get("plugin_registry_publication")
-            package_result = (
-                package_step.get("result")
-                if isinstance(package_step, dict)
-                and package_step.get("status") == "completed"
-                else None
-            )
-            registry_result = (
-                registry_step.get("result")
-                if isinstance(registry_step, dict)
-                and registry_step.get("status") == "completed"
-                else None
-            )
-            if (
-                not isinstance(package_result, dict)
-                or not isinstance(graph_step, dict)
-                or graph_step.get("status") != "completed"
-                or not isinstance(registry_result, dict)
-                or package_result.get("plugin_id") != plugin_id
-                or package_result.get("plugin_version") != package.get("version")
-                or package_result.get("location") != plugin_id
-                or package_result.get("directory_identity") != directory_identity
-                or registry_result.get("plugin_id") != plugin_id
-                or registry_result.get("plugin_version") != package.get("version")
-                or registry_result.get("install_dir") != plugin_id
-                or not isinstance(registry_result.get("installed_at"), str)
-            ):
-                continue
-            try:
-                self.plugin_registry.register_installation(
-                    plugin_id,
-                    package["version"],
-                    installed_at=registry_result["installed_at"],
-                )
-            except Exception:
-                logger.exception(
-                    "Could not restore registry entry for journal-verified replacement %s",
-                    plugin_id,
-                )
-                return False
+        pending = service.recover()
+        for item in pending:
             logger.warning(
-                "Restored registry entry for %s from its committed install journal "
-                "after recovery of an older uninstall.",
-                plugin_id,
+                "Package removal cleanup remains pending after API startup recovery: "
+                "operation=%s plugin=%s phase=%s",
+                item["operation_id"],
+                item["plugin_id"],
+                item["phase"],
             )
-            return True
-        return False
-
-    def _recover_committed_plugin_removals(self) -> None:
-        """Finish registry, quarantine, and explicit data cleanup after graph commit."""
-        state = self.installation_manager_state_store.read_state()
-        for operation in state["operations"]:
-            if (
-                operation["operation_type"] != "remove"
-                or not operation["commit_marker"]
-                or operation["phase"] not in {"committed", "cleanup_pending"}
-            ):
-                continue
-            plan = operation["plan_snapshot"]
-            target = plan.get("target")
-            if not isinstance(target, dict) or not isinstance(target.get("plugin_id"), str):
-                logger.error(
-                    "Committed package removal %s has no valid target identity",
-                    operation["operation_id"],
-                )
-                continue
-            plugin_id = target["plugin_id"]
-            steps = {item["step_id"]: item for item in operation["steps"]}
-            commit_step = steps.get("manager_graph_remove_commit")
-            result = commit_step.get("result") if commit_step is not None else None
-            if commit_step is None or commit_step["status"] != "completed" or not isinstance(result, dict):
-                logger.error(
-                    "Committed package removal %s has no completed graph commit record",
-                    operation["operation_id"],
-                )
-                continue
-            try:
-                recover_committed_uninstall(
-                    plugin_id,
-                    self.plugin_root,
-                    self.plugin_registry,
-                    quarantine_path=result.get("quarantine_path"),
-                    quarantine_identity=result.get("quarantine_identity"),
-                )
-            except PluginUninstallError:
-                logger.exception(
-                    "Committed package removal recovery remains pending for %s",
-                    plugin_id,
-                )
-                continue
-
-            replacement_path = self.plugin_root / plugin_id
-            replacement_present = (
-                replacement_path.exists() or replacement_path.is_symlink()
-            )
-            if replacement_present and self.plugin_registry.get_entry(plugin_id) is None:
-                self._restore_registry_entry_from_install_journal(
-                    plugin_id,
-                    operation["created_at"],
-                    state["operations"],
-                )
-            if replacement_present and plan.get("data_policy", "retain") == "delete":
-                # Credential/configuration namespaces are keyed by plugin id,
-                # not by package installation generation. Once a replacement
-                # package exists, replaying the old delete-data request could
-                # erase the replacement's configuration or credentials. The
-                # old cleanup is therefore superseded, not retryable: finalize
-                # its journal while retaining the shared data namespace.
-                try:
-                    self.installation_manager_state_store.transition_operation(
-                        operation["operation_id"],
-                        "complete",
-                        pending_work=[],
-                        outcome="package_removal_cleanup_superseded_by_reinstall",
-                    )
-                except Exception:
-                    logger.exception(
-                        "Could not finalize superseded package removal for %s",
-                        plugin_id,
-                    )
-                    continue
-                logger.warning(
-                    "Finalized old package removal for %s without deleting shared data: "
-                    "a replacement installation now owns the same plugin identity, so "
-                    "the old credential/configuration cleanup was superseded and retained.",
-                    plugin_id,
-                )
-                continue
-
-            cleanup_failed = False
-            if plan.get("data_policy", "retain") == "delete":
-                try:
-                    self.plugin_config_store._delete_plugin_config_after_uninstall(plugin_id)
-                except Exception:
-                    cleanup_failed = True
-                    logger.exception("Configuration cleanup recovery failed for %s", plugin_id)
-                if self.plugin_credential_store is None:
-                    try:
-                        self.plugin_credential_store = PluginCredentialStore(
-                            registry=self.plugin_registry
-                        )
-                    except Exception:
-                        self.plugin_credential_store = None
-                if self.plugin_credential_store is None:
-                    cleanup_failed = True
-                else:
-                    try:
-                        self.plugin_credential_store._delete_plugin_credentials_after_uninstall(
-                            plugin_id
-                        )
-                    except PluginCredentialError as exc:
-                        cleanup_failed = True
-                        if exc.code in {"secure_store_unavailable", "secure_store_locked"}:
-                            # A headless or locked desktop session may not expose
-                            # Secret Service during application startup. Preserve
-                            # the durable cleanup intent, but do not report this
-                            # expected environment limitation as an application
-                            # exception or prevent the API/WebUI from starting.
-                            logger.warning(
-                                "Credential cleanup for %s remains pending: %s",
-                                plugin_id,
-                                str(exc),
-                            )
-                        else:
-                            logger.exception(
-                                "Credential cleanup recovery failed for %s",
-                                plugin_id,
-                            )
-                    except Exception:
-                        cleanup_failed = True
-                        logger.exception("Credential cleanup recovery failed for %s", plugin_id)
-
-            if cleanup_failed:
-                try:
-                    self.installation_manager_state_store.transition_operation(
-                        operation["operation_id"],
-                        "cleanup_pending",
-                        pending_work=[{
-                            "kind": "cleanup",
-                            "resource_id": "pkg_" + plugin_id.replace(".", "_").replace("-", "_"),
-                            "step_id": "manager_graph_remove_commit",
-                        }],
-                        outcome="package_removed_cleanup_pending",
-                    )
-                except Exception:
-                    logger.exception("Could not retain pending package removal recovery for %s", plugin_id)
-            else:
-                try:
-                    self.installation_manager_state_store.transition_operation(
-                        operation["operation_id"],
-                        "complete",
-                        pending_work=[],
-                        outcome="package_removal_recovered",
-                    )
-                except Exception:
-                    logger.exception("Could not complete recovered package removal for %s", plugin_id)
-
-    def _recover_installation_manager_operations(self) -> None:
-        """Resume or compensate interrupted package-install operations."""
-        result = recover_installation_manager_operations(
-            self.installation_manager_state_store,
-            self.plugin_registry,
-            PythonProviderEnvironmentManager(interpreter=sys.executable),
-            managed_root=self.plugin_root,
-        )
-        logger.info(
-            "Installation Manager startup recovery: %d pre-commit operation(s) compensated, "
-            "%d committed package registry publication(s) resumed",
-            len(result["compensated_operation_ids"]),
-            len(result["registry_entries"]),
-        )
-
-    def _bootstrap_installation_manager_graph(self) -> None:
-        """Adopt provider metadata for packages already in the plugin registry."""
-        discovery = discover_installed_plugins(self.plugin_registry, self.plugin_root)
-        installed_manifests = [
-            (plugin.entry.plugin_id, plugin.manifest, plugin.status)
-            for plugin in discovery.plugins
-            if plugin.status == "installed" and isinstance(plugin.manifest, dict)
-        ]
-        result = bootstrap_registered_provider_graph(
-            installed_manifests=installed_manifests,
-            store=self.installation_manager_state_store,
-        )
-        logger.info(
-            "Installation Manager startup bootstrap: %d provider(s) adopted, %d consumer binding(s) created, %d unresolved requirement(s)",
-            len(result["adopted_provider_installation_ids"]),
-            len(result["created_consumer_edge_ids"]),
-            len(result["unresolved_requirements"]),
-        )
-        if result["unresolved_requirements"]:
-            logger.warning(
-                "Some existing plugin requirements could not be connected to an installed provider: %s",
-                result["unresolved_requirements"],
-            )
+        return pending
 
     def _start_locked(self) -> None:
         if self._server is not None:
@@ -6188,10 +5921,7 @@ class BetterVRAMdAPI:
             )
         self._worker_threads = []
         self._worker_thread = None
-        with installation_manager_operation_lock(self.installation_manager_state_store.path):
-            self._recover_installation_manager_operations()
-            self._bootstrap_installation_manager_graph()
-            self._recover_committed_plugin_removals()
+        self._recover_installation_manager_state()
         self._reconcile_conversation_turns()
         with self._request_condition:
             self._stopping = False
