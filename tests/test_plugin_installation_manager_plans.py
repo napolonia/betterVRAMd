@@ -362,6 +362,37 @@ def test_package_update_preview_rejects_blocked_removal_or_replacement():
     assert error.value.code == "update_plan_blocked"
 
 
+def test_package_update_preview_reports_replacement_blocker_details():
+    removal = {
+        "operation_type": "remove",
+        "target": {"plugin_id": "consumer.plugin", "component_id": None},
+        "executable": True,
+    }
+    replacement = build()
+    replacement["executable"] = False
+    replacement["blocking_issues"] = [{
+        "code": "missing",
+        "component_id": "search",
+        "requirement_id": "database",
+        "provider_id": "com.example.database",
+        "message": "No compatible installed provider was found.",
+    }]
+
+    with pytest.raises(InstallationPlanError) as error:
+        build_package_update_preview_plan(
+            package_id="consumer.plugin",
+            state_snapshot=snapshot(),
+            removal_plan=removal,
+            replacement_install_plan=replacement,
+        )
+
+    assert error.value.code == "update_plan_blocked"
+    assert "replacement: missing" in str(error.value)
+    assert "component_id=search" in str(error.value)
+    assert "requirement_id=database" in str(error.value)
+    assert "No compatible installed provider was found." in str(error.value)
+
+
 def test_reused_provider_creates_only_a_staged_consumer_edge():
     plan = build()
     assert plan["executable"] is True
