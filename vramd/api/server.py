@@ -2893,7 +2893,10 @@ class BetterVRAMdAPI:
         try:
             state_store = getattr(self, "installation_manager_state_store", None)
             state_path = getattr(state_store, "path", None)
-            if state_path is None and getattr(self, "_toolbox_runtime_owner", None) is None:
+            if (
+                state_path is None
+                or getattr(self, "_toolbox_lifecycle_owner", None) is not None
+            ) and getattr(self, "_toolbox_runtime_owner", None) is None:
                 # Explicit embedded/test compatibility path. Production APIs
                 # always use the persistent Runtime Owner operation.
                 snapshot = self._toolbox_application.dispatch(
