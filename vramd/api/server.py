@@ -3215,8 +3215,16 @@ class BetterVRAMdAPI:
         """
         state_store = getattr(self, "installation_manager_state_store", None)
         state_path = getattr(state_store, "path", None)
+        lifecycle_owner = getattr(self, "_toolbox_lifecycle_owner", None)
+        if state_path is not None and lifecycle_owner is None:
+            # Respect the application-level lifecycle adapter seam. In tests
+            # and embedded hosts it resolves to the local application runtime;
+            # in a normal installation it attaches to the persistent owner.
+            lifecycle_owner = self._get_toolbox_lifecycle_owner()
         if (
             state_path is not None
+            and lifecycle_owner is not None
+            and not isinstance(lifecycle_owner, ToolboxApplicationRuntime)
             and getattr(self, "_toolbox_lifecycle_owner", None) is None
         ):
             logger.debug(
