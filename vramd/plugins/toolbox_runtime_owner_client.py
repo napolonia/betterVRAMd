@@ -402,6 +402,7 @@ class ToolboxRuntimeOwnerClient:
         if (
             not isinstance(result, dict)
             or not isinstance(result.get("definitions"), list)
+            or any(not isinstance(item, dict) for item in result["definitions"])
             or not isinstance(result.get("bindings"), dict)
         ):
             raise RuntimeError("Runtime Owner returned an invalid model Tool catalog.")
