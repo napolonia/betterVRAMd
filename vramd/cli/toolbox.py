@@ -639,8 +639,13 @@ def _retry_manage_update_after_blocker(
 def handle_manage_update(args: argparse.Namespace, manager=None) -> int:
     if not getattr(args, "yes", False):
         if not _confirm_package_operation(
-            f"Update {args.plugin_id} from package {args.package_file}? "
-            "The Runtime Owner may orderly-stop the package runtime during replacement. [y/N] "
+            f"Update {args.plugin_id} from package {args.package_file}? [y/N] "
+        ):
+            print("Update cancelled.")
+            return 1
+        if not _confirm_package_operation(
+            "The Runtime Owner may orderly-stop the package runtime during replacement. "
+            "Continue? [y/N] "
         ):
             print("Update cancelled.")
             return 1
