@@ -8,7 +8,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any, Callable, Mapping
 
-from .runtime_owner_process import ensure_runtime_owner
+from .runtime_owner_process import connect_runtime_owner
 from .toolbox_runtime_owner_client import ToolboxRuntimeOwnerClient
 
 
@@ -28,14 +28,13 @@ class ToolboxRuntimeOwnerFacade:
         *,
         startup_timeout: float = 15.0,
         request_timeout: float = 2.0,
-        ensure_owner: Callable[..., Any] = ensure_runtime_owner,
+        ensure_owner: Callable[..., Any] = connect_runtime_owner,
         client_factory: Callable[..., ToolboxRuntimeOwnerClient] = ToolboxRuntimeOwnerClient,
     ) -> "ToolboxRuntimeOwnerFacade":
-        """Ensure the persistent owner is ready, then attach an authenticated client.
+        """Attach to the manager-started owner using an authenticated readiness ping.
 
-        Readiness is established by ensure_runtime_owner's authenticated ping.
-        This method does not infer ownership from PID, socket, or identity-file
-        existence and does not create an application graph in the caller.
+        This client facade never launches or owns the Runtime Owner process.
+        Process startup and shutdown belong to the application manager.
         """
         ensure_owner(state_path, timeout=startup_timeout)
         client = client_factory(state_path, timeout=request_timeout)
