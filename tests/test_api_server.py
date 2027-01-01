@@ -4558,6 +4558,45 @@ def _install_plugin_package(base, package_bytes):
     )
 
 
+def test_plugin_inventory_api_delegates_to_injected_runtime_owner(api_server):
+    _, api, base = api_server
+
+    class Owner:
+        def __init__(self):
+            self.calls = []
+
+        def list_installed_plugins(self):
+            self.calls.append(("list",))
+            return {
+                "plugins": [{"id": "owner.plugin", "status": "installed"}],
+                "orphans": [{"name": "orphan", "status": "orphan"}],
+            }
+
+        def get_installed_plugin(self, plugin_id):
+            self.calls.append(("get", plugin_id))
+            return {"id": plugin_id, "status": "installed"}
+
+    local_owner = api._toolbox_lifecycle_owner
+    owner = Owner()
+    api._toolbox_lifecycle_owner = None
+    api._toolbox_runtime_owner = owner
+    try:
+        status, listing = request_json(base + "/v1/plugins")
+        assert status == 200
+        assert listing == {
+            "data": [{"id": "owner.plugin", "status": "installed"}],
+            "orphans": [{"name": "orphan", "status": "orphan"}],
+        }
+
+        status, detail = request_json(base + "/v1/plugins/owner.plugin")
+        assert status == 200
+        assert detail == {"data": {"id": "owner.plugin", "status": "installed"}}
+        assert owner.calls == [("list",), ("get", "owner.plugin")]
+    finally:
+        api._toolbox_lifecycle_owner = local_owner
+        api._toolbox_runtime_owner = None
+
+
 def test_plugin_api_installs_registers_lists_and_looks_up_package(api_server, tmp_path):
     _, api, base = api_server
     api.plugin_root = tmp_path / "plugins"
