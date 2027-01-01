@@ -597,3 +597,16 @@ def test_facade_forwards_installed_plugin_inventory_reads():
     assert facade.get_installed_plugin("sample.plugin") == {
         "id": "sample.plugin"
     }
+
+
+
+def test_facade_forwards_tool_inventory_reads():
+    class Client:
+        def list_plugin_tools(self, conversation_id=None):
+            return [{"conversation_id": conversation_id}]
+
+    facade = ToolboxRuntimeOwnerFacade(Client())
+    assert facade.list_plugin_tools() == [{"conversation_id": None}]
+    assert facade.list_plugin_tools("chat-123") == [
+        {"conversation_id": "chat-123"}
+    ]
