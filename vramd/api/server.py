@@ -2514,6 +2514,11 @@ class BetterVRAMdAPI:
         """Read the Tool inventory through the canonical Runtime Owner."""
         if getattr(self, "_toolbox_lifecycle_owner", None) is not None:
             self._get_toolbox_application_runtime()
+            # Keep the application context on the same replaceable policy
+            # service exposed by the API compatibility adapter.
+            self._toolbox_application.context.tool_availability = (
+                self.plugin_tool_availability
+            )
             payload = (
                 {"conversation_id": conversation_id}
                 if conversation_id is not None else {}
