@@ -1971,7 +1971,13 @@ class BetterVRAMdAPI:
                 "toolbox.approvals.approve-once", {"request_id": request_id}
             )
             return result["approval_token"]
-        return self._get_toolbox_runtime_owner().approve_plugin_action_once(request_id)
+        try:
+            return self._get_toolbox_runtime_owner().approve_plugin_action_once(request_id)
+        except Exception as exc:
+            from vramd.plugins.runtime_owner import RuntimeOwnerRemoteError
+            if not isinstance(exc, RuntimeOwnerRemoteError):
+                raise
+            raise ActionAuthorizationError(str(exc), code=exc.code) from exc
 
     def remember_plugin_action(self, request_id: str) -> dict[str, Any]:
         if getattr(self, "_toolbox_lifecycle_owner", None) is not None:
@@ -1979,7 +1985,13 @@ class BetterVRAMdAPI:
             return self._toolbox_application.dispatch(
                 "toolbox.approvals.remember", {"request_id": request_id}
             )
-        return self._get_toolbox_runtime_owner().remember_plugin_action(request_id)
+        try:
+            return self._get_toolbox_runtime_owner().remember_plugin_action(request_id)
+        except Exception as exc:
+            from vramd.plugins.runtime_owner import RuntimeOwnerRemoteError
+            if not isinstance(exc, RuntimeOwnerRemoteError):
+                raise
+            raise ActionAuthorizationError(str(exc), code=exc.code) from exc
 
     def revoke_plugin_approval(
         self, plugin_id: str, component_id: str, action_id: str,
@@ -1996,9 +2008,16 @@ class BetterVRAMdAPI:
                 },
             )
             return result["revoked"]
-        return self._get_toolbox_runtime_owner().revoke_plugin_approval(
-            plugin_id, component_id, action_id, scope_type, scope_id
-        )
+        try:
+            return self._get_toolbox_runtime_owner().revoke_plugin_approval(
+                plugin_id, component_id, action_id, scope_type, scope_id
+            )
+        except Exception as exc:
+            from vramd.plugins.runtime_owner import RuntimeOwnerRemoteError
+            if not isinstance(exc, RuntimeOwnerRemoteError):
+                raise
+            raise ActionAuthorizationError(str(exc), code=exc.code) from exc
+
     def get_toolbox_settings(self) -> dict[str, Any]:
         """Read global Toolbox settings from the persistent Runtime Owner."""
         if getattr(self, "_toolbox_lifecycle_owner", None) is not None:
