@@ -8,6 +8,10 @@ from vramd.plugins.integration_process_runtime import (
     IntegrationCredentialStoreState,
     IntegrationProcessRuntime,
 )
+from vramd.plugins.integration_connections import (
+    IntegrationConnectionError,
+    IntegrationConnectionManager,
+)
 from vramd.plugins import integration_process_runtime as runtime_module
 from vramd.plugins.integration_process_state import IntegrationProcessState
 from vramd.plugins.integrations import IntegrationUsageTracker
@@ -181,6 +185,32 @@ def test_failed_package_mutation_cleanup_releases_barrier_but_retains_child():
 
     assert "sample.plugin" not in state.mutating_plugins
     assert state.processes["sample.plugin/search"] is host
+
+
+def test_package_mutation_preserves_active_integration_lease_blocker():
+    runtime, state = make_runtime()
+    manager = IntegrationConnectionManager(
+        start_process=lambda *_args: None,
+        stop_process=lambda *_args: None,
+    )
+    manager._connections[(
+        "sample.plugin", "provider", "primary", "fingerprint"
+    )] = object()
+
+    def blocked_stop(_key):
+        raise IntegrationConnectionError(
+            "Integration cannot be stopped while an operation is using its instance.",
+            code="integration_in_use",
+        )
+
+    manager._stop_key_if_unused = blocked_stop
+    runtime.connection_manager = manager
+
+    with pytest.raises(IntegrationConnectionError) as caught:
+        runtime.begin_package_mutation("sample.plugin")
+
+    assert caught.value.code == "integration_in_use"
+    assert "sample.plugin" not in state.mutating_plugins
 
 
 def test_credential_store_is_created_lazily_and_reused(monkeypatch):
