@@ -1,4 +1,4 @@
-"""Application-owned authorization and durable lifecycle for Tool actions."""
+"""Application-owned authorization and Tool lifecycle for chat and CLI scopes."""
 from __future__ import annotations
 
 from dataclasses import asdict
