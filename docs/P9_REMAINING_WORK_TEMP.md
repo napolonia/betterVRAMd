@@ -404,7 +404,7 @@ Use these for detailed design, implementation history, exact operation contracts
 - `docs/TODO_NOW_TEMP.md` — general project handover and prior work. Its P6 material is not the active P9 roadmap.
 - `docs/ARCHITECTURE.md`, `docs/ROADMAP.md`, `docs/DEVELOPMENT_STATUS.md`, and `docs/TOOLBOX/` — permanent architecture and project direction. Consult the relevant sections before changing ownership contracts.
 
-**Next session entry point:** continue auditing `vramd/api/server.py` for remaining normal-path Toolbox domain logic that should be delegated to the persistent Runtime Owner. The chat Tool catalog boundary and lazy Runtime Owner attachment for approval resolution, cancellation, and Force Quit are implemented and user-validated. Preserve API-owned Worker continuation delivery and explicit embedded compatibility paths.
+**Next session entry point:** validate the manager-owned Runtime Owner lifecycle correction with focused tests and live API/CLI start-stop checks. Then continue P9.2.4 Manage lifecycle work. Preserve API-owned Worker continuation delivery and explicit embedded compatibility paths.
 
 
 ### Runtime Owner application-lifetime correction (2027-01-01)
