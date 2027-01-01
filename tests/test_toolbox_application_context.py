@@ -760,6 +760,40 @@ def test_context_owns_sandbox_policy_snapshot_updates_and_clear(tmp_path):
     assert invalid.value.code == "invalid_policy"
 
 
+def test_application_context_validates_conversation_before_setting_tool_chat_availability():
+    from vramd.plugins.action_authorization import ActionAuthorizationError
+
+    context = context_module.ToolboxApplicationContext.__new__(
+        context_module.ToolboxApplicationContext
+    )
+    calls = []
+    conversation = {"id": "chat-1"}
+    context.conversation_database_provider = lambda: SimpleNamespace(
+        get_conversation=lambda conversation_id: (
+            conversation if conversation_id == "chat-1"
+            else (_ for _ in ()).throw(context_module.ConversationNotFoundError("missing"))
+        )
+    )
+    context.tool_availability = SimpleNamespace(
+        set_chat=lambda plugin_id, component_id, conversation_id, active: (
+            calls.append((plugin_id, component_id, conversation_id, active))
+            or {"conversation_id": conversation_id, "chat_override": active}
+        )
+    )
+
+    assert context.set_tool_chat_availability(
+        "sample.plugin", "sample_tool", "chat-1", False
+    ) == {"conversation_id": "chat-1", "chat_override": False}
+    assert calls == [("sample.plugin", "sample_tool", "chat-1", False)]
+
+    with pytest.raises(ActionAuthorizationError) as missing:
+        context.set_tool_chat_availability(
+            "sample.plugin", "sample_tool", "missing-chat", False
+        )
+    assert missing.value.code == "conversation_not_found"
+    assert len(calls) == 1
+
+
 def test_application_context_validates_and_persists_manifest_declared_tool_config(monkeypatch):
     context = context_module.ToolboxApplicationContext.__new__(
         context_module.ToolboxApplicationContext
