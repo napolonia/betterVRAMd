@@ -3169,6 +3169,44 @@ class BetterVRAMdAPI:
             return self._get_toolbox_application_runtime()
         return self._get_toolbox_runtime_owner()
 
+    def _stop_in_process_toolbox_runtime(self, *, reason: str) -> None:
+        """Stop only a caller-owned compatibility runtime, never the persistent owner.
+
+        The production API attaches to the installation's Runtime Owner. Its
+        processes and leases outlive this HTTP server, including failed API
+        startup attempts. The in-process graph exists only for embedded
+        adapters and tests that have no canonical installation state path (or
+        explicitly inject the legacy lifecycle-owner seam).
+        """
+        state_store = getattr(self, "installation_manager_state_store", None)
+        state_path = getattr(state_store, "path", None)
+        if (
+            state_path is not None
+            and getattr(self, "_toolbox_lifecycle_owner", None) is None
+        ):
+            logger.debug(
+                "Leaving persistent Runtime Owner processes untouched during %s",
+                reason,
+            )
+            return
+
+        try:
+            self.plugin_runtime_service.stop_all()
+        except Exception:
+            logger.exception("Plugin runtime cleanup failed during %s", reason)
+        integration_cleanup_ok = True
+        try:
+            self.integration_connections.stop_all()
+            self.stop_all_integration_processes()
+        except Exception:
+            integration_cleanup_ok = False
+            logger.exception("Integration process cleanup failed during %s", reason)
+        if integration_cleanup_ok and self.managed_service_runtime is not None:
+            try:
+                self.managed_service_runtime.stop_all()
+            except Exception:
+                logger.exception("Managed Service cleanup failed during %s", reason)
+
     def _get_tool_event_delivery_service(self):
         """Return the host-side durable event observer for native Worker Tools."""
         service = getattr(self, "_tool_event_delivery_service", None)
@@ -11544,21 +11582,9 @@ class BetterVRAMdAPI:
         except Exception:
             # Startup is transactional: do not leave a bound HTTP socket,
             # plugin process, or partially started queue-consumer group behind.
-            try:
-                self.plugin_runtime_service.stop_all()
-            except Exception:
-                logger.exception("Plugin runtime cleanup failed during API startup rollback")
-            integration_cleanup_ok = True
-            try:
-                self.stop_all_integration_processes()
-            except Exception:
-                integration_cleanup_ok = False
-                logger.exception("Integration process cleanup failed during API startup rollback")
-            if integration_cleanup_ok and self.managed_service_runtime is not None:
-                try:
-                    self.managed_service_runtime.stop_all()
-                except Exception:
-                    logger.exception("Managed Service cleanup failed during API startup rollback")
+            self._stop_in_process_toolbox_runtime(
+                reason="API startup rollback"
+            )
             self._worker_stop.set()
             self._wake_queue_workers()
             for worker_thread in started_workers:
@@ -12247,22 +12273,7 @@ class BetterVRAMdAPI:
             while self._active_requests:
                 self._request_condition.wait()
 
-        try:
-            self.plugin_runtime_service.stop_all()
-        except Exception:
-            logger.exception("Plugin runtime shutdown did not complete cleanly")
-        integration_cleanup_ok = True
-        try:
-            self.integration_connections.stop_all()
-            self.stop_all_integration_processes()
-        except Exception:
-            integration_cleanup_ok = False
-            logger.exception("Integration process shutdown did not complete cleanly")
-        if integration_cleanup_ok and self.managed_service_runtime is not None:
-            try:
-                self.managed_service_runtime.stop_all()
-            except Exception:
-                logger.exception("Managed Service shutdown did not complete cleanly")
+        self._stop_in_process_toolbox_runtime(reason="API shutdown")
 
         self._worker_stop.set()
         self._wake_queue_workers()
