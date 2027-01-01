@@ -2465,9 +2465,10 @@ class BetterVRAMdAPI:
                 "toolbox.integration-selections.list", payload
             )
         try:
-            return self._get_toolbox_runtime_owner().list_global_integration_selections(
-                conversation_id
-            )
+            runtime_owner = self._get_toolbox_runtime_owner()
+            if conversation_id is None:
+                return runtime_owner.list_global_integration_selections()
+            return runtime_owner.list_global_integration_selections(conversation_id)
         except Exception as exc:
             from vramd.plugins.runtime_owner import RuntimeOwnerRemoteError
             if not isinstance(exc, RuntimeOwnerRemoteError):
