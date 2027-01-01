@@ -272,7 +272,10 @@ def _invoke_cli_tool_action_interruptibly(
                 event = session.get_tool_event(event_id)
                 status = event.get("status") if isinstance(event, dict) else None
                 if status == "running" and not cancel_sent:
-                    session.cancel_tool_action(event_id)
+                    try:
+                        session.cancel_tool_action(event_id)
+                    except Exception:
+                        pass
                     cancel_sent = True
                 elif status in {"completed", "failed", "cancelled", "interrupted"}:
                     break
@@ -301,6 +304,7 @@ def _dispatch_cli_tool_call(
     submit_tool_result,
     interactive,
     protocol_messages,
+    quiet=False,
 ):
     call_id = event.get("tool_call_id")
     function_name = event.get("name")
@@ -436,7 +440,8 @@ def _dispatch_cli_tool_call(
     if response.get("ok") is True:
         status = "completed"
         content_value = response.get("result")
-        print(f"Tool {binding.plugin_id}/{binding.component_id}: completed.")
+        if not quiet:
+            print(f"Tool {binding.plugin_id}/{binding.component_id}: completed.")
     else:
         error = response.get("error")
         error = error if isinstance(error, dict) else {
@@ -446,10 +451,11 @@ def _dispatch_cli_tool_call(
         denied = response.get("status") == "cancelled" or error.get("code") == "user_denied"
         status = "denied" if denied else "failed"
         content_value = {"error": error}
-        print(
-            f"Tool {binding.plugin_id}/{binding.component_id}: {status}.",
-            file=sys.stderr if status == "failed" else sys.stdout,
-        )
+        if not quiet:
+            print(
+                f"Tool {binding.plugin_id}/{binding.component_id}: {status}.",
+                file=sys.stderr if status == "failed" else sys.stdout,
+            )
     try:
         content = json.dumps(
             content_value, ensure_ascii=False, allow_nan=False, separators=(",", ":")
@@ -497,6 +503,7 @@ def _run_cli_native_tool_turn(
     on_progress,
     interactive,
     protocol_messages,
+    quiet=False,
 ):
     events = queue.Queue()
     finished = threading.Event()
@@ -567,6 +574,7 @@ def _run_cli_native_tool_turn(
                     submit_tool_result=submit,
                     interactive=interactive,
                     protocol_messages=protocol_messages,
+                    quiet=quiet,
                 )
     except BaseException:
         cancel = getattr(app, "cancel_active_request", None)
@@ -935,6 +943,7 @@ def handle_chat(args: argparse.Namespace, manager=None) -> int:
                             on_progress=report_progress,
                             interactive=interactive,
                             protocol_messages=protocol_messages,
+                            quiet=quiet,
                         )
                     else:
                         result = app.run(
