@@ -125,6 +125,22 @@ The typed Runtime Owner surface initially had only Integration instance CRUD and
 - Follow-up compatibility fix: `e2876f8` preserves the no-argument global-list adapter contract for existing narrow test doubles.
 - **Local validation pending.** Do not treat this implementation as validated until the focused commands below pass.
 
+Focused validation command:
+```bash
+.venv/bin/python -m pytest \
+  tests/test_api_server.py::test_integration_chat_config_overlay_api_reads_merges_and_resets_paths \
+  tests/test_api_server.py::test_integration_selection_api_supports_global_defaults_chat_overrides_and_reset \
+  tests/test_api_server.py::test_integration_selection_api_remains_readable_when_dependency_is_blocked \
+  tests/test_api_server.py::test_integration_selection_api_rejects_disabled_or_undeclared_instances \
+  tests/test_api_server.py::test_chat_integration_selection_and_overlay_routes_delegate_to_runtime_owner \
+  tests/test_api_server.py::test_api_global_integration_selection_adapters_delegate_to_injected_runtime_owner \
+  tests/test_toolbox_application.py::test_application_dispatches_global_integration_selection_operations \
+  tests/test_toolbox_runtime_owner_client.py::test_typed_owner_client_maps_global_integration_selection_operations_to_rpc \
+  -q --tb=short
+```
+
+Adjacent boundary to inspect after this checkpoint: conversation deletion still attempts Integration overlay cleanup through `owner.manager.integration_config_store` in the API process. Determine whether this must become a Runtime Owner operation so cleanup targets the canonical owner-held store.
+
 Keep conversation existence checks in the API adapter. Preserve current Integration store validation, locking, blocked-dependency readability, secret redaction, and response/error semantics. Do not change disabled-connection behavior.
 
 Next: validate the new slice locally, then resume the Section 4A audit at the next remaining API-to-store boundary.
