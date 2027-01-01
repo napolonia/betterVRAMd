@@ -150,6 +150,11 @@ def test_cli_invocation_and_approval_continuation_use_only_session_memory(tmp_pa
     assert pending["ok"] is False
     assert approval["scope_type"] == "cli"
     assert service.get_tool_event(event_id)["status"] == "awaiting_approval"
+    assert service.get_cli_tool_event(scope_id, event_id) == {
+        "tool_event_id": event_id,
+        "session_id": scope_id,
+        "status": "awaiting_approval",
+    }
     assert dispatch_calls == []
 
     completed = service.resolve_cli_approval(
