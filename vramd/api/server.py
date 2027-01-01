@@ -8725,9 +8725,7 @@ class BetterVRAMdAPI:
                         except ConversationNotFoundError as exc:
                             raise ApiRequestError(404, "Conversation not found.") from exc
                     try:
-                        approvals = owner.plugin_action_authorization.list_approvals(
-                            scope_type, scope_id
-                        )
+                        approvals = owner.list_plugin_approvals(scope_type, scope_id)
                     except ValueError as exc:
                         raise ApiRequestError(400, str(exc), "approval_scope_invalid") from exc
                     return {"data": approvals}
