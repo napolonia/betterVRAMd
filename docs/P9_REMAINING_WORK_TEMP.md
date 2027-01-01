@@ -30,7 +30,7 @@ Statuses below distinguish user-validated work from code that is implemented but
 | P9.1 CLI foundation/inventory | **Partially complete** | Local package build/inspect and owner-backed package/Tool inventory exist. Recheck all inventory/readiness output against the standalone contract. |
 | P9.2.1 package build/inspect | **Complete · user-validated** | Both legacy and explicit build forms remain; inspect is read-only. |
 | P9.2.2 Manage install | **Implemented · user-validated focused recovery tests** | Local shared-service install and recovery-before-install are in place. |
-| P9.2.3 Manage update/uninstall | **Not standalone-ready** | CLI still calls the WebUI API. Must be migrated to owner-backed shared service operations with cross-process runtime/Integration safeguards. |
+| P9.2.3 Manage update/uninstall | **Implemented · focused validation complete; live acceptance pending** | CLI uses standalone Runtime Owner operations with shared runtime/Integration safeguards. Live CLI update/uninstall with API stopped and API/CLI contention remain. |
 | P9.2.4 Manage start/stop/Force Shutdown | **In progress** | Runtime Owner process lifetime is now registered with the application manager for API and live-owner CLI paths; command-level lifecycle semantics and live validation remain. |
 | P9.2.5 integrated Manage lifecycle acceptance | **Not started** | Depends on 2.3 and 2.4. |
 | P9.3 Integration connection CRUD | **Complete · user-validated** | Owner-backed CLI list/show/add/update/enable/disable/remove. |
