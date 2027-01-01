@@ -57,9 +57,9 @@ The goal is to finish this phase with a reliable, tested CLI and Toolbox foundat
 **Stage 1: CLI package update blocker handling**
 - There is one package update command. It updates a package as a whole, whether that package provides Tools, Integrations, or both. Do not create or assume separate Tool-update and Integration-update CLI workflows.
 - Guided active-use and dependency-blocker handling is implemented at the CLI boundary. The Runtime Owner now preserves a specific active Integration lease blocker; dependency failures include blocker codes, provider/resource identities and the plan's actionable messages.
-- In an interactive terminal, the CLI explains the blocker and offers one retry after the user has finished the active operation or stopped the dependent consumer through its normal lifecycle controls. It never force-stops a dependent package. Non-interactive calls fail closed with recovery guidance and never retry automatically.
+- The CLI makes one automatic retry for recognized active-use/dependency blockers after the user has already confirmed that the Runtime Owner may orderly-stop the target package's own runtime. It never force-stops dependent packages. If still blocked, it reports the blocker and exits cleanly.
 - The package's own Plugin runtime and Integration processes continue to be stopped only by the existing owner mutation guard/barrier. Dependency ownership, compatibility checks, mutation guards/barriers and rollback safety remain unchanged.
-- Implementation is committed. User ran the focused regression selection and confirmed **63 passed in 5.42s**. Live package-update acceptance is still pending.
+- Implementation is committed. The user has live-tested the successful Tool-package update path: `mock.integration.tool` updated to **v0.1.1**. The Integration-package update was correctly blocked because a separate Tool package still has a committed dependency on its package-owned provider; that behavior is intentionally retained for now.
 
 **Stage 2: Stabilisation and testing**
 - The four focused CLI inference-test failures are resolved as a test-fixture isolation issue; all four focused CLI modules previously passed (82 passed).
@@ -74,7 +74,7 @@ The goal is to finish this phase with a reliable, tested CLI and Toolbox foundat
 
 ### Immediate next action
 
-**The focused Stage 1 regression tests passed (63 passed in 5.42s). Next perform live CLI package-update acceptance before starting the broader Stage 2 suites.** Exercise the normal successful update path and a genuine active-use/dependency blocker. Confirm the CLI explains the blocker, waits for an explicit retry decision, and does not stop dependent consumers. Then report the live result and proceed to broader stabilisation.
+**The successful live Tool-package update path is now confirmed.** First run the focused planner regression module covering external provider retention and stable consumer-edge identity. Then continue Stage 2: run the broader Python and JavaScript suites, investigate genuine failures, and complete remaining live CLI/WebUI acceptance. The Integration-provider dependency blocker is an accepted current limitation, not a bug to redesign in this phase.
 
 ```bash
 .venv/bin/python -m pytest \
@@ -586,3 +586,19 @@ The next live Tool update attempt passed provider resolution and reached update-
 - `f16c68c` — add regression tests for retaining an unchanged edge and rejecting a same-ID/different-binding collision.
 - `62529ac` — compare against the full original graph edge record, because the removal preview's released-edge summary intentionally omits the provider ID.
 - **Validation pending:** rerun `tests/test_plugin_installation_manager_plans.py`, then retry the live `mock.integration.tool` update. No update transaction was executed by the collision failure.
+
+
+### Live Tool-package update acceptance (2027-01-01)
+
+The user successfully ran:
+
+```text
+vramd> toolbox manage update mock.integration.tool dist/mock-integration-tool.bvrplugin
+Update mock.integration.tool from package dist/mock-integration-tool.bvrplugin? [y/N] y
+The Runtime Owner may orderly-stop the package runtime during replacement. Continue? [y/N] y
+Plugin mock.integration.tool v0.1.1: updated.
+```
+
+This confirms the successful CLI package-update path end-to-end after the planner fixes for external package-owned provider retention and unchanged consumer-edge identity. The separate Integration package update remains blocked while `mock.integration.tool` has a committed dependency on the Integration package's provider; the user explicitly chose to retain this fail-closed behavior for now.
+
+**Next validation:** run `.venv/bin/python -m pytest tests/test_plugin_installation_manager_plans.py -q --tb=short` against the latest planner changes. If green, proceed with broader Stage 2 Python/JavaScript stabilisation.
