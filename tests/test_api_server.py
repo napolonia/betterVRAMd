@@ -5474,6 +5474,19 @@ def test_plugin_tool_availability_api_persists_global_and_chat_state(api_server,
     assert status == 200
     assert deactivated["data"]["available"] is False
 
+    status, missing_chat = request_json(
+        base + "/v1/plugins/tools/availability",
+        method="POST",
+        payload={
+            "plugin_id": "sample.plugin",
+            "component_id": "sample_tool",
+            "conversation_id": "missing-chat",
+            "active": False,
+        },
+    )
+    assert status == 404
+    assert missing_chat["error"]["code"] == "conversation_not_found"
+
     status, chat_a = request_json(
         base + f"/v1/plugins/tools?conversation_id={conversation_a['id']}"
     )
@@ -5499,6 +5512,20 @@ def test_plugin_tool_availability_api_persists_global_and_chat_state(api_server,
     assert status == 200
     assert disabled["data"]["any_chat_authorized"] is False
     assert disabled["data"]["global_enabled"] is True
+
+    status, cleared = request_json(
+        base + "/v1/plugins/tools/availability",
+        method="POST",
+        payload={
+            "plugin_id": "sample.plugin",
+            "component_id": "sample_tool",
+            "conversation_id": conversation_a["id"],
+            "active": None,
+        },
+    )
+    assert status == 200
+    assert cleared["data"]["chat_override"] is None
+    assert cleared["data"]["available"] is True
 
 
 def test_plugin_tool_availability_api_rejects_chat_enable_when_global_disabled(api_server, tmp_path, monkeypatch):
