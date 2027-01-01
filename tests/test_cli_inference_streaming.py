@@ -3,7 +3,36 @@ import argparse
 from argparse import Namespace
 from types import SimpleNamespace
 
+import pytest
+
 from vramd.cli.inference import handle_chat, handle_run, register_commands
+
+
+class StubCLIToolSession:
+    """Keep inference-focused CLI tests independent of Toolbox lifecycle."""
+
+    def __init__(self, _manager):
+        pass
+
+    def start_auto_start_tools(self):
+        pass
+
+    def list_tools(self):
+        return []
+
+    def set_tool(self, _plugin_id, _component_id, _active):
+        return {}
+
+    def close(self):
+        return 0
+
+
+@pytest.fixture(autouse=True)
+def _stub_cli_tool_session(monkeypatch):
+    monkeypatch.setattr(
+        "vramd.cli.inference.CLIToolSession",
+        StubCLIToolSession,
+    )
 
 
 class StreamingApp:
