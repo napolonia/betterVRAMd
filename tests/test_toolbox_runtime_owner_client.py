@@ -800,7 +800,7 @@ def test_typed_owner_client_maps_tool_inventory_reads_to_rpc():
 
         def call(self, operation, payload=None):
             self.calls.append((operation, payload))
-            return [{"plugin_id": "sample.plugin", "component_id": "sample.tool"}]
+            return {"items": [{"plugin_id": "sample.plugin", "component_id": "sample.tool"}]}
 
     fake = InventoryClient()
     client = ToolboxRuntimeOwnerClient("installation_manager.json", client=fake)
@@ -820,7 +820,7 @@ def test_typed_owner_client_maps_tool_inventory_reads_to_rpc():
 def test_typed_owner_client_rejects_invalid_tool_inventory():
     class InvalidClient:
         def call(self, _operation, _payload=None):
-            return {"tools": []}
+            return []
 
     client = ToolboxRuntimeOwnerClient(
         "installation_manager.json", client=InvalidClient()
