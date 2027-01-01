@@ -129,6 +129,15 @@ class ToolboxRuntimeOwnerClient:
             raise RuntimeError("Runtime Owner returned an invalid CLI Tool invocation result.")
         return result
 
+    def get_cli_tool_event(self, session_id: str, tool_event_id: str) -> dict[str, Any]:
+        result = self._client.call(
+            "toolbox.cli.tool.event.get",
+            {"session_id": session_id, "tool_event_id": tool_event_id},
+        )
+        if not isinstance(result, dict):
+            raise RuntimeError("Runtime Owner returned an invalid CLI Tool event.")
+        return result
+
     def resolve_cli_tool_approval(
         self, session_id: str, request_id: str,
         tool_event_id: str, decision: str,
