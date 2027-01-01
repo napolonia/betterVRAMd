@@ -550,3 +550,23 @@ test("manifest-declared plugin configuration reads and writes through Runtime Ow
   assert.doesNotMatch(server, /def _validate_plugin_component_config\(/);
   assert.doesNotMatch(server, /owner\.plugin_config_store\.(?:get_config|set_config)\(plugin_id/);
 });
+
+test("global Integration instance CRUD and reads are owned by the persistent Runtime Owner", () => {
+  for (const operation of [
+    "toolbox.integration-instances.list",
+    "toolbox.integration-instances.get",
+    "toolbox.integration-instances.create",
+    "toolbox.integration-instances.update",
+    "toolbox.integration-instances.remove",
+  ]) assert.match(toolboxApplication, new RegExp(operation.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+  assert.match(toolboxContext, /def list_integration_instances\(/);
+  assert.match(toolboxContext, /def get_integration_instance\(/);
+  assert.match(toolboxContext, /def create_integration_instance\(/);
+  assert.match(toolboxContext, /def update_integration_instance\(/);
+  assert.match(toolboxContext, /def remove_integration_instance\(/);
+  assert.match(server, /def list_integration_instances\(/);
+  assert.match(server, /def get_integration_instance\(/);
+  assert.match(server, /def create_integration_instance\(/);
+  assert.match(server, /def update_integration_instance\(/);
+  assert.match(server, /def remove_integration_instance\(/);
+});
