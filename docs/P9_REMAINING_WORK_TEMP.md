@@ -72,6 +72,15 @@ The goal is to finish this phase with a reliable, tested CLI and Toolbox foundat
 - Only after the update workflow and stabilisation are complete, address the smaller CLI usability issues the user identifies.
 - No speculative redesign, unrelated cleanup, or scope expansion.
 
+### WebUI JavaScript suite checkpoint (2027-01-01)
+
+The first broad JavaScript run reported **190 passed, 3 failed**. All three failures were source-location assertions left behind by the API-to-Runtime-Owner boundary extraction, not missing WebUI behavior:
+- Integration instance readiness/configuration resolution now lives in `toolbox_application_context.py`, not `api/server.py`.
+- Tool summary-default inventory fields and preference reads now live in `toolbox_application_context.py`.
+- Integration overlay response construction, including `config_schema`, now lives in `toolbox_application_context.py`.
+
+The HTTP API still delegates these operations through the Runtime Owner. Update the three tests to inspect the owning application-context module while retaining the API delegation assertions. Validation of the adjusted tests and the full JavaScript suite is pending user rerun.
+
 ### Immediate next action
 
 **The successful live Tool-package update path is now confirmed.** First run the focused planner regression module covering external provider retention and stable consumer-edge identity. Then continue Stage 2: run the broader Python and JavaScript suites, investigate genuine failures, and complete remaining live CLI/WebUI acceptance. The Integration-provider dependency blocker is an accepted current limitation, not a bug to redesign in this phase.
