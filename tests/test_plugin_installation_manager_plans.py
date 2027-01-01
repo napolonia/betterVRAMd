@@ -346,6 +346,71 @@ def test_inspected_package_update_plan_records_shared_service_generated_files():
     })
 
 
+def test_package_update_retains_unchanged_consumer_edge_to_reused_provider():
+    state = snapshot()
+    replacement = build(state_snapshot=state)
+    old_edge = {
+        **replacement["proposed_consumer_edges"][0],
+        "state": "committed",
+    }
+    state["consumers"] = [old_edge]
+    replacement = build(state_snapshot=state)
+    removal = {
+        "operation_type": "remove",
+        "target": {"plugin_id": "consumer.plugin", "component_id": None},
+        "released_consumer_edges": [old_edge],
+        "provider_decisions": [],
+        "resource_decisions": [],
+        "warnings": [],
+        "executable": True,
+        "plan_digest": "b" * 64,
+    }
+
+    plan = build_package_update_preview_plan(
+        package_id="consumer.plugin",
+        state_snapshot=state,
+        removal_plan=removal,
+        replacement_install_plan=replacement,
+    )
+
+    assert plan["executable"] is True
+    assert plan["remove_consumer_edge_ids"] == []
+    assert plan["proposed_consumer_edges"] == []
+
+
+def test_package_update_rejects_same_edge_id_with_changed_binding_details():
+    state = snapshot()
+    replacement = build(state_snapshot=state)
+    old_edge = {
+        **replacement["proposed_consumer_edges"][0],
+        "state": "committed",
+    }
+    state["consumers"] = [old_edge]
+    replacement = build(state_snapshot=state)
+    replacement["proposed_consumer_edges"][0]["resource_id"] = "res_changed"
+    removal = {
+        "operation_type": "remove",
+        "target": {"plugin_id": "consumer.plugin", "component_id": None},
+        "released_consumer_edges": [old_edge],
+        "provider_decisions": [],
+        "resource_decisions": [],
+        "warnings": [],
+        "executable": True,
+        "plan_digest": "b" * 64,
+    }
+
+    with pytest.raises(InstallationPlanError) as error:
+        build_package_update_preview_plan(
+            package_id="consumer.plugin",
+            state_snapshot=state,
+            removal_plan=removal,
+            replacement_install_plan=replacement,
+        )
+
+    assert error.value.code == "update_identity_conflict"
+    assert "different binding details" in str(error.value)
+
+
 def test_package_update_preview_rejects_blocked_removal_or_replacement():
     removal = {
         "operation_type": "remove",
