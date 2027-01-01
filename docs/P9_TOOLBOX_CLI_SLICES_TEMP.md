@@ -2814,3 +2814,32 @@ This confirms the focused local package recovery/install coverage. It does not m
   -q --tb=short
 ```
 - No WebUI files changed; no JavaScript validation is needed.
+
+
+
+### Tool inventory through the Runtime Owner
+
+<badge color="info">IMPLEMENTED · VALIDATION PENDING</badge>
+
+- Moved installed Tool declaration projection into `ToolboxApplicationContext.tool_inventory_snapshot(conversation_id)`. The projection combines installed manifests with canonical availability/readiness state and Tool result-summary defaults/overrides.
+- Added the allowlisted `toolbox.tools.list` application operation. Its optional conversation scope is validated but remains ephemeral, preserving the existing CLI/API distinction: the owner operation does not require the scope ID to be a persisted conversation.
+- Added typed Runtime Owner client and facade reads. `GET /v1/plugins/tools` now delegates to the Runtime Owner and retains the existing query validation, response shape, and error mapping.
+- Removed the shadowed API-local Tool inventory implementation. API in-process test fixtures now configure the Toolbox context seam rather than patching API-owned discovery.
+- Existing Tool availability, any-chat authorization, and summary-preference mutation endpoints are unchanged; their owner operations were already migrated in earlier slices.
+- Implementation commits:
+  - `979e79c`, `1684546` — canonical context projection and application operation.
+  - `1e6ce8c`, `ffa5f6a`, `0937e40` — typed client, facade, and API route delegation.
+  - `122a86f`, `0fffc36`, `dd1a505`, `46bb86c`, `d60f206`, `bbf1c47` — application/client/facade/API coverage, compatibility fixture migration, and removal of the legacy API projection.
+- Bounded validation:
+```bash
+.venv/bin/python -m pytest \
+  tests/test_toolbox_application.py::test_application_dispatches_tool_inventory_reads \
+  tests/test_toolbox_runtime_owner_client.py::test_typed_owner_client_maps_tool_inventory_reads_to_rpc \
+  tests/test_toolbox_runtime_owner_client.py::test_typed_owner_client_rejects_invalid_tool_inventory \
+  tests/test_toolbox_runtime_owner_facade.py::test_facade_forwards_tool_inventory_reads \
+  tests/test_api_server.py::test_plugin_tool_inventory_api_delegates_to_injected_runtime_owner \
+  tests/test_api_server.py::test_plugin_tool_availability_api_persists_global_and_chat_state \
+  tests/test_api_server.py::test_tool_list_exposes_manifest_default_effective_value_and_override \
+  -q --tb=short
+```
+- No WebUI files changed; no JavaScript validation is needed.
