@@ -8136,6 +8136,37 @@ def test_tool_settings_replace_invalid_model_arguments_with_configured_defaults(
     }
 
 
+def test_tool_component_settings_read_package_config_from_runtime_owner():
+    owner_calls = []
+
+    class LocalConfigStore:
+        def get_config(self, _plugin_id):
+            raise AssertionError("API-local PluginConfigStore must not be read")
+
+    api = object.__new__(BetterVRAMdAPI)
+    api._toolbox_runtime_owner = SimpleNamespace(
+        get_plugin_config=lambda plugin_id: (
+            owner_calls.append(plugin_id) or {"timeout": 30}
+        )
+    )
+    api._toolbox_lifecycle_owner = None
+    api.plugin_config_store = LocalConfigStore()
+
+    component = {
+        "config_schema": {
+            "type": "object",
+            "properties": {
+                "timeout": {"type": "integer", "default": 10},
+            },
+        }
+    }
+
+    assert api._resolve_tool_component_settings(
+        "sample.plugin", component
+    ) == {"timeout": 30}
+    assert owner_calls == ["sample.plugin"]
+
+
 def test_tool_settings_preserve_valid_model_search_overrides():
     tool_component = {
         "config_schema": {
