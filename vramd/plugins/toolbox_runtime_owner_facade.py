@@ -241,6 +241,9 @@ class ToolboxRuntimeOwnerFacade:
     def clear_plugin_sandbox_policy_overrides(self, plugin_id: str) -> dict[str, Any]:
         return self._client.clear_plugin_sandbox_policy_overrides(plugin_id)
 
+    def plugin_runtime_status(self, plugin_id: str) -> dict[str, Any]:
+        return self._client.plugin_runtime_status(plugin_id)
+
     def runtime_snapshot(self) -> dict[str, Any]:
         return self._client.runtime_snapshot()
 
