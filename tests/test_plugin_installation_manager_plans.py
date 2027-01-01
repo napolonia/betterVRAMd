@@ -591,6 +591,64 @@ def test_uninstall_releases_only_target_edges_and_retains_shared_provider():
     assert resource["remaining_consumer_edge_ids"] == ["edge_b"]
 
 
+def test_package_update_reuses_provider_owned_by_another_installed_package():
+    state = snapshot()
+    state["consumers"] = [{
+        "edge_id": "old_edge",
+        "consumer": CONSUMER,
+        "requirement_id": "database",
+        "provider_id": "com.example.database",
+        "provider_installation_id": "prv_001",
+        "resource_id": None,
+        "state": "committed",
+    }]
+    ownership = [{
+        "provider_installation_id": "prv_001",
+        "supplier_plugin_id": "database.provider",
+        "supplier_component_id": "database",
+        "ownership": "package-owned",
+    }]
+    removal = build_uninstall_preview_plan(
+        package_id="consumer.plugin",
+        state_snapshot=state,
+        provider_ownership=ownership,
+    )
+    assert removal["executable"] is True
+    assert removal["provider_decisions"][0]["action"] == "retain_supplier_package"
+
+    provider_manifest = {
+        "components": [{
+            "id": "database",
+            "provides": provider_definition(status="installed")["provides"],
+        }],
+    }
+    replacement_manifest = {
+        "plugin": {"id": "consumer.plugin", "version": "2.0.0"},
+        "components": [{
+            "id": "search",
+            "requires": [requirement()],
+            "provides": [],
+        }],
+    }
+    plan = build_inspected_package_update_plan(
+        package_path="/tmp/consumer.plugin-2.0.0.bvrplugin",
+        package_manifest=replacement_manifest,
+        package_sha256="c" * 64,
+        installed_manifests=[
+            ("consumer.plugin", {"components": []}, "installed"),
+            ("database.provider", provider_manifest, "installed"),
+        ],
+        state_snapshot=state,
+        removal_plan=removal,
+    )
+
+    assert plan["executable"] is True
+    assert plan["remove_consumer_edge_ids"] == ["old_edge"]
+    assert plan["remove_provider_installation_ids"] == []
+    assert plan["proposed_provider_installations"] == []
+    assert plan["proposed_consumer_edges"][0]["provider_installation_id"] == "prv_001"
+
+
 def test_uninstall_retains_explicitly_retained_resource_and_its_provider_record():
     plan = uninstall(state_snapshot=uninstall_snapshot(resources=[managed_resource(retention="retain")]))
     assert plan["executable"] is True
