@@ -1073,6 +1073,39 @@ class ToolboxApplication:
                 )
             }
 
+        if operation == "toolbox.approvals.approve-once":
+            data = self._validate_payload(
+                payload, allowed={"request_id"}, required={"request_id"}
+            )
+            request_id = data["request_id"]
+            if not isinstance(request_id, str) or not request_id:
+                raise ValueError("request_id must be non-empty text.")
+            return {
+                "approval_token": self.context.action_authorization.approve_once(
+                    request_id
+                )
+            }
+
+        if operation == "toolbox.approvals.remember":
+            data = self._validate_payload(
+                payload, allowed={"request_id"}, required={"request_id"}
+            )
+            request_id = data["request_id"]
+            if not isinstance(request_id, str) or not request_id:
+                raise ValueError("request_id must be non-empty text.")
+            self.context.action_authorization.remember(request_id)
+            return {"remembered": True}
+
+        if operation == "toolbox.approvals.revoke":
+            allowed = {
+                "plugin_id", "component_id", "action_id", "scope_type", "scope_id"
+            }
+            data = self._validate_payload(payload, allowed=allowed, required=allowed)
+            return {"revoked": self.context.action_authorization.revoke(
+                data["plugin_id"], data["component_id"], data["action_id"],
+                data["scope_type"], data["scope_id"],
+            )}
+
         if operation == "toolbox.settings.get":
             self._validate_payload(payload, allowed=set(), required=set())
             store = self.context.tool_availability_store
