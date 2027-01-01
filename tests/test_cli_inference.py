@@ -401,8 +401,11 @@ def test_malformed_cli_tools_command_shows_usage_without_traceback(
             return False
 
     class FakeToolSession:
+        instance = None
+
         def __init__(self, _manager):
             self.closed = False
+            FakeToolSession.instance = self
 
         def start_auto_start_tools(self):
             self.auto_start_called = True
@@ -427,7 +430,7 @@ def test_malformed_cli_tools_command_shows_usage_without_traceback(
     captured = capsys.readouterr()
 
     assert result == 0
-    assert FakeToolSession.auto_start_called is True
+    assert FakeToolSession.instance.auto_start_called is True
     assert "Error: Usage: /tools" in captured.err
     assert "Traceback" not in captured.err
     assert "ValueError" not in captured.err
@@ -452,9 +455,6 @@ def test_cli_tools_commands_are_session_scoped_and_do_not_submit_inference(
             FakeToolSession.instances.append(self)
 
         instances = []
-
-        def start_auto_start_tools(self):
-            self.auto_start_called = True
 
         def list_tools(self):
             return [{
