@@ -595,12 +595,38 @@ def _confirm_package_operation(prompt: str, *, expected: str | None = None) -> b
     return answer == expected if expected is not None else answer.lower() in {"y", "yes"}
 
 
+def _is_retryable_manage_update_blocker(error: Exception) -> bool:
+    code = getattr(error, "code", None)
+    if code == "integration_in_use":
+        return True
+    # Only retry dependency blockers that explicitly identify active use.
+    # Package-owned provider consumers are committed graph dependencies; stopping
+    # the target package cannot release them.
+    return code == "dependency_removal_blocked" and "active_use" in str(error)
+
+
 def _retry_manage_update_after_blocker(
     owner, plugin_id: str, package_path: str, args: argparse.Namespace,
     error: Exception,
 ):
     code = getattr(error, "code", None)
-    if code not in {"integration_in_use", "dependency_removal_blocked"}:
+    if not _is_retryable_manage_update_blocker(error):
+        if code == "dependency_removal_blocked":
+            print(f"Update blocked: {error}", file=sys.stderr)
+            print(
+                "This is a committed dependency, not an active runtime use. "
+                "Stopping the target package cannot release it. Resolve the "
+                "consumer dependency through normal package management, then retry.",
+                file=sys.stderr,
+            )
+            return None
+        if code in {
+            "invalid_package_source", "package_source_unavailable", "empty_package",
+            "package_too_large", "package_source_changed", "plugin_id_mismatch",
+            "version_not_newer", "installation_plan_blocked",
+        }:
+            print(f"Update failed: {error}", file=sys.stderr)
+            return None
         raise error
 
     print(f"Update blocked: {error}", file=sys.stderr)
@@ -613,8 +639,23 @@ def _retry_manage_update_after_blocker(
     try:
         return owner.update_package(plugin_id, package_path)
     except Exception as retry_error:
-        retry_code = getattr(retry_error, "code", None)
-        if retry_code not in {"integration_in_use", "dependency_removal_blocked"}:
+        if not _is_retryable_manage_update_blocker(retry_error):
+            retry_code = getattr(retry_error, "code", None)
+            if retry_code == "dependency_removal_blocked":
+                print(f"Update remains blocked: {retry_error}", file=sys.stderr)
+                print(
+                    "A committed consumer dependency still prevents replacement. "
+                    "No dependent package or process was force-stopped.",
+                    file=sys.stderr,
+                )
+                return None
+            if retry_code in {
+                "invalid_package_source", "package_source_unavailable", "empty_package",
+                "package_too_large", "package_source_changed", "plugin_id_mismatch",
+                "version_not_newer", "installation_plan_blocked",
+            }:
+                print(f"Update failed: {retry_error}", file=sys.stderr)
+                return None
             raise
         print(f"Update remains blocked after retry: {retry_error}", file=sys.stderr)
         print(
@@ -627,6 +668,22 @@ def _retry_manage_update_after_blocker(
 
 
 def handle_manage_update(args: argparse.Namespace, manager=None) -> int:
+    package_path = args.package_file.expanduser().absolute()
+    try:
+        package_info = package_path.lstat()
+    except OSError as exc:
+        print(
+            f"Error: Unable to read plugin package file '{package_path}': {exc}",
+            file=sys.stderr,
+        )
+        return 1
+    if not package_path.is_file() or package_path.is_symlink():
+        print(
+            f"Error: Plugin package source '{package_path}' must be a regular, non-linked file.",
+            file=sys.stderr,
+        )
+        return 1
+
     if not getattr(args, "yes", False):
         if not _confirm_package_operation(
             f"Update {args.plugin_id} from package {args.package_file}? [y/N] "
@@ -641,7 +698,7 @@ def handle_manage_update(args: argparse.Namespace, manager=None) -> int:
             return 1
     package_service = _recover_manage_package_state()
     package_service.ensure_package_cleanup_ready(args.plugin_id)
-    package_path = str(args.package_file.expanduser().absolute())
+    package_path = str(package_path)
     owner = _runtime_owner()
     try:
         result = owner.update_package(args.plugin_id, package_path)
