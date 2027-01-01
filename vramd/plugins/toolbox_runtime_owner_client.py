@@ -285,6 +285,26 @@ class ToolboxRuntimeOwnerClient:
             raise RuntimeError("Runtime Owner returned invalid global Integration selection clear result.")
         return result
 
+    def list_installed_plugins(self) -> dict[str, Any]:
+        """Read the canonical registered-package and orphan inventory."""
+        result = self._client.call("toolbox.plugins.list", {})
+        if (
+            not isinstance(result, dict)
+            or not isinstance(result.get("plugins"), list)
+            or not isinstance(result.get("orphans"), list)
+        ):
+            raise RuntimeError("Runtime Owner returned an invalid installed plugin inventory.")
+        return result
+
+    def get_installed_plugin(self, plugin_id: str) -> dict[str, Any] | None:
+        """Read one canonical registered-package projection."""
+        result = self._client.call(
+            "toolbox.plugins.get", {"plugin_id": plugin_id}
+        )
+        if result is not None and not isinstance(result, dict):
+            raise RuntimeError("Runtime Owner returned an invalid installed plugin.")
+        return result
+
     def list_component_catalog(self) -> list[dict[str, Any]]:
         result = self._client.call("toolbox.components.catalog", {})
         if not isinstance(result, list) or any(not isinstance(item, dict) for item in result):
