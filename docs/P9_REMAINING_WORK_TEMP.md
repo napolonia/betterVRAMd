@@ -417,3 +417,8 @@ Implementation in progress:
 - A CLI attaching to a Runtime Owner already started by a live WebUI manager does not claim shutdown ownership.
 - Client facades are attach-only; process launch belongs to the manager component.
 - Startup rollback and shutdown failures retain strict Runtime Owner cleanup behavior.
+
+
+### CLI chat Runtime Owner registration correction (2027-01-01)
+
+The interactive CLI chat path also uses the Runtime Owner through its session-scoped `/tools` command. It now registers the Runtime Owner component before standalone chat manager startup. The long-lived `vramd shell` registers the component before starting its shared manager, and dispatches chat through that already-managed application. Thus `/tools` inventory and per-chat Tool overrides attach to a manager-started owner, and the owner is stopped when the standalone chat or shell application exits.
