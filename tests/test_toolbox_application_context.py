@@ -387,6 +387,95 @@ def test_application_context_resolves_integration_component_for_configuration():
     assert isinstance(catalog, Catalog)
 
 
+def test_application_context_owns_global_integration_instance_crud():
+    context = context_module.ToolboxApplicationContext.__new__(
+        context_module.ToolboxApplicationContext
+    )
+    component_ref = context_module.ComponentRef("sample.plugin", "sample.integration")
+    instance_ref = context_module.IntegrationInstanceRef(component_ref, "personal")
+    resolution = SimpleNamespace(
+        component=SimpleNamespace(ref=component_ref, adapter_type="http.api"),
+        status="ready", enabled=True, error=None, blockers=(),
+    )
+
+    class Catalog:
+        resolutions = [resolution]
+
+        def get(self, ref):
+            assert ref == component_ref
+            return resolution
+
+    catalog = Catalog()
+    stored = {}
+
+    def record(config, enabled):
+        return SimpleNamespace(
+            instance=SimpleNamespace(
+                ref=instance_ref, integration_type="mcp.stdio", enabled=enabled
+            ),
+            config=dict(config), config_valid=True,
+            config_needs_migration=False, config_issues=(),
+        )
+
+    class Store:
+        def list_instances_for_component(self, _catalog, ref, *, require_ready=True):
+            assert ref == component_ref
+            return (stored["record"],) if "record" in stored else ()
+
+        def put_instance(self, _catalog, ref, integration_type, **kwargs):
+            assert ref == instance_ref
+            assert integration_type == "mcp.stdio"
+            stored["record"] = record(kwargs["config"], kwargs["enabled"])
+            stored["put_kwargs"] = kwargs
+            return stored["record"]
+
+        def remove_instance(self, ref):
+            assert ref == instance_ref
+            stored["removed"] = True
+            return True
+
+    context.integration_config_store = Store()
+    context.runtime_graph = SimpleNamespace(
+        integration_component_catalog=SimpleNamespace(build=lambda: catalog)
+    )
+    context.resolve_integration_instance_component = lambda *_args, **_kwargs: (
+        catalog,
+        {"adapter_type": "http.api"},
+        component_ref,
+        "mcp.stdio",
+        "multiple",
+    )
+    context.resolve_installed_plugin_manifest = lambda _plugin_id: {
+        "components": [{"id": "sample.integration", "type": "integration"}]
+    }
+
+    created = context.create_integration_instance(
+        "sample.plugin", "sample.integration", "personal", {"region": "eu"}, True
+    )
+    assert created["adapter_type"] == "http.api"
+    assert created["config"] == {"region": "eu"}
+    assert stored["put_kwargs"]["require_ready"] is False
+
+    inventory = context.list_integration_instances(
+        "sample.plugin", "sample.integration"
+    )
+    assert inventory["readiness"]["status"] == "ready"
+    assert inventory["data"][0]["instance_id"] == "personal"
+    assert context.get_integration_instance(
+        "sample.plugin", "sample.integration", "personal"
+    )["config"] == {"region": "eu"}
+
+    updated = context.update_integration_instance(
+        "sample.plugin", "sample.integration", "personal", {"region": "us"}, False
+    )
+    assert updated["config"] == {"region": "us"}
+    assert updated["enabled"] is False
+    assert context.remove_integration_instance(
+        "sample.plugin", "sample.integration", "personal"
+    ) == {"removed": True, "selections_cleared": True}
+    assert stored["removed"] is True
+
+
 def test_application_context_integration_component_resolution_fails_closed():
     context = context_module.ToolboxApplicationContext.__new__(
         context_module.ToolboxApplicationContext
