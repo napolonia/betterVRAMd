@@ -3587,7 +3587,7 @@ class BetterVRAMdAPI:
             and getattr(self, "_toolbox_lifecycle_owner", None) is None
         ):
             logger.debug(
-                "Leaving persistent Runtime Owner processes untouched during %s",
+                "Runtime Owner shutdown remains with the application manager during %s",
                 reason,
             )
             return
