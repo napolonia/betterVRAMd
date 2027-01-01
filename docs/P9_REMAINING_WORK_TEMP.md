@@ -637,3 +637,13 @@ The prior CLI inference fixture note above claimed the helper was present, but t
 ```
 
 Then reassess the remaining full-suite failures. The JavaScript suite remains user-confirmed green at 193 passed, 0 failed. Stage 2 is not complete.
+
+
+### Stage 2 Python focused rerun — second bounded test corrections (2027-01-01)
+
+The user reran the focused conversation, Library, CLI inference and API server modules after the first fixture/API fixes. Result: **429 passed, 3 failed**. The remaining failures were test setup/expectation issues:
+
+- Two conversation API tests construct additional API instances outside the shared fixture. Those instances now explicitly inject the embedded compatibility runtime, consistent with the lightweight mock manager used by the tests. They are testing conversation restart reconciliation and stream retry ordering, not persistent Runtime Owner bootstrap.
+- The terminal cursor test assumed clear() resets the process-wide cursor to zero. The actual buffer intentionally keeps _next_id monotonic while clearing retained entries. The test now obtains the first emitted entry's actual ID and requests entries after that cursor. It also checks the formatted log message suffix rather than assuming the buffer stores an unformatted message; the production formatter includes timestamp, level and logger.
+
+Implementation commits: 26e1282 (conversation API test runtime injection); 1a2cfee (monotonic terminal cursor test). **User validation pending.** Rerun the same four focused modules before the next full Python suite.
