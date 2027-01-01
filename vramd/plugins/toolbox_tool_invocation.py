@@ -22,6 +22,8 @@ class ToolboxToolInvocationService:
     use the same authorization, availability and trusted dispatch services.
     """
 
+    MAX_EPHEMERAL_EVENTS = 512
+
     def __init__(
         self,
         *,
@@ -493,6 +495,26 @@ class ToolboxToolInvocationService:
                     raise ActionAuthorizationError(
                         "CLI Tool event identity is already in use.",
                         code="tool_event_identity_invalid",
+                    )
+                if len(self._ephemeral_events) >= self.MAX_EPHEMERAL_EVENTS:
+                    terminal = sorted(
+                        (
+                            (key, value.get("updated_at", 0.0))
+                            for key, value in self._ephemeral_events.items()
+                            if value.get("status") in {
+                                "completed", "failed", "cancelled", "interrupted"
+                            }
+                        ),
+                        key=lambda item: item[1],
+                    )
+                    for old_event_id, _updated_at in terminal:
+                        if len(self._ephemeral_events) < self.MAX_EPHEMERAL_EVENTS:
+                            break
+                        self._ephemeral_events.pop(old_event_id, None)
+                if len(self._ephemeral_events) >= self.MAX_EPHEMERAL_EVENTS:
+                    raise ActionAuthorizationError(
+                        "CLI Tool event capacity is full; close the CLI session and retry.",
+                        code="tool_event_capacity_exceeded",
                     )
                 self._ephemeral_events[event_id] = event
             event_status = "pending"
