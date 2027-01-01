@@ -1547,6 +1547,45 @@ def test_application_dispatches_global_integration_selection_operations():
         )
 
 
+def test_application_dispatches_plugin_approval_mutations():
+    calls = []
+
+    class Authorization:
+        def approve_once(self, request_id):
+            calls.append(("approve_once", request_id))
+            return "token-1"
+
+        def remember(self, request_id):
+            calls.append(("remember", request_id))
+
+        def revoke(self, *args):
+            calls.append(("revoke", *args))
+            return True
+
+    application = application_module.ToolboxApplication(
+        context=SimpleNamespace(action_authorization=Authorization()),
+        runtime_graph=SimpleNamespace(),
+    )
+    assert application.dispatch(
+        "toolbox.approvals.approve-once", {"request_id": "request-1"}
+    ) == {"approval_token": "token-1"}
+    assert application.dispatch(
+        "toolbox.approvals.remember", {"request_id": "request-1"}
+    ) == {"remembered": True}
+    assert application.dispatch(
+        "toolbox.approvals.revoke",
+        {
+            "plugin_id": "sample.plugin", "component_id": "sample_tool",
+            "action_id": "run", "scope_type": "global", "scope_id": "default",
+        },
+    ) == {"revoked": True}
+    assert calls == [
+        ("approve_once", "request-1"),
+        ("remember", "request-1"),
+        ("revoke", "sample.plugin", "sample_tool", "run", "global", "default"),
+    ]
+
+
 def test_application_dispatches_bounded_plugin_configuration_operations():
     import pytest
 
