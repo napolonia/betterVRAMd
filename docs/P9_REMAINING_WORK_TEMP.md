@@ -151,7 +151,7 @@ Implementation now delegates bulk cleanup through the owner/application boundary
 - Added application-dispatch, typed-client, API-adapter, and conversation-delete success/failure regression coverage.
 - Implementation commits: `21c7587` (context), `00817ef` (application), `590ba97` (client), `2d51358` (facade), `7b394c2` (API).
 - Test commits: `fac792b` (application), `382084a` (client), `8efda1b` (API tests).
-- **Local validation pending.** Do not treat this cleanup boundary as validated until the focused command below passes.
+- **User validation completed on 2027-01-01:** focused command passed (**5 passed in 37.00s**). Conversation-deletion Integration overlay cleanup is now validated.
 
 Focused validation:
 ```bash
@@ -166,7 +166,7 @@ Focused validation:
 
 Preserve the established behavior: conversation existence/deletion remains API/database work; cleanup is owner-held and best-effort. Do not change disabled-connection behavior.
 
-Next after this focused validation: continue Section 4A audit for any remaining normal-path API access to Toolbox-owned state or lifecycle.
+Next: continue Section 4A audit for any remaining normal-path API access to Toolbox-owned state or lifecycle.
 
 1. Continue auditing `vramd/api/server.py` for normal-path Toolbox domain logic that still belongs to the Runtime Owner/application context.
 2. Distinguish intentional HTTP adaptation and explicitly injected in-process test compatibility seams from normal persistent-owner execution. Do not remove deliberate compatibility paths merely to make the API file smaller.
