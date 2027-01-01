@@ -669,3 +669,59 @@ def test_context_owns_sandbox_policy_snapshot_updates_and_clear(tmp_path):
     with pytest.raises(context_module.SandboxPolicyStoreError) as invalid:
         context.set_global_sandbox_policy_defaults({"device_access": True})
     assert invalid.value.code == "invalid_policy"
+
+
+def test_application_context_validates_and_persists_manifest_declared_tool_config(monkeypatch):
+    context = context_module.ToolboxApplicationContext.__new__(
+        context_module.ToolboxApplicationContext
+    )
+    manifest = {
+        "components": [{
+            "id": "sample_tool",
+            "type": "tool",
+            "config_schema": {
+                "type": "object",
+                "properties": {"timeout": {"type": "integer"}},
+                "required": ["timeout"],
+                "additionalProperties": False,
+            },
+        }]
+    }
+    monkeypatch.setattr(
+        context, "resolve_installed_plugin_manifest", lambda plugin_id: manifest
+    )
+
+    class ConfigStore:
+        def __init__(self):
+            self.saved = None
+
+        def _plugin_id(self, plugin_id):
+            assert plugin_id == "sample.plugin"
+            return plugin_id
+
+        def set_config(self, plugin_id, config):
+            assert plugin_id == "sample.plugin"
+            self.saved = dict(config)
+            return dict(config)
+
+    store = ConfigStore()
+    context.plugin_config_store = store
+    config = {
+        "timeout": 30,
+        "theme": "dark",
+        "bettervramd_auto_start_tools": {"sample_tool": True},
+    }
+
+    assert context.set_plugin_config("sample.plugin", config) == config
+    assert store.saved == config
+
+    with pytest.raises(PluginConfigError, match="declared schema"):
+        context.set_plugin_config("sample.plugin", {"timeout": "slow"})
+
+
+def test_application_context_rejects_non_object_plugin_config():
+    context = context_module.ToolboxApplicationContext.__new__(
+        context_module.ToolboxApplicationContext
+    )
+    with pytest.raises(PluginConfigError, match="JSON object"):
+        context.set_plugin_config("sample.plugin", [])
