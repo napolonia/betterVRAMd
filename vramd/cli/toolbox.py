@@ -670,7 +670,7 @@ def _retry_manage_update_after_blocker(
 def handle_manage_update(args: argparse.Namespace, manager=None) -> int:
     package_path = args.package_file.expanduser().absolute()
     try:
-        package_info = package_path.lstat()
+        package_path.lstat()
     except OSError as exc:
         print(
             f"Error: Unable to read plugin package file '{package_path}': {exc}",
