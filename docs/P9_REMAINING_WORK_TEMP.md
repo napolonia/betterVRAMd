@@ -176,7 +176,7 @@ The three approval mutation routes (`approve-once`, `remember`, and `revoke`) pr
 - Replaced direct authorization-service access in the three HTTP routes. Request validation and HTTP response shaping remain in the API.
 - Added application, client, API adapter, and route delegation tests.
 - Commits: application `bdd90b3`; client `bb8f6fe`; facade `018caa1`; API `0dac21f`, `8e5ca8f`; tests `c168520`, `d135166`, `9814c9c`, `75bd6c2`.
-- **Local validation pending.**
+- **User validation completed on 2027-01-01:** the focused six-test selection passed (**6 passed in 68.90s**). Approval mutation delegation is now user-validated.
 
 Focused validation:
 ```bash
@@ -192,7 +192,7 @@ Focused validation:
 
 Preserve owner-only pending approval state and existing `ActionAuthorizationError` mapping. Do not move API-side conversation/tool-event continuation orchestration as part of this slice.
 
-Next: continue Section 4A audit for any remaining normal-path API access to Toolbox-owned state or lifecycle.
+Next: continue Section 4A audit for remaining normal-path API access to Toolbox-owned state or lifecycle. The next concrete candidate found in `vramd/api/server.py` is the chat Tool event approval-resolution path: it reads/updates durable Tool events and directly calls API-local availability/authorization services. Inspect the complete flow and existing Runtime Owner operations before deciding whether any portion is a true owner-boundary violation. Preserve API-owned Worker continuation delivery and the explicit functional-test seam.
 
 1. Continue auditing `vramd/api/server.py` for normal-path Toolbox domain logic that still belongs to the Runtime Owner/application context.
 2. Distinguish intentional HTTP adaptation and explicitly injected in-process test compatibility seams from normal persistent-owner execution. Do not remove deliberate compatibility paths merely to make the API file smaller.
@@ -317,4 +317,4 @@ Use these for detailed design, implementation history, exact operation contracts
 - `docs/TODO_NOW_TEMP.md` — general project handover and prior work. Its P6 material is not the active P9 roadmap.
 - `docs/ARCHITECTURE.md`, `docs/ROADMAP.md`, `docs/DEVELOPMENT_STATUS.md`, and `docs/TOOLBOX/` — permanent architecture and project direction. Consult the relevant sections before changing ownership contracts.
 
-**Next session entry point:** run the focused chat-scoped Integration selection/overlay tests recorded in Section 4A. The startup/recovery and runtime-graph checkpoints are already user-validated; full-suite validation may continue independently.
+**Next session entry point:** continue the Section 4A audit at the chat Tool event approval-resolution path identified above. The startup/recovery, runtime-graph, chat-scoped Integration selection/overlay, conversation-deletion overlay cleanup, and approval mutation checkpoints are user-validated; full-suite validation may continue independently.
