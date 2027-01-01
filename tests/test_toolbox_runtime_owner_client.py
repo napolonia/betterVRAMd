@@ -308,6 +308,15 @@ def test_typed_owner_client_lists_approvals_through_allowlisted_rpc():
         "toolbox.approvals.list", {"scope_type": "chat", "scope_id": "chat-1"}
     )]
 
+def test_typed_owner_client_maps_per_plugin_runtime_status_to_rpc():
+    transport = _Client()
+    client = ToolboxRuntimeOwnerClient("installation_manager.json", client=transport)
+
+    assert client.plugin_runtime_status("sample.plugin") == {"ok": True}
+    assert transport.calls == [(
+        "toolbox.runtime.plugin-status", {"plugin_id": "sample.plugin"}
+    )]
+
 def test_typed_owner_client_maps_toolbox_settings_to_allowlisted_rpc():
     transport = _Client()
     client = ToolboxRuntimeOwnerClient("installation_manager.json", client=transport)
