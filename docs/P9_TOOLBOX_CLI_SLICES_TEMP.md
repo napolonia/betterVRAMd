@@ -2629,3 +2629,8 @@ Implementation commits:
 - Chat fixture lifecycle-owner selection: `bf774b63f1065e51cfbd3a8c42de396c7202b9ae`
 
 Validation is pending. Re-run the focused chat integration, model dispatch, Integration dispatch, API, and full plugin suites before marking this regression-triage slice complete. No user test results are inferred from the implementation commits.
+
+
+Follow-up after the first broad re-run: the original fixture correction did not resolve the failures because the test API's temporary Installation Manager state store still has a filesystem path. The dispatch adapter now gives the explicit `_toolbox_lifecycle_owner` seam precedence over that path, so explicitly embedded/test-owned application runtimes stay in-process while ordinary API instances continue through persistent owner IPC. The same run exposed that `GET /v1/plugins/tools` was falling through to the generic `/v1/plugins/{plugin_id}` handler; the Tool inventory GET route has now been restored, including conversation-scoped availability and manifest/default/override result-summary fields. The route and dispatch correction is committed as `83db8d61d6a685a31304b0a651b005d3ab4fd1fb`.
+
+Validation remains pending. In addition to the broad plugin suite, re-run the focused API Tool inventory and chat Tool integration tests so both regressions are covered directly.
