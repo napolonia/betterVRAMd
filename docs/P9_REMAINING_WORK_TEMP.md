@@ -240,14 +240,13 @@ Validation command:
 ```
 
 
-1. Continue auditing `vramd/api/server.py` for normal-path Toolbox domain logic that still belongs to the Runtime Owner/application context.
-2. Distinguish intentional HTTP adaptation and explicitly injected in-process test compatibility seams from normal persistent-owner execution. Do not remove deliberate compatibility paths merely to make the API file smaller.
-3. For each remaining reference, verify which owner is authoritative for state and lifecycle. Do not create a second store, registry, process host, authorization decision, or recovery implementation.
-4. Ensure startup, shutdown and startup rollback never stop or mutate a persistent Runtime Owner that the API merely attaches to.
-5. Preserve API-independent recovery: CLI Manage recovery must continue to work with API/WebUI stopped; API startup must call the same shared package-management recovery service, not duplicate it.
-6. Update this document with only the next concrete remaining boundary, rather than copying the entire audit history here.
+**Section 4A audit conclusion (2027-01-01):** the remaining `vramd/api/server.py` references were traced to their call paths. Normal persistent-installation paths now delegate installed-package inventory/status, Tool catalog construction, Tool invocation and durable Tool event/approval transactions, Integration selection/config-overlay operations, approval listing/mutations, lifecycle operations, cancellation and Force Quit to the Runtime Owner/application context. The API retains HTTP validation/error mapping, chat/Worker orchestration and continuation delivery. Remaining direct service references are confined to explicit embedded/fixture compatibility adapters, injected lifecycle-owner paths, cleanup of caller-owned in-process runtimes, or the dedicated functional-test execution path. No further production-path ownership leak was identified in this audit pass.
 
-**Acceptance:** normal API requests attach to and use the persistent Runtime Owner for Toolbox operations. The API remains an HTTP adapter. Local/embedded compatibility is explicit and bounded. No duplicate package recovery or lifecycle owner remains.
+The API-restart edge case for pending approvals, cancellation and Force Quit is covered by lazy persistent-owner attachment and user-validated regression tests. Startup/shutdown and rollback continue to distinguish a persistent owner attachment from a caller-owned compatibility runtime. No changes were made to deferred disabled-Integration connection semantics.
+
+**Section 4A acceptance:** satisfied by the focused implementation/audit checkpoints recorded above. The full test suite remains independently tracked and is not implied by these focused validations.
+
+**Next work:** proceed to **P9.2.3 Manage update/uninstall as standalone operations** (Section B below). Inspect the existing owner-side update/uninstall implementations before changing CLI code; preserve shared recovery, mutation guards/barriers, package planning, journal/rollback and cleanup-pending semantics.
 
 ### B. Complete P9.2.3 Manage update/uninstall as standalone operations
 
