@@ -316,6 +316,16 @@ Historical details: `P9_TOOLBOX_CLI_SLICES_TEMP.md`, **P9.2.4** and Runtime Owne
 
 ### D. Finish P9.1 inventory/readiness consistency
 
+**Runtime Owner inventory response-envelope correction (2027-01-01, implementation pending user validation):**
+
+Live API startup exposed that the component readiness catalogue and Tool inventory dispatcher operations returned raw lists, while the Runtime Owner IPC success contract requires a JSON object/Mapping. The owner therefore rejected both operations with `Runtime Owner operation returned an invalid result`, making `GET /v1/plugins/components` and `GET /v1/plugins/tools` unavailable.
+
+- Changed both dispatcher results to the object envelope `{"items": [...]}`.
+- Updated the typed client to validate and unwrap `items`, preserving the existing list return shape for API callers.
+- Updated application-dispatch and typed-client regression fixtures.
+- Implementation commits: `3f0e969afafaef0793611089ae1705032b64f763` (dispatcher), `f16b8d93f03da5751fa581836c0bd386006c92bc` (typed client), `61ed220ccca5e4e53e1bc41cdf1ee08cdd6e2c32`, `ddfc1cff9a7ded419b0b11f28d81990776942f4e`, and `96d0fde5d250cd1a8e67ea5c189f2e1f00a2d2f5` (tests).
+- Focused validation and live API endpoint checks remain pending. Do not mark inventory/readiness consistency complete until user results are reported.
+
 Revisit the original P9.1 checklist after the owner-backed package and Tool inventory migrations:
 - `manage list/show/components` should use authoritative owner inventory/readiness where available.
 - Clearly distinguish package installation state, component readiness, configured Integration instance enabled state, and actual process runtime state.
