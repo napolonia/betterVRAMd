@@ -108,6 +108,7 @@ The typed Runtime Owner surface currently has Integration instance CRUD and glob
 - The in-process application runtime deliberately receives an API adapter callback for Tool Auto-start, so `start_tool_components` is not a method bound to the runtime object. Updated the runtime-graph test to assert the callback delegates to the API adapter.
 - The persistent Runtime Owner contract is `runtime_snapshot()`; the facade retains `plugin_runtime_snapshot()` only as a compatibility alias. Updated the API adapter test double to expose the canonical owner method.
 - Test-only commits: `ef845cfd8dd2e59d2a603e3794d08200ccf46080` and `13029f1a69fb32a73c7bd010ebd94d398cdc5089`.
+- Follow-up local result: the snapshot fixture correction passed; the first revised graph test still failed because it invoked real plugin discovery without an installed-plugin fixture. Corrected it again to stub `runtime.start_plugin_components` and verify the graph callback delegates to that runtime operation. Test commit: `91413951285493703697a537bf6128c0236b8a13`. Validation remains pending.
 - **User validation pending** for the two corrected tests.
 
 **Boundary conclusion:** these are normal-path domain operations, not HTTP adaptation. The API should retain request-shape validation, conversation existence checks, URL/path parsing, and HTTP error/status mapping. Catalog construction, instance lookup, selection resolution/mutation, overlay validation/persistence, effective-config resolution, and fingerprinting should execute inside the Runtime Owner.
