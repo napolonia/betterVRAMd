@@ -23,6 +23,7 @@ class ToolboxRuntimeOwnerClient:
         install_timeout: float = 1800.0,
         package_operation_timeout: float | None = None,
         runtime_operation_timeout: float = 900.0,
+        tool_invocation_timeout: float = 60.0,
         client: Any | None = None,
     ) -> None:
         self._client = client or RuntimeOwnerClient(state_path, timeout=timeout)
@@ -44,6 +45,14 @@ class ToolboxRuntimeOwnerClient:
         # operation, so it must not inherit the short control-RPC timeout.
         self._runtime_operation_client = (
             RuntimeOwnerClient(state_path, timeout=runtime_operation_timeout)
+            if client is None else self._client
+        )
+        # Tool invocation runs synchronously inside the owner while the host
+        # independently polls the durable event. Authorization/dispatch can
+        # outlive the short control-RPC timeout, so give the invocation request
+        # its own bounded timeout without slowing event reads or cancellation.
+        self._tool_invocation_client = (
+            RuntimeOwnerClient(state_path, timeout=tool_invocation_timeout)
             if client is None else self._client
         )
 
@@ -79,7 +88,7 @@ class ToolboxRuntimeOwnerClient:
             payload["tool_name"] = tool_name
         if new_tool_event_id is not None:
             payload["new_tool_event_id"] = new_tool_event_id
-        result = self._client.call("toolbox.tool.invoke", payload)
+        result = self._tool_invocation_client.call("toolbox.tool.invoke", payload)
         if not isinstance(result, dict):
             raise RuntimeError("Runtime Owner returned an invalid Tool invocation result.")
         return result
