@@ -1007,6 +1007,21 @@ def test_application_lists_approval_records_through_authorization_service():
             "scope_type": "chat", "scope_id": "chat-1", "extra": True,
         })
 
+def test_application_reads_per_plugin_runtime_status():
+    runtime = SimpleNamespace(
+        status=lambda plugin_id: {
+            "plugin_id": plugin_id, "state": "stopped", "pid": None,
+        }
+    )
+    application = application_module.ToolboxApplication(
+        context=SimpleNamespace(),
+        runtime_graph=SimpleNamespace(plugin_runtime_service=runtime),
+    )
+
+    assert application.dispatch("toolbox.runtime.plugin-status", {
+        "plugin_id": "sample.plugin",
+    }) == {"plugin_id": "sample.plugin", "state": "stopped", "pid": None}
+
 def test_application_reads_and_updates_global_toolbox_auto_start_setting():
     values = {"enabled": False}
     store = SimpleNamespace(
