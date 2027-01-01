@@ -354,7 +354,10 @@ def _invoke_cli_tool_action_interruptibly(
                         cancel_sent = (
                             getattr(exc, "code", None) != "tool_operation_not_active"
                         )
-                elif status in {"completed", "failed", "cancelled", "interrupted", "awaiting_approval"}:
+                elif (
+                    status in {"completed", "failed", "cancelled", "interrupted", "awaiting_approval"}
+                    or (status == "pending" and finished.is_set())
+                ):
                     break
             except Exception:
                 if finished.is_set():
