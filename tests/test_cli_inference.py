@@ -716,7 +716,7 @@ def test_cli_tool_result_renders_mcp_text_content():
             {"type": "text", "text": "Result two"},
         ],
         "isError": False,
-    }) == "Result one\\nResult two"
+    }) == "Result one\nResult two"
 
 
 def test_cli_native_tool_call_approval_is_session_scoped(monkeypatch):
