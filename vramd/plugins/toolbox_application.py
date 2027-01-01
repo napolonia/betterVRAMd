@@ -792,6 +792,72 @@ class ToolboxApplication:
                 "operation_id": outcome["operation_id"],
             }
 
+        if operation == "toolbox.integration-instances.list":
+            data = self._validate_payload(
+                payload,
+                allowed={"plugin_id", "component_id"},
+                required=set(),
+            )
+            plugin_id = data.get("plugin_id")
+            component_id = data.get("component_id")
+            if (plugin_id is None) != (component_id is None):
+                raise ValueError("plugin_id and component_id must be supplied together.")
+            for field, value in (("plugin_id", plugin_id), ("component_id", component_id)):
+                if value is not None and (
+                    not isinstance(value, str) or not value.strip()
+                ):
+                    raise ValueError(f"{field} must be non-empty text.")
+            return self.context.list_integration_instances(plugin_id, component_id)
+
+        if operation == "toolbox.integration-instances.create":
+            data = self._validate_payload(
+                payload,
+                allowed={"plugin_id", "component_id", "instance_id", "config", "enabled"},
+                required={"plugin_id", "component_id", "instance_id", "config", "enabled"},
+            )
+            for field in ("plugin_id", "component_id", "instance_id"):
+                if not isinstance(data[field], str) or not data[field].strip():
+                    raise ValueError(f"{field} must be non-empty text.")
+            if not isinstance(data["config"], dict):
+                raise ValueError("config must be an object.")
+            if type(data["enabled"]) is not bool:
+                raise ValueError("enabled must be a boolean.")
+            return self.context.create_integration_instance(
+                data["plugin_id"], data["component_id"], data["instance_id"],
+                data["config"], data["enabled"],
+            )
+
+        if operation == "toolbox.integration-instances.update":
+            data = self._validate_payload(
+                payload,
+                allowed={"plugin_id", "component_id", "instance_id", "config", "enabled"},
+                required={"plugin_id", "component_id", "instance_id", "config", "enabled"},
+            )
+            for field in ("plugin_id", "component_id", "instance_id"):
+                if not isinstance(data[field], str) or not data[field].strip():
+                    raise ValueError(f"{field} must be non-empty text.")
+            if not isinstance(data["config"], dict):
+                raise ValueError("config must be an object.")
+            if type(data["enabled"]) is not bool:
+                raise ValueError("enabled must be a boolean.")
+            return self.context.update_integration_instance(
+                data["plugin_id"], data["component_id"], data["instance_id"],
+                data["config"], data["enabled"],
+            )
+
+        if operation == "toolbox.integration-instances.remove":
+            data = self._validate_payload(
+                payload,
+                allowed={"plugin_id", "component_id", "instance_id"},
+                required={"plugin_id", "component_id", "instance_id"},
+            )
+            for field in ("plugin_id", "component_id", "instance_id"):
+                if not isinstance(data[field], str) or not data[field].strip():
+                    raise ValueError(f"{field} must be non-empty text.")
+            return self.context.remove_integration_instance(
+                data["plugin_id"], data["component_id"], data["instance_id"]
+            )
+
         if operation == "toolbox.plugin-config.get":
             data = self._validate_payload(
                 payload, allowed={"plugin_id"}, required={"plugin_id"}
