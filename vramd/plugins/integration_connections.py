@@ -397,7 +397,8 @@ class IntegrationConnectionManager:
             self._usage_tracker.run_if_unused(ref, lambda: self._stop_key(key))
         except IntegrationInUseError as exc:
             raise IntegrationConnectionError(
-                "Integration cannot be stopped while an operation is using its instance."
+                "Integration cannot be stopped while an operation is using its instance.",
+                code="integration_in_use",
             ) from exc
 
     def stop(self, plugin_id, component_id, *, instance_ref=None, config_fingerprint=None) -> None:
@@ -438,8 +439,11 @@ class IntegrationConnectionManager:
                 except Exception as exc:
                     errors.append(exc)
             if errors:
+                if len(errors) == 1 and isinstance(errors[0], IntegrationConnectionError):
+                    raise errors[0]
                 raise IntegrationConnectionError(
-                    "One or more Integration connections could not be stopped."
+                    "One or more Integration connections could not be stopped.",
+                    code="integration_stop_failed",
                 ) from errors[0]
 
     def stop_all(self) -> None:
