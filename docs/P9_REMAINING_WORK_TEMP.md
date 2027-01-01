@@ -611,3 +611,29 @@ Plugin mock.integration.tool v0.1.1: updated.
 This confirms the successful CLI package-update path end-to-end after the planner fixes for external package-owned provider retention and unchanged consumer-edge identity. The separate Integration package update remains blocked while `mock.integration.tool` has a committed dependency on the Integration package's provider; the user explicitly chose to retain this fail-closed behavior for now.
 
 **Validation complete:** the user ran `.venv/bin/python -m pytest tests/test_plugin_installation_manager_plans.py -q --tb=short` and reported **60 passed in 2.61s**. Stage 1's successful live Tool-package update and focused planner validation are now complete. Proceed with broader Stage 2 Python/JavaScript stabilisation and investigate genuine regressions.
+
+
+### Stage 2 Python failure triage — first bounded fixes (2027-01-01)
+
+The first full Python-suite summary contained a large cascade of conversation/API setup errors, plus CLI inference failures and API response-shape failures. Representative tracebacks identified these causes:
+
+- The conversation and Library HTTP fixtures started BetterVRAMdAPI without explicitly injecting the embedded compatibility runtime. Their default configuration has a persistent Installation Manager state path, so API startup correctly tries to attach to the manager-owned Runtime Owner. The mock Managers in these tests do not start that process. The fixtures now explicitly inject _get_toolbox_application_runtime(), matching the established api_server fixture pattern. Production Runtime Owner ownership/startup behavior is unchanged.
+- The inference-only CLI tests used minimal fake Managers but did not isolate the separate CLIToolSession dependency. An autouse test fixture now stubs that session in tests/test_cli_inference_streaming.py; dedicated Toolbox/CLI integration tests continue to cover the real session.
+- The API's embedded compatibility path returned the Runtime dispatch envelope ({"items": [...]}) from Tool and component inventory methods, whereas the persistent Runtime Owner client returns the item list. Both API adapter paths now normalize the local envelope to the same list contract. This fixes the API contract rather than weakening test assertions.
+- The API shutdown-order unit test now explicitly injects the in-process lifecycle runtime, so it tests cleanup ordering for a caller-owned compatibility runtime rather than accidentally exercising production's manager-owned shutdown delegation.
+
+Implementation commits: 0cc7ca0 (normalize local Tool/component inventory results); 0c9d3c1 and 5c4bb33 (conversation and Library fixtures); ad39f1d (shutdown-order test); b30cc83 (CLI inference test isolation).
+
+The prior CLI inference fixture note above claimed the helper was present, but the current branch file did not contain it; this correction now adds the isolation directly to the actual test module.
+
+**User validation pending.** First rerun the focused modules:
+
+```bash
+.venv/bin/python -m pytest \
+  tests/test_conversation_api.py \
+  tests/test_library.py \
+  tests/test_cli_inference_streaming.py \
+  tests/test_api_server.py -q --tb=short
+```
+
+Then reassess the remaining full-suite failures. The JavaScript suite remains user-confirmed green at 193 passed, 0 failed. Stage 2 is not complete.
