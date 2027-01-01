@@ -471,12 +471,45 @@ def test_toolbox_manage_update_reports_blocker_if_automatic_retry_is_still_block
         "toolbox", "manage", "update", "sample.search", str(package)
     ]) == 1
     assert len(prompts) == 2
-    assert len([item for item in calls if item[0] == "update"]) == 2
+    assert len([item for item in calls if item[0] == "update"]) == 1
     error_output = capsys.readouterr().err
     assert "Update blocked:" in error_output
-    assert "Update remains blocked after retry:" in error_output
-    assert "run the update command again" in error_output
+    assert "committed dependency" in error_output
+    assert "Stopping the target package cannot release it" in error_output
     assert "No dependent package or process was force-stopped" in error_output
+
+
+def test_toolbox_manage_update_rejects_missing_package_path_without_runtime_owner(
+    monkeypatch, tmp_path, capsys
+):
+    missing = tmp_path / "does-not-exist.bvrplugin"
+    monkeypatch.setattr(sys, "stdin", SimpleNamespace(isatty=lambda: True))
+    monkeypatch.setattr(
+        "builtins.input",
+        lambda _prompt: (_ for _ in ()).throw(
+            AssertionError("A missing package must be rejected before confirmation")
+        ),
+    )
+    monkeypatch.setattr(
+        "vramd.cli.toolbox._recover_manage_package_state",
+        lambda: (_ for _ in ()).throw(
+            AssertionError("A missing package must be rejected before recovery")
+        ),
+    )
+    monkeypatch.setattr(
+        "vramd.cli.toolbox._runtime_owner",
+        lambda: (_ for _ in ()).throw(
+            AssertionError("A missing package must not attach to Runtime Owner")
+        ),
+    )
+
+    assert main([
+        "toolbox", "manage", "update", "sample.search", str(missing)
+    ]) == 1
+    output = capsys.readouterr().err
+    assert "Error: Unable to read plugin package file" in output
+    assert "No such file or directory" in output
+    assert "Traceback" not in output
 
 
 def test_toolbox_manage_update_guides_dependency_blocker_without_forced_stop(
