@@ -517,10 +517,31 @@ def handle_load(args, manager=None) -> int:
                 "progress_callback": progress.update,
             })
             loaded = app.load_model(selected_name, **load_options)
+            progress.update(
+                "sleeping",
+                "Returning the loaded model to Sleep; VRAM weights will be released.",
+            )
+            retained = app.sleep_model(loaded)
         finally:
             progress.finish()
-        emit({"loaded_model": loaded, "state": "ready"}, title="Model load", json_output=getattr(args, "json", False))
-        return 0
+        if retained:
+            emit(
+                {"loaded_model": loaded, "state": "sleeping", "retained": True},
+                title="Model load",
+                json_output=getattr(args, "json", False),
+            )
+            return 0
+        emit(
+            {
+                "loaded_model": loaded,
+                "state": "unloaded",
+                "retained": False,
+                "message": "The model could not enter Sleep and was unloaded for safety.",
+            },
+            title="Model load",
+            json_output=getattr(args, "json", False),
+        )
+        return 1
 
     return run_with_manager(
         operation,
