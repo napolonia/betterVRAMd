@@ -20,7 +20,7 @@ def test_uninstall_checks_package_exists_before_confirmation(monkeypatch):
     monkeypatch.setattr(
         toolbox, "_recover_manage_package_state", lambda: PackageService()
     )
-    monkeypatch.setattr(toolbox, "_service", lambda: ReadOnlyService())
+    monkeypatch.setattr(toolbox, "_uninstall_inventory_service", lambda: ReadOnlyService())
     monkeypatch.setattr(
         toolbox,
         "_confirm_package_operation",
