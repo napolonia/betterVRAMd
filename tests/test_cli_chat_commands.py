@@ -57,7 +57,7 @@ def test_chat_commands_are_handled_without_sending_them_to_model(monkeypatch, ca
     assert "Unknown chat command: /unknown" in captured.err
     assert "INFERENCE" not in captured.err
     assert "INFERENCE" not in captured.out
-    assert "Assistant:\\nanswer" in captured.out
+    assert "Assistant:\nanswer" in captured.out
 
 
 def test_model_command_reports_selected_model(monkeypatch, capsys):
