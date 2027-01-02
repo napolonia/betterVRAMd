@@ -115,6 +115,37 @@ def test_chat_without_model_flag_preserves_manager_active_then_default_resolutio
     assert manager.resolved_model == "active-model"
 
 
+def test_quiet_tty_chat_keeps_input_prompt_without_welcome_banner(
+    monkeypatch, capsys
+):
+    _stub_cli_tool_session(monkeypatch)
+    import builtins
+    import sys
+
+    class InteractiveInput:
+        def isatty(self):
+            return True
+
+    prompts = []
+    monkeypatch.setattr(sys, "stdin", InteractiveInput())
+    monkeypatch.setattr(
+        builtins, "input", lambda prompt="": prompts.append(prompt) or "/exit"
+    )
+
+    result = inference.handle_chat(
+        SimpleNamespace(
+            model=None, predict=32, force=False, quiet=True, debug=None,
+        ),
+        SimpleNamespace(config=SimpleNamespace(debug=False)),
+    )
+    captured = capsys.readouterr()
+
+    assert result == 0
+    assert prompts == ["You> "]
+    assert "Chatting with" not in captured.out
+    assert captured.out == ""
+
+
 def test_chat_help_documents_local_document_attachment(capsys):
     from vramd.cli.main import create_parser
 
