@@ -211,6 +211,12 @@ For every sequence, record: date/build or commit tested, exact commands, expecte
 - A subsequent defaults inventory confirmed the global default remained `north-test`; Tool and Integration remained ready.
 - This is expected eligibility protection, not a defect: disabled connections cannot be selected as a Tool's default. No state change occurred. Web Search remained blocked as previously observed; cause is deferred until the full acceptance pass is complete.
 
+
+**Sequence 2F — Clear global default and observe fallback: PASS**
+- `defaults clear mock.integration.tool/mock-test-tool mock.integration/multi-connection` succeeded.
+- Subsequent defaults inventory showed `selected/north-test [source: automatic]`, with Tool and Integration still ready.
+- Clearing the explicit global selection therefore falls back to the available eligible `north-test` connection automatically. Web Search remained blocked as previously observed; cause remains deferred until the full acceptance pass is complete.
+
 ### Standalone CLI acceptance follow-up — 2027-01-02
 
 **Sequence 2 standalone check: PARTIAL PASS; Web Search readiness BLOCKED**
