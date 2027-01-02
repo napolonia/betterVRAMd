@@ -1,7 +1,7 @@
 # P9 — Remaining Work and Active Handover
 
 **Branch:** `vmm-sleep-wake`  
-**Status:** ACTIVE · P9 functional live acceptance and direct-chat UX are accepted; the `/tools` compact/expanded presentation slice is user-validated; remaining work is the other bounded CLI visual-and-feel checks and documentation closeout  
+**Status:** ACTIVE · P9 functional CLI acceptance and direct-chat UX are accepted; the interactive `/tools` compact/expanded presentation is user-validated; latest fast regression gate is green; remaining work is standalone Toolbox/Integration CLI presentation review and documentation closeout  
 **Last consolidated:** 2027-01-02
 
 **Purpose:** This is the current source of truth for what is complete and what remains. Older sections below retain implementation history; where their status or next-action wording conflicts with this handover, this handover wins.
@@ -9,6 +9,21 @@
 > **Start here in every P9 session.** Read this document first. Consult `docs/P9_TOOLBOX_CLI_SLICES_TEMP.md` only when implementation history or detailed contracts are needed.
 
 ## Today's handover
+
+### Latest regression checkpoint — fast Python/JavaScript gate: PASS (2027-01-02)
+
+The user chose to keep development moving rather than wait for the two slow API modules, each of which takes more than 30 minutes.
+
+- Python command:
+  ```bash
+  .venv/bin/python -m pytest --ignore=tests/test_api_server.py --ignore=tests/test_conversation_api.py
+  ```
+- Result: **3,043 passed in 131.01s (2:11), zero failures**.
+- JavaScript command: `node --test tests/*.js`.
+- Result: **193 passed, 0 failed**.
+- The two excluded modules, `tests/test_api_server.py` and `tests/test_conversation_api.py`, were deliberately not included in this latest fast gate because of their long runtime. Do not block bounded CLI work on rerunning them. Revisit them only if a change materially touches those API areas or during a separately planned final regression run.
+- This is the latest broad regression checkpoint, not a claim that the two excluded modules passed against the current code state. Earlier historical API-module results remain recorded below.
+
 
 ### 0. Latest checkpoint — `/tools` compact/expanded presentation: PASS (2027-01-02)
 
@@ -70,9 +85,9 @@ Next focused command if this area is modified again:
 .venv/bin/python -m pytest tests/test_cli_toolbox_inventory.py -q
 ```
 
-### 1. Validation completed
+### Historical validation checkpoint — earlier code state (2027-01-02)
 
-The user has now run both the broad non-API selection and the two previously excluded API/conversation modules.
+The following earlier run included both API/conversation modules. Retain it as historical evidence only; the latest fast checkpoint above is the current regression gate.
 
 **Broad Python selection (all tests except the two slow API modules):**
 
