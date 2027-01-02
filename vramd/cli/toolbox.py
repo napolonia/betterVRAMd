@@ -733,8 +733,8 @@ def handle_manage_update(args: argparse.Namespace, manager=None) -> int:
     return 0
 
 
-def _select_uninstall_plugin(plugin_id: str | None, service) -> str:
-    """Resolve an explicit Plugin ID or interactively choose an installed package."""
+def _select_uninstall_plugin(plugin_id: str | None, service) -> str | None:
+    """Resolve a Plugin ID or interactively filter and choose an installed package."""
     plugins = sorted(
         (
             item for item in service.discovery.plugins
@@ -744,45 +744,73 @@ def _select_uninstall_plugin(plugin_id: str | None, service) -> str:
         ),
         key=lambda item: item.entry.plugin_id.casefold(),
     )
-    if plugin_id:
-        if service.plugin(plugin_id) is None:
-            raise ValueError(f"Toolbox package '{plugin_id}' was not found.")
-        return plugin_id
-
     if not plugins:
         raise ValueError("No installed Toolbox packages are available to uninstall.")
 
-    print("Installed Toolbox packages:", file=sys.stderr)
-    for index, plugin in enumerate(plugins, start=1):
-        print(
-            f"  {index}. {_plugin_name(plugin)} ({plugin.entry.plugin_id})",
-            file=sys.stderr,
-        )
-    print("  0. Cancel", file=sys.stderr)
+    if plugin_id and service.plugin(plugin_id) is not None:
+        return plugin_id
 
     if not getattr(sys.stdin, "isatty", lambda: False)():
+        if plugin_id:
+            raise ValueError(
+                f"Toolbox package '{plugin_id}' was not found. "
+                "In non-interactive mode, provide the exact Plugin ID."
+            )
+        available = ", ".join(item.entry.plugin_id for item in plugins)
         raise ValueError(
-            "PLUGIN is required in non-interactive mode. Choose a Plugin ID "
-            "from the list above."
+            "PLUGIN is required in non-interactive mode. "
+            f"Installed packages: {available}"
         )
 
+    query = (plugin_id or "").strip()
     while True:
+        filtered = [
+            item for item in plugins
+            if not query or query.casefold() in (
+                _plugin_name(item) + " " + item.entry.plugin_id
+            ).casefold()
+        ]
+        if not filtered:
+            print(
+                f"No installed Toolbox packages match '{query}'. "
+                "Try another name or Plugin ID.",
+                file=sys.stderr,
+            )
+            query = ""
+            continue
+
+        heading = "Matching Toolbox packages" if query else "Installed Toolbox packages"
+        print(f"{heading}:", file=sys.stderr)
+        for index, item in enumerate(filtered, start=1):
+            print(
+                f"  {index}. {_plugin_name(item)} ({item.entry.plugin_id})",
+                file=sys.stderr,
+            )
+        print("  0. Cancel", file=sys.stderr)
+        print("  Tip: type part of a package name or ID to filter the list.", file=sys.stderr)
+
         try:
             choice = input(
-                f"Select package [1-{len(plugins)}, 0 to cancel]: "
+                f"Select package [1-{len(filtered)}, filter text, 0 to cancel]: "
             ).strip()
-        except EOFError as exc:
-            raise CommandCancelled(
-                "Package uninstall selection cancelled (no input available)."
-            ) from exc
+        except (EOFError, KeyboardInterrupt):
+            print("Uninstall selection cancelled.")
+            return None
+
         if choice == "0":
-            raise CommandCancelled("Package uninstall selection cancelled.")
-        if choice.isdigit() and 1 <= int(choice) <= len(plugins):
-            return plugins[int(choice) - 1].entry.plugin_id
-        print(
-            f"Enter a number from 1 to {len(plugins)}, or 0 to cancel.",
-            file=sys.stderr,
-        )
+            return None
+        if choice.isdigit():
+            if 1 <= int(choice) <= len(filtered):
+                return filtered[int(choice) - 1].entry.plugin_id
+            print(
+                f"Enter a number from 1 to {len(filtered)}, filter text, or 0 to cancel.",
+                file=sys.stderr,
+            )
+            continue
+        if not choice:
+            print("Enter a selection or type part of a package name or ID to filter.", file=sys.stderr)
+            continue
+        query = choice
 
 
 def handle_manage_uninstall(args: argparse.Namespace, manager=None) -> int:
@@ -793,6 +821,12 @@ def handle_manage_uninstall(args: argparse.Namespace, manager=None) -> int:
     plugin_id = _select_uninstall_plugin(
         getattr(args, "plugin_id", None), service
     )
+    package_service.ensure_package_cleanup_ready(plugin_id)
+
+    data_policy = "delete" if args.delete_data else "retain"
+    if plugin_id is None:
+        print("Uninstall cancelled.")
+        return 0
     package_service.ensure_package_cleanup_ready(plugin_id)
 
     data_policy = "delete" if args.delete_data else "retain"
