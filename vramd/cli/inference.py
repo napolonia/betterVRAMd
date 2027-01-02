@@ -925,6 +925,7 @@ def handle_chat(args: argparse.Namespace, manager=None) -> int:
         quiet = getattr(args, "quiet", False)
         interactive = bool(getattr(sys.stdin, "isatty", lambda: False)())
         show_chat_ui = not quiet and interactive
+        show_input_prompt = interactive
         if show_chat_ui:
             implicit_model = getattr(app, "get_inference_model", None)
             selected_model = args.model or (
@@ -941,7 +942,7 @@ def handle_chat(args: argparse.Namespace, manager=None) -> int:
             tool_session.start_auto_start_tools()
             while True:
                 try:
-                    message = input("You> " if show_chat_ui else "").strip()
+                    message = input("You> " if show_input_prompt else "").strip()
                 except EOFError:
                     if interactive:
                         print()
