@@ -291,6 +291,12 @@ For every sequence, record: date/build or commit tested, exact commands, expecte
 - Settings inventory confirmed only Test Tool's individual Auto-start changed to enabled; global master stayed enabled, Web Search remained enabled, and all other preferences were unchanged.
 - Restore Test Tool Auto-start to disabled and verify before closing this sequence.
 
+
+**Sequence 3I — Restore per-Tool Auto-start: PASS**
+- Test Tool Auto-start was disabled successfully after the enable test.
+- Settings inventory confirmed Test Tool returned to disabled; global Auto-start remained enabled and every other preference matched baseline.
+- Reversible per-Tool Auto-start test complete; no lasting settings changes.
+
 ### Standalone CLI acceptance follow-up — 2027-01-02
 
 **Sequence 2 standalone check: PARTIAL PASS; Web Search readiness BLOCKED**
