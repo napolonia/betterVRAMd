@@ -297,6 +297,12 @@ For every sequence, record: date/build or commit tested, exact commands, expecte
 - Settings inventory confirmed Test Tool returned to disabled; global Auto-start remained enabled and every other preference matched baseline.
 - Reversible per-Tool Auto-start test complete; no lasting settings changes.
 
+
+**Sequence 3J — Disable Test Tool availability: PASS (restore pending)**
+- Availability disable command succeeded.
+- Settings inventory confirmed Test Tool availability disabled; its Auto-start remained disabled, global Auto-start remained enabled, and all other Tool preferences were unchanged.
+- Restore Test Tool availability to enabled before continuing.
+
 ### Standalone CLI acceptance follow-up — 2027-01-02
 
 **Sequence 2 standalone check: PARTIAL PASS; Web Search readiness BLOCKED**
