@@ -236,6 +236,12 @@ For every sequence, record: date/build or commit tested, exact commands, expecte
 - Per-Tool settings expose `availability`, `auto-start`, `summary`, `config`, and `any-chat`.
 - Help inspection made no changes. Nested command syntax will be inspected before any reversible mutation.
 
+
+**Sequence 3C — Preference action structure: PASS**
+- Global master enable/disable actions accept only standard CLI flags.
+- Per-Tool availability and auto-start expose enable/disable; summary exposes enable/disable/default; any-chat exposes authorize/revoke.
+- Help inspection made no changes. The next check will inspect nested action arguments and Tool config commands before selecting a reversible toggle.
+
 ### Standalone CLI acceptance follow-up — 2027-01-02
 
 **Sequence 2 standalone check: PARTIAL PASS; Web Search readiness BLOCKED**
