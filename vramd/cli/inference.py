@@ -9,7 +9,9 @@ import uuid
 
 from vramd.cli.execution import report_error, run_with_manager
 from vramd.cli.chat_terminal import (
+    configure_chat_completion,
     configure_chat_readline,
+    restore_chat_completion,
     save_chat_readline_history,
 )
 from vramd.cli.output import InferenceStream, LifecycleReporter
@@ -980,10 +982,14 @@ def handle_chat(args: argparse.Namespace, manager=None) -> int:
 
         tool_session = CLIToolSession(app)
         readline_state = None
+        completion_state = None
         try:
             tool_session.start_auto_start_tools()
-            if interactive and not getattr(args, "_inside_shell", False):
-                readline_state = configure_chat_readline(tool_session)
+            if interactive:
+                if getattr(args, "_inside_shell", False):
+                    completion_state = configure_chat_completion(tool_session)
+                else:
+                    readline_state = configure_chat_readline(tool_session)
             while True:
                 try:
                     message = input("You> " if show_input_prompt else "").strip()
@@ -1248,6 +1254,7 @@ def handle_chat(args: argparse.Namespace, manager=None) -> int:
             return 0
         finally:
             save_chat_readline_history(readline_state)
+            restore_chat_completion(completion_state)
             tool_session.close()
 
     return run_with_manager(
