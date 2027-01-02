@@ -390,6 +390,16 @@ For every sequence, record: date/build or commit tested, exact commands, expecte
 - CLI then stopped the owned llama.cpp Worker process group and Manager cleanly. The session exited rather than returning to the prompt; no orphan was reported in the captured output.
 - No investigation or state changes.
 
+**Sequence 6F — CLI chat Tool catalogue and chat-scoped availability overrides: PASS**
+- In a direct `vramd chat` session, `/tools help` returned the supported usage string. There is no dedicated `/tools help` command; note as a CLI discoverability/polish observation, not a functional failure.
+- `/tools list` displayed all three installed Tools with global/chat availability and dependency/runtime readiness details.
+- Enabling globally disabled `mock.integration.tool/mock-test-tool` was correctly rejected: a chat cannot activate a globally unavailable Tool. No persistent setting changed.
+- Disabling globally enabled `mock-test-tool/test_tool` made the chat override explicit; resetting it restored inheritance from the global setting.
+- Enabling `mock-test-tool/test_tool` then showed it as enabled in this chat but still unavailable because its plugin runtime was not running. Reset restored global inheritance. The other Tools remained unchanged.
+- These checks confirm chat overrides do not bypass global availability or runtime readiness. No persistent settings changed.
+- User clarified that the difference in feel between direct `vramd chat` and `vramd shell` concerns interactive terminal UX (Up-arrow input history and cleaner output), not Tool permissions or inventory. Carry this forward as a CLI polish observation.
+
+
 ### Standalone CLI acceptance follow-up — 2027-01-02
 
 **Sequence 2 standalone check: PARTIAL PASS; Web Search readiness BLOCKED**
