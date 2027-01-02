@@ -133,9 +133,10 @@ def test_uninstall_menu_filters_by_package_name_or_id(monkeypatch, capsys):
 
     assert toolbox._select_uninstall_plugin(None, service) == "mock.integration"
     output = capsys.readouterr().err
-    assert "1. Mock Test Tool (mock-test-tool)" in output
-    assert "2. Mock Integration (mock.integration)" in output
-    assert "Web Search" not in output
+    matching_output = output.split("Matching Toolbox packages:", 1)[1]
+    assert "1. Mock Test Tool (mock-test-tool)" in matching_output
+    assert "2. Mock Integration (mock.integration)" in matching_output
+    assert "Web Search" not in matching_output
 
 
 def test_uninstall_filter_is_preserved_until_explicitly_cleared(monkeypatch, capsys):
