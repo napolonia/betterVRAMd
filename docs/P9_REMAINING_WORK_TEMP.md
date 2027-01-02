@@ -357,10 +357,12 @@ For every sequence, record: date/build or commit tested, exact commands, expecte
 - No model, package, Integration, or settings state was changed.
 
 
-**Sequence 5C — WebUI/CLI process coexistence: process-stability check passed; UI confirmation pending**
-- With WebUI/API reported running, the user captured all matching `vramd` PIDs, ran `toolbox integrations list --quiet` with output redirected, then captured PIDs again.
-- Before and after PID sets were identical: `295151,295164,295181,295182,295183,295195,295196,295197`.
-- No matching process was added or removed by the CLI invocation. Because CLI output and exit status were suppressed, this check alone does not establish query success or prove the WebUI remained responsive; awaiting user's UI confirmation.
+**Sequence 5C — WebUI/CLI process coexistence: PASS**
+- With WebUI/API running, the user captured all matching `vramd` PIDs, ran `toolbox integrations list --quiet` with output redirected, then captured PIDs again.
+- Before and after PID sets were identical: `295151,295164,295181,295182,295183,295195,295196,295197`. No matching process was added or removed.
+- The user confirmed the WebUI remained responsive and working normally after the CLI invocation.
+- A separate invocation of the same quiet Integration inventory command returned exit code `0`.
+- Together these observations confirm successful CLI execution without disrupting the WebUI process tree or its Runtime Owner. No orphaned process was observed and no state was changed.
 
 ### Standalone CLI acceptance follow-up — 2027-01-02
 
