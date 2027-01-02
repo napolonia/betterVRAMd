@@ -347,6 +347,15 @@ For every sequence, record: date/build or commit tested, exact commands, expecte
 - After both invocations, `ps` again showed no `vramd` or Runtime Owner processes. No orphaned process was observed.
 - No settings or Integration configuration were changed.
 
+
+**Sequence 5B — Status command and interactive shell lifecycle: PASS**
+- `vramd status --help` rendered the expected human-readable/JSON and diagnostic options.
+- `vramd status` started the Manager, reported a healthy running application with six registered models, no active/retained model or Worker, scheduler enabled and idle, and no last error; Manager shutdown was logged cleanly.
+- Before shell launch, no `vramd` or Runtime Owner processes were present.
+- `vramd shell` displayed its banner and prompt. The `help` command rendered the top-level command catalogue, and `exit` returned to the parent shell normally.
+- After shell exit, no `vramd` or Runtime Owner processes remained.
+- No model, package, Integration, or settings state was changed.
+
 ### Standalone CLI acceptance follow-up — 2027-01-02
 
 **Sequence 2 standalone check: PARTIAL PASS; Web Search readiness BLOCKED**
