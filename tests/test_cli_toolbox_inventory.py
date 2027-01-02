@@ -259,7 +259,8 @@ def test_toolbox_manage_install_command_uses_local_package_service(tmp_path, mon
     assert observed["path"] == package
     assert observed["progress_callback"] is not None
     assert "Plugin sample.search v1.0.0: installed." in output.out
-    assert output.err == ""
+    assert "[install] Preparing local transaction" in output.err
+    assert "[ready] Package installation completed." in output.err
 
 
 
