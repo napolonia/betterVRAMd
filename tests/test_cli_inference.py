@@ -379,6 +379,8 @@ def test_cli_tools_command_parsing_and_inventory_formatting():
     from vramd.cli.inference import _format_tool_inventory, _parse_tools_command
 
     assert _parse_tools_command("/tools") == ("list", None)
+    assert _parse_tools_command("/tools --expanded") == ("expanded", None)
+    assert _parse_tools_command("/tools list --expanded") == ("expanded", None)
     assert _parse_tools_command("/tools enable web.search/search") == (
         "enable", ("web.search", "search")
     )
@@ -390,7 +392,7 @@ def test_cli_tools_command_parsing_and_inventory_formatting():
 
     assert _format_tool_inventory([]) == "No installed Tools were found."
 
-    rendered = _format_tool_inventory([
+    tools = [
         {
             "plugin_id": "web.search",
             "component_id": "search",
@@ -429,16 +431,24 @@ def test_cli_tools_command_parsing_and_inventory_formatting():
             "runtime_ready": False,
             "availability_reasons": ["runtime_not_ready"],
         },
-    ])
-    assert "web.search/search  Web Search / Search" in rendered
-    assert "globally enabled" in rendered
-    assert "disabled in this chat" in rendered
-    assert "not currently available" in rendered
-    assert "runtime not ready" in rendered
-    assert "SearXNG" in rendered
-    assert "service is not running" in rendered
-    assert "connection selection: selection required" in rendered
-    assert "Plugin runtime is required but is not running." in rendered
+    ]
+    compact = _format_tool_inventory(tools)
+    assert "Web Search / Search  DISABLED" in compact
+    assert "Web Fetch / Fetch  ENABLED" in compact
+    assert "web.search/search" not in compact
+    assert "not currently available" not in compact
+    assert "Dependency details" not in compact
+
+    expanded = _format_tool_inventory(tools, expanded=True)
+    assert "web.search/search" in expanded
+    assert "globally enabled" in expanded
+    assert "disabled in this chat" in expanded
+    assert "not currently available" in expanded
+    assert "runtime not ready" in expanded
+    assert "SearXNG" in expanded
+    assert "service is not running" in expanded
+    assert "connection selection: selection required" in expanded
+    assert "Plugin runtime is required but is not running." in expanded
 
 
 
