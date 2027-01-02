@@ -57,7 +57,9 @@ def _completion_candidates(session, tokens: list[str]) -> list[str]:
     if tokens[0] != "/tools":
         return []
     if len(tokens) == 1:
-        return ["list", "enable", "disable", "reset", "help"]
+        return ["list", "--expanded", "enable", "disable", "reset", "help"]
+    if len(tokens) == 2 and tokens[1] == "list":
+        return ["--expanded"]
     if len(tokens) == 2 and tokens[1] in {"enable", "disable", "reset"}:
         return _tool_references(session)
     return []
