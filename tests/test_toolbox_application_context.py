@@ -476,6 +476,67 @@ def test_application_context_owns_global_integration_instance_crud():
     assert stored["removed"] is True
 
 
+def test_global_integration_inventory_includes_blocked_components():
+    context = context_module.ToolboxApplicationContext.__new__(
+        context_module.ToolboxApplicationContext
+    )
+    ready_ref = context_module.ComponentRef("ready.plugin", "ready.integration")
+    blocked_ref = context_module.ComponentRef("blocked.plugin", "blocked.integration")
+    dependency_ref = context_module.ComponentRef("dependency.plugin", "dependency.service")
+    ready_resolution = SimpleNamespace(
+        component=SimpleNamespace(
+            ref=ready_ref, component_type="integration", adapter_type="mcp.stdio"
+        ),
+        status="ready", enabled=True, error=None, blockers=(),
+    )
+    blocked_resolution = SimpleNamespace(
+        component=SimpleNamespace(
+            ref=blocked_ref, component_type="integration", adapter_type="mcp.stdio"
+        ),
+        status="blocked", enabled=True, error="dependency unavailable",
+        blockers=(dependency_ref,),
+    )
+
+    class Catalog:
+        resolutions = [ready_resolution, blocked_resolution]
+
+    def stored_record(component_ref, instance_id):
+        instance_ref = context_module.IntegrationInstanceRef(component_ref, instance_id)
+        return SimpleNamespace(
+            instance=SimpleNamespace(
+                ref=instance_ref, integration_type="sample.provider", enabled=True
+            ),
+            config={}, config_valid=True,
+            config_needs_migration=False, config_issues=(),
+        )
+
+    records = {
+        ready_ref: (stored_record(ready_ref, "ready-instance"),),
+        blocked_ref: (stored_record(blocked_ref, "blocked-instance"),),
+    }
+
+    class Store:
+        def list_instances_for_component(self, _catalog, component_ref, *, require_ready=True):
+            assert require_ready is False
+            return records[component_ref]
+
+    context.integration_config_store = Store()
+    context.runtime_graph = SimpleNamespace(
+        integration_component_catalog=SimpleNamespace(build=lambda: Catalog())
+    )
+
+    inventory = context.list_integration_instances()
+
+    assert {item["instance_id"] for item in inventory["data"]} == {
+        "ready-instance", "blocked-instance",
+    }
+    assert inventory["readiness_by_component"]["ready.plugin/ready.integration"]["status"] == "ready"
+    blocked = inventory["readiness_by_component"]["blocked.plugin/blocked.integration"]
+    assert blocked["status"] == "blocked"
+    assert blocked["error"] == "dependency unavailable"
+    assert blocked["blockers"] == ["dependency.plugin/dependency.service"]
+
+
 def test_application_context_integration_component_resolution_fails_closed():
     context = context_module.ToolboxApplicationContext.__new__(
         context_module.ToolboxApplicationContext
