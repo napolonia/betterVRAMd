@@ -298,6 +298,8 @@ def test_shell_tracebacks_require_explicit_debug_even_when_config_debug_is_enabl
         raise ValueError("package was not found")
 
     class Parser:
+        _actions = []
+
         def parse_args(self, _tokens):
             return SimpleNamespace(
                 handler=fail,
@@ -324,7 +326,7 @@ def test_incomplete_nested_shell_command_displays_its_own_help(capsys):
     parser = create_parser()
     args = parser.parse_args(["toolbox", "settings"])
 
-    assert args.handler is None
+    assert getattr(args, "handler", None) is None
     args._help_parser.print_help()
     output = capsys.readouterr().out
 
@@ -354,6 +356,8 @@ def test_shell_does_not_repeat_status_for_handler_reported_error(
         return 1
 
     class Parser:
+        _actions = []
+
         def parse_args(self, _tokens):
             return SimpleNamespace(
                 handler=failed,
@@ -402,6 +406,8 @@ def test_shell_preserves_interrupt_exit_code_for_prompt_and_commands(
         return 130
 
     class Parser:
+        _actions = []
+
         def parse_args(self, _tokens):
             return SimpleNamespace(
                 handler=interrupted_command,
