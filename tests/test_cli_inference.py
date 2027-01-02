@@ -148,6 +148,50 @@ def test_quiet_tty_chat_keeps_input_prompt_without_welcome_banner(
     assert captured.out == ""
 
 
+def test_chat_inside_shell_temporarily_switches_and_restores_completion(
+    monkeypatch, capsys,
+):
+    _stub_cli_tool_session(monkeypatch)
+    import builtins
+    import sys
+
+    class InteractiveInput:
+        def isatty(self):
+            return True
+
+    events = []
+    state = object()
+    monkeypatch.setattr(
+        inference, "configure_chat_completion",
+        lambda _session: events.append("configure") or state,
+    )
+    monkeypatch.setattr(
+        inference, "restore_chat_completion",
+        lambda value: events.append(("restore", value)),
+    )
+    monkeypatch.setattr(
+        inference, "configure_chat_readline",
+        lambda _session: (_ for _ in ()).throw(
+            AssertionError("Shell chat must not replace shell history")
+        ),
+    )
+    monkeypatch.setattr(inference, "save_chat_readline_history", lambda _state: None)
+    monkeypatch.setattr(sys, "stdin", InteractiveInput())
+    monkeypatch.setattr(builtins, "input", lambda _prompt="": "/exit")
+
+    result = inference.handle_chat(
+        SimpleNamespace(
+            model=None, predict=32, force=False, quiet=True, debug=None,
+            _inside_shell=True,
+        ),
+        SimpleNamespace(config=SimpleNamespace(debug=False)),
+    )
+    capsys.readouterr()
+
+    assert result == 0
+    assert events == ["configure", ("restore", state)]
+
+
 def test_interactive_chat_reports_lifecycle_until_response_streams(
     monkeypatch, capsys
 ):
