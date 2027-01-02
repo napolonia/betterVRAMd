@@ -358,6 +358,7 @@ def test_toolbox_manage_uninstall_uses_runtime_owner_and_reports_cleanup_pending
     monkeypatch, capsys
 ):
     monkeypatch.setattr(sys, "stdin", SimpleNamespace(isatty=lambda: True))
+    _mock_uninstall_inventory(monkeypatch, "mock.integration.tool")
     calls = []
 
     def confirm(prompt):
@@ -675,6 +676,7 @@ def test_toolbox_manage_uninstall_fails_closed_without_terminal_or_yes(
     monkeypatch, capsys
 ):
     monkeypatch.setattr(sys, "stdin", SimpleNamespace(isatty=lambda: False))
+    _mock_uninstall_inventory(monkeypatch, "sample.search")
     monkeypatch.setattr(
         "vramd.cli.toolbox._runtime_owner",
         lambda: (_ for _ in ()).throw(
