@@ -1172,7 +1172,8 @@ def test_toolbox_integration_and_settings_help_explain_arguments_and_actions(cap
 
     assert main(["toolbox", "integrations", "update", "--help"]) == 0
     update_help = capsys.readouterr().out
-    assert "Exact connection reference shown by 'integrations list'" in update_help
+    assert "Exact connection reference shown by" in update_help
+    assert "'integrations list'." in update_help
     assert "Replace the connection configuration using a JSON object" in update_help
     assert "Enable the connection after updating it" in update_help
     assert "Disable the connection after updating it" in update_help
