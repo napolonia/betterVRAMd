@@ -1,7 +1,7 @@
 # P9 — Remaining Work and Active Handover
 
 **Branch:** `vmm-sleep-wake`  
-**Status:** ACTIVE · CLI package lifecycle and native Tool calling validated; broad Python/JavaScript regression selections green; remaining acceptance/review only  
+**Status:** ACTIVE · P9 functional live acceptance complete; CLI quiet-mode and direct-chat terminal UX fixes user-validated; remaining work is the final bounded CLI visual-and-feel polish and documentation closeout  
 **Last consolidated:** 2027-01-02
 
 **Purpose:** This is the current source of truth for what is complete and what remains. Older sections below retain implementation history; where their status or next-action wording conflicts with this handover, this handover wins.
@@ -9,6 +9,35 @@
 > **Start here in every P9 session.** Read this document first. Consult `docs/P9_TOOLBOX_CLI_SLICES_TEMP.md` only when implementation history or detailed contracts are needed.
 
 ## Today's handover
+
+### 0. Latest checkpoint — direct chat terminal UX: PASS (2027-01-02)
+
+The direct `vramd chat` versus `vramd shell` input-history/output-presentation slice is implemented and user-validated.
+
+- User ran:
+  ```text
+  .venv/bin/python -m pytest tests/test_cli_chat_terminal.py tests/test_cli_chat_commands.py tests/test_cli_inference.py tests/test_cli_shell.py -q --tb=short
+  60 passed in 12.09s
+  ```
+- Live direct-chat check confirmed Up/Down input history, command completion after `/`, `/tools` component completion, `/help`, `/model`, `/model -h`, `/tools`, and clean `/exit`.
+- The user explicitly confirmed Tab completion behaves correctly.
+- `/tools enable` completion listed the available `PLUGIN/COMPONENT` targets. The inventory output remains functionally correct; its visual clarity is a candidate for the remaining polish pass, not a regression in completion.
+- The quiet-mode fix was previously accepted: no startup DEBUG/INFO lifecycle logs in quiet chat or one-shot run; interactive prompt and generated response remain visible.
+- Current branch head at this checkpoint: `cfb895894235a7b73ca3a17317d230764264dc39` (`style(cli): format chat readline helpers`).
+
+**Do not reopen:** the corrected extreme model-memory/sleep lifecycle issue, quiet-mode suppression, native CLI Tool invocation, ephemeral CLI session semantics, or the just-accepted direct-chat history/completion behavior unless new contradictory evidence appears. The user runs local tests and live checks; continue GitHub-only implementation on `vmm-sleep-wake`, with no new branch and no Desktop Commander.
+
+### Next task — continue the final CLI visual-and-feel polish
+
+The direct-chat versus shell UX slice is closed. Continue the separate final CLI polish stage, one bounded area at a time. The next useful slice is to review the readability and hierarchy of Toolbox CLI output, starting with `/tools` inventory and related Toolbox inventory/status displays.
+
+Keep the distinction clear:
+- Chat input history and Tab completion are accepted.
+- `/tools help` is implemented.
+- The current `/tools` inventory reports global enablement, chat override, readiness and dependency details, but the user's earlier feedback asked for a cleaner, easier-to-scan presentation that makes it obvious which Tools are enabled and whether they can run.
+- Do not change availability, authorization, readiness, or Tool exposure semantics as part of presentation work.
+- Preserve the existing detailed diagnostics; improve grouping/labels/spacing rather than hiding important blocker reasons.
+- After that slice, review other CLI output/help/prompt consistency items from the visual-and-feel checklist below. Keep changes small and ask for live visual feedback between slices.
 
 ### 1. Validation completed
 
@@ -462,7 +491,7 @@ All seven live acceptance areas have now been completed. Sequences 1–7 and the
  No investigation of the other consolidated observations is in scope for this slice.
 
 
-**Post-acceptance order:** investigate and fix the confirmed quiet-mode failure first; then assess the remaining observations without reopening accepted functionality; complete the distinct CLI visual-and-feel polish pass; finally reconcile active P9 handover documents and closeout status. Preserve the user's acceptance-first process: record evidence, investigate only after acceptance is complete, and make bounded fixes for confirmed defects.
+**Post-acceptance order (updated 2027-01-02):** the quiet-mode failure is fixed and user-accepted; the direct-chat versus shell input-history/output-presentation slice is also complete and user-accepted (60 focused tests passed). Continue the remaining distinct CLI visual-and-feel polish in bounded slices, beginning with Toolbox inventory readability. Then reconcile the detailed P9 slice document and complete P9 closeout. Do not repeat accepted work without new contradictory evidence.
 
 
 ### Standalone CLI acceptance follow-up — 2027-01-02
