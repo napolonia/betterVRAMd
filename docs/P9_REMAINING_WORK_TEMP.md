@@ -1,7 +1,7 @@
 # P9 — Remaining Work and Active Handover
 
 **Branch:** `vmm-sleep-wake`  
-**Status:** ACTIVE · P9 functional CLI acceptance and direct-chat UX are accepted; the interactive `/tools` compact/expanded presentation is user-validated; latest fast regression gate is green; remaining work is standalone Toolbox/Integration CLI presentation review and documentation closeout  
+**Status:** ACTIVE · P9 functional CLI acceptance, direct-chat UX, interactive `/tools`, and first standalone Toolbox/Integration inventory presentation pass are user-validated; latest fast regression gate is green; remaining work is final CLI visual/feel polish and documentation closeout  
 **Last consolidated:** 2027-01-02
 
 **Purpose:** This is the current source of truth for what is complete and what remains. Older sections below retain implementation history; where their status or next-action wording conflicts with this handover, this handover wins.
@@ -63,21 +63,21 @@ Implementation:
 - Live `vramd toolbox integrations list` now shows both mock Integration instances as ready and `web.search/searxng-mcp/default` as enabled, configuration-valid, and `blocked` by `web.search/searxng-engine`.
 - This closes the inventory completeness issue. The observed blocked state is reported, not modified.
 
-### 2. Current bounded slice — standalone `manage components` readiness presentation
+### 2. Standalone Toolbox inventory presentation: PASS (2027-01-02)
 
-The user observed that `vramd toolbox manage components` repeated the same explanation that component readiness belongs to the active Runtime Owner on every component. Consolidate that explanation once per command while retaining a per-component readiness value.
+The standalone `manage list/show/components` output has received its first hierarchy/readability pass. The original repeated per-component unknown-readiness presentation was replaced with a single command-level statement that live readiness was not queried; declared package/component information remains available in the standalone read-only inventory.
 
-- Print one command-level `Readiness unavailable: ...` note when the standalone read-only service cannot query live readiness.
-- For each component, show only `Readiness: unknown` when the shared explanation has already been printed.
-- Preserve actual per-component readiness and error details if live data is available.
-- Do not attach to/start a Runtime Owner or fabricate readiness in the standalone inventory.
-- Regression coverage uses multiple components and asserts the unavailability explanation appears exactly once.
-
-Implementation commits: `ec35f8a` (consolidate the unavailable-readiness explanation) and `cbf0dff` (multi-component regression coverage); `14d3d55` updates the two pre-existing assertions to the new output contract.
+Implementation:
+- `2e119a6` — headings and indentation for `manage list/show/components`; clearer separation of declared inventory and live runtime/readiness.
+- `618813c` — clarify the offline readiness comment/semantics.
+- `b0b1ebc` — update presentation regression assertions.
+- `fc1f58b` — rename the readiness presentation test to reflect the not-queried contract.
 
 **User validation: PASS**
-- Focused command: `.venv/bin/python -m pytest tests/test_cli_toolbox_inventory.py -q` → **37 passed in 5.68s**.
-- The user live-checked `vramd toolbox manage components`; the Runtime Owner unavailability explanation appears once, and each component retains `Readiness: unknown`.
+- Focused command: `.venv/bin/python -m pytest tests/test_cli_toolbox_inventory.py -q` → **37 passed in 4.02s**.
+- Live validation: user re-ran `manage list`, `manage show web.search`, `manage components`, and the package-filtered components view. Headings, indentation, dependency hierarchy and the single live-readiness explanation were clear.
+- The user rechecked Integration `list/show` and filtered listing; the output remains clear and correctly distinguishes enabled state, configuration validity, and component readiness/blockers.
+- The Web Search Integration remained visible as enabled/configuration-valid and blocked by `web.search/searxng-engine`. This is a readiness observation, not a presentation defect; no configuration or package state was changed.
 - Standalone inventory remains read-only and does not attach to/start the Runtime Owner.
 
 Next focused command if this area is modified again:
@@ -537,7 +537,7 @@ All seven live acceptance areas have now been completed. Sequences 1–7 and the
  No investigation of the other consolidated observations is in scope for this slice.
 
 
-**Post-acceptance order (updated 2027-01-02):** the quiet-mode failure is fixed and user-accepted; the direct-chat versus shell input-history/output-presentation slice is also complete and user-accepted (60 focused tests passed). Continue the remaining distinct CLI visual-and-feel polish in bounded slices, beginning with Toolbox inventory readability. Then reconcile the detailed P9 slice document and complete P9 closeout. Do not repeat accepted work without new contradictory evidence.
+**Post-acceptance order (updated 2027-01-02):** the quiet-mode failure is fixed and user-accepted; the direct-chat versus shell input-history/output-presentation slice is also complete and user-accepted (60 focused tests passed). Continue the remaining distinct CLI visual-and-feel polish in bounded slices, beginning with Toolbox inventory readability. Continue the remaining distinct CLI visual/feel polish (prompts/confirmation flows, help/discoverability and cross-command output consistency), then reconcile the detailed P9 slice document and complete P9 closeout. Do not repeat accepted work without new contradictory evidence.
 
 
 ### Standalone CLI acceptance follow-up — 2027-01-02
@@ -569,7 +569,7 @@ The CLI visual-and-feel/usability pass is an explicit final P9 deliverable. It w
 
 After functional live acceptance is stable, review and polish the terminal experience, including:
 - [ ] Consistent output hierarchy, spacing and formatting.
-- [ ] Readable inventory/status displays, tables and long values. The interactive chat `/tools` inventory is complete: compact default output plus `--expanded` diagnostics and Tab completion were user-validated (33 focused tests passed). Standalone Toolbox `manage list/show/components` received a first presentation pass in commits `2e119a6` and `618813c`: package sections now have explicit headings/indentation, component dependency details have a consistent hierarchy, and unavailable live readiness is described once as not queried rather than repeated as per-component unknown. Matching regression assertions were updated in `b0b1ebc`. **Awaiting user live visual validation.** Integration `list/show` output remains unchanged and was judged readable in the first review.
+- [ ] Readable inventory/status displays, tables and long values. The interactive chat `/tools` inventory is complete: compact default output plus `--expanded` diagnostics and Tab completion were user-validated (33 focused tests passed). Standalone Toolbox `manage list/show/components` received a first presentation pass in commits `2e119a6` and `618813c`: package sections now have explicit headings/indentation, component dependency details have a consistent hierarchy, and unavailable live readiness is described once as not queried rather than repeated as per-component unknown. Matching regression assertions were updated in `b0b1ebc`. **User live visual validation: PASS** (2027-01-02). Integration `list/show` output remains unchanged and was rechecked as readable.
 - [ ] Clear, consistent success, warning, blocker and error messages.
 - [ ] Interactive prompts and confirmation flows.
 - [ ] Help text, command discoverability, terminology and examples.
