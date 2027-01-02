@@ -735,9 +735,13 @@ def handle_manage_update(args: argparse.Namespace, manager=None) -> int:
 
 def _select_uninstall_plugin(plugin_id: str | None, service) -> str | None:
     """Resolve a Plugin ID or interactively filter and choose an installed package."""
+    if plugin_id and service.plugin(plugin_id) is not None:
+        return plugin_id
+
+    discovery = getattr(service, "discovery", None)
     plugins = sorted(
         (
-            item for item in service.discovery.plugins
+            item for item in getattr(discovery, "plugins", ())
             if isinstance(
                 getattr(getattr(item, "entry", None), "plugin_id", None), str
             )
@@ -745,10 +749,9 @@ def _select_uninstall_plugin(plugin_id: str | None, service) -> str | None:
         key=lambda item: item.entry.plugin_id.casefold(),
     )
     if not plugins:
+        if plugin_id:
+            raise ValueError(f"Toolbox package '{plugin_id}' was not found.")
         raise ValueError("No installed Toolbox packages are available to uninstall.")
-
-    if plugin_id and service.plugin(plugin_id) is not None:
-        return plugin_id
 
     if not getattr(sys.stdin, "isatty", lambda: False)():
         if plugin_id:
@@ -757,6 +760,11 @@ def _select_uninstall_plugin(plugin_id: str | None, service) -> str | None:
                 "In non-interactive mode, provide the exact Plugin ID."
             )
         available = ", ".join(item.entry.plugin_id for item in plugins)
+        print(
+            "PLUGIN is required in non-interactive mode. "
+            f"Installed packages: {available}",
+            file=sys.stderr,
+        )
         raise ValueError(
             "PLUGIN is required in non-interactive mode. "
             f"Installed packages: {available}"
