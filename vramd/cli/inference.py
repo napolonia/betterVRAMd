@@ -861,8 +861,10 @@ def handle_run(args: argparse.Namespace, manager=None) -> int:
         image_paths = getattr(args, "image", None) or []
         quiet = getattr(args, "quiet", False)
         stream = InferenceStream(quiet=quiet)
+        # Quiet mode suppresses banners and routine logs, not the live status
+        # of an operation that may otherwise leave the terminal silent.
         progress = LifecycleReporter(
-            enabled=not quiet,
+            enabled=True,
             color=False if getattr(args, "no_color", False) else None,
         )
         progress.update("submitting", "Submitting inference request.")
@@ -1133,7 +1135,7 @@ def handle_chat(args: argparse.Namespace, manager=None) -> int:
                 # progress for file-bearing requests. Interactive chat retains its
                 # normal progress display; --quiet suppresses both paths.
                 progress = LifecycleReporter(
-                    enabled=not quiet and (interactive or has_attachments),
+                    enabled=interactive or has_attachments,
                     color=False if getattr(args, "no_color", False) else None,
                 )
                 stream_started = False
