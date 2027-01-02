@@ -53,6 +53,22 @@ def test_model_load_accepts_explicit_gpu_policy(capsys):
     }
 
 
+def test_model_load_quiet_still_reports_lifecycle_progress(capsys):
+    class ProgressManager(ModelLoadManager):
+        def load_model(self, name, **options):
+            options["progress_callback"]("loading", "Loading model weights.")
+            return super().load_model(name, **options)
+
+    manager = ProgressManager()
+    args = create_parser().parse_args(["model", "load", "qwen", "--quiet"])
+
+    assert handle_load(args, manager) == 0
+    progress = capsys.readouterr().err
+    assert "[prepare] Preparing model load" in progress
+    assert "[loading] Loading model weights." in progress
+    assert "[sleeping] Returning the loaded model to Sleep" in progress
+
+
 def test_model_load_without_gpu_option_uses_application_policy():
     manager = ModelLoadManager()
     args = create_parser().parse_args(["model", "load", "qwen"])
