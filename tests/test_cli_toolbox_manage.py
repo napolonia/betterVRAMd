@@ -37,3 +37,54 @@ def test_uninstall_checks_package_exists_before_confirmation(monkeypatch):
         toolbox.handle_manage_uninstall(args)
 
     assert calls == [("lookup", "asdad")]
+
+
+
+def test_uninstall_menu_selects_installed_package(monkeypatch, capsys):
+    from types import SimpleNamespace
+
+    plugins = [
+        SimpleNamespace(entry=SimpleNamespace(plugin_id="web.search"), manifest={"plugin": {"name": "Web Search"}}),
+        SimpleNamespace(entry=SimpleNamespace(plugin_id="mock-test-tool"), manifest={"plugin": {"name": "Mock Tool"}}),
+    ]
+    class Service:
+        discovery = SimpleNamespace(plugins=plugins)
+
+        def plugin(self, plugin_id):
+            return next((item for item in plugins if item.entry.plugin_id == plugin_id), None)
+
+    monkeypatch.setattr(toolbox.sys.stdin, "isatty", lambda: True)
+    monkeypatch.setattr("builtins.input", lambda _prompt="": "1")
+    assert toolbox._select_uninstall_plugin(None, Service()) == "mock-test-tool"
+    output = capsys.readouterr().err
+    assert "1. Mock Tool (mock-test-tool)" in output
+    assert "2. Web Search (web.search)" in output
+
+
+def test_uninstall_menu_requires_explicit_id_without_tty(monkeypatch, capsys):
+    from types import SimpleNamespace
+
+    plugins = [
+        SimpleNamespace(entry=SimpleNamespace(plugin_id="web.search"), manifest={}),
+    ]
+    service = SimpleNamespace(discovery=SimpleNamespace(plugins=plugins))
+    monkeypatch.setattr(toolbox.sys.stdin, "isatty", lambda: False)
+
+    with pytest.raises(ValueError, match="PLUGIN is required in non-interactive mode"):
+        toolbox._select_uninstall_plugin(None, service)
+
+    assert "web.search" in capsys.readouterr().err
+
+
+def test_uninstall_menu_can_be_cancelled(monkeypatch):
+    from types import SimpleNamespace
+
+    plugins = [
+        SimpleNamespace(entry=SimpleNamespace(plugin_id="web.search"), manifest={}),
+    ]
+    service = SimpleNamespace(discovery=SimpleNamespace(plugins=plugins))
+    monkeypatch.setattr(toolbox.sys.stdin, "isatty", lambda: True)
+    monkeypatch.setattr("builtins.input", lambda _prompt="": "0")
+
+    with pytest.raises(toolbox.CommandCancelled):
+        toolbox._select_uninstall_plugin(None, service)
