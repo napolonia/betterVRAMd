@@ -131,10 +131,10 @@ def test_uninstall_menu_filters_by_package_name_or_id(monkeypatch, capsys):
     choices = iter(["mock", "2"])
     monkeypatch.setattr("builtins.input", lambda _prompt="": next(choices))
 
-    assert toolbox._select_uninstall_plugin(None, service) == "mock-test-tool"
+    assert toolbox._select_uninstall_plugin(None, service) == "mock.integration"
     output = capsys.readouterr().err
-    assert "1. Mock Integration (mock.integration)" in output
-    assert "2. Mock Test Tool (mock-test-tool)" in output
+    assert "1. Mock Test Tool (mock-test-tool)" in output
+    assert "2. Mock Integration (mock.integration)" in output
     assert "Web Search" not in output
 
 
@@ -156,7 +156,7 @@ def test_uninstall_filter_is_preserved_until_explicitly_cleared(monkeypatch, cap
     choices = iter(["asd", "", "1"])
     monkeypatch.setattr("builtins.input", lambda _prompt="": next(choices))
 
-    assert toolbox._select_uninstall_plugin("web.sea", service) == "mock.integration"
+    assert toolbox._select_uninstall_plugin("web.sea", service) == "mock-test-tool"
     output = capsys.readouterr().err
     assert "No installed Toolbox packages match 'asd'." in output
     assert "Enter another filter, or press Enter to clear it." in output
