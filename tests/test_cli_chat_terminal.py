@@ -1,0 +1,133 @@
+from pathlib import Path
+
+from vramd.cli import chat_terminal
+
+
+def _fake_readline():
+    class FakeReadline:
+        def __init__(self):
+            self.buffer = ""
+            self.begin = 0
+            self.completer = None
+            self.read_path = None
+
+        def get_line_buffer(self):
+            return self.buffer
+
+        def get_begidx(self):
+            return self.begin
+
+        def get_endidx(self):
+            return len(self.buffer)
+
+        def read_history_file(self, path):
+            self.read_path = Path(path)
+
+        def set_history_length(self, _length):
+            pass
+
+        def set_completer(self, callback):
+            self.completer = callback
+
+        def set_completer_delims(self, _value):
+            pass
+
+        def parse_and_bind(self, _value):
+            pass
+
+        def write_history_file(self, path):
+            Path(path).write_text("/help\n", encoding="utf-8")
+
+    return FakeReadline()
+
+
+def test_chat_readline_uses_separate_private_history(monkeypatch, tmp_path):
+    import stat
+    import sys
+
+    class TTY:
+        def isatty(self):
+            return True
+
+    fake = _fake_readline()
+    monkeypatch.setattr(chat_terminal.sys, "stdin", TTY())
+    monkeypatch.setitem(sys.modules, "readline", fake)
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path))
+
+    state = chat_terminal.configure_chat_readline(object())
+    path = tmp_path / "bettervramd" / "chat_history"
+
+    assert state == (fake, path)
+    assert path.is_file()
+    assert stat.S_IMODE(path.stat().st_mode) == 0o600
+    assert stat.S_IMODE(path.parent.stat().st_mode) == 0o700
+    assert fake.read_path == path
+
+
+def test_chat_readline_completes_commands_and_tool_references(monkeypatch, tmp_path):
+    import sys
+
+    class TTY:
+        def isatty(self):
+            return True
+
+    class Session:
+        def list_tools(self):
+            return [
+                {"plugin_id": "web.search", "component_id": "web-search"},
+                {"plugin_id": "mock.test", "component_id": "test-tool"},
+            ]
+
+    fake = _fake_readline()
+    monkeypatch.setattr(chat_terminal.sys, "stdin", TTY())
+    monkeypatch.setitem(sys.modules, "readline", fake)
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path))
+    chat_terminal.configure_chat_readline(Session())
+
+    fake.buffer = "/he"
+    fake.begin = 0
+    assert fake.completer("/he", 0) == "/help"
+
+    fake.buffer = "/tools en"
+    fake.begin = len("/tools ")
+    assert fake.completer("en", 0) == "enable"
+
+    fake.buffer = "/tools enable web."
+    fake.begin = len("/tools enable ")
+    assert fake.completer("web.", 0) == "web.search/web-search"
+
+
+def test_chat_history_save_atomically_replaces_symlink(monkeypatch, tmp_path):
+    import sys
+
+    class TTY:
+        def isatty(self):
+            return True
+
+    fake = _fake_readline()
+    monkeypatch.setattr(chat_terminal.sys, "stdin", TTY())
+    monkeypatch.setitem(sys.modules, "readline", fake)
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path))
+    state = chat_terminal.configure_chat_readline(object())
+    assert state is not None
+    _, path = state
+
+    target = tmp_path / "unrelated.txt"
+    target.write_text("untouched\n", encoding="utf-8")
+    path.unlink()
+    path.symlink_to(target)
+
+    chat_terminal.save_chat_readline_history(state)
+
+    assert not path.is_symlink()
+    assert path.read_text(encoding="utf-8") == "/help\n"
+    assert target.read_text(encoding="utf-8") == "untouched\n"
+
+
+def test_chat_readline_is_disabled_for_non_tty(monkeypatch):
+    class Pipe:
+        def isatty(self):
+            return False
+
+    monkeypatch.setattr(chat_terminal.sys, "stdin", Pipe())
+    assert chat_terminal.configure_chat_readline(object()) is None
