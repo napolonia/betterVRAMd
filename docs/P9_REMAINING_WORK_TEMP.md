@@ -311,6 +311,14 @@ For every sequence, record: date/build or commit tested, exact commands, expecte
 - Final settings inventory matched the original baseline: Test Tool available, Mock Test Tool unavailable with Any-chat disabled, global Auto-start enabled, Web Search settings unchanged, and all summary preferences unchanged.
 - No lasting settings changes.
 
+
+**Sequence 4A — Package management CLI surface: PASS with command-surface clarification**
+- `manage --help` exposes `install`, `update`, `uninstall`, `list`, `show`, and `components`.
+- `build` and `inspect` are not `manage` subcommands; their help invocations correctly returned invalid-choice errors. This is a command-surface clarification, not a lifecycle failure.
+- Install/update/uninstall help rendered expected arguments and safety options, including keep-data/delete-data and explicit confirmation.
+- Inventory listed the four installed packages and six declared components/dependencies. Standalone component readiness correctly reports unknown because readiness belongs to the active Runtime Owner.
+- No package or configuration state changed.
+
 ### Standalone CLI acceptance follow-up — 2027-01-02
 
 **Sequence 2 standalone check: PARTIAL PASS; Web Search readiness BLOCKED**
