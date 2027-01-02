@@ -242,6 +242,13 @@ For every sequence, record: date/build or commit tested, exact commands, expecte
 - Per-Tool availability and auto-start expose enable/disable; summary exposes enable/disable/default; any-chat exposes authorize/revoke.
 - Help inspection made no changes. The next check will inspect nested action arguments and Tool config commands before selecting a reversible toggle.
 
+
+**Sequence 3D — Nested preference arguments: PASS**
+- Availability, Auto-start, and summary actions all require the Tool identifier as `PLUGIN/COMPONENT`; no additional mutation arguments are required.
+- Any-chat authorization requires an explicit `--confirm`; revoke does not.
+- Tool config supports `show` and `set`; `set` merges a JSON object into package configuration.
+- Help inspection made no changes. The next step is to inspect config subcommands, then exercise a reversible summary preference while preserving all existing values.
+
 ### Standalone CLI acceptance follow-up — 2027-01-02
 
 **Sequence 2 standalone check: PARTIAL PASS; Web Search readiness BLOCKED**
