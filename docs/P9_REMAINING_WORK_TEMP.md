@@ -187,6 +187,15 @@ For every sequence, record: date/build or commit tested, exact commands, expecte
 - Manager/Runtime Owner started and stopped cleanly for each standalone invocation. No unrelated state was changed.
 - Disposable connection remains present for the next enable/disable and removal checks.
 
+
+**Sequence 2C — Enable/disable Integration connection: PASS**
+- Disabled `mock.integration/multi-connection/p9-acceptance-20270102`; CLI confirmed the transition.
+- A separate `show --quiet` invocation confirmed `Enabled: no`, configuration still valid, and the saved label/region unchanged.
+- Re-enabled the same connection; CLI confirmed the transition.
+- A separate `show --quiet` invocation confirmed `Enabled: yes`, configuration valid, readiness ready, and saved configuration unchanged.
+- Each standalone invocation started and stopped Manager/Runtime Owner cleanly. Existing `north-test` and `East` were not touched.
+- Disposable connection remains enabled pending removal test.
+
 ### Standalone CLI acceptance follow-up — 2027-01-02
 
 **Sequence 2 standalone check: PARTIAL PASS; Web Search readiness BLOCKED**
