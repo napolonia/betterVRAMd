@@ -196,6 +196,14 @@ For every sequence, record: date/build or commit tested, exact commands, expecte
 - Each standalone invocation started and stopped Manager/Runtime Owner cleanly. Existing `north-test` and `East` were not touched.
 - Disposable connection remains enabled pending removal test.
 
+
+**Sequence 2D — Remove disposable Integration: PASS**
+- Removed `mock.integration/multi-connection/p9-acceptance-20270102`; CLI confirmed removal.
+- A separate list invocation confirmed the disposable connection is absent.
+- Original connections remain unchanged: `East` disabled and `north-test` enabled; both configuration-valid and ready.
+- Manager/Runtime Owner started and stopped cleanly for both invocations.
+- Temporary JSON file was created at `/tmp/bettervramd-p9-integration.json`; remove this local test file during acceptance cleanup if it is still present.
+
 ### Standalone CLI acceptance follow-up — 2027-01-02
 
 **Sequence 2 standalone check: PARTIAL PASS; Web Search readiness BLOCKED**
