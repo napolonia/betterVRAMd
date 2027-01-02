@@ -61,7 +61,7 @@ class ToolboxReadOnlyService:
         ]
         # The catalog is used for static dependency/schema inspection only.
         # Service runtime health is intentionally not fabricated in a separate
-        # CLI process, so live readiness is reported as unknown.
+        # CLI process, so live readiness is left explicitly unqueried.
         self.component_catalog = resolve_components(
             self.discovery,
             enabled_components=enabled,
