@@ -191,7 +191,7 @@ def test_toolbox_manage_components_do_not_query_webui_runtime(tmp_path, monkeypa
     assert "    Live readiness:" not in output
 
 
-def test_toolbox_manage_components_prints_readiness_unavailable_once(
+def test_toolbox_manage_components_explains_unqueried_readiness_once(
     tmp_path, monkeypatch, capsys
 ):
     from types import SimpleNamespace
