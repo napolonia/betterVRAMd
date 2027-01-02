@@ -249,6 +249,12 @@ For every sequence, record: date/build or commit tested, exact commands, expecte
 - Tool config supports `show` and `set`; `set` merges a JSON object into package configuration.
 - Help inspection made no changes. The next step is to inspect config subcommands, then exercise a reversible summary preference while preserving all existing values.
 
+
+**Sequence 3E — Tool config command arguments: PASS**
+- Config `show` takes `PLUGIN/COMPONENT`.
+- Config `set` takes `PLUGIN/COMPONENT JSON_FILE`; the command help confirms JSON-file input.
+- Help inspection made no changes. Before any config mutation, inspect the current package configuration and manifest-declared fields.
+
 ### Standalone CLI acceptance follow-up — 2027-01-02
 
 **Sequence 2 standalone check: PARTIAL PASS; Web Search readiness BLOCKED**
