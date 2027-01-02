@@ -53,7 +53,7 @@ def test_uninstall_menu_selects_installed_package(monkeypatch, capsys):
         def plugin(self, plugin_id):
             return next((item for item in plugins if item.entry.plugin_id == plugin_id), None)
 
-    monkeypatch.setattr(toolbox.sys.stdin, "isatty", lambda: True)
+    monkeypatch.setattr(toolbox.sys, "stdin", SimpleNamespace(isatty=lambda: True))
     monkeypatch.setattr("builtins.input", lambda _prompt="": "1")
     assert toolbox._select_uninstall_plugin(None, Service()) == "mock-test-tool"
     output = capsys.readouterr().err
@@ -68,7 +68,7 @@ def test_uninstall_menu_requires_explicit_id_without_tty(monkeypatch, capsys):
         SimpleNamespace(entry=SimpleNamespace(plugin_id="web.search"), manifest={}),
     ]
     service = SimpleNamespace(discovery=SimpleNamespace(plugins=plugins))
-    monkeypatch.setattr(toolbox.sys.stdin, "isatty", lambda: False)
+    monkeypatch.setattr(toolbox.sys, "stdin", SimpleNamespace(isatty=lambda: False))
 
     with pytest.raises(ValueError, match="PLUGIN is required in non-interactive mode"):
         toolbox._select_uninstall_plugin(None, service)
