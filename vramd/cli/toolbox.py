@@ -773,10 +773,19 @@ def _select_uninstall_plugin(plugin_id: str | None, service) -> str | None:
         if not filtered:
             print(
                 f"No installed Toolbox packages match '{query}'. "
-                "Try another name or Plugin ID.",
+                "Enter another filter, or press Enter to clear it.",
                 file=sys.stderr,
             )
-            query = ""
+            try:
+                next_query = input(
+                    "Filter text (Enter to clear, 0 to cancel): "
+                ).strip()
+            except (EOFError, KeyboardInterrupt):
+                print("Uninstall selection cancelled.")
+                return None
+            if next_query == "0":
+                return None
+            query = next_query
             continue
 
         heading = "Matching Toolbox packages" if query else "Installed Toolbox packages"
@@ -808,7 +817,7 @@ def _select_uninstall_plugin(plugin_id: str | None, service) -> str | None:
             )
             continue
         if not choice:
-            print("Enter a selection or type part of a package name or ID to filter.", file=sys.stderr)
+            query = ""
             continue
         query = choice
 
