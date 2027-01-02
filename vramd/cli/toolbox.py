@@ -734,6 +734,13 @@ def handle_manage_update(args: argparse.Namespace, manager=None) -> int:
 
 
 def handle_manage_uninstall(args: argparse.Namespace, manager=None) -> int:
+    # Validate the target before asking for confirmation. A typo must never
+    # trigger an uninstall prompt for a package that is not installed.
+    package_service = _recover_manage_package_state()
+    if _service().plugin(args.plugin_id) is None:
+        raise ValueError(f"Toolbox package '{args.plugin_id}' was not found.")
+    package_service.ensure_package_cleanup_ready(args.plugin_id)
+
     data_policy = "delete" if args.delete_data else "retain"
     if not getattr(args, "yes", False):
         if data_policy == "delete":
@@ -749,8 +756,6 @@ def handle_manage_uninstall(args: argparse.Namespace, manager=None) -> int:
         if not confirmed:
             print("Uninstall cancelled.")
             return 1
-    package_service = _recover_manage_package_state()
-    package_service.ensure_package_cleanup_ready(args.plugin_id)
     progress = LifecycleReporter(
         color=False if getattr(args, "no_color", False) else None,
     )
