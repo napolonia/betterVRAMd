@@ -821,9 +821,6 @@ def handle_manage_uninstall(args: argparse.Namespace, manager=None) -> int:
     plugin_id = _select_uninstall_plugin(
         getattr(args, "plugin_id", None), service
     )
-    package_service.ensure_package_cleanup_ready(plugin_id)
-
-    data_policy = "delete" if args.delete_data else "retain"
     if plugin_id is None:
         print("Uninstall cancelled.")
         return 0
