@@ -420,7 +420,11 @@ def test_cli_tools_command_parsing_and_inventory_formatting():
     with pytest.raises(ValueError, match="PLUGIN/COMPONENT"):
         _parse_tools_command("/tools enable invalid-reference")
 
-    assert _format_tool_inventory([]) == "No installed Tools were found."
+    assert _format_tool_inventory([]) == (
+        "No installed Tools were found.\\n\\n"
+        "Usage: /tools [--expanded] | /tools enable PLUGIN/COMPONENT | "
+        "/tools disable PLUGIN/COMPONENT | /tools reset PLUGIN/COMPONENT"
+    )
 
     tools = [
         {
