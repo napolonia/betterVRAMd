@@ -75,7 +75,7 @@ def _chat_completer(readline, session):
             before_word = buffer[:readline.get_begidx()]
         except AttributeError:
             before_word = buffer[:readline.get_endidx()]
-            if not before_word.endswith((" ", "\\t")):
+            if not before_word.endswith((" ", "\t")):
                 before_word = before_word.rsplit(None, 1)[0] if before_word.split() else ""
         try:
             tokens = shlex.split(before_word)
@@ -100,7 +100,7 @@ def configure_chat_completion(session):
     previous_delims = readline.get_completer_delims()
     readline.set_completer(_chat_completer(readline, session))
     try:
-        readline.set_completer_delims(" \\t\\n")
+        readline.set_completer_delims(" \t\n")
         readline.parse_and_bind("tab: complete")
     except (AttributeError, OSError):
         pass
@@ -156,7 +156,7 @@ def configure_chat_readline(session):
 
     readline.set_completer(_chat_completer(readline, session))
     try:
-        readline.set_completer_delims(" \\t\\n")
+        readline.set_completer_delims(" \t\n")
         readline.parse_and_bind("tab: complete")
     except (AttributeError, OSError):
         pass
