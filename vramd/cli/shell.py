@@ -465,6 +465,7 @@ def handle_shell(args: argparse.Namespace) -> int:
                 if not hasattr(command_args, "debug"):
                     command_args.debug = debug
                 handler = getattr(command_args, "handler", None)
+                command_args._inside_shell = True
 
                 command_debug = command_args.debug
                 
