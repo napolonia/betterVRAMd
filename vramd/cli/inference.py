@@ -1158,7 +1158,10 @@ def handle_chat(args: argparse.Namespace, manager=None) -> int:
     
                 def report_progress(stage, message):
                     if not stream_started:
-                        if str(stage).strip().lower() == "inference":
+                        if (
+                            str(stage).strip().lower() == "inference"
+                            and str(message).strip().lower() == "inference"
+                        ):
                             return
                         progress.update(stage.replace("_", " "), message)
     
