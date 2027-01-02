@@ -13,6 +13,7 @@ import sys
 from pathlib import Path
 
 from vramd.core.config import load_config
+from vramd.cli.output import LifecycleReporter
 from vramd.plugins.components import ComponentRef, resolve_components
 from vramd.plugins.configuration import PluginConfigStore
 from vramd.plugins.discovery import discover_installed_plugins
@@ -572,15 +573,22 @@ def handle_package_inspect(package_path: Path) -> int:
 
 def handle_manage_install(args: argparse.Namespace) -> int:
     package_service = _recover_manage_package_state()
+    progress = LifecycleReporter(
+        color=False if getattr(args, "no_color", False) else None,
+    )
 
     def report_progress(message: str) -> None:
-        if not getattr(args, "quiet", False):
-            print(f"Install: {message}", file=sys.stderr, flush=True)
+        progress.update("install", message)
 
-    result = package_service.install_package(
-        args.package_file,
-        progress_callback=report_progress,
-    )
+    try:
+        progress.update("install", "Preparing package installation.")
+        result = package_service.install_package(
+            args.package_file,
+            progress_callback=report_progress,
+        )
+        progress.update("ready", "Package installation completed.")
+    finally:
+        progress.finish()
     print(f"Plugin {result['id']} v{result['version']}: {result['status']}.")
     return 0
 
