@@ -875,10 +875,18 @@ def handle_run(args: argparse.Namespace, manager=None) -> int:
             color=False if getattr(args, "no_color", False) else None,
         )
         progress.update("submitting", "Submitting inference request.")
+        response_started = False
+
         def report_progress(stage, message):
-            progress.update(stage.replace("_", " "), message)
+            # Once response text is streaming, lifecycle updates (notably the
+            # Scheduler's final Sleep transition) must not share the terminal
+            # with the response body.
+            if not response_started:
+                progress.update(stage.replace("_", " "), message)
 
         def on_event(channel, value):
+            nonlocal response_started
+            response_started = True
             progress.finish()
             stream.on_event(channel, value)
         try:
