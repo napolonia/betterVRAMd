@@ -273,6 +273,12 @@ For every sequence, record: date/build or commit tested, exact commands, expecte
 - Settings inventory confirmed `default (effective disabled)` restored. All other Tool preferences and global settings remained unchanged.
 - The reversible summary-preference test is complete; no lasting settings changes.
 
+
+**Sequence 3H — Disable global Auto-start: PASS (restore pending)**
+- Global Auto-start disable command succeeded.
+- Settings inventory confirmed the global master is disabled while per-Tool preferences remained unchanged, including Web Search Auto-start enabled.
+- Restore global Auto-start to enabled and verify before closing this sequence.
+
 ### Standalone CLI acceptance follow-up — 2027-01-02
 
 **Sequence 2 standalone check: PARTIAL PASS; Web Search readiness BLOCKED**
