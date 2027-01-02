@@ -284,6 +284,7 @@ def test_toolbox_manage_update_uses_runtime_owner_without_webui(
     package = tmp_path / "replacement.bvrplugin"
     package.write_bytes(b"replacement")
     monkeypatch.setattr(sys, "stdin", SimpleNamespace(isatty=lambda: True))
+    _mock_uninstall_inventory(monkeypatch, "mock.integration.tool")
     calls = []
 
     def confirm(prompt):
@@ -329,6 +330,28 @@ def test_toolbox_manage_update_uses_runtime_owner_without_webui(
     assert "Plugin sample.search v2.0.0: updated." in captured.out
     assert "[update] Updating package sample.search." in captured.err
     assert "[ready] Package update completed." in captured.err
+
+
+def _mock_uninstall_inventory(monkeypatch, *plugin_ids):
+    plugins = [
+        SimpleNamespace(
+            entry=SimpleNamespace(plugin_id=plugin_id),
+            manifest={"plugin": {"name": plugin_id}},
+        )
+        for plugin_id in plugin_ids
+    ]
+    discovery = SimpleNamespace(plugins=plugins)
+    service = SimpleNamespace(
+        discovery=discovery,
+        plugin=lambda plugin_id: next(
+            (item for item in plugins if item.entry.plugin_id == plugin_id),
+            None,
+        ),
+    )
+    monkeypatch.setattr(
+        "vramd.cli.toolbox._uninstall_inventory_service",
+        lambda: service,
+    )
 
 
 def test_toolbox_manage_uninstall_uses_runtime_owner_and_reports_cleanup_pending(
@@ -388,6 +411,7 @@ def test_toolbox_manage_uninstall_cancel_does_not_attach_runtime_owner(
     monkeypatch, capsys
 ):
     monkeypatch.setattr(sys, "stdin", SimpleNamespace(isatty=lambda: True))
+    _mock_uninstall_inventory(monkeypatch, "sample.search")
     monkeypatch.setattr("builtins.input", lambda _prompt: "no")
     monkeypatch.setattr(
         "vramd.cli.toolbox._runtime_owner",
@@ -633,6 +657,7 @@ def test_toolbox_manage_update_fails_closed_without_terminal_or_yes(
     package = tmp_path / "replacement.bvrplugin"
     package.write_bytes(b"replacement")
     monkeypatch.setattr(sys, "stdin", SimpleNamespace(isatty=lambda: False))
+    _mock_uninstall_inventory(monkeypatch, "sample.search")
     monkeypatch.setattr(
         "vramd.cli.toolbox._runtime_owner",
         lambda: (_ for _ in ()).throw(
