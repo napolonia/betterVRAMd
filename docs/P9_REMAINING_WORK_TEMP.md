@@ -414,6 +414,15 @@ For every sequence, record: date/build or commit tested, exact commands, expecte
 - User supplied the WebUI Settings view only so far. WebUI Integrations/defaults and Manage package/version views remain to be compared before Sequence 7 can be closed.
 
 
+**Sequence 7 — final cross-surface acceptance: PASS (with documented sandbox-policy limitation)**
+- The user supplied the WebUI Toolbox Integrations and Manage views. They agree with the preceding CLI inventories and settings.
+- Integrations: Mock Multi-Connection is ready; East remains disabled with its original east profile; north-test remains enabled with its original north profile; Web Search's default connection remains enabled and ready. Global defaults match CLI: Mock Integration Test Tool selects north-test; Web Search selects default.
+- Manage package versions match CLI exactly: mock-test-tool v1.0.3; mock.integration v0.1.0; mock.integration.tool v0.1.3; web.search v0.2.2.
+- WebUI runtime state shows Mock Test Tool package runtime stopped and Web Search plus SearXNG Engine Service running. This is compatible with the earlier CLI `manage list` output, which explicitly does not query live runtime state. Integration process state is not exposed by the WebUI inventory.
+- WebUI Manage displays the package-runtime and Integration/Service sandbox launch policies. It explicitly notes that persistent global defaults and per-plugin overrides are not yet wired into runtime settings; the CLI settings inventory currently reports all global sandbox defaults as null. Record this as a known sandbox-policy implementation limitation, not a cross-surface state mismatch. P9.6 sandbox policy administration remains outstanding.
+- No unintended changes to settings, Integration connections/defaults, package inventory or versions were observed. Sequence 7 cross-surface comparison is complete.
+
+
 ### Standalone CLI acceptance follow-up — 2027-01-02
 
 **Sequence 2 standalone check: PARTIAL PASS; Web Search readiness BLOCKED**
