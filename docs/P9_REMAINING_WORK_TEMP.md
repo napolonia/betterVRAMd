@@ -569,7 +569,7 @@ The CLI visual-and-feel/usability pass is an explicit final P9 deliverable. It w
 
 After functional live acceptance is stable, review and polish the terminal experience, including:
 - [ ] Consistent output hierarchy, spacing and formatting.
-- [ ] Readable inventory/status displays, tables and long values. The interactive chat `/tools` inventory is complete: compact default output plus `--expanded` diagnostics and Tab completion were user-validated (33 focused tests passed); standalone Toolbox `manage list/show/components` and Integration `list/show` output remain to be reviewed.
+- [ ] Readable inventory/status displays, tables and long values. The interactive chat `/tools` inventory is complete: compact default output plus `--expanded` diagnostics and Tab completion were user-validated (33 focused tests passed). Standalone Toolbox `manage list/show/components` received a first presentation pass in commits `2e119a6` and `618813c`: package sections now have explicit headings/indentation, component dependency details have a consistent hierarchy, and unavailable live readiness is described once as not queried rather than repeated as per-component unknown. Matching regression assertions were updated in `b0b1ebc`. **Awaiting user live visual validation.** Integration `list/show` output remains unchanged and was judged readable in the first review.
 - [ ] Clear, consistent success, warning, blocker and error messages.
 - [ ] Interactive prompts and confirmation flows.
 - [ ] Help text, command discoverability, terminology and examples.
