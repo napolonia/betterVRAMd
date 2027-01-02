@@ -382,6 +382,14 @@ For every sequence, record: date/build or commit tested, exact commands, expecte
 - Retried without `--quiet`: normal chat banner and prompt appeared, a short user prompt produced a visible assistant response, and `exit` stopped the retained Worker and Manager cleanly.
 - The ordinary chat path therefore worked. The quiet-mode suppression contract was not met. No investigation during acceptance.
 
+
+**Sequence 6E — Ctrl-C cancellation during active inference: PASS**
+- Started CLI chat with `qwen2.5-0.5b-instruct-q4_k_m`, `-n 512`, submitted a longer virtual-memory explanation prompt, then pressed Ctrl-C during generation.
+- Runtime Owner acknowledged cancellation for the active inference request.
+- Worker received SLEEP 2.0 and confirmed sleeping; CLI reported `Inference interrupted; exiting chat.`
+- CLI then stopped the owned llama.cpp Worker process group and Manager cleanly. The session exited rather than returning to the prompt; no orphan was reported in the captured output.
+- No investigation or state changes.
+
 ### Standalone CLI acceptance follow-up — 2027-01-02
 
 **Sequence 2 standalone check: PARTIAL PASS; Web Search readiness BLOCKED**
