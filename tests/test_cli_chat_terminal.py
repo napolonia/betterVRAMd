@@ -92,6 +92,26 @@ def test_chat_readline_completes_commands_and_tool_references(monkeypatch, tmp_p
     fake.begin = len("/tools ")
     assert fake.completer("en", 0) == "enable"
 
+    fake.buffer = "/tools"
+    fake.begin = 0
+    assert fake.completer("/tools", 0) == "/tools"
+
+    fake.buffer = "/clear"
+    fake.begin = 0
+    assert fake.completer("/clear", 0) == "/clear"
+
+    fake.buffer = "/exit"
+    fake.begin = 0
+    assert fake.completer("/exit", 0) == "/exit"
+
+    fake.buffer = "clear"
+    fake.begin = 0
+    assert fake.completer("clear", 0) == "clear"
+
+    fake.buffer = "exit"
+    fake.begin = 0
+    assert fake.completer("exit", 0) == "exit"
+
     fake.buffer = "/tools --exp"
     fake.begin = len("/tools ")
     assert fake.completer("--exp", 0) == "--expanded"
