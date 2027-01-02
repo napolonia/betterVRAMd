@@ -1159,3 +1159,37 @@ def test_live_toolbox_cli_commands_use_manager_scoped_runtime_owner():
         assert not command_requires_toolbox_runtime_owner(
             parser.parse_args(command)
         ), command
+
+
+
+def test_toolbox_integration_and_settings_help_explain_arguments_and_actions(capsys):
+    assert main(["toolbox", "integrations", "add", "--help"]) == 0
+    add_help = capsys.readouterr().out
+    assert "Installed Integration component to configure" in add_help
+    assert "Unique connection name within this component" in add_help
+    assert "JSON object containing the connection configuration" in add_help
+    assert "enabled by default" in add_help
+
+    assert main(["toolbox", "integrations", "update", "--help"]) == 0
+    update_help = capsys.readouterr().out
+    assert "Exact connection reference shown by 'integrations list'" in update_help
+    assert "Replace the connection configuration using a JSON object" in update_help
+    assert "Enable the connection after updating it" in update_help
+    assert "Disable the connection after updating it" in update_help
+
+    assert main(["toolbox", "integrations", "defaults", "set", "--help"]) == 0
+    defaults_help = capsys.readouterr().out
+    assert "Tool dependency that needs an Integration" in defaults_help
+    assert "Integration component selected for this Tool" in defaults_help
+    assert "Named connection belonging to the selected Integration component" in defaults_help
+
+    assert main(["toolbox", "settings", "tool", "summary", "--help"]) == 0
+    summary_help = capsys.readouterr().out
+    assert "Enable Tool-result summaries for this Tool" in summary_help
+    assert "Disable Tool-result summaries for this Tool" in summary_help
+    assert "Use the Tool's manifest summary default" in summary_help
+
+    assert main(["toolbox", "settings", "tool", "any-chat", "authorize", "--help"]) == 0
+    authorization_help = capsys.readouterr().out
+    assert "Tool to authorize across all conversations" in authorization_help
+    assert "broad authorization removes per-chat action approval prompts" in authorization_help
