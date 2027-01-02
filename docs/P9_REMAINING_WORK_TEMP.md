@@ -223,6 +223,13 @@ For every sequence, record: date/build or commit tested, exact commands, expecte
 - Subsequent defaults inventory confirmed `selected/north-test [source: global]`; Tool and Integration ready.
 - The original explicit global selection is restored. Web Search remains in its previously observed blocked state.
 
+
+**Sequence 3A — Toolbox settings read-only baseline: PARTIAL**
+- `toolbox settings --help` listed `show`, `auto-start`, and singular `tool` subcommands.
+- `toolbox settings show` completed and reported Global Tool Auto-start enabled. Existing per-Tool preferences were displayed: Test Tool enabled (auto-start off, any-chat off, summaries on); Mock Test Tool globally disabled (auto-start off, any-chat off, summaries default/effectively off); Web Search enabled (auto-start on, any-chat on, summaries on).
+- Package-runtime sandbox defaults were all null.
+- The attempted `toolbox settings tools --help` returned an invalid-choice error because the command is singular `tool`. No settings were changed.
+
 ### Standalone CLI acceptance follow-up — 2027-01-02
 
 **Sequence 2 standalone check: PARTIAL PASS; Web Search readiness BLOCKED**
