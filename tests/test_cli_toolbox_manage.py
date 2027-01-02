@@ -89,6 +89,35 @@ def test_uninstall_menu_can_be_cancelled(monkeypatch):
     assert toolbox._select_uninstall_plugin(None, service) is None
 
 
+def test_uninstall_handler_returns_cleanly_when_selection_is_cancelled(monkeypatch, capsys):
+    from types import SimpleNamespace
+
+    calls = []
+
+    class PackageService:
+        def ensure_package_cleanup_ready(self, plugin_id):
+            calls.append(plugin_id)
+
+    plugins = [
+        SimpleNamespace(entry=SimpleNamespace(plugin_id="web.search"), manifest={"plugin": {"name": "Web Search"}}),
+    ]
+    service = SimpleNamespace(
+        discovery=SimpleNamespace(plugins=plugins),
+        plugin=lambda plugin_id: next(
+            (item for item in plugins if item.entry.plugin_id == plugin_id), None
+        ),
+    )
+    monkeypatch.setattr(toolbox, "_recover_manage_package_state", lambda: PackageService())
+    monkeypatch.setattr(toolbox, "_service", lambda: service)
+    monkeypatch.setattr(toolbox.sys, "stdin", SimpleNamespace(isatty=lambda: True))
+    monkeypatch.setattr("builtins.input", lambda _prompt="": "0")
+
+    args = SimpleNamespace(plugin_id=None, delete_data=False, yes=False)
+    assert toolbox.handle_manage_uninstall(args) == 0
+    assert "Uninstall cancelled." in capsys.readouterr().out
+    assert calls == []
+
+
 def test_uninstall_menu_filters_by_package_name_or_id(monkeypatch, capsys):
     from types import SimpleNamespace
 
