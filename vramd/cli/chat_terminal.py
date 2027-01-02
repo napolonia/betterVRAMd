@@ -68,6 +68,58 @@ def _completion_candidates(session, tokens: list[str]) -> list[str]:
     return []
 
 
+def _chat_completer(readline, session):
+    def completer(text, state):
+        buffer = readline.get_line_buffer()
+        try:
+            before_word = buffer[:readline.get_begidx()]
+        except AttributeError:
+            before_word = buffer[:readline.get_endidx()]
+            if not before_word.endswith((" ", "\\t")):
+                before_word = before_word.rsplit(None, 1)[0] if before_word.split() else ""
+        try:
+            tokens = shlex.split(before_word)
+        except ValueError:
+            tokens = before_word.split()
+        candidates = _completion_candidates(session, tokens)
+        matches = sorted({item for item in candidates if item.startswith(text)})
+        return matches[state] if state < len(matches) else None
+
+    return completer
+
+
+def configure_chat_completion(session):
+    """Temporarily install chat completion, preserving the active readline setup."""
+    if not getattr(sys.stdin, "isatty", lambda: False)():
+        return None
+    try:
+        import readline
+    except ImportError:
+        return None
+    previous_completer = readline.get_completer()
+    previous_delims = readline.get_completer_delims()
+    readline.set_completer(_chat_completer(readline, session))
+    try:
+        readline.set_completer_delims(" \\t\\n")
+        readline.parse_and_bind("tab: complete")
+    except (AttributeError, OSError):
+        pass
+    return readline, previous_completer, previous_delims
+
+
+def restore_chat_completion(state) -> None:
+    """Restore the readline completer that was active before entering chat."""
+    if state is None:
+        return
+    readline, previous_completer, previous_delims = state
+    readline.set_completer(previous_completer)
+    try:
+        readline.set_completer_delims(previous_delims)
+        readline.parse_and_bind("tab: complete")
+    except (AttributeError, OSError):
+        pass
+
+
 def configure_chat_readline(session):
     """Enable private persistent history and chat-command completion on a TTY."""
     if not getattr(sys.stdin, "isatty", lambda: False)():
@@ -102,25 +154,9 @@ def configure_chat_readline(session):
     except OSError:
         history_path = None
 
-    def completer(text, state):
-        buffer = readline.get_line_buffer()
-        try:
-            before_word = buffer[:readline.get_begidx()]
-        except AttributeError:
-            before_word = buffer[:readline.get_endidx()]
-            if not before_word.endswith((" ", "\t")):
-                before_word = before_word.rsplit(None, 1)[0] if before_word.split() else ""
-        try:
-            tokens = shlex.split(before_word)
-        except ValueError:
-            tokens = before_word.split()
-        candidates = _completion_candidates(session, tokens)
-        matches = sorted({item for item in candidates if item.startswith(text)})
-        return matches[state] if state < len(matches) else None
-
-    readline.set_completer(completer)
+    readline.set_completer(_chat_completer(readline, session))
     try:
-        readline.set_completer_delims(" \t\n")
+        readline.set_completer_delims(" \\t\\n")
         readline.parse_and_bind("tab: complete")
     except (AttributeError, OSError):
         pass
