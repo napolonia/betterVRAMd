@@ -851,6 +851,20 @@ def handle_manage_components(args: argparse.Namespace) -> int:
     return 0
 
 
+def _format_component_readiness(readiness: dict[str, Any] | None) -> str:
+    if not isinstance(readiness, dict):
+        return "unknown (not reported by the Runtime Owner)"
+    status = str(readiness.get("status", "unknown"))
+    details = []
+    error = readiness.get("error")
+    blockers = readiness.get("blockers")
+    if error:
+        details.append(str(error))
+    if isinstance(blockers, list) and blockers:
+        details.append("blocked by " + ", ".join(str(item) for item in blockers))
+    return status + (f" ({'; '.join(details)})" if details else "")
+
+
 def handle_integrations_list(args: argparse.Namespace, manager=None) -> int:
     if (args.plugin is None) != (args.component is None):
         raise ValueError("Specify both --plugin and --component, or neither.")
@@ -862,24 +876,29 @@ def handle_integrations_list(args: argparse.Namespace, manager=None) -> int:
         print("No configured Integration instances found.")
         return 0
     readiness = inventory.get("readiness")
+    readiness_by_component = inventory.get("readiness_by_component")
     for record in records:
         reference = f"{record['plugin_id']}/{record['component_id']}/{record['instance_id']}"
+        component_ref = f"{record['plugin_id']}/{record['component_id']}"
+        component_readiness = (
+            readiness
+            if isinstance(readiness, dict) and "status" in readiness
+            else readiness_by_component.get(component_ref)
+            if isinstance(readiness_by_component, dict)
+            else None
+        )
         print(
-            f"{record.get('plugin_id')}/{record.get('component_id')} "
-            f"({reference}) [{'enabled' if record.get('enabled') else 'disabled'}]"
+            f"{component_ref} ({reference}) "
+            f"[{'enabled' if record.get('enabled') else 'disabled'}]"
         )
         print(
             "  Configuration: "
             + ("valid" if record.get("config_valid") else "invalid or migration required")
         )
-        if readiness is not None:
-            detail = readiness.get("error")
-            print(
-                f"  Component readiness: {readiness.get('status', 'unknown')}"
-                + (f" ({detail})" if detail else "")
-            )
-        else:
-            print("  Component readiness: reported by Runtime Owner inventory")
+        print(
+            "  Component readiness: "
+            + _format_component_readiness(component_readiness)
+        )
     return 0
 
 
@@ -896,11 +915,7 @@ def handle_integrations_show(args: argparse.Namespace, manager=None) -> int:
     print(f"Configuration valid: {'yes' if record.get('config_valid') else 'no'}")
     print(f"Migration required: {'yes' if record.get('config_needs_migration') else 'no'}")
     if readiness is not None:
-        detail = readiness.get("error")
-        print(
-            f"Component readiness: {readiness.get('status', 'unknown')}"
-            + (f" ({detail})" if detail else "")
-        )
+        print(f"Component readiness: {_format_component_readiness(readiness)}")
     for issue in record.get("config_issues", []):
         print(f"  Configuration issue: {issue}")
     print("Non-secret configuration:")
