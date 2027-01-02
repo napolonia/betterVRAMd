@@ -327,6 +327,16 @@ For every sequence, record: date/build or commit tested, exact commands, expecte
 - The current CLI help confirms install/update/uninstall interfaces and safety options. `build` and `inspect` are not `manage` subcommands; local package build/inspect are separate CLI surfaces.
 - No package operation or state change was performed in this acceptance sequence.
 
+
+**Sequence 4B — Inspect built package archives: PASS**
+- The user ran `vramd toolbox package inspect` against all three existing archives in `dist/`.
+- All three inspections reported valid packages and explicitly confirmed that no files were extracted and no package code was executed.
+- `mock-integration-tool.bvrplugin`: `mock.integration.tool` v0.1.3; one Tool component; two files.
+- `mock-integration.bvrplugin`: `mock.integration` v0.1.1; one Integration component; two files.
+- `web-search.bvrplugin`: `web.search` v0.2.3; Tool, Integration and Service components; nine files.
+- The package command surface is `toolbox package`, separate from `toolbox manage`; top-level help describes it as build/inspect. No package was installed or changed.
+- Version observations: the inspected Web Search archive is v0.2.3 while the installed inventory previously reported v0.2.2; the mock Integration archive is v0.1.1 while installed inventory previously reported v0.1.0. These are simply archive-versus-installed version observations, not defects or a request to update packages.
+
 ### Standalone CLI acceptance follow-up — 2027-01-02
 
 **Sequence 2 standalone check: PARTIAL PASS; Web Search readiness BLOCKED**
