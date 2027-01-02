@@ -564,8 +564,11 @@ def handle_shell(args: argparse.Namespace) -> int:
                 command_debug = command_args.debug
                 
                 if result != 0:
-                    print(f"Command exited with status {result}", file=sys.stderr)
+                    # Most handlers already print the actionable error or
+                    # cancellation reason. Avoid adding a redundant status-1
+                    # line; retain the distinct interrupt status.
                     if result == 130:
+                        print("Command exited with status 130", file=sys.stderr)
                         exit_code = 130
                     elif exit_code != 130:
                         exit_code = 1
