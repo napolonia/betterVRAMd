@@ -99,16 +99,20 @@ def test_toolbox_manage_list_and_components_are_read_only(tmp_path, monkeypatch,
 
     assert main(["toolbox", "manage", "list"]) == 0
     listing = capsys.readouterr().out
-    assert "Sample Search (sample.search) v1.0.0 [installed]" in listing
-    assert "unregistered-package [orphan]" in listing
-    assert "Live runtime state: not queried" in listing
+    assert "Installed packages:" in listing
+    assert "  Sample Search (sample.search) v1.0.0 [installed]" in listing
+    assert "Unregistered directories:" in listing
+    assert "  unregistered-package [orphan]" in listing
+    assert "Live runtime: not queried (standalone CLI inventory does not attach to a runtime owner)." in listing
 
     assert main(["toolbox", "manage", "components", "sample.search"]) == 0
     components = capsys.readouterr().out
     assert "Search (sample.search/search) [tool]" in components
     assert "Depends on: none" in components
-    assert "Readiness unavailable: component readiness is owned by the active runtime service." in components
-    assert "Readiness: unknown" in components
+    assert "Live readiness: not queried (component readiness is owned by the active runtime service)." in components
+    assert "Declared components:" in components
+    assert "    Depends on: none" in components
+    assert "    Live readiness:" not in components
 
 
 def test_toolbox_manage_show_reports_package_metadata(tmp_path, monkeypatch, capsys):
@@ -116,9 +120,11 @@ def test_toolbox_manage_show_reports_package_metadata(tmp_path, monkeypatch, cap
 
     assert main(["toolbox", "manage", "show", "sample.search"]) == 0
     output = capsys.readouterr().out
-    assert "Sample Search (sample.search)" in output
-    assert "Version: 1.0.0" in output
-    assert "Search [tool]" in output
+    assert "Package: Sample Search (sample.search)" in output
+    assert "  Version: 1.0.0" in output
+    assert "Declared components:" in output
+    assert "  Search [tool]" in output
+    assert "    Depends on:" not in output
 
 
 def test_toolbox_integrations_list_handles_empty_inventory(monkeypatch, capsys):
@@ -181,8 +187,8 @@ def test_toolbox_manage_components_do_not_query_webui_runtime(tmp_path, monkeypa
     _install_toolbox_fixture(tmp_path, monkeypatch)
     assert main(["toolbox", "manage", "components", "sample.search"]) == 0
     output = capsys.readouterr().out
-    assert "Readiness unavailable: component readiness is owned by the active runtime service." in output
-    assert "Readiness: unknown" in output
+    assert "Live readiness: not queried (component readiness is owned by the active runtime service)." in output
+    assert "    Live readiness:" not in output
 
 
 def test_toolbox_manage_components_prints_readiness_unavailable_once(
@@ -215,16 +221,17 @@ def test_toolbox_manage_components_prints_readiness_unavailable_once(
     assert main(["toolbox", "manage", "components", "sample.search"]) == 0
     output = capsys.readouterr().out
     assert output.count(
-        "Readiness unavailable: component readiness is owned by the active runtime service."
+        "Live readiness: not queried (component readiness is owned by the active runtime service)."
     ) == 1
-    assert output.count("Readiness: unknown") == 2
+    assert output.count("    Live readiness:") == 0
+    assert output.count("    Depends on: none") == 2
 
 
 def test_toolbox_manage_list_does_not_query_webui_runtime(tmp_path, monkeypatch, capsys):
     _install_toolbox_fixture(tmp_path, monkeypatch)
     assert main(["toolbox", "manage", "list"]) == 0
     output = capsys.readouterr().out
-    assert "Live runtime state: not queried" in output
+    assert "Live runtime: not queried (standalone CLI inventory does not attach to a runtime owner)." in output
     assert "sample.search: running" not in output
 
 
