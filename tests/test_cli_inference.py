@@ -119,6 +119,8 @@ def test_quiet_tty_chat_keeps_input_prompt_without_welcome_banner(
     monkeypatch, capsys
 ):
     _stub_cli_tool_session(monkeypatch)
+    monkeypatch.setattr(inference, "configure_chat_readline", lambda _session: None)
+    monkeypatch.setattr(inference, "save_chat_readline_history", lambda _state: None)
     import builtins
     import sys
 
