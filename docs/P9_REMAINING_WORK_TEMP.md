@@ -438,6 +438,24 @@ All seven live acceptance areas have now been completed. Sequences 1–7 and the
 6. **Summary generation validation fallback — unresolved observation:** one dedicated summary generation failed output validation after a retry; canonical assistant output was preserved and used as fallback. No defect established.
 7. **Sandbox policy administration — known outstanding work:** WebUI Manage reports persistent global defaults and per-plugin overrides are not wired into runtime settings; CLI currently shows null global sandbox defaults. P9.6 remains outstanding. This is not a cross-surface mismatch.
 
+### CLI quiet-mode failure — root cause and bounded fix submitted (2027-01-02)
+
+**Root cause:** the CLI main dispatcher creates the Manager before invoking the inference handler. Although `handle_chat()` and `handle_run()` call `run_with_manager(..., suppress_console_logs=True)`, those calls receive the already-created Manager; the existing-Manager branch does not apply configuration updates. The outer `vramd.cli.main` dispatch had not requested console-log suppression, so startup/lifecycle logs reached the terminal.
+
+**Fix submitted on `vmm-sleep-wake`:**
+- `44bbd3e` — the outer CLI dispatch now requests console-log suppression for `run` and `chat`, before Manager creation. File logging remains enabled through the existing configuration behaviour.
+- `3cec0dc` — quiet interactive chat retains the `You> ` input prompt when stdin is a TTY, while continuing to suppress the welcome banner and interactive notices. Non-interactive/piped input remains prompt-free.
+- `5115201` — regression test for the quiet interactive prompt.
+- `3843d71`, `ce54f59`, `37614eb` — regression test that outer dispatch requests log suppression for both inference commands, plus import formatting correction.
+
+**User validation pending:**
+- Focused tests: `.venv/bin/python -m pytest tests/test_cli_execution.py tests/test_cli_inference.py -q --tb=short`.
+- Live quiet chat: `.venv/bin/python -m vramd chat -m qwen2.5-0.5b-instruct-q4_k_m -n 128 --quiet`. Expected: no DEBUG/INFO startup/lifecycle logs on the terminal; visible `You> ` prompt; assistant result and errors remain visible; `/exit` exits cleanly.
+- Live quiet one-shot inference: `.venv/bin/python -m vramd run --quiet -m qwen2.5-0.5b-instruct-q4_k_m -n 32 "Reply with one short sentence."`. Expected: no console lifecycle logs/progress, but the model result remains visible and the command exits cleanly.
+
+Do not mark the fix accepted until the focused tests and live checks are reported by the user. No investigation of the other consolidated observations is in scope for this slice.
+
+
 **Post-acceptance order:** investigate and fix the confirmed quiet-mode failure first; then assess the remaining observations without reopening accepted functionality; complete the distinct CLI visual-and-feel polish pass; finally reconcile active P9 handover documents and closeout status. Preserve the user's acceptance-first process: record evidence, investigate only after acceptance is complete, and make bounded fixes for confirmed defects.
 
 
