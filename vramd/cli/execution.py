@@ -34,9 +34,7 @@ def run_with_manager(
     """Execute an operation using an existing or newly created manager."""
 
     if manager is not None:
-        effective_debug = (
-            manager.config.debug if debug is None else debug
-        )
+        effective_debug = bool(debug)
 
         try:
             result = operation(manager)
@@ -75,7 +73,10 @@ def run_with_manager(
         if updates:
             config = config.model_copy(update=updates)
 
-        effective_debug = config.debug
+        # Tracebacks are opt-in per command via --debug. A persisted
+        # application debug setting may increase log detail, but must not
+        # expose Python tracebacks in ordinary CLI output.
+        effective_debug = bool(debug)
         app = (
             create_application(config)
             if configure_manager is None
