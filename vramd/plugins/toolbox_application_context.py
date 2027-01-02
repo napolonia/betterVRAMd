@@ -617,6 +617,7 @@ class ToolboxApplicationContext:
             )
         catalog = catalog_builder()
         readiness = None
+        readiness_by_component: dict[str, dict[str, Any]] = {}
         if plugin_id is not None and component_id is not None:
             catalog, component, component_ref, _integration_type, _cardinality = (
                 self.resolve_integration_instance_component(
@@ -638,8 +639,19 @@ class ToolboxApplicationContext:
             resolutions = [
                 item for item in catalog.resolutions
                 if item.component.component_type == "integration"
-                and item.status == "ready"
             ]
+            for item in resolutions:
+                readiness_by_component[
+                    f"{item.component.ref.plugin_id}/{item.component.ref.component_id}"
+                ] = {
+                    "status": item.status,
+                    "enabled": item.enabled,
+                    "error": item.error,
+                    "blockers": [
+                        f"{ref.plugin_id}/{ref.component_id}"
+                        for ref in item.blockers
+                    ],
+                }
         records: list[dict[str, Any]] = []
         for resolution in resolutions:
             if resolution is None:
@@ -652,10 +664,14 @@ class ToolboxApplicationContext:
                 for record in self.integration_config_store.list_instances_for_component(
                     catalog,
                     resolution.component.ref,
-                    require_ready=plugin_id is None,
+                    require_ready=False,
                 )
             )
-        return {"data": records, "readiness": readiness}
+        return {
+            "data": records,
+            "readiness": readiness,
+            "readiness_by_component": readiness_by_component,
+        }
 
     def get_integration_instance(
         self, plugin_id: str, component_id: str, instance_id: str
