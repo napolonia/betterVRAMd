@@ -78,6 +78,46 @@ def test_model_register_completion_includes_filesystem_paths(tmp_path):
     )
 
 
+def test_toolbox_manage_completion_offers_installed_plugins_and_packages(
+    monkeypatch, tmp_path
+):
+    parser = create_parser()
+    monkeypatch.setattr(
+        shell, "_installed_plugin_ids",
+        lambda prefix="": [
+            item for item in ("mock.integration.tool", "web.search")
+            if item.startswith(prefix)
+        ],
+    )
+
+    assert "web.search" in shell._completion_candidates(
+        parser, ["toolbox", "manage", "uninstall"], "web"
+    )
+    assert "web.search" in shell._completion_candidates(
+        parser, ["toolbox", "manage", "update"], "web"
+    )
+
+    package = tmp_path / "web-search.bvrplugin"
+    package.write_bytes(b"package")
+    gguf = tmp_path / "model.gguf"
+    gguf.write_bytes(b"model")
+    other = tmp_path / "notes.txt"
+    other.write_text("notes", encoding="utf-8")
+
+    prefix = str(tmp_path / "web")
+    install_candidates = shell._completion_candidates(
+        parser, ["toolbox", "manage", "install"], prefix
+    )
+    update_candidates = shell._completion_candidates(
+        parser, ["toolbox", "manage", "update", "web.search"], prefix
+    )
+
+    assert str(package) in install_candidates
+    assert str(package) in update_candidates
+    assert str(gguf) not in install_candidates
+    assert str(other) not in install_candidates
+
+
 def test_leaf_commands_accept_quiet_flag():
     parser = create_parser()
 
