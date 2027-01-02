@@ -107,7 +107,8 @@ def test_toolbox_manage_list_and_components_are_read_only(tmp_path, monkeypatch,
     components = capsys.readouterr().out
     assert "Search (sample.search/search) [tool]" in components
     assert "Depends on: none" in components
-    assert "Readiness: unknown (component readiness is owned by the active runtime service" in components
+    assert "Readiness unavailable: component readiness is owned by the active runtime service." in components
+    assert "Readiness: unknown" in components
 
 
 def test_toolbox_manage_show_reports_package_metadata(tmp_path, monkeypatch, capsys):
@@ -180,7 +181,8 @@ def test_toolbox_manage_components_do_not_query_webui_runtime(tmp_path, monkeypa
     _install_toolbox_fixture(tmp_path, monkeypatch)
     assert main(["toolbox", "manage", "components", "sample.search"]) == 0
     output = capsys.readouterr().out
-    assert "Readiness: unknown (component readiness is owned by the active runtime service)" in output
+    assert "Readiness unavailable: component readiness is owned by the active runtime service." in output
+    assert "Readiness: unknown" in output
 
 
 def test_toolbox_manage_components_prints_readiness_unavailable_once(
