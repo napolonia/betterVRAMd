@@ -333,6 +333,50 @@ def test_incomplete_nested_shell_command_displays_its_own_help(capsys):
     assert "tool" in output
 
 
+def test_shell_does_not_repeat_status_for_handler_reported_error(
+    monkeypatch, capsys
+):
+    import builtins
+    from types import SimpleNamespace
+
+    class Config:
+        debug = False
+
+        def model_copy(self, update):
+            return SimpleNamespace(debug=update.get("debug", self.debug))
+
+    class Manager:
+        def stop(self):
+            pass
+
+    def failed(_args):
+        print("Error: package file could not be read", file=shell.sys.stderr)
+        return 1
+
+    class Parser:
+        def parse_args(self, _tokens):
+            return SimpleNamespace(
+                handler=failed,
+                requires_manager=False,
+                allow_in_shell=True,
+                debug=False,
+            )
+
+    from vramd.cli import main as cli_main
+
+    monkeypatch.setattr(shell, "load_config", lambda: Config())
+    monkeypatch.setattr(shell, "create_application", lambda _config, **_kwargs: Manager())
+    monkeypatch.setattr(shell, "_configure_readline", lambda _parser: None)
+    monkeypatch.setattr(cli_main, "create_parser", lambda: Parser())
+    lines = iter(("toolbox", "exit"))
+    monkeypatch.setattr(builtins, "input", lambda _prompt="": next(lines))
+
+    assert shell.handle_shell(SimpleNamespace(debug=None, quiet=True)) == 1
+    error = capsys.readouterr().err
+    assert error.strip() == "Error: package file could not be read"
+    assert "Command exited with status" not in error
+
+
 def test_shell_preserves_interrupt_exit_code_for_prompt_and_commands(
     monkeypatch, capsys
 ):
