@@ -1005,8 +1005,8 @@ def handle_chat(args: argparse.Namespace, manager=None) -> int:
                         "  /tools reset PLUGIN/COMPONENT\n"
                         "  /image PATH           Attach an image\n"
                         "  /file PATH            Attach a text document\n"
-                        "  /clear                Clear conversation context\n"
-                        "  /exit                 Leave chat"
+                        "  /clear (or clear)     Clear conversation context\n"
+                        "  /exit (or exit)       Leave chat"
                     )
                     continue
                 if command == "/model" or command.startswith("/model "):
@@ -1140,7 +1140,7 @@ def handle_chat(args: argparse.Namespace, manager=None) -> int:
                 stream = InferenceStream(content_title="Assistant", quiet=quiet)
                 # Keep ordinary piped text chat quiet, while exposing lifecycle
                 # progress for file-bearing requests. Interactive chat retains its
-                # normal progress display; --quiet suppresses both paths.
+                # progress display even in quiet mode; quiet suppresses banners/logs.
                 progress = LifecycleReporter(
                     enabled=interactive or has_attachments,
                     color=False if getattr(args, "no_color", False) else None,
