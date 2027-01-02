@@ -19,6 +19,9 @@ _CHAT_COMMANDS = (
     "/file",
     "/exit",
     "/quit",
+    "clear",
+    "exit",
+    "quit",
 )
 
 
