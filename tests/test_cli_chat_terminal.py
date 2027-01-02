@@ -9,6 +9,7 @@ def _fake_readline():
             self.buffer = ""
             self.begin = 0
             self.completer = None
+            self.completer_delims = " \t\n"
             self.read_path = None
 
         def get_line_buffer(self):
@@ -26,11 +27,17 @@ def _fake_readline():
         def set_history_length(self, _length):
             pass
 
+        def get_completer(self):
+            return self.completer
+
         def set_completer(self, callback):
             self.completer = callback
 
-        def set_completer_delims(self, _value):
-            pass
+        def get_completer_delims(self):
+            return self.completer_delims
+
+        def set_completer_delims(self, value):
+            self.completer_delims = value
 
         def parse_and_bind(self, _value):
             pass
@@ -160,3 +167,37 @@ def test_chat_readline_is_disabled_for_non_tty(monkeypatch):
 
     monkeypatch.setattr(chat_terminal.sys, "stdin", Pipe())
     assert chat_terminal.configure_chat_readline(object()) is None
+
+
+
+def test_chat_completion_temporarily_replaces_and_restores_shell_completion(
+    monkeypatch,
+):
+    import sys
+
+    class TTY:
+        def isatty(self):
+            return True
+
+    fake = _fake_readline()
+    shell_completer = lambda _text, _state: "shell-command"
+    fake.set_completer(shell_completer)
+    fake.set_completer_delims(" \t\n")
+    monkeypatch.setattr(chat_terminal.sys, "stdin", TTY())
+    monkeypatch.setitem(sys.modules, "readline", fake)
+
+    class Session:
+        def list_tools(self):
+            return []
+
+    state = chat_terminal.configure_chat_completion(Session())
+    assert state == (fake, shell_completer, " \t\n")
+    assert fake.completer is not shell_completer
+
+    fake.buffer = "/he"
+    fake.begin = 0
+    assert fake.completer("/he", 0) == "/help"
+
+    chat_terminal.restore_chat_completion(state)
+    assert fake.completer is shell_completer
+    assert fake.completer_delims == " \t\n"
