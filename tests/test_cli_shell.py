@@ -278,6 +278,48 @@ def test_shell_argument_errors_are_concise_without_usage_dump():
         parser.parse_args(["toolbox", "manage", "not-a-command"])
 
 
+def test_shell_tracebacks_require_explicit_debug_even_when_config_debug_is_enabled(
+    monkeypatch, capsys
+):
+    import builtins
+    from types import SimpleNamespace
+
+    class Config:
+        debug = True
+
+        def model_copy(self, update):
+            return SimpleNamespace(debug=update.get("debug", self.debug))
+
+    class Manager:
+        def stop(self):
+            pass
+
+    def fail(_args, _manager):
+        raise ValueError("package was not found")
+
+    class Parser:
+        def parse_args(self, _tokens):
+            return SimpleNamespace(
+                handler=fail,
+                requires_manager=True,
+                allow_in_shell=True,
+            )
+
+    from vramd.cli import main as cli_main
+
+    monkeypatch.setattr(shell, "load_config", lambda: Config())
+    monkeypatch.setattr(shell, "create_application", lambda _config, **_kwargs: Manager())
+    monkeypatch.setattr(shell, "_configure_readline", lambda _parser: None)
+    monkeypatch.setattr(cli_main, "create_parser", lambda: Parser())
+    lines = iter(("toolbox", "exit"))
+    monkeypatch.setattr(builtins, "input", lambda _prompt="": next(lines))
+
+    assert shell.handle_shell(SimpleNamespace(debug=None, quiet=True)) == 1
+    error = capsys.readouterr().err
+    assert error.strip() == "Error: package was not found"
+    assert "Traceback (most recent call last):" not in error
+
+
 def test_shell_preserves_interrupt_exit_code_for_prompt_and_commands(
     monkeypatch, capsys
 ):
