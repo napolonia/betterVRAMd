@@ -604,6 +604,7 @@ def test_cli_tools_commands_are_session_scoped_and_do_not_submit_inference(
     assert session.closed is True
     assert "Tools for this CLI chat:" in output
     assert "web.search/search" in output
+    assert "Usage: /tools" in output
 
 
 def test_cli_tool_session_is_closed_on_prompt_interrupt(monkeypatch, capsys):
