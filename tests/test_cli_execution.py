@@ -1,4 +1,5 @@
-import pytest\nfrom types import SimpleNamespace
+import pytest
+from types import SimpleNamespace
 
 from vramd.cli.execution import run_with_manager
 
