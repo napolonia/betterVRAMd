@@ -255,6 +255,12 @@ For every sequence, record: date/build or commit tested, exact commands, expecte
 - Config `set` takes `PLUGIN/COMPONENT JSON_FILE`; the command help confirms JSON-file input.
 - Help inspection made no changes. Before any config mutation, inspect the current package configuration and manifest-declared fields.
 
+
+**Sequence 3F — Current Tool configuration and settings: PASS**
+- Mock Test Tool package configuration is currently an empty object: `{}`.
+- Settings baseline remains unchanged: global Auto-start enabled; Test Tool available with summary enabled; Mock Test Tool unavailable with summary preference default/effectively disabled; Web Search available with Auto-start and any-chat authorization enabled, summary enabled.
+- All package-runtime sandbox defaults remain null. No changes were made.
+
 ### Standalone CLI acceptance follow-up — 2027-01-02
 
 **Sequence 2 standalone check: PARTIAL PASS; Web Search readiness BLOCKED**
