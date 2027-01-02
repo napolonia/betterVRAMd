@@ -131,14 +131,19 @@ def _parse_tools_command(message):
         raise ToolCommandUsageError(f"Invalid /tools command: {exc}") from exc
     if not parts or parts[0].lower() != "/tools":
         return None
-    if len(parts) == 1 or (len(parts) == 2 and parts[1].lower() == "list"):
+    if len(parts) == 1:
         return "list", None
+    if len(parts) == 2 and parts[1].lower() in {"list", "--expanded"}:
+        return ("expanded" if parts[1].lower() == "--expanded" else "list"), None
+    if len(parts) == 3 and parts[1].lower() == "list" and parts[2].lower() == "--expanded":
+        return "expanded", None
     if len(parts) == 2 and parts[1].lower() == "help":
         return "help", None
     if len(parts) != 3 or parts[1].lower() not in {"enable", "disable", "reset"}:
         raise ToolCommandUsageError(
-            "Usage: /tools [list] | /tools enable PLUGIN/COMPONENT | "
-            "/tools disable PLUGIN/COMPONENT | /tools reset PLUGIN/COMPONENT"
+            "Usage: /tools [list] [--expanded] | /tools --expanded | "
+            "/tools enable PLUGIN/COMPONENT | /tools disable PLUGIN/COMPONENT | "
+            "/tools reset PLUGIN/COMPONENT"
         )
     reference = parts[2]
     if reference.count("/") != 1:
@@ -197,23 +202,34 @@ def _format_tool_dependency_detail(item, depth=0):
     return lines
 
 
-def _format_tool_inventory(tools):
+def _format_tool_inventory(tools, *, expanded=False):
     if not tools:
         return "No installed Tools were found."
     lines = ["Tools for this CLI chat:"]
     for tool in tools:
         identity = f"{tool.get('plugin_id', '?')}/{tool.get('component_id', '?')}"
-        global_state = "globally enabled" if tool.get("global_enabled") else "globally disabled"
+        name = tool.get("name") or tool.get("component_id") or identity
+        plugin_name = tool.get("plugin_name")
+        display_name = f"{plugin_name} / {name}" if plugin_name and plugin_name != name else name
         override = tool.get("chat_override")
+        effective_enabled = (
+            bool(tool.get("global_enabled")) if override is None else bool(override)
+        )
+        state = "ENABLED" if effective_enabled else "DISABLED"
+        if not expanded:
+            lines.append(f"  {display_name}  {state}")
+            continue
+
+        global_state = "globally enabled" if tool.get("global_enabled") else "globally disabled"
         chat_state = (
             "disabled in this chat" if override is False
             else ("inherits global setting" if override is None else "enabled in this chat")
         )
         readiness = "ready" if tool.get("available") else "not currently available"
-        name = tool.get("name") or tool.get("component_id") or identity
-        plugin_name = tool.get("plugin_name")
-        display_name = f"{plugin_name} / {name}" if plugin_name and plugin_name != name else name
-        lines.append(f"  {identity}  {display_name}: {global_state}, {chat_state}, {readiness}")
+        lines.append(f"  {display_name} [{identity}]")
+        lines.append(f"    Chat: {state.lower()} ({chat_state})")
+        lines.append(f"    Global: {global_state}")
+        lines.append(f"    Availability: {readiness}")
         reasons = tool.get("availability_reasons")
         if isinstance(reasons, list) and reasons:
             lines.append("    " + "; ".join(_tool_readiness_label(reason) for reason in reasons))
@@ -224,19 +240,18 @@ def _format_tool_inventory(tools):
             lines.append("    Dependency details:")
             for dependency in dependencies:
                 lines.extend(_format_tool_dependency_detail(dependency, 3))
-    return "\n".join(lines)
-
+    return "\\n".join(lines)
 
 def _handle_tools_command(message, session):
     parsed = _parse_tools_command(message)
     if parsed is None:
         return False
     action, target = parsed
-    if action == "list":
-        print(_format_tool_inventory(session.list_tools()))
+    if action in {"list", "expanded"}:
+        print(_format_tool_inventory(session.list_tools(), expanded=action == "expanded"))
         return True
     if action == "help":
-        print("Usage: /tools [list] | /tools enable PLUGIN/COMPONENT | /tools disable PLUGIN/COMPONENT | /tools reset PLUGIN/COMPONENT")
+        print("Usage: /tools [list] [--expanded] | /tools --expanded | /tools enable PLUGIN/COMPONENT | /tools disable PLUGIN/COMPONENT | /tools reset PLUGIN/COMPONENT")
         return True
     plugin_id, component_id = target
     active = {"enable": True, "disable": False, "reset": None}[action]
