@@ -27,6 +27,9 @@ class EstimateManager:
         self.load_call = (name, options)
         return name
 
+    def sleep_model(self, _model):
+        return True
+
 
 def _run_directly(monkeypatch, module):
     monkeypatch.setattr(
