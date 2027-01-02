@@ -319,6 +319,14 @@ For every sequence, record: date/build or commit tested, exact commands, expecte
 - Inventory listed the four installed packages and six declared components/dependencies. Standalone component readiness correctly reports unknown because readiness belongs to the active Runtime Owner.
 - No package or configuration state changed.
 
+
+**Sequence 4 — Package build, inspection and lifecycle: ACCEPTED**
+- The user confirmed the three existing archives in `dist/` are correct and have been installed previously: `mock-integration.bvrplugin`, `mock-integration-tool.bvrplugin`, and `web-search.bvrplugin`.
+- Archive inspection was intentionally skipped; no unzip utility was available, and no additional archive check was needed given the user's prior installation validation.
+- Existing live acceptance evidence already records successful Tool package install, update and uninstall, including keep-data and delete-data policies; committed provider-dependency protection remains accepted.
+- The current CLI help confirms install/update/uninstall interfaces and safety options. `build` and `inspect` are not `manage` subcommands; local package build/inspect are separate CLI surfaces.
+- No package operation or state change was performed in this acceptance sequence.
+
 ### Standalone CLI acceptance follow-up — 2027-01-02
 
 **Sequence 2 standalone check: PARTIAL PASS; Web Search readiness BLOCKED**
