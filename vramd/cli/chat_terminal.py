@@ -11,13 +11,24 @@ from pathlib import Path
 
 
 _CHAT_COMMANDS = (
-    "/help", "/model", "/tools", "/clear", "/image", "/file", "/exit", "/quit",
+    "/help",
+    "/model",
+    "/tools",
+    "/clear",
+    "/image",
+    "/file",
+    "/exit",
+    "/quit",
 )
 
 
 def _history_path() -> Path:
     state_home = os.environ.get("XDG_STATE_HOME")
-    base = Path(state_home).expanduser() if state_home else Path.home() / ".local" / "state"
+    base = (
+        Path(state_home).expanduser()
+        if state_home
+        else Path.home() / ".local" / "state"
+    )
     return base / "bettervramd" / "chat_history"
 
 
@@ -30,12 +41,17 @@ def _tool_references(session) -> list[str]:
     for item in tools if isinstance(tools, list) else []:
         plugin_id = item.get("plugin_id") if isinstance(item, dict) else None
         component_id = item.get("component_id") if isinstance(item, dict) else None
-        if isinstance(plugin_id, str) and plugin_id and isinstance(component_id, str) and component_id:
+        if (
+            isinstance(plugin_id, str)
+            and plugin_id
+            and isinstance(component_id, str)
+            and component_id
+        ):
             references.append(f"{plugin_id}/{component_id}")
     return references
 
 
-def _completion_candidates(session, tokens: list[str], current: str) -> list[str]:
+def _completion_candidates(session, tokens: list[str]) -> list[str]:
     if not tokens:
         return list(_CHAT_COMMANDS)
     if tokens[0] != "/tools":
@@ -93,7 +109,7 @@ def configure_chat_readline(session):
             tokens = shlex.split(before_word)
         except ValueError:
             tokens = before_word.split()
-        candidates = _completion_candidates(session, tokens, text)
+        candidates = _completion_candidates(session, tokens)
         matches = sorted({item for item in candidates if item.startswith(text)})
         return matches[state] if state < len(matches) else None
 
