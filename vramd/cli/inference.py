@@ -130,6 +130,8 @@ def _parse_tools_command(message):
         return None
     if len(parts) == 1 or (len(parts) == 2 and parts[1].lower() == "list"):
         return "list", None
+    if len(parts) == 2 and parts[1].lower() == "help":
+        return "help", None
     if len(parts) != 3 or parts[1].lower() not in {"enable", "disable", "reset"}:
         raise ToolCommandUsageError(
             "Usage: /tools [list] | /tools enable PLUGIN/COMPONENT | "
@@ -229,6 +231,9 @@ def _handle_tools_command(message, session):
     action, target = parsed
     if action == "list":
         print(_format_tool_inventory(session.list_tools()))
+        return True
+    if action == "help":
+        print("Usage: /tools [list] | /tools enable PLUGIN/COMPONENT | /tools disable PLUGIN/COMPONENT | /tools reset PLUGIN/COMPONENT")
         return True
     plugin_id, component_id = target
     active = {"enable": True, "disable": False, "reset": None}[action]
@@ -934,7 +939,7 @@ def handle_chat(args: argparse.Namespace, manager=None) -> int:
             ) or "default model"
             print(
                 f"Chatting with {selected_model}. "
-                "Use /image PATH or /file PATH to attach media/documents, "
+                "Use /help for chat commands, /image PATH or /file PATH to attach media/documents, "
                 "/tools to inspect or configure Tools, /clear to reset context, or /exit to leave."
             )
 
