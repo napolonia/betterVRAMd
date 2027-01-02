@@ -183,6 +183,41 @@ def test_toolbox_manage_components_do_not_query_webui_runtime(tmp_path, monkeypa
     assert "Readiness: unknown (component readiness is owned by the active runtime service)" in output
 
 
+def test_toolbox_manage_components_prints_readiness_unavailable_once(
+    tmp_path, monkeypatch, capsys
+):
+    from types import SimpleNamespace
+
+    _install_toolbox_fixture(tmp_path, monkeypatch)
+    components = tuple(
+        SimpleNamespace(
+            component_name=f"Component {index}",
+            ref=SimpleNamespace(
+                plugin_id="sample.search",
+                component_id=f"component-{index}",
+            ),
+            component_type="tool",
+            dependencies=(),
+        )
+        for index in (1, 2)
+    )
+    monkeypatch.setattr(
+        "vramd.cli.toolbox.ToolboxReadOnlyService.components",
+        lambda _self, _plugin_id=None: components,
+    )
+    monkeypatch.setattr(
+        "vramd.cli.toolbox.ToolboxReadOnlyService.live_component_statuses",
+        lambda _self: ({}, "component readiness is owned by the active runtime service"),
+    )
+
+    assert main(["toolbox", "manage", "components", "sample.search"]) == 0
+    output = capsys.readouterr().out
+    assert output.count(
+        "Readiness unavailable: component readiness is owned by the active runtime service."
+    ) == 1
+    assert output.count("Readiness: unknown") == 2
+
+
 def test_toolbox_manage_list_does_not_query_webui_runtime(tmp_path, monkeypatch, capsys):
     _install_toolbox_fixture(tmp_path, monkeypatch)
     assert main(["toolbox", "manage", "list"]) == 0
