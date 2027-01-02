@@ -251,6 +251,7 @@ def test_run_passes_prompt_as_chat_message_and_reports_lifecycle(monkeypatch, ca
             on_progress("starting_worker", "Starting worker.")
             on_progress("generating", "Generating response.")
             on_event("content", "answer")
+            on_progress("sleeping", "Logical model turn completed; the Scheduler selected Sleep.")
             return SimpleNamespace(text="answer", reasoning_text="")
 
     manager = Manager()
@@ -272,6 +273,7 @@ def test_run_passes_prompt_as_chat_message_and_reports_lifecycle(monkeypatch, ca
     assert "[waking model] Waking retained model." in captured.err
     assert "[starting worker] Starting worker." in captured.err
     assert "[generating] Generating response." in captured.err
+    assert "[sleeping]" not in captured.err
     assert "answer" in captured.out
 
 
