@@ -217,6 +217,12 @@ For every sequence, record: date/build or commit tested, exact commands, expecte
 - Subsequent defaults inventory showed `selected/north-test [source: automatic]`, with Tool and Integration still ready.
 - Clearing the explicit global selection therefore falls back to the available eligible `north-test` connection automatically. Web Search remained blocked as previously observed; cause remains deferred until the full acceptance pass is complete.
 
+
+**Sequence 2G — Restore explicit global default: PASS**
+- Re-set the Mock Test Tool global default to `north-test`; CLI confirmed the selection.
+- Subsequent defaults inventory confirmed `selected/north-test [source: global]`; Tool and Integration ready.
+- The original explicit global selection is restored. Web Search remains in its previously observed blocked state.
+
 ### Standalone CLI acceptance follow-up — 2027-01-02
 
 **Sequence 2 standalone check: PARTIAL PASS; Web Search readiness BLOCKED**
