@@ -13,6 +13,8 @@ class ModelLoadManager:
 
     def __init__(self):
         self.options = None
+        self.sleep_calls = []
+        self.sleep_result = True
 
     def list_models(self):
         return [{"name": "qwen"}]
@@ -20,6 +22,10 @@ class ModelLoadManager:
     def load_model(self, name, **options):
         self.options = {"name": name, **options}
         return name or "default-model"
+
+    def sleep_model(self, name):
+        self.sleep_calls.append(name)
+        return self.sleep_result
 
 
 def test_model_load_accepts_explicit_gpu_policy(capsys):
@@ -38,7 +44,13 @@ def test_model_load_accepts_explicit_gpu_policy(capsys):
         "force": False,
         "progress_callback": manager.options["progress_callback"],
     }
-    assert json.loads(capsys.readouterr().out)["loaded_model"] == "qwen"
+    assert manager.sleep_calls == ["qwen"]
+    result = json.loads(capsys.readouterr().out)
+    assert result == {
+        "loaded_model": "qwen",
+        "state": "sleeping",
+        "retained": True,
+    }
 
 
 def test_model_load_without_gpu_option_uses_application_policy():
@@ -47,6 +59,7 @@ def test_model_load_without_gpu_option_uses_application_policy():
 
     assert handle_load(args, manager) == 0
     assert manager.options.get("gpu") is None
+    assert manager.sleep_calls == ["qwen"]
 
 
 def test_model_load_context_and_threads_are_optional():
@@ -56,6 +69,7 @@ def test_model_load_context_and_threads_are_optional():
     assert handle_load(args, manager) == 0
     assert manager.options.get("context_size") is None
     assert manager.options.get("threads") is None
+    assert manager.sleep_calls == ["qwen"]
 
 
 def test_model_load_parses_numeric_gpu_ratio():
@@ -292,3 +306,16 @@ def test_model_and_resource_commands_accept_minimum_worker_counts():
         estimate_args.parallel_requests,
         estimate_args.threads,
     ) == (512, 1, 1)
+
+
+def test_model_load_reports_safe_unload_when_sleep_cannot_be_retained(capsys):
+    manager = ModelLoadManager()
+    manager.sleep_result = False
+    args = create_parser().parse_args(["model", "load", "qwen", "--json"])
+
+    assert handle_load(args, manager) == 1
+    assert manager.sleep_calls == ["qwen"]
+    result = json.loads(capsys.readouterr().out)
+    assert result["state"] == "unloaded"
+    assert result["retained"] is False
+    assert "unloaded for safety" in result["message"]
