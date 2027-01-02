@@ -152,6 +152,49 @@ def test_run_with_manager_keeps_real_errors_as_failures(capsys):
 
 
 
+@pytest.mark.parametrize("explicit_debug, expected_traceback", [(None, False), (True, True)])
+def test_run_with_manager_tracebacks_require_explicit_debug(
+    monkeypatch, capsys, explicit_debug, expected_traceback
+):
+    from vramd.cli import execution
+
+    class Config:
+        debug = True
+
+        def model_copy(self, update):
+            return SimpleNamespace(debug=update.get("debug", self.debug))
+
+    class App:
+        def stop(self):
+            pass
+
+    monkeypatch.setattr(execution, "load_config", lambda: Config())
+    monkeypatch.setattr(execution, "create_application", lambda _config: App())
+
+    def failed(_app):
+        raise RuntimeError("operation failed")
+
+    assert run_with_manager(failed, debug=explicit_debug) == 1
+    error = capsys.readouterr().err
+    assert "Error: operation failed" in error
+    assert ("Traceback (most recent call last):" in error) is expected_traceback
+
+
+def test_existing_manager_tracebacks_require_explicit_debug(capsys):
+    manager = SimpleNamespace(config=SimpleNamespace(debug=True))
+
+    def failed(_manager):
+        raise RuntimeError("operation failed")
+
+    assert run_with_manager(failed, manager=manager) == 1
+    error = capsys.readouterr().err
+    assert "Error: operation failed" in error
+    assert "Traceback (most recent call last):" not in error
+
+    assert run_with_manager(failed, manager=manager, debug=True) == 1
+    assert "Traceback (most recent call last):" in capsys.readouterr().err
+
+
 def test_run_with_manager_configures_owned_components_before_start_and_stops_them(
     monkeypatch,
 ):
