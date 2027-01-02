@@ -1,7 +1,7 @@
 # P9 — Remaining Work and Active Handover
 
 **Branch:** `vmm-sleep-wake`  
-**Status:** ACTIVE · P9 functional live acceptance complete; CLI quiet-mode and direct-chat terminal UX fixes user-validated; remaining work is the final bounded CLI visual-and-feel polish and documentation closeout  
+**Status:** ACTIVE · P9 functional live acceptance and direct-chat UX are accepted; the `/tools` compact/expanded presentation slice is user-validated; remaining work is the other bounded CLI visual-and-feel checks and documentation closeout  
 **Last consolidated:** 2027-01-02
 
 **Purpose:** This is the current source of truth for what is complete and what remains. Older sections below retain implementation history; where their status or next-action wording conflicts with this handover, this handover wins.
@@ -10,34 +10,36 @@
 
 ## Today's handover
 
-### 0. Latest checkpoint — direct chat terminal UX: PASS (2027-01-02)
+### 0. Latest checkpoint — `/tools` compact/expanded presentation: PASS (2027-01-02)
 
-The direct `vramd chat` versus `vramd shell` input-history/output-presentation slice is implemented and user-validated.
+The final CLI visual-and-feel pass has started with the interactive chat Tool inventory. This bounded slice is implemented and user-validated.
 
-- User ran:
-  ```text
-  .venv/bin/python -m pytest tests/test_cli_chat_terminal.py tests/test_cli_chat_commands.py tests/test_cli_inference.py tests/test_cli_shell.py -q --tb=short
-  60 passed in 12.09s
-  ```
+- `/tools` and `/tools list` now show a compact inventory with each Tool's friendly name and effective chat state (`ENABLED` / `DISABLED`).
+- `/tools --expanded` and `/tools list --expanded` preserve the detailed diagnostics: global setting, chat override/inheritance, availability, blocker reasons, and dependency/runtime details.
+- `/tools help` and `/help` document the expanded form.
+- Tab completion offers `--expanded` after `/tools` and after `/tools list`.
+- User validation: `.venv/bin/python -m pytest tests/test_cli_chat_terminal.py tests/test_cli_inference.py -q` → **33 passed in 7.09s**.
+- Live validation: user ran `vramd chat -n 512` and inspected `/tools --expanded`; output correctly distinguished enabled/disabled Tools, plugin-runtime-not-ready status and dependency readiness. User explicitly confirmed Tab completion works.
+- Implementation commits: `494b9ff`, `72dee59`, `7619b74`, `04ae31d`, `ac1beec`.
+
+The direct `vramd chat` versus `vramd shell` input-history/output-presentation slice remains accepted:
+- User validation: **60 passed in 12.09s** across `test_cli_chat_terminal.py`, `test_cli_chat_commands.py`, `test_cli_inference.py`, and `test_cli_shell.py`.
 - Live direct-chat check confirmed Up/Down input history, command completion after `/`, `/tools` component completion, `/help`, `/model`, `/model -h`, `/tools`, and clean `/exit`.
-- The user explicitly confirmed Tab completion behaves correctly.
-- `/tools enable` completion listed the available `PLUGIN/COMPONENT` targets. The inventory output remains functionally correct; its visual clarity is a candidate for the remaining polish pass, not a regression in completion.
-- The quiet-mode fix was previously accepted: no startup DEBUG/INFO lifecycle logs in quiet chat or one-shot run; interactive prompt and generated response remain visible.
-- Current branch head at this checkpoint: `cfb895894235a7b73ca3a17317d230764264dc39` (`style(cli): format chat readline helpers`).
+- The quiet-mode fix remains accepted: no startup DEBUG/INFO lifecycle logs in quiet chat or one-shot run; interactive prompt and generated response remain visible.
+- Earlier implementation checkpoint: `cfb895894235a7b73ca3a17317d230764264dc39` (`style(cli): format chat readline helpers`).
 
-**Do not reopen:** the corrected extreme model-memory/sleep lifecycle issue, quiet-mode suppression, native CLI Tool invocation, ephemeral CLI session semantics, or the just-accepted direct-chat history/completion behavior unless new contradictory evidence appears. The user runs local tests and live checks; continue GitHub-only implementation on `vmm-sleep-wake`, with no new branch and no Desktop Commander.
+**Do not reopen:** the corrected extreme model-memory/sleep lifecycle issue, quiet-mode suppression, native CLI Tool invocation, ephemeral CLI session semantics, direct-chat history/completion, or the accepted `/tools` compact/expanded behavior unless new contradictory evidence appears. Continue GitHub-only implementation on `vmm-sleep-wake`, with no new branch and no Desktop Commander.
 
 ### Next task — continue the final CLI visual-and-feel polish
 
-The direct-chat versus shell UX slice is closed. Continue the separate final CLI polish stage, one bounded area at a time. The next useful slice is to review the readability and hierarchy of Toolbox CLI output, starting with `/tools` inventory and related Toolbox inventory/status displays.
+The `/tools` chat inventory slice is closed. Continue with one bounded presentation area at a time. The next review should inspect the standalone Toolbox inventory/status output (`manage list/show/components` and Integration `list/show`) for readability and consistency, without changing their state semantics.
 
 Keep the distinction clear:
-- Chat input history and Tab completion are accepted.
-- `/tools help` is implemented.
-- The current `/tools` inventory reports global enablement, chat override, readiness and dependency details, but the user's earlier feedback asked for a cleaner, easier-to-scan presentation that makes it obvious which Tools are enabled and whether they can run.
-- Do not change availability, authorization, readiness, or Tool exposure semantics as part of presentation work.
-- Preserve the existing detailed diagnostics; improve grouping/labels/spacing rather than hiding important blocker reasons.
-- After that slice, review other CLI output/help/prompt consistency items from the visual-and-feel checklist below. Keep changes small and ask for live visual feedback between slices.
+- `/tools` compact and expanded views, including Tab completion, are accepted.
+- `/tools help` and the `/help` entry are implemented.
+- Do not change availability, authorization, readiness, dependency ownership, or Tool exposure semantics as part of presentation work.
+- Preserve detailed diagnostics; the compact chat view must not replace the expanded diagnostic view.
+- After the standalone inventory review, continue through the remaining output/help/prompt consistency items in the visual-and-feel checklist. Keep changes small and ask for live visual feedback between slices.
 
 ### 1. Validation completed
 
@@ -523,7 +525,7 @@ The CLI visual-and-feel/usability pass is an explicit final P9 deliverable. It w
 
 After functional live acceptance is stable, review and polish the terminal experience, including:
 - [ ] Consistent output hierarchy, spacing and formatting.
-- [ ] Readable inventory/status displays, tables and long values.
+- [ ] Readable inventory/status displays, tables and long values. The interactive chat `/tools` inventory is complete: compact default output plus `--expanded` diagnostics and Tab completion were user-validated (33 focused tests passed); standalone Toolbox `manage list/show/components` and Integration `list/show` output remain to be reviewed.
 - [ ] Clear, consistent success, warning, blocker and error messages.
 - [ ] Interactive prompts and confirmation flows.
 - [ ] Help text, command discoverability, terminology and examples.
