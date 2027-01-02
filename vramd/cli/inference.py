@@ -8,6 +8,7 @@ import time
 import uuid
 
 from vramd.cli.execution import report_error, run_with_manager
+from vramd.cli.chat_terminal import configure_chat_readline, save_chat_readline_history
 from vramd.cli.output import InferenceStream, LifecycleReporter
 from vramd.cli.utils import positive_int
 from vramd.inference.base import InferenceCancelledError
@@ -938,8 +939,11 @@ def handle_chat(args: argparse.Namespace, manager=None) -> int:
             )
 
         tool_session = CLIToolSession(app)
+        readline_state = None
         try:
             tool_session.start_auto_start_tools()
+            if interactive and not getattr(args, "_inside_shell", False):
+                readline_state = configure_chat_readline(tool_session)
             while True:
                 try:
                     message = input("You> " if show_input_prompt else "").strip()
@@ -957,6 +961,39 @@ def handle_chat(args: argparse.Namespace, manager=None) -> int:
                     continue
     
                 command = message.lower()
+                if command in {"/help", "/help chat"}:
+                    print(
+                        "Chat commands:\\n"
+                        "  /help                 Show this help\\n"
+                        "  /model                Show the selected model\\n"
+                        "  /tools [list]         List Tools\\n"
+                        "  /tools enable PLUGIN/COMPONENT\\n"
+                        "  /tools disable PLUGIN/COMPONENT\\n"
+                        "  /tools reset PLUGIN/COMPONENT\\n"
+                        "  /image PATH           Attach an image\\n"
+                        "  /file PATH            Attach a text document\\n"
+                        "  /clear                Clear conversation context\\n"
+                        "  /exit                 Leave chat"
+                    )
+                    continue
+                if command == "/model" or command.startswith("/model "):
+                    try:
+                        model_parts = shlex.split(message)
+                    except ValueError as exc:
+                        print(f"Invalid /model command: {exc}", file=sys.stderr)
+                        continue
+                    if len(model_parts) == 1:
+                        implicit_model = getattr(app, "get_inference_model", None)
+                        selected_model = args.model or (
+                            implicit_model() if callable(implicit_model) else app.get_default_model()
+                        ) or "default model"
+                        print(f"Selected model: {selected_model}")
+                    elif len(model_parts) == 2 and model_parts[1] in {"-h", "--help"}:
+                        print("Usage: /model (show the model selected for this chat)")
+                        print("Model selection is fixed when chat starts; pass -m/--model to vramd chat.")
+                    else:
+                        print("Usage: /model. Model selection is fixed when chat starts.", file=sys.stderr)
+                    continue
                 if command == "/tools" or command.startswith("/tools "):
                     try:
                         _handle_tools_command(message, tool_session)
@@ -975,6 +1012,9 @@ def handle_chat(args: argparse.Namespace, manager=None) -> int:
                     history_document_bytes = 0
                     if show_chat_ui:
                         print("Conversation context and pending attachments cleared.")
+                    continue
+                if command.startswith("/") and not command.startswith(("/image", "/file")):
+                    print(f"Unknown chat command: {message}. Type /help for available commands.", file=sys.stderr)
                     continue
                 if command.startswith("/image"):
                     try:
@@ -1060,11 +1100,12 @@ def handle_chat(args: argparse.Namespace, manager=None) -> int:
                     enabled=not quiet and (interactive or has_attachments),
                     color=False if getattr(args, "no_color", False) else None,
                 )
-                progress.update("submitting", "Submitting chat request.")
                 stream_started = False
     
                 def report_progress(stage, message):
                     if not stream_started:
+                        if str(stage).strip().lower() == "inference" and str(message).strip().lower() == "inference":
+                            return
                         progress.update(stage.replace("_", " "), message)
     
                 def on_event(channel, value):
@@ -1149,6 +1190,7 @@ def handle_chat(args: argparse.Namespace, manager=None) -> int:
     
             return 0
         finally:
+            save_chat_readline_history(readline_state)
             tool_session.close()
 
     return run_with_manager(
