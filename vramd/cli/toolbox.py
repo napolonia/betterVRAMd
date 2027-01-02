@@ -905,22 +905,23 @@ def handle_manage_uninstall(args: argparse.Namespace, manager=None) -> int:
 def handle_manage_list(_args: argparse.Namespace) -> int:
     _recover_manage_package_state()
     service = _service()
+    print("Installed packages:")
     if not service.discovery.plugins:
-        print("No registered Toolbox packages.")
+        print("  None.")
     for plugin in service.discovery.plugins:
         print(
-            f"{_plugin_name(plugin)} ({plugin.entry.plugin_id}) "
+            f"  {_plugin_name(plugin)} ({plugin.entry.plugin_id}) "
             f"v{plugin.entry.plugin_version} [{plugin.status}]"
         )
         if plugin.error:
-            print(f"  Problem: {plugin.error}")
+            print(f"    Problem: {plugin.error}")
     if service.discovery.orphans:
         print("Unregistered directories:")
         for orphan in service.discovery.orphans:
             print(f"  {orphan.name} [{orphan.status}]")
     runtime, error = service.live_data("/v1/plugins/runtime")
     if isinstance(runtime, dict):
-        print("Live runtime state:")
+        print("Live runtime:")
         plugins = runtime.get("plugins", {})
         if isinstance(plugins, dict) and plugins:
             for plugin_id, state in sorted(plugins.items()):
@@ -929,7 +930,7 @@ def handle_manage_list(_args: argparse.Namespace) -> int:
         else:
             print("  No active Plugin runtimes reported.")
     else:
-        print(f"Live runtime state: not queried ({error}).")
+        print(f"Live runtime: not queried ({error}).")
     return 0
 
 
@@ -939,24 +940,29 @@ def handle_manage_show(args: argparse.Namespace) -> int:
     plugin = service.plugin(args.plugin_id)
     if plugin is None:
         raise ValueError(f"Toolbox package '{args.plugin_id}' was not found.")
-    print(f"{_plugin_name(plugin)} ({plugin.entry.plugin_id})")
-    print(f"Version: {plugin.entry.plugin_version}")
-    print(f"Installed: {plugin.entry.installed_at}")
-    print(f"Status: {plugin.status}")
+    print(f"Package: {_plugin_name(plugin)} ({plugin.entry.plugin_id})")
+    print(f"  Version: {plugin.entry.plugin_version}")
+    print(f"  Installed: {plugin.entry.installed_at}")
+    print(f"  Status: {plugin.status}")
     if plugin.error:
-        print(f"Problem: {plugin.error}")
+        print(f"  Problem: {plugin.error}")
     if isinstance(plugin.manifest, dict):
-        for component in plugin.manifest.get("components", []):
-            if not isinstance(component, dict):
-                continue
+        components = [
+            item for item in plugin.manifest.get("components", [])
+            if isinstance(item, dict)
+        ]
+        if components:
+            print("Declared components:")
+        for component in components:
+            component_id = component.get("id", "component")
             print(
-                f"  {component.get('name', component.get('id', 'component'))} "
+                f"  {component.get('name', component_id)} "
                 f"[{component.get('type', 'unknown')}]"
             )
             for dependency in component.get("dependencies", []):
                 if isinstance(dependency, dict):
                     print(
-                        "    depends on "
+                        "    Depends on: "
                         f"{dependency.get('plugin_id', '?')}/{dependency.get('component_id', '?')}"
                     )
     runtime, error = service.live_data("/v1/plugins/runtime")
@@ -985,24 +991,28 @@ def handle_manage_components(args: argparse.Namespace) -> int:
         return 0
     live, error = service.live_component_statuses()
     if error:
-        print(f"Readiness unavailable: {error}.")
+        print(f"Live readiness: not queried ({error}).")
+    print("Declared components:")
     for component in components:
         dependencies = ", ".join(
             f"{item.plugin_id}/{item.component_id}" for item in component.dependencies
         ) or "none"
         print(
-            f"{component.component_name} ({component.ref.plugin_id}/{component.ref.component_id}) "
+            f"  {component.component_name} "
+            f"({component.ref.plugin_id}/{component.ref.component_id}) "
             f"[{component.component_type}]"
         )
-        print(f"  Depends on: {dependencies}")
+        print(f"    Depends on: {dependencies}")
         state = live.get((component.ref.plugin_id, component.ref.component_id))
         if state is not None:
             readiness = state.get("status", "unknown")
             detail = state.get("error")
-            print(f"  Readiness: {readiness}" + (f" ({detail})" if detail else ""))
-        else:
-            detail = "unknown" if error else "unknown (not reported by the active API)"
-            print(f"  Readiness: {detail}")
+            print(
+                f"    Live readiness: {readiness}"
+                + (f" ({detail})" if detail else "")
+            )
+        elif not error:
+            print("    Live readiness: not reported by Runtime Owner")
     return 0
 
 
