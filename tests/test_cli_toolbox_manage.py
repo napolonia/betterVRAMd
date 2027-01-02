@@ -138,6 +138,31 @@ def test_uninstall_menu_filters_by_package_name_or_id(monkeypatch, capsys):
     assert "Web Search" not in output
 
 
+def test_uninstall_filter_is_preserved_until_explicitly_cleared(monkeypatch, capsys):
+    from types import SimpleNamespace
+
+    plugins = [
+        SimpleNamespace(entry=SimpleNamespace(plugin_id="mock.integration"), manifest={"plugin": {"name": "Mock Integration"}}),
+        SimpleNamespace(entry=SimpleNamespace(plugin_id="mock-test-tool"), manifest={"plugin": {"name": "Mock Test Tool"}}),
+        SimpleNamespace(entry=SimpleNamespace(plugin_id="web.search"), manifest={"plugin": {"name": "Web Search"}}),
+    ]
+    service = SimpleNamespace(
+        discovery=SimpleNamespace(plugins=plugins),
+        plugin=lambda plugin_id: next(
+            (item for item in plugins if item.entry.plugin_id == plugin_id), None
+        ),
+    )
+    monkeypatch.setattr(toolbox.sys, "stdin", SimpleNamespace(isatty=lambda: True))
+    choices = iter(["asd", "", "1"])
+    monkeypatch.setattr("builtins.input", lambda _prompt="": next(choices))
+
+    assert toolbox._select_uninstall_plugin("web.sea", service) == "mock.integration"
+    output = capsys.readouterr().err
+    assert "No installed Toolbox packages match 'asd'." in output
+    assert "Enter another filter, or press Enter to clear it." in output
+    assert "Installed Toolbox packages:" in output
+
+
 def test_uninstall_partial_plugin_id_filters_interactive_menu(monkeypatch, capsys):
     from types import SimpleNamespace
 
