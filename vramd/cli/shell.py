@@ -28,7 +28,9 @@ def _current_subparser(active_parser):
     return None
 
 
-def _filesystem_candidates(current_token: str) -> list[str]:
+def _filesystem_candidates(
+    current_token: str, *, allowed_suffixes: tuple[str, ...] = (".gguf",)
+) -> list[str]:
     """Return matching filesystem entries while preserving the typed path."""
     directory_text, name_prefix = os.path.split(current_token)
     if directory_text == "~":
@@ -50,7 +52,7 @@ def _filesystem_candidates(current_token: str) -> list[str]:
             is_directory = entry.is_dir()
         except OSError:
             continue
-        if not is_directory and entry.suffix.casefold() != ".gguf":
+        if not is_directory and entry.suffix.casefold() not in allowed_suffixes:
             continue
         # Resolve ~ only for lookup. Keep the user's original prefix in the
         # completion so ~/ paths remain portable and familiar in the shell.
@@ -82,6 +84,14 @@ def _expects_filesystem_path(completed_tokens: list[str]) -> bool:
                 return False
         return not awaiting_value
 
+    if completed_tokens[:3] == ["toolbox", "manage", "install"]:
+        return True
+    if (
+        completed_tokens[:3] == ["toolbox", "manage", "update"]
+        and len(completed_tokens) == 4
+    ):
+        return True
+
     if completed_tokens[:2] != ["model", "register"]:
         return False
     arguments = completed_tokens[2:]
@@ -103,6 +113,27 @@ def _expects_filesystem_path(completed_tokens: list[str]) -> bool:
         return True
     # Registration's required model path is the only positional path.
     return not positional_seen
+
+
+def _installed_plugin_ids(prefix: str = "") -> list[str]:
+    """Return installed package IDs for Toolbox Manage completion."""
+    try:
+        from vramd.plugins.discovery import discover_installed_plugins
+        from vramd.plugins.installation import default_plugin_root
+        from vramd.plugins.registry import PluginRegistry
+
+        discovery = discover_installed_plugins(
+            PluginRegistry(), default_plugin_root()
+        )
+    except Exception:
+        return []
+    return sorted({
+        item.entry.plugin_id
+        for item in discovery.plugins
+        if item.status == "installed"
+        and isinstance(item.entry.plugin_id, str)
+        and item.entry.plugin_id.startswith(prefix)
+    })
 
 
 def _completion_candidates(
@@ -131,7 +162,25 @@ def _completion_candidates(
             for option in getattr(action, "option_strings", [])
         ]
         if _expects_filesystem_path(completed_tokens):
-            candidates.extend(_filesystem_candidates(current_token))
+            package_path = (
+                completed_tokens[:3] == ["toolbox", "manage", "install"]
+                or (
+                    completed_tokens[:3] == ["toolbox", "manage", "update"]
+                    and len(completed_tokens) == 4
+                )
+            )
+            suffixes = (".bvrplugin",) if package_path else (".gguf",)
+            candidates.extend(
+                _filesystem_candidates(current_token, allowed_suffixes=suffixes)
+            )
+        if (
+            not current_token.startswith("-")
+            and completed_tokens in (
+                ["toolbox", "manage", "uninstall"],
+                ["toolbox", "manage", "update"],
+            )
+        ):
+            candidates.extend(_installed_plugin_ids(current_token))
     return candidates
 
 
