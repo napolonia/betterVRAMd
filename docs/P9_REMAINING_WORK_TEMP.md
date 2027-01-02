@@ -30,33 +30,38 @@ The direct `vramd chat` versus `vramd shell` input-history/output-presentation s
 
 **Do not reopen:** the corrected extreme model-memory/sleep lifecycle issue, quiet-mode suppression, native CLI Tool invocation, ephemeral CLI session semantics, direct-chat history/completion, or the accepted `/tools` compact/expanded behavior unless new contradictory evidence appears. Continue GitHub-only implementation on `vmm-sleep-wake`, with no new branch and no Desktop Commander.
 
-### 1. Current bounded slice — standalone Integration inventory completeness (2027-01-02)
+### 1. Latest bounded slice — standalone Integration inventory completeness: PASS (2027-01-02)
 
 The user's live CLI review exposed a real inventory gap, not just a formatting issue:
 
-- Global `integrations list` previously enumerated only Integration components whose catalogue resolution was already `ready`. Configured instances belonging to a blocked Integration (the user's `web.search/searxng-mcp/default`) were therefore omitted from the global list even though `integrations show` could inspect the instance and report `blocked`.
+- Global `integrations list` previously enumerated only Integration components whose catalogue resolution was already `ready`. Configured instances belonging to a blocked Integration (the user's `web.search/searxng-mcp/default`) were therefore omitted even though `integrations show` could inspect the instance and report `blocked`.
 - The global response also supplied no per-component readiness, so the CLI printed the unhelpful phrase "Component readiness: reported by Runtime Owner inventory".
-- The user also observed repeated identical standalone-runtime explanations in `manage components`; this is a separate presentation cleanup candidate and must not imply readiness can be obtained without an attached runtime.
 
-Implementation committed, **user validation pending**:
+Implementation:
 - `c48af2b` — global Integration inventory now includes configured instances for all Integration components, including blocked ones, and returns readiness/error/blocker details keyed by `plugin_id/component_id`. Instance enumeration remains read-only and uses `require_ready=False`; no readiness/authorization or mutation guard is weakened.
 - `a413b6a` — CLI list renders each instance's actual component readiness and blocker detail; the show view also includes blocker detail.
 - `4033daf` — regression test for global inventory retaining a blocked configured Integration and its readiness details.
 - `7061dcc` — CLI regression test for rendering blocked inventory readiness and blockers.
 
-Focused validation requested:
+**User validation: PASS**
+- Focused command: `.venv/bin/python -m pytest tests/test_toolbox_application_context.py tests/test_cli_toolbox_inventory.py -q` → **57 passed in 10.07s**.
+- Live `vramd toolbox integrations list` now shows both mock Integration instances as ready and `web.search/searxng-mcp/default` as enabled, configuration-valid, and `blocked` by `web.search/searxng-engine`.
+- This closes the inventory completeness issue. The observed blocked state is reported, not modified.
+
+### 2. Current bounded slice — standalone `manage components` readiness presentation
+
+The user observed that `vramd toolbox manage components` repeated the same explanation that component readiness belongs to the active Runtime Owner on every component. Consolidate that explanation once per command while retaining a per-component readiness value.
+
+- Print one command-level `Readiness unavailable: ...` note when the standalone read-only service cannot query live readiness.
+- For each component, show only `Readiness: unknown` when the shared explanation has already been printed.
+- Preserve actual per-component readiness and error details if live data is available.
+- Do not attach to/start a Runtime Owner or fabricate readiness in the standalone inventory.
+- Regression coverage uses multiple components and asserts the unavailability explanation appears exactly once.
+
+Implementation and user validation for this slice are pending. Focused command after implementation:
 ```bash
-.venv/bin/python -m pytest tests/test_toolbox_application_context.py tests/test_cli_toolbox_inventory.py -q
+.venv/bin/python -m pytest tests/test_cli_toolbox_inventory.py -q
 ```
-
-After this passes, ask the user to rerun `vramd toolbox integrations list` and verify that `web.search/searxng-mcp/default` appears with its blocked state and dependency reason. Then continue the standalone CLI presentation review, starting with consolidating the repeated readiness-unavailable explanation in `manage components`.
-
-Keep the distinction clear:
-- `/tools` compact and expanded views, including Tab completion, are accepted.
-- `/tools help` and the `/help` entry are implemented.
-- Do not change availability, authorization, dependency ownership, or Tool exposure semantics as part of presentation work.
-- Preserve detailed diagnostics; the compact chat view must not replace the expanded diagnostic view.
-- Continue through the remaining output/help/prompt consistency items in the visual-and-feel checklist, one bounded slice at a time.
 
 ### 1. Validation completed
 
