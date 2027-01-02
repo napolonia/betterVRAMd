@@ -480,7 +480,7 @@ def handle_load(args, manager=None) -> int:
                     "No model was specified and no default model is selected."
                 )
             progress = LifecycleReporter(
-                enabled=not getattr(args, "quiet", False),
+                enabled=True,
                 color=False if getattr(args, "no_color", False) else None,
             )
             progress.update(
@@ -504,9 +504,7 @@ def handle_load(args, manager=None) -> int:
             return 0
 
         progress = LifecycleReporter(
-            enabled=not (
-                getattr(args, "quiet", False) or getattr(args, "json", False)
-            ),
+            enabled=not getattr(args, "json", False),
             color=False if getattr(args, "no_color", False) else None,
         )
         if progress.enabled:
