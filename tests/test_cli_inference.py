@@ -275,6 +275,36 @@ def test_run_passes_prompt_as_chat_message_and_reports_lifecycle(monkeypatch, ca
     assert "answer" in captured.out
 
 
+def test_run_quiet_still_reports_lifecycle_progress(monkeypatch, capsys):
+    import vramd.cli.inference as cli_inference
+
+    class Manager:
+        config = SimpleNamespace(debug=False)
+
+        def run(self, *, on_progress, on_event, **_kwargs):
+            on_progress("loading_model", "Loading model weights.")
+            on_progress("generating", "Generating response.")
+            on_event("content", "answer")
+            return SimpleNamespace(text="answer", reasoning_text="")
+
+    manager = Manager()
+    monkeypatch.setattr(
+        cli_inference,
+        "run_with_manager",
+        lambda operation, manager=None, **kwargs: operation(manager),
+    )
+    args = create_parser().parse_args([
+        "run", "--quiet", "-m", "qwen2.5-0.5b-instruct-q4_k_m",
+        "-n", "32", "Reply with one short sentence.",
+    ])
+
+    assert cli_inference.handle_run(args, manager) == 0
+    captured = capsys.readouterr()
+    assert "[loading model] Loading model weights." in captured.err
+    assert "[generating] Generating response." in captured.err
+    assert "answer" in captured.out
+
+
 def test_run_help_explains_multiword_prompt(capsys):
     from vramd.cli.main import create_parser
 
