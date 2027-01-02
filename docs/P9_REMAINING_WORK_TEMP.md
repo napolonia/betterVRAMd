@@ -2,40 +2,54 @@
 
 **Branch:** `vmm-sleep-wake`  
 **Status:** ACTIVE · CLI package lifecycle and native Tool calling validated; broad Python/JavaScript regression selections green; remaining acceptance/review only  
-**Last consolidated:** 2027-01-01
+**Last consolidated:** 2027-01-02
 
 **Purpose:** This is the current source of truth for what is complete and what remains. Older sections below retain implementation history; where their status or next-action wording conflicts with this handover, this handover wins.
 
 > **Start here in every P9 session.** Read this document first. Consult `docs/P9_TOOLBOX_CLI_SLICES_TEMP.md` only when implementation history or detailed contracts are needed.
 
-## Tomorrow's handover
+## Today's handover
 
-### 1. Validation completed today
+### 1. Validation completed
 
-The user ran a broad Python selection of **3,009 tests**. Result:
+The user has now run both the broad non-API selection and the two previously excluded API/conversation modules.
 
-```text
-3009 passed in 128.58s (0:02:08)
+**Broad Python selection (all tests except the two slow API modules):**
+
+Command:
+```bash
+.venv/bin/python -m pytest tests --ignore=tests/test_api_server.py --ignore=tests/test_conversation_api.py
 ```
 
-This selection included the recently changed CLI, manager lifecycle, Runtime Owner, Toolbox, package management, Integration, Worker and Web Search areas. In particular:
-- `tests/test_cli_inference.py`: 28 passed, including visible native Tool-result output.
-- `tests/test_cli_toolbox_package.py`: 7 passed after correcting the temporary archive fixture and expected absolute path.
-- `tests/test_manager_module_lifecycle.py`: included in the 3,009-test run and passed, covering the updated native Tool callback expectations.
-- The complete 3,009-test selection passed with no failures.
+Result:
+```text
+3009 passed in 133.96s (0:02:13)
+```
 
-The user deliberately excluded `tests/test_api_server.py` and `tests/test_conversation_api.py` because running them adds more than 30 minutes. **Do not treat those suites as required for tomorrow's next step or ask the user to run them again by default.** They remain explicitly unrun in this validation pass.
+**API and Conversation API modules:**
 
-Other previously confirmed validation:
-- Native CLI Tool invocation architecture selection: **233 passed**.
-- CLI inference after terminal Tool-result display: **28 passed in 5.54s**.
-- Full JavaScript suite: **193 passed, 0 failed, 0 skipped**.
-- Earlier full Python suite, before the latest native CLI Tool changes: **3,387 passed in 2,351.39s**. The newer 3,009-test selection is the relevant post-change broad result.
-- Package planner tests: **60 passed**.
-- CLI package lifecycle live acceptance: Tool package install, update, and uninstall with both keep-data and delete-data options succeeded.
-- Live package update of `mock.integration.tool` to v0.1.1 succeeded. Updating the separate Integration provider package remains correctly fail-closed while another installed package has a committed dependency on its provider.
-- CLI native Tool calling is validated live end to end. A `vramd chat` Web Search request displayed actual returned results, fed them back to the same Worker turn, and resumed inference successfully. The earlier poor answer was caused by an insufficient `-n` generation budget, not a Web Search or CLI dispatch defect.
-- The WebUI duplicate Tool-result card issue was previously confirmed fixed.
+Command:
+```bash
+.venv/bin/python -m pytest tests/test_api_server.py tests/test_conversation_api.py
+```
+
+Result:
+```text
+395 passed in 5934.54s (1:38:54)
+```
+
+Both previously excluded modules therefore passed. They are slow, but they are not untested. The user observed that these tests create many `bwrap` processes which remain until pytest exits, when they are cleaned up. Do not misreport these as leaked after pytest completion. Avoid rerunning the two modules without a concrete reason because of their nearly 99-minute runtime and process accumulation during the run.
+
+**Full JavaScript suite:**
+
+Command:
+```bash
+node --test tests/*.js
+```
+
+Result: **193 passed, 0 failed, 0 skipped**.
+
+The 3,009-test broad selection and 395-test API/conversation selection are separate and together cover the Python suite reported in this handover. The older 3,387-test full-suite result predates the latest native CLI Tool changes and is historical only.
 
 ### 2. What is complete
 
@@ -44,28 +58,33 @@ Other previously confirmed validation:
 - Guided confirmations, orderly package-owned runtime shutdown, active-use blocker handling, bounded dependency diagnostics, safe retry classification, local archive validation and cleanup recovery are implemented.
 - Dependency ownership, Integration usage leases, mutation guards/barriers, compatibility checks and rollback safety remain fail-closed.
 - A committed external consumer dependency is not treated as transient active use and does not trigger a pointless retry.
+- Live Tool package install, update and uninstall acceptance succeeded, including both keep-data and delete-data uninstall options. The live update of `mock.integration.tool` to v0.1.1 succeeded.
+- Updating the separate Integration provider package remains correctly fail-closed while another installed package has a committed dependency on its provider. This accepted protection must not be weakened.
 
 **CLI native Tool invocation**
 - CLI chat builds the canonical per-session Tool catalogue and dispatches native Worker Tool calls through the Runtime Owner's trusted invocation path.
 - Authorization, approvals, Integration selection/configuration, leases, cancellation and lifecycle protections are reused.
 - Tool calls, results, approvals and chat history remain ephemeral in the current CLI session. No ConversationDatabase conversation, WebUI History entry, persistent Tool events or persistent CLI approval decisions are created.
-- Tool results and errors are now printed in the terminal before being returned to the Worker. MCP text blocks are human-readable; structured results are formatted as JSON. `--quiet` suppresses the display.
-- Do not reopen the Web Search schema or Integration based on the earlier low-`-n` test.
+- Tool results and errors are printed in the terminal before being returned to the Worker. MCP text blocks are human-readable; structured results are formatted as JSON. `--quiet` suppresses the display.
+- The user has live-tested the Web Search Tool round-trip: actual results were displayed, returned to the same Worker turn, and inference resumed to produce the final answer. The earlier poor answer was due to an insufficient `-n` generation budget, not a Tool dispatch or Web Search defect.
+- **Native CLI Tool calling is corrected and accepted. Do not reopen it as an outstanding issue.**
 
 **Runtime Owner / CLI lifecycle**
 - CLI chat starts auto-start Tools according to persisted Auto-start settings and uses the manager-owned Runtime Owner.
 - Runtime Owner lifecycle, CLI session cleanup, Tool availability scope and package cleanup/recovery behavior have focused and broad regression coverage.
 
-### 3. Tomorrow's remaining work
+**Tool availability rule**
+- A Tool must not be exposed to the model unless it is enabled and has a usable Integration backend. Selection eligibility and execution readiness remain distinct. This is the intended contract, not an open question.
 
-1. **Review the current branch and this roadmap first.** Do not redo already completed CLI Tool invocation or package-update work.
-2. **If the 3,009-test command was not the user's intended final broad selection, run only the remaining bounded modules they choose.** The 3,009 tests reported above are green; do not rerun them without a reason.
-3. **Do not include** `tests/test_api_server.py` or `tests/test_conversation_api.py` in the default validation command. They were intentionally excluded for runtime cost. Reconsider them only if a concrete failure points into those areas and the user agrees.
-4. **Complete remaining live Integration-connection acceptance.** The user previously reported issues with connections between Integration packages. Reproduce the specific connection behavior, inspect the actual state/logs and fix only a demonstrated regression. Preserve provider ownership and active-lease protections. Do not redesign the accepted committed-dependency blocker.
-5. **Check the CLI package lifecycle and WebUI Toolbox together only where needed** to ensure standalone CLI operations and WebUI-owned Runtime Owner operation remain compatible. The Tool install/update/uninstall live paths and CLI Tool round-trip are already accepted.
-6. Once the remaining Integration connection behavior is understood and any bounded fix is validated, update this roadmap with the exact result. Only then consider the smaller CLI usability items the user identifies.
+### 3. Remaining work
 
-### 4. Explicit exclusions and constraints
+1. Review the current branch and this roadmap before making changes. Do not redo accepted CLI Tool invocation or package-update work.
+2. Continue with the remaining P9 acceptance/review work, focusing on any specific Integration-connection behaviour that is still failing in live use. Reproduce the concrete behaviour and inspect actual state/logs before changing code.
+3. Preserve the Tool exposure rule above, provider ownership, active Integration leases, Runtime Owner mutation guards/barriers and rollback safety. Do not redesign the accepted committed-dependency blocker.
+4. Check CLI package lifecycle and WebUI Toolbox together only where needed to establish compatibility between standalone CLI operations and WebUI-owned Runtime Owner operation.
+5. Once remaining acceptance is understood and any bounded fix is validated, update this roadmap with the exact result. Only then consider the smaller CLI usability items the user identifies.
+
+### 4. Validation guidance and constraints
 
 - No new branch. Continue on `vmm-sleep-wake`.
 - Use GitHub for repository inspection and edits. Do not use Desktop Commander. The user pulls and runs local tests/builds/live checks.
@@ -73,7 +92,9 @@ Other previously confirmed validation:
 - Do not change CLI chat/run into persistent conversations. CLI remains ephemeral, with one active CLI chat session.
 - Do not weaken authorization, provider ownership, Integration leases, Runtime Owner mutation guards/barriers or rollback safety.
 - Do not claim tests passed until the user reports the result.
+- Do not rerun the 395 API/conversation tests by default. They passed, but take 98m54s and accumulate `bwrap` processes until pytest exits.
 - Stage 3 CLI usability polish remains deferred until the remaining P9 acceptance work is stable.
+
 
 ---
 
