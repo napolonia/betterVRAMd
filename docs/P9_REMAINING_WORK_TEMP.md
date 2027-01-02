@@ -405,6 +405,15 @@ For every sequence, record: date/build or commit tested, exact commands, expecte
 - Confirms this CLI chat remained ephemeral and did not add a persistent WebUI History conversation.
 
 
+**Sequence 7 — final cross-surface acceptance: IN PROGRESS (Settings match; remaining views pending)**
+- The user ran CLI `toolbox settings show`, `toolbox integrations list`, `toolbox integrations defaults list`, and `toolbox manage list` while checking WebUI Toolbox.
+- CLI settings match the WebUI Settings view: global Auto-start enabled; Test Tool globally enabled with Auto-start and any-chat disabled and result summaries enabled; Mock Integration Test Tool globally disabled with Auto-start/any-chat disabled and summary default/effective disabled; Web Search globally enabled with Auto-start, any-chat and result summaries enabled.
+- WebUI reports Test Tool package runtime not ready and execution blocked, consistent with the CLI chat readiness observation. Its component dependencies are ready.
+- CLI Integration inventory: East disabled and valid; north-test enabled and valid; Web Search default connection enabled and valid. CLI defaults: Mock Integration Test Tool selects north-test globally with Tool/Integration ready; Web Search selects default globally with Tool/Integration ready.
+- CLI package inventory: mock-test-tool v1.0.3; mock.integration v0.1.0; mock.integration.tool v0.1.3; web.search v0.2.2.
+- User supplied the WebUI Settings view only so far. WebUI Integrations/defaults and Manage package/version views remain to be compared before Sequence 7 can be closed.
+
+
 ### Standalone CLI acceptance follow-up — 2027-01-02
 
 **Sequence 2 standalone check: PARTIAL PASS; Web Search readiness BLOCKED**
