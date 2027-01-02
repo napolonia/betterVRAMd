@@ -148,6 +148,49 @@ def test_quiet_tty_chat_keeps_input_prompt_without_welcome_banner(
     assert captured.out == ""
 
 
+def test_interactive_chat_reports_lifecycle_until_response_streams(
+    monkeypatch, capsys
+):
+    _stub_cli_tool_session(monkeypatch)
+    monkeypatch.setattr(inference, "configure_chat_readline", lambda _session: None)
+    monkeypatch.setattr(inference, "save_chat_readline_history", lambda _state: None)
+    import builtins
+    import sys
+
+    class InteractiveInput:
+        def isatty(self):
+            return True
+
+    class Manager:
+        config = SimpleNamespace(debug=False)
+
+        def run(self, *, on_progress, on_event, **_kwargs):
+            on_progress("inference", "Model is ready; preparing response.")
+            on_progress("generating", "Generating response.")
+            on_event("content", "answer")
+            on_progress("sleeping", "Logical model turn completed; the Scheduler selected Sleep.")
+            return SimpleNamespace(text="answer", reasoning_text="")
+
+    lines = iter(("hello", "/exit"))
+    monkeypatch.setattr(sys, "stdin", InteractiveInput())
+    monkeypatch.setattr(builtins, "input", lambda _prompt="": next(lines))
+
+    result = inference.handle_chat(
+        SimpleNamespace(
+            model=None, predict=32, force=False, quiet=True, debug=None,
+        ),
+        Manager(),
+    )
+    captured = capsys.readouterr()
+
+    assert result == 0
+    assert "[submitting] Submitting chat turn." in captured.err
+    assert "[inference] Model is ready; preparing response." in captured.err
+    assert "[generating] Generating response." in captured.err
+    assert "[sleeping]" not in captured.err
+    assert "answer" in captured.out
+
+
 def test_chat_help_documents_local_document_attachment(capsys):
     from vramd.cli.main import create_parser
 
