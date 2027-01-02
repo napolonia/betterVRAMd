@@ -400,6 +400,11 @@ For every sequence, record: date/build or commit tested, exact commands, expecte
 - User clarified that the difference in feel between direct `vramd chat` and `vramd shell` concerns interactive terminal UX (Up-arrow input history and cleaner output), not Tool permissions or inventory. Carry this forward as a CLI polish observation.
 
 
+**Sequence 6G — CLI chat ephemerality / WebUI History isolation: PASS**
+- After exiting the direct CLI chat session, the user refreshed WebUI History and confirmed that no additional conversation entry had been created.
+- Confirms this CLI chat remained ephemeral and did not add a persistent WebUI History conversation.
+
+
 ### Standalone CLI acceptance follow-up — 2027-01-02
 
 **Sequence 2 standalone check: PARTIAL PASS; Web Search readiness BLOCKED**
