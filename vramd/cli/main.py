@@ -156,6 +156,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         return run_with_manager(
             lambda manager: handler(args, manager),
             debug=debug,
+            suppress_console_logs=getattr(args, "command", None) in {"run", "chat"},
             configure_manager=configure_manager,
         )
 
