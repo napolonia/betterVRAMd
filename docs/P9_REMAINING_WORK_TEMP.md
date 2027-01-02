@@ -230,6 +230,12 @@ For every sequence, record: date/build or commit tested, exact commands, expecte
 - Package-runtime sandbox defaults were all null.
 - The attempted `toolbox settings tools --help` returned an invalid-choice error because the command is singular `tool`. No settings were changed.
 
+
+**Sequence 3B — Settings command structure: PASS**
+- Global master command exposes `auto-start enable|disable`.
+- Per-Tool settings expose `availability`, `auto-start`, `summary`, `config`, and `any-chat`.
+- Help inspection made no changes. Nested command syntax will be inspected before any reversible mutation.
+
 ### Standalone CLI acceptance follow-up — 2027-01-02
 
 **Sequence 2 standalone check: PARTIAL PASS; Web Search readiness BLOCKED**
