@@ -538,7 +538,8 @@ def handle_shell(args: argparse.Namespace) -> int:
                 command_debug = command_args.debug
                 
                 if handler is None:
-                    print("Unknown or incomplete command. Type 'help'.", file=sys.stderr)
+                    help_parser = getattr(command_args, "_help_parser", parser)
+                    help_parser.print_help()
                     exit_code = 1
                     continue
 
