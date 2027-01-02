@@ -11,6 +11,7 @@ from dataclasses import asdict, is_dataclass
 import json
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 from vramd.core.config import load_config
 from vramd.cli.output import LifecycleReporter
@@ -733,6 +734,22 @@ def handle_manage_update(args: argparse.Namespace, manager=None) -> int:
     return 0
 
 
+def _uninstall_inventory_service():
+    """Build the minimal local package inventory without loading app configuration."""
+    registry = PluginRegistry()
+    discovery = discover_installed_plugins(registry, default_plugin_root())
+    return SimpleNamespace(
+        discovery=discovery,
+        plugin=lambda plugin_id: next(
+            (
+                item for item in discovery.plugins
+                if item.entry.plugin_id == plugin_id
+            ),
+            None,
+        ),
+    )
+
+
 def _select_uninstall_plugin(plugin_id: str | None, service) -> str | None:
     """Resolve a Plugin ID or interactively filter and choose an installed package."""
     if plugin_id and service.plugin(plugin_id) is not None:
@@ -831,17 +848,15 @@ def _select_uninstall_plugin(plugin_id: str | None, service) -> str | None:
 
 
 def handle_manage_uninstall(args: argparse.Namespace, manager=None) -> int:
-    # Resolve the target before asking for confirmation. A typo must never
-    # trigger an uninstall prompt for a package that is not installed.
-    package_service = _recover_manage_package_state()
-    service = _service()
+    # Resolve the target from local package discovery without loading app/API
+    # configuration. A typo must never trigger a confirmation prompt.
+    service = _uninstall_inventory_service()
     plugin_id = _select_uninstall_plugin(
         getattr(args, "plugin_id", None), service
     )
     if plugin_id is None:
         print("Uninstall cancelled.")
         return 0
-    package_service.ensure_package_cleanup_ready(plugin_id)
 
     data_policy = "delete" if args.delete_data else "retain"
     if not getattr(args, "yes", False):
@@ -858,6 +873,10 @@ def handle_manage_uninstall(args: argparse.Namespace, manager=None) -> int:
         if not confirmed:
             print("Uninstall cancelled.")
             return 1
+
+    package_service = _recover_manage_package_state()
+    package_service.ensure_package_cleanup_ready(plugin_id)
+
     progress = LifecycleReporter(
         color=False if getattr(args, "no_color", False) else None,
     )
