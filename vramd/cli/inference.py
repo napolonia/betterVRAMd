@@ -963,7 +963,7 @@ def handle_chat(args: argparse.Namespace, manager=None) -> int:
                 command = message.lower()
                 if command in {"/help", "/help chat"}:
                     print(
-                        "Chat commands:\\n"
+                        "Chat commands:\n"
                         "  /help                 Show this help\\n"
                         "  /model                Show the selected model\\n"
                         "  /tools [list]         List Tools\\n"
