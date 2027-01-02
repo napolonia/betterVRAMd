@@ -23,9 +23,12 @@ def test_chat_commands_are_handled_without_sending_them_to_model(monkeypatch, ca
 
     _stub_tool_session(monkeypatch)
 
-    class Pipe:
+    class TTY:
         def isatty(self):
-            return False
+            return True
+
+    monkeypatch.setattr(inference, "configure_chat_readline", lambda _session: None)
+    monkeypatch.setattr(inference, "save_chat_readline_history", lambda _state: None)
 
     class Manager:
         config = SimpleNamespace(debug=False)
@@ -41,7 +44,7 @@ def test_chat_commands_are_handled_without_sending_them_to_model(monkeypatch, ca
 
     manager = Manager()
     lines = iter(("/help", "/model -h", "/tools help", "/unknown", "hello", "/exit"))
-    monkeypatch.setattr(sys, "stdin", Pipe())
+    monkeypatch.setattr(sys, "stdin", TTY())
     monkeypatch.setattr(builtins, "input", lambda _prompt="": next(lines))
 
     result = inference.handle_chat(
