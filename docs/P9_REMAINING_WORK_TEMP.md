@@ -172,6 +172,12 @@ For every sequence, record: date/build or commit tested, exact commands, expecte
 
 **Next acceptance action:** while the WebUI API process remains running, inspect the WebUI Toolbox Integration connection/default state and Web Search Tool readiness. Compare it with the latest CLI output without changing anything. Then continue the remaining Sequence 2 checks only where safe. Record any mismatch with the exact UI state and contemporaneous Runtime Owner/API logs.
 
+
+**Sequence 2A — Integration mutation command help: PASS**
+- The user ran `add`, `update`, `enable`, `disable`, `remove`, `defaults set`, and `defaults clear` help.
+- All seven displayed expected positional/options usage and exited normally. No state was changed.
+- Repository manifest inspection confirms `mock.integration/multi-connection` is a configuration-only test Integration with required `profile_label` (string, 1–80 chars) and `region` (north/south/east/west), with no external-service operations. Use a uniquely named disposable instance for the lifecycle test; preserve existing `north-test` and disabled `East`.
+
 ### Standalone CLI acceptance follow-up — 2027-01-02
 
 **Sequence 2 standalone check: PARTIAL PASS; Web Search readiness BLOCKED**
