@@ -266,21 +266,44 @@ def register_commands(subparsers) -> None:
     integrations = commands.add_parser("integrations", help="Inspect configured Integration connections.")
     integration_commands = integrations.add_subparsers(dest="toolbox_integrations_command")
     integration_list = integration_commands.add_parser("list", help="List configured Integration instances.")
-    integration_list.add_argument("--plugin", metavar="PLUGIN", help="Filter by Integration package ID.")
-    integration_list.add_argument("--component", metavar="COMPONENT", help="Filter by Integration component ID; requires --plugin.")
+    integration_list.add_argument(
+        "--plugin", metavar="PLUGIN", help="Filter by Integration package ID."
+    )
+    integration_list.add_argument(
+        "--component", metavar="COMPONENT",
+        help="Filter by Integration component ID; requires --plugin.",
+    )
     integration_list.set_defaults(handler=handle_integrations_list, requires_manager=False)
     integration_show = integration_commands.add_parser("show", help="Show one Integration instance's non-secret configuration.")
-    integration_show.add_argument("reference", metavar="PLUGIN/COMPONENT/INSTANCE", help="Exact connection reference shown by 'integrations list'.")
+    integration_show.add_argument(
+        "reference", metavar="PLUGIN/COMPONENT/INSTANCE",
+        help="Exact connection reference shown by 'integrations list'.",
+    )
     integration_show.set_defaults(handler=handle_integrations_show, requires_manager=False)
     integration_add = integration_commands.add_parser("add", help="Create a named Integration connection.")
-    integration_add.add_argument("component", metavar="PLUGIN/COMPONENT", help="Installed Integration component to configure.")
-    integration_add.add_argument("--instance", required=True, metavar="INSTANCE", help="Unique connection name within this component.")
-    integration_add.add_argument("--config-file", type=Path, metavar="FILE", help="JSON object containing the connection configuration.")
+    integration_add.add_argument(
+        "component", metavar="PLUGIN/COMPONENT",
+        help="Installed Integration component to configure.",
+    )
+    integration_add.add_argument(
+        "--instance", required=True, metavar="INSTANCE",
+        help="Unique connection name within this component.",
+    )
+    integration_add.add_argument(
+        "--config-file", type=Path, metavar="FILE",
+        help="JSON object containing the connection configuration.",
+    )
     integration_add.add_argument("--disabled", action="store_true", help="Create the connection disabled; enabled by default.")
     integration_add.set_defaults(handler=handle_integrations_add, requires_manager=False)
     integration_update = integration_commands.add_parser("update", help="Replace connection configuration and optionally change enabled state.")
-    integration_update.add_argument("reference", metavar="PLUGIN/COMPONENT/INSTANCE", help="Exact connection reference shown by 'integrations list'.")
-    integration_update.add_argument("--config-file", type=Path, metavar="FILE", help="Replace the connection configuration using a JSON object.")
+    integration_update.add_argument(
+        "reference", metavar="PLUGIN/COMPONENT/INSTANCE",
+        help="Exact connection reference shown by 'integrations list'.",
+    )
+    integration_update.add_argument(
+        "--config-file", type=Path, metavar="FILE",
+        help="Replace the connection configuration using a JSON object.",
+    )
     integration_state = integration_update.add_mutually_exclusive_group()
     integration_state.add_argument("--enable", action="store_true", help="Enable the connection after updating it.")
     integration_state.add_argument("--disable", action="store_true", help="Disable the connection after updating it.")
@@ -291,7 +314,10 @@ def register_commands(subparsers) -> None:
         ("remove", "Remove a named Integration connection."),
     ):
         command_parser = integration_commands.add_parser(action, help=help_text)
-        command_parser.add_argument("reference", metavar="PLUGIN/COMPONENT/INSTANCE", help="Exact connection reference shown by 'integrations list'.")
+        command_parser.add_argument(
+            "reference", metavar="PLUGIN/COMPONENT/INSTANCE",
+            help="Exact connection reference shown by 'integrations list'.",
+        )
         command_parser.set_defaults(
             handler={
                 "enable": handle_integrations_enable,
@@ -314,17 +340,32 @@ def register_commands(subparsers) -> None:
     defaults_set = defaults_commands.add_parser(
         "set", help="Set the global Integration instance for a Tool dependency."
     )
-    defaults_set.add_argument("tool", metavar="TOOL_PLUGIN/TOOL_COMPONENT", help="Tool dependency that needs an Integration.")
-    defaults_set.add_argument("integration", metavar="INTEGRATION_PLUGIN/INTEGRATION_COMPONENT", help="Integration component selected for this Tool.")
-    defaults_set.add_argument("instance", metavar="INSTANCE", help="Named connection belonging to the selected Integration component.")
+    defaults_set.add_argument(
+        "tool", metavar="TOOL_PLUGIN/TOOL_COMPONENT",
+        help="Tool dependency that needs an Integration.",
+    )
+    defaults_set.add_argument(
+        "integration", metavar="INTEGRATION_PLUGIN/INTEGRATION_COMPONENT",
+        help="Integration component selected for this Tool.",
+    )
+    defaults_set.add_argument(
+        "instance", metavar="INSTANCE",
+        help="Named connection belonging to the selected Integration component.",
+    )
     defaults_set.set_defaults(
         handler=handle_integrations_defaults_set, requires_manager=False
     )
     defaults_clear = defaults_commands.add_parser(
         "clear", help="Clear one explicit global Tool-to-Integration default."
     )
-    defaults_clear.add_argument("tool", metavar="TOOL_PLUGIN/TOOL_COMPONENT", help="Tool dependency whose explicit global default will be cleared.")
-    defaults_clear.add_argument("integration", metavar="INTEGRATION_PLUGIN/INTEGRATION_COMPONENT", help="Integration component in the Tool dependency.")
+    defaults_clear.add_argument(
+        "tool", metavar="TOOL_PLUGIN/TOOL_COMPONENT",
+        help="Tool dependency whose explicit global default will be cleared.",
+    )
+    defaults_clear.add_argument(
+        "integration", metavar="INTEGRATION_PLUGIN/INTEGRATION_COMPONENT",
+        help="Integration component in the Tool dependency.",
+    )
     defaults_clear.set_defaults(
         handler=handle_integrations_defaults_clear, requires_manager=False
     )
@@ -339,7 +380,11 @@ def register_commands(subparsers) -> None:
     )
     auto_start_commands = auto_start.add_subparsers(dest="toolbox_settings_auto_start_command")
     for action, enabled in (("enable", True), ("disable", False)):
-        command_parser = auto_start_commands.add_parser(action, help=("Enable automatic Tool startup globally." if enabled else "Disable automatic Tool startup globally."))
+        command_help = (
+            "Enable automatic Tool startup globally."
+            if enabled else "Disable automatic Tool startup globally."
+        )
+        command_parser = auto_start_commands.add_parser(action, help=command_help)
         command_parser.set_defaults(
             handler=handle_settings_auto_start,
             enabled=enabled,
@@ -359,8 +404,20 @@ def register_commands(subparsers) -> None:
         group_parser = tool_settings_commands.add_parser(group, help=f"Set {help_text}.")
         group_commands = group_parser.add_subparsers(dest="toolbox_settings_tool_action")
         for action, value in actions:
-            command_parser = group_commands.add_parser(action, help={("availability", True): "Allow this Tool to be used in chats.", ("availability", False): "Prevent this Tool from being used in chats.", ("auto-start", True): "Include this Tool in global Auto-start.", ("auto-start", False): "Exclude this Tool from global Auto-start.", ("summary", True): "Enable Tool-result summaries for this Tool.", ("summary", False): "Disable Tool-result summaries for this Tool.", ("summary", None): "Use the Tool's manifest summary default."}[(group, value)])
-            command_parser.add_argument("tool", metavar="PLUGIN/COMPONENT", help="Installed Tool component, identified by package/component ID.")
+            action_help = {
+                ("availability", True): "Allow this Tool to be used in chats.",
+                ("availability", False): "Prevent this Tool from being used in chats.",
+                ("auto-start", True): "Include this Tool in global Auto-start.",
+                ("auto-start", False): "Exclude this Tool from global Auto-start.",
+                ("summary", True): "Enable Tool-result summaries for this Tool.",
+                ("summary", False): "Disable Tool-result summaries for this Tool.",
+                ("summary", None): "Use the Tool's manifest summary default.",
+            }[(group, value)]
+            command_parser = group_commands.add_parser(action, help=action_help)
+            command_parser.add_argument(
+                "tool", metavar="PLUGIN/COMPONENT",
+                help="Installed Tool component, identified by package/component ID.",
+            )
             command_parser.set_defaults(
                 handler=handle_settings_tool_preference,
                 preference=group,
@@ -375,7 +432,10 @@ def register_commands(subparsers) -> None:
     tool_config_show = tool_config_commands.add_parser(
         "show", help="Show the package configuration for one installed Tool."
     )
-    tool_config_show.add_argument("tool", metavar="PLUGIN/COMPONENT", help="Installed Tool whose package configuration will be shown.")
+    tool_config_show.add_argument(
+        "tool", metavar="PLUGIN/COMPONENT",
+        help="Installed Tool whose package configuration will be shown.",
+    )
     tool_config_show.set_defaults(
         handler=handle_settings_tool_config_show,
         requires_manager=False,
@@ -383,8 +443,14 @@ def register_commands(subparsers) -> None:
     tool_config_set = tool_config_commands.add_parser(
         "set", help="Merge settings from a JSON object into one Tool's package configuration."
     )
-    tool_config_set.add_argument("tool", metavar="PLUGIN/COMPONENT", help="Installed Tool whose package configuration will be updated.")
-    tool_config_set.add_argument("config_file", type=Path, metavar="JSON_FILE", help="JSON object of settings to merge into the existing configuration.")
+    tool_config_set.add_argument(
+        "tool", metavar="PLUGIN/COMPONENT",
+        help="Installed Tool whose package configuration will be updated.",
+    )
+    tool_config_set.add_argument(
+        "config_file", type=Path, metavar="JSON_FILE",
+        help="JSON object of settings to merge into the existing configuration.",
+    )
     tool_config_set.set_defaults(
         handler=handle_settings_tool_config_set,
         requires_manager=False,
@@ -397,7 +463,10 @@ def register_commands(subparsers) -> None:
     authorize = any_chat_commands.add_parser(
         "authorize", help="Authorize this Tool to run in any chat."
     )
-    authorize.add_argument("tool", metavar="PLUGIN/COMPONENT", help="Tool to authorize across all conversations.")
+    authorize.add_argument(
+        "tool", metavar="PLUGIN/COMPONENT",
+        help="Tool to authorize across all conversations.",
+    )
     authorize.add_argument(
         "--confirm",
         action="store_true",
@@ -413,7 +482,10 @@ def register_commands(subparsers) -> None:
     revoke = any_chat_commands.add_parser(
         "revoke", help="Require normal per-chat action approval again."
     )
-    revoke.add_argument("tool", metavar="PLUGIN/COMPONENT", help="Tool whose broad authorization will be revoked.")
+    revoke.add_argument(
+        "tool", metavar="PLUGIN/COMPONENT",
+        help="Tool whose broad authorization will be revoked.",
+    )
     revoke.set_defaults(
         handler=handle_settings_tool_preference,
         preference="any-chat",
