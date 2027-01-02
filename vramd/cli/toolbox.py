@@ -238,7 +238,7 @@ def register_commands(subparsers) -> None:
     manage_uninstall = manage_commands.add_parser(
         "uninstall", help="Uninstall an installed package through the persistent Runtime Owner."
     )
-    manage_uninstall.add_argument("plugin_id", metavar="PLUGIN")
+    manage_uninstall.add_argument("plugin_id", nargs="?", metavar="PLUGIN")
     uninstall_data = manage_uninstall.add_mutually_exclusive_group()
     uninstall_data.add_argument(
         "--keep-data", action="store_true",
@@ -733,25 +733,78 @@ def handle_manage_update(args: argparse.Namespace, manager=None) -> int:
     return 0
 
 
+def _select_uninstall_plugin(plugin_id: str | None, service) -> str:
+    """Resolve an explicit Plugin ID or interactively choose an installed package."""
+    plugins = sorted(
+        (
+            item for item in service.discovery.plugins
+            if isinstance(getattr(item, "entry", None), object)
+            and isinstance(getattr(item.entry, "plugin_id", None), str)
+        ),
+        key=lambda item: item.entry.plugin_id.casefold(),
+    )
+    if plugin_id:
+        if service.plugin(plugin_id) is None:
+            raise ValueError(f"Toolbox package '{plugin_id}' was not found.")
+        return plugin_id
+
+    if not plugins:
+        raise ValueError("No installed Toolbox packages are available to uninstall.")
+
+    print("Installed Toolbox packages:", file=sys.stderr)
+    for index, plugin in enumerate(plugins, start=1):
+        print(
+            f"  {index}. {_plugin_name(plugin)} ({plugin.entry.plugin_id})",
+            file=sys.stderr,
+        )
+    print("  0. Cancel", file=sys.stderr)
+
+    if not getattr(sys.stdin, "isatty", lambda: False)():
+        raise ValueError(
+            "PLUGIN is required in non-interactive mode. Choose a Plugin ID "
+            "from the list above."
+        )
+
+    while True:
+        try:
+            choice = input(
+                f"Select package [1-{len(plugins)}, 0 to cancel]: "
+            ).strip()
+        except EOFError as exc:
+            raise CommandCancelled(
+                "Package uninstall selection cancelled (no input available)."
+            ) from exc
+        if choice == "0":
+            raise CommandCancelled("Package uninstall selection cancelled.")
+        if choice.isdigit() and 1 <= int(choice) <= len(plugins):
+            return plugins[int(choice) - 1].entry.plugin_id
+        print(
+            f"Enter a number from 1 to {len(plugins)}, or 0 to cancel.",
+            file=sys.stderr,
+        )
+
+
 def handle_manage_uninstall(args: argparse.Namespace, manager=None) -> int:
-    # Validate the target before asking for confirmation. A typo must never
+    # Resolve the target before asking for confirmation. A typo must never
     # trigger an uninstall prompt for a package that is not installed.
     package_service = _recover_manage_package_state()
-    if _service().plugin(args.plugin_id) is None:
-        raise ValueError(f"Toolbox package '{args.plugin_id}' was not found.")
-    package_service.ensure_package_cleanup_ready(args.plugin_id)
+    service = _service()
+    plugin_id = _select_uninstall_plugin(
+        getattr(args, "plugin_id", None), service
+    )
+    package_service.ensure_package_cleanup_ready(plugin_id)
 
     data_policy = "delete" if args.delete_data else "retain"
     if not getattr(args, "yes", False):
         if data_policy == "delete":
             prompt = (
-                f"DELETE configuration and credentials while uninstalling {args.plugin_id}. "
+                f"DELETE configuration and credentials while uninstalling {plugin_id}. "
                 f"Type the exact Plugin ID to confirm: "
             )
-            confirmed = _confirm_package_operation(prompt, expected=args.plugin_id)
+            confirmed = _confirm_package_operation(prompt, expected=plugin_id)
         else:
             confirmed = _confirm_package_operation(
-                f"Uninstall {args.plugin_id} and keep its configuration and credentials? [y/N] "
+                f"Uninstall {plugin_id} and keep its configuration and credentials? [y/N] "
             )
         if not confirmed:
             print("Uninstall cancelled.")
@@ -760,9 +813,9 @@ def handle_manage_uninstall(args: argparse.Namespace, manager=None) -> int:
         color=False if getattr(args, "no_color", False) else None,
     )
     try:
-        progress.update("uninstall", f"Uninstalling package {args.plugin_id}.")
+        progress.update("uninstall", f"Uninstalling package {plugin_id}.")
         result = _runtime_owner().uninstall_package(
-            args.plugin_id, data_policy=data_policy
+            plugin_id, data_policy=data_policy
         )
         progress.update("ready", "Package uninstall completed.")
     finally:
