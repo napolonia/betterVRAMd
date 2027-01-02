@@ -204,6 +204,13 @@ For every sequence, record: date/build or commit tested, exact commands, expecte
 - Manager/Runtime Owner started and stopped cleanly for both invocations.
 - Temporary JSON file was created at `/tmp/bettervramd-p9-integration.json`; remove this local test file during acceptance cleanup if it is still present.
 
+
+**Sequence 2E — Global default selection eligibility: PASS (rejection guard)**
+- Initial defaults inventory confirmed the Mock Test Tool global default was `north-test`; Tool and Integration were ready.
+- Attempted to set disabled connection `East` as the global default. Runtime Owner rejected it with `Selected Integration instance is not available for this Tool.`
+- A subsequent defaults inventory confirmed the global default remained `north-test`; Tool and Integration remained ready.
+- This is expected eligibility protection, not a defect: disabled connections cannot be selected as a Tool's default. No state change occurred. Web Search remained blocked as previously observed; cause is deferred until the full acceptance pass is complete.
+
 ### Standalone CLI acceptance follow-up — 2027-01-02
 
 **Sequence 2 standalone check: PARTIAL PASS; Web Search readiness BLOCKED**
