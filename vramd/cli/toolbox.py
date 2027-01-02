@@ -738,8 +738,9 @@ def _select_uninstall_plugin(plugin_id: str | None, service) -> str:
     plugins = sorted(
         (
             item for item in service.discovery.plugins
-            if isinstance(getattr(item, "entry", None), object)
-            and isinstance(getattr(item.entry, "plugin_id", None), str)
+            if isinstance(
+                getattr(getattr(item, "entry", None), "plugin_id", None), str
+            )
         ),
         key=lambda item: item.entry.plugin_id.casefold(),
     )
