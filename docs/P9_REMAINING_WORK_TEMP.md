@@ -261,6 +261,12 @@ For every sequence, record: date/build or commit tested, exact commands, expecte
 - Settings baseline remains unchanged: global Auto-start enabled; Test Tool available with summary enabled; Mock Test Tool unavailable with summary preference default/effectively disabled; Web Search available with Auto-start and any-chat authorization enabled, summary enabled.
 - All package-runtime sandbox defaults remain null. No changes were made.
 
+
+**Sequence 3G — Enable Tool-result summaries: PASS**
+- Enabling summaries for `mock.integration.tool/mock-test-tool` succeeded.
+- Settings inventory confirmed only that Tool's summary preference changed to `enabled (effective enabled)`; its availability remained disabled, Auto-start and any-chat remained disabled, and all other Tool preferences/global settings were unchanged.
+- Restoration to `default` is the next step; do not treat this test as complete until verified.
+
 ### Standalone CLI acceptance follow-up — 2027-01-02
 
 **Sequence 2 standalone check: PARTIAL PASS; Web Search readiness BLOCKED**
