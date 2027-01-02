@@ -689,6 +689,39 @@ def test_toolbox_integrations_list_and_show_use_runtime_owner(monkeypatch, capsy
     assert "Credential values and bindings are not displayed." in output
 
 
+def test_toolbox_integrations_list_shows_blocked_configured_instances(monkeypatch, capsys):
+    class Owner:
+        def list_integration_instances(self, plugin_id=None, component_id=None):
+            return {
+                "data": [
+                    {
+                        "plugin_id": "web.search",
+                        "component_id": "searxng-mcp",
+                        "instance_id": "default",
+                        "enabled": True,
+                        "config_valid": True,
+                    }
+                ],
+                "readiness": None,
+                "readiness_by_component": {
+                    "web.search/searxng-mcp": {
+                        "status": "blocked",
+                        "error": "provider service unavailable",
+                        "blockers": ["web.search/searxng-engine"],
+                    }
+                },
+            }
+
+    monkeypatch.setattr("vramd.cli.toolbox._runtime_owner", Owner)
+    assert main(["toolbox", "integrations", "list"]) == 0
+    output = capsys.readouterr().out
+    assert "web.search/searxng-mcp/default" in output
+    assert (
+        "Component readiness: blocked (provider service unavailable; "
+        "blocked by web.search/searxng-engine)"
+    ) in output
+
+
 def test_toolbox_integrations_add_and_update_use_owner_and_preserve_unmodified_fields(
     tmp_path, monkeypatch, capsys
 ):
