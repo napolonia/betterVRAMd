@@ -150,6 +150,28 @@ Run these as separate, reportable sequences. The order can be adjusted when prer
 
 For every sequence, record: date/build or commit tested, exact commands, expected observations, actual observations, pass/fail/blocked status, relevant output/log excerpts, and cleanup performed. Do not mark an item passed merely because a command exited successfully if the expected state was not verified.
 
+### Live acceptance log — 2027-01-02
+
+**Baseline reported by user:** branch `vmm-sleep-wake`, commit `a27b7b50` (`packages update`), working tree clean.
+
+**Sequence 1 — CLI startup and inventory: PASS**
+- The user ran `toolbox --help`, Manage/Integrations/Settings help, `manage list`, `manage components`, and `settings show`.
+- Help and inventory output rendered correctly. The standalone inventory explicitly reported that live runtime state was not queried; component readiness was correctly labelled unknown in that read-only inventory.
+- Existing settings observed: global Tool Auto-start enabled; `mock-test-tool` globally enabled with Auto-start disabled; `mock.integration.tool/mock-test-tool` globally disabled; Web Search globally enabled with Auto-start and any-chat authorization enabled. No settings were changed.
+- Preserve these settings during subsequent acceptance.
+
+**Sequence 2 — Integration connections and selection: IN PROGRESS**
+- The user listed and inspected `mock.integration/multi-connection/north-test` and `.../East`. Both configurations were valid and component readiness was reported ready; north-test is enabled, East is disabled. Preserve East's disabled state.
+- Global defaults initially showed the mock Tool selected on `north-test`, with Tool and Integration ready. Web Search initially showed `blocked/default` with `tool_not_ready`.
+- The Web Search Integration instance `web.search/searxng-mcp/default` exists, is enabled, and has valid configuration. Its first readiness observation was blocked.
+- A later fresh CLI invocation at 11:04:16 reported the Web Search Integration ready; the following defaults listing reported `selected/default`, with both Web Search Tool and Integration ready. Earlier blocked and later ready observations are both retained; treat readiness as transient/unresolved until checked against the continuously running WebUI-owned Runtime Owner. Do not claim a root cause or change configuration based on these observations.
+- The user inspected the SearXNG `settings.yml` and `searxng.log` under `~/.local/share/vramd/plugin-data/service-data/prv_9e361491b9e902b100dd/`. The log contains repeated engine-specific setup/registration errors, including engines requiring `general.contact_url`, plus bot-detection header warnings. No fatal process exit or definitive Managed Service startup failure was established from the supplied excerpt. Do not treat individual engine registration errors as proof that the SearXNG service is unavailable.
+- The user ran `vramd toolbox integrations list --plugin web.search --component searxng-mcp --debug` at 11:01:35; it reported readiness blocked, then the manager stopped cleanly.
+- The user subsequently started `python -m vramd.api` at 11:03:42. Startup completed, the API listened on `127.0.0.1:8765`, and the supplied WebUI request log excerpt shows successful HTTP 200 responses for the page and Toolbox/runtime/config endpoints. The user then displayed `toolbox --help`; this confirms command help only, not the live WebUI integration state.
+- No package, connection, default, or Tool settings were modified during this sequence.
+
+**Next acceptance action:** while the WebUI API process remains running, inspect the WebUI Toolbox Integration connection/default state and Web Search Tool readiness. Compare it with the latest CLI output without changing anything. Then continue the remaining Sequence 2 checks only where safe. Record any mismatch with the exact UI state and contemporaneous Runtime Owner/API logs.
+
 ### 4. Confirmed-issue handling
 
 - If live testing reveals a defect, reproduce it and inspect actual state/logs before changing code.
