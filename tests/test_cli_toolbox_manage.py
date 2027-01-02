@@ -83,8 +83,50 @@ def test_uninstall_menu_can_be_cancelled(monkeypatch):
         SimpleNamespace(entry=SimpleNamespace(plugin_id="web.search"), manifest={}),
     ]
     service = SimpleNamespace(discovery=SimpleNamespace(plugins=plugins))
-    monkeypatch.setattr(toolbox.sys.stdin, "isatty", lambda: True)
+    monkeypatch.setattr(toolbox.sys, "stdin", SimpleNamespace(isatty=lambda: True))
     monkeypatch.setattr("builtins.input", lambda _prompt="": "0")
 
-    with pytest.raises(toolbox.CommandCancelled):
-        toolbox._select_uninstall_plugin(None, service)
+    assert toolbox._select_uninstall_plugin(None, service) is None
+
+
+def test_uninstall_menu_filters_by_package_name_or_id(monkeypatch, capsys):
+    from types import SimpleNamespace
+
+    plugins = [
+        SimpleNamespace(entry=SimpleNamespace(plugin_id="web.search"), manifest={"plugin": {"name": "Web Search"}}),
+        SimpleNamespace(entry=SimpleNamespace(plugin_id="mock.integration"), manifest={"plugin": {"name": "Mock Integration"}}),
+        SimpleNamespace(entry=SimpleNamespace(plugin_id="mock-test-tool"), manifest={"plugin": {"name": "Mock Test Tool"}}),
+    ]
+    service = SimpleNamespace(discovery=SimpleNamespace(plugins=plugins))
+    monkeypatch.setattr(toolbox.sys, "stdin", SimpleNamespace(isatty=lambda: True))
+    choices = iter(["mock", "2"])
+    monkeypatch.setattr("builtins.input", lambda _prompt="": next(choices))
+
+    assert toolbox._select_uninstall_plugin(None, service) == "mock-test-tool"
+    output = capsys.readouterr().err
+    assert "1. Mock Integration (mock.integration)" in output
+    assert "2. Mock Test Tool (mock-test-tool)" in output
+    assert "Web Search" not in output
+
+
+def test_uninstall_partial_plugin_id_filters_interactive_menu(monkeypatch, capsys):
+    from types import SimpleNamespace
+
+    plugins = [
+        SimpleNamespace(entry=SimpleNamespace(plugin_id="mock.integration"), manifest={"plugin": {"name": "Mock Integration"}}),
+        SimpleNamespace(entry=SimpleNamespace(plugin_id="mock-test-tool"), manifest={"plugin": {"name": "Mock Test Tool"}}),
+        SimpleNamespace(entry=SimpleNamespace(plugin_id="web.search"), manifest={"plugin": {"name": "Web Search"}}),
+    ]
+    service = SimpleNamespace(
+        discovery=SimpleNamespace(plugins=plugins),
+        plugin=lambda plugin_id: next(
+            (item for item in plugins if item.entry.plugin_id == plugin_id), None
+        ),
+    )
+    monkeypatch.setattr(toolbox.sys, "stdin", SimpleNamespace(isatty=lambda: True))
+    monkeypatch.setattr("builtins.input", lambda _prompt="": "1")
+
+    assert toolbox._select_uninstall_plugin("mock", service) == "mock-test-tool"
+    output = capsys.readouterr().err
+    assert "Matching Toolbox packages:" in output
+    assert "Web Search" not in output
