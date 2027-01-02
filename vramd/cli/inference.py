@@ -8,7 +8,10 @@ import time
 import uuid
 
 from vramd.cli.execution import report_error, run_with_manager
-from vramd.cli.chat_terminal import configure_chat_readline, save_chat_readline_history
+from vramd.cli.chat_terminal import (
+    configure_chat_readline,
+    save_chat_readline_history,
+)
 from vramd.cli.output import InferenceStream, LifecycleReporter
 from vramd.cli.utils import positive_int
 from vramd.inference.base import InferenceCancelledError
@@ -990,14 +993,22 @@ def handle_chat(args: argparse.Namespace, manager=None) -> int:
                     if len(model_parts) == 1:
                         implicit_model = getattr(app, "get_inference_model", None)
                         selected_model = args.model or (
-                            implicit_model() if callable(implicit_model) else app.get_default_model()
+                            implicit_model()
+                            if callable(implicit_model)
+                            else app.get_default_model()
                         ) or "default model"
                         print(f"Selected model: {selected_model}")
                     elif len(model_parts) == 2 and model_parts[1] in {"-h", "--help"}:
                         print("Usage: /model (show the model selected for this chat)")
-                        print("Model selection is fixed when chat starts; pass -m/--model to vramd chat.")
+                        print(
+                            "Model selection is fixed when chat starts; "
+                            "pass -m/--model to vramd chat."
+                        )
                     else:
-                        print("Usage: /model. Model selection is fixed when chat starts.", file=sys.stderr)
+                        print(
+                            "Usage: /model. Model selection is fixed when chat starts.",
+                            file=sys.stderr,
+                        )
                     continue
                 if command == "/tools" or command.startswith("/tools "):
                     try:
@@ -1019,7 +1030,11 @@ def handle_chat(args: argparse.Namespace, manager=None) -> int:
                         print("Conversation context and pending attachments cleared.")
                     continue
                 if command.startswith("/") and not command.startswith(("/image", "/file")):
-                    print(f"Unknown chat command: {message}. Type /help for available commands.", file=sys.stderr)
+                    print(
+                        f"Unknown chat command: {message}. "
+                        "Type /help for available commands.",
+                        file=sys.stderr,
+                    )
                     continue
                 if command.startswith("/image"):
                     try:
@@ -1109,7 +1124,10 @@ def handle_chat(args: argparse.Namespace, manager=None) -> int:
     
                 def report_progress(stage, message):
                     if not stream_started:
-                        if str(stage).strip().lower() == "inference" and str(message).strip().lower() == "inference":
+                        if (
+                            str(stage).strip().lower() == "inference"
+                            and str(message).strip().lower() == "inference"
+                        ):
                             return
                         progress.update(stage.replace("_", " "), message)
     
