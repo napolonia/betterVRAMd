@@ -3,7 +3,7 @@
   "plugin": {
     "id": "mock.integration",
     "name": "Mock Integration",
-    "version": "0.1.0",
+    "version": "0.1.1",
     "description": "Test-only Integration package for validating multiple named connections in Toolbox."
   },
   "components": [

@@ -1,0 +1,81 @@
+{
+  "components": [
+    {
+      "actions": [
+        {
+          "description": "Mock echo action used only to expose the Integration dependency in the Toolbox UI.",
+          "id": "echo",
+          "input_schema": {
+            "additionalProperties": false,
+            "properties": {
+              "message": {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              }
+            },
+            "required": [
+              "message"
+            ],
+            "type": "object"
+          },
+          "integration": {
+            "component_id": "multi-connection",
+            "plugin_id": "mock.integration",
+            "tool": "echo"
+          },
+          "name": "Echo",
+          "permissions": []
+        },
+        {
+          "description": "Mock controlled-failure action used only to expose the Integration dependency in the Toolbox UI.",
+          "id": "failure",
+          "input_schema": {
+            "additionalProperties": false,
+            "properties": {},
+            "type": "object"
+          },
+          "integration": {
+            "component_id": "multi-connection",
+            "plugin_id": "mock.integration",
+            "tool": "controlled_failure"
+          },
+          "name": "Controlled failure",
+          "permissions": []
+        }
+      ],
+      "dependencies": [
+        {
+          "component_id": "multi-connection",
+          "plugin_id": "mock.integration"
+        }
+      ],
+      "description": "A test-only Tool declaration with echo and controlled-failure actions. It exists to exercise Integration selection UI and does not provide an executable runtime.",
+      "id": "mock-test-tool",
+      "name": "Mock Test Tool",
+      "provides": [],
+      "requires": [
+        {
+          "id": "mock-integration",
+          "kind": "integration",
+          "optional": false,
+          "provider": "org.bettervramd.mock.integration",
+          "scopes": [
+            "package"
+          ],
+          "selection": "reuse-compatible",
+          "version": ">=1.0.0 <2.0.0"
+        }
+      ],
+      "summary_enabled": false,
+      "type": "tool"
+    }
+  ],
+  "manifest_version": 2,
+  "plugin": {
+    "description": "Test-only Tool component for validating Integration instance selection in Toolbox.",
+    "id": "mock.integration.tool",
+    "name": "Mock Integration Test Tool",
+    "version": "0.1.3"
+  }
+}
