@@ -267,6 +267,12 @@ For every sequence, record: date/build or commit tested, exact commands, expecte
 - Settings inventory confirmed only that Tool's summary preference changed to `enabled (effective enabled)`; its availability remained disabled, Auto-start and any-chat remained disabled, and all other Tool preferences/global settings were unchanged.
 - Restoration to `default` is the next step; do not treat this test as complete until verified.
 
+
+**Sequence 3G — Restore Tool-result summary default: PASS**
+- Reset Mock Test Tool summary preference to manifest `default`; CLI confirmed `manifest default`.
+- Settings inventory confirmed `default (effective disabled)` restored. All other Tool preferences and global settings remained unchanged.
+- The reversible summary-preference test is complete; no lasting settings changes.
+
 ### Standalone CLI acceptance follow-up — 2027-01-02
 
 **Sequence 2 standalone check: PARTIAL PASS; Web Search readiness BLOCKED**
