@@ -708,14 +708,24 @@ def handle_manage_update(args: argparse.Namespace, manager=None) -> int:
     package_service.ensure_package_cleanup_ready(args.plugin_id)
     package_path = str(package_path)
     owner = _runtime_owner()
+    progress = LifecycleReporter(
+        color=False if getattr(args, "no_color", False) else None,
+    )
     try:
-        result = owner.update_package(args.plugin_id, package_path)
-    except Exception as exc:
-        result = _retry_manage_update_after_blocker(
-            owner, args.plugin_id, package_path, args, exc
-        )
-        if result is None:
-            return 1
+        progress.update("update", f"Updating package {args.plugin_id}.")
+        try:
+            result = owner.update_package(args.plugin_id, package_path)
+        except Exception as exc:
+            progress.update("update", "Checking whether the package update can be retried safely.")
+            progress.finish()
+            result = _retry_manage_update_after_blocker(
+                owner, args.plugin_id, package_path, args, exc
+            )
+            if result is None:
+                return 1
+        progress.update("ready", "Package update completed.")
+    finally:
+        progress.finish()
     print(
         f"Plugin {result.get('plugin_id', args.plugin_id)} "
         f"v{result.get('version', 'unknown')}: {result.get('status', 'updated')}."
@@ -741,9 +751,17 @@ def handle_manage_uninstall(args: argparse.Namespace, manager=None) -> int:
             return 1
     package_service = _recover_manage_package_state()
     package_service.ensure_package_cleanup_ready(args.plugin_id)
-    result = _runtime_owner().uninstall_package(
-        args.plugin_id, data_policy=data_policy
+    progress = LifecycleReporter(
+        color=False if getattr(args, "no_color", False) else None,
     )
+    try:
+        progress.update("uninstall", f"Uninstalling package {args.plugin_id}.")
+        result = _runtime_owner().uninstall_package(
+            args.plugin_id, data_policy=data_policy
+        )
+        progress.update("ready", "Package uninstall completed.")
+    finally:
+        progress.finish()
     print(
         f"Plugin {result.get('plugin_id', args.plugin_id)}: "
         f"{result.get('status', 'removed')}."
