@@ -572,7 +572,7 @@ After functional live acceptance is stable, review and polish the terminal exper
 - [ ] Readable inventory/status displays, tables and long values. The interactive chat `/tools` inventory is complete: compact default output plus `--expanded` diagnostics and Tab completion were user-validated (33 focused tests passed). Standalone Toolbox `manage list/show/components` received a first presentation pass in commits `2e119a6` and `618813c`: package sections now have explicit headings/indentation, component dependency details have a consistent hierarchy, and unavailable live readiness is described once as not queried rather than repeated as per-component unknown. Matching regression assertions were updated in `b0b1ebc`. **User live visual validation: PASS** (2027-01-02). Integration `list/show` output remains unchanged and was rechecked as readable.
 - [ ] Clear, consistent success, warning, blocker and error messages.
 - [ ] Interactive prompts and confirmation flows.
-- [ ] Help text, command discoverability, terminology and examples.
+- [ ] Help text, command discoverability, terminology and examples. A first argument/action-help pass now covers Integration list/show/add/update, Integration defaults set/clear, global Auto-start actions, Tool availability/Auto-start/summary actions, Tool config show/set, and any-chat authorization. Implementation commits: `fee04d0` and formatting follow-up `fae3a52`; help-output regression coverage: `94b1311`. **Awaiting user focused-test and live `--help` validation.**
 - [ ] Consistent behaviour across interactive and non-interactive/quiet modes.
 - [ ] Overall coherence and finish compared with the WebUI Toolbox, while respecting terminal constraints.
 
