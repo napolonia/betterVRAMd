@@ -303,6 +303,14 @@ For every sequence, record: date/build or commit tested, exact commands, expecte
 - Settings inventory confirmed Test Tool availability disabled; its Auto-start remained disabled, global Auto-start remained enabled, and all other Tool preferences were unchanged.
 - Restore Test Tool availability to enabled before continuing.
 
+
+**Sequence 3J / 3K — Availability and Any-chat authorization batch: PASS**
+- Test Tool availability was restored to enabled.
+- Mock Test Tool Any-chat authorization was enabled with explicit `--confirm`; the CLI displayed the expected warning that declared actions become available in every chat without per-chat action approval prompts.
+- Any-chat authorization was then revoked.
+- Final settings inventory matched the original baseline: Test Tool available, Mock Test Tool unavailable with Any-chat disabled, global Auto-start enabled, Web Search settings unchanged, and all summary preferences unchanged.
+- No lasting settings changes.
+
 ### Standalone CLI acceptance follow-up — 2027-01-02
 
 **Sequence 2 standalone check: PARTIAL PASS; Web Search readiness BLOCKED**
