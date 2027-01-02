@@ -1,4 +1,4 @@
-from types import SimpleNamespace
+import pytest\nfrom types import SimpleNamespace
 
 from vramd.cli.execution import run_with_manager
 
@@ -76,6 +76,25 @@ def test_quiet_model_load_disables_console_lifecycle_logs(monkeypatch):
     assert model.handle_load(args) == 0
     assert captured["suppress_console_logs"] is True
 
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [["chat", "--quiet"], ["run", "hello"]],
+)
+def test_cli_inference_dispatch_suppresses_console_logs(monkeypatch, argv):
+    import vramd.cli.main as cli_main
+
+    captured = {}
+
+    def fake_run_with_manager(operation, **kwargs):
+        captured.update(kwargs)
+        return 0
+
+    monkeypatch.setattr(cli_main, "run_with_manager", fake_run_with_manager)
+
+    assert cli_main.main(argv) == 0
+    assert captured["suppress_console_logs"] is True
 
 
 def test_run_with_manager_preserves_interrupt_status_when_shutdown_fails(
