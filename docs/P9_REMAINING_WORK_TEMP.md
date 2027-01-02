@@ -423,6 +423,24 @@ For every sequence, record: date/build or commit tested, exact commands, expecte
 - No unintended changes to settings, Integration connections/defaults, package inventory or versions were observed. Sequence 7 cross-surface comparison is complete.
 
 
+### P9 live acceptance consolidation and confirmed follow-ups — 2027-01-02
+
+All seven live acceptance areas have now been completed. Sequences 1–7 and the detailed checkpoints above record the actual commands and user-observed outcomes. Final cross-surface comparison found no unintended changes to Toolbox settings, Integration connections/defaults, package inventory or versions.
+
+**Confirmed functional acceptance:** Integration connection CRUD and default selection; Toolbox Tool preferences and restoration; package archive inspection and previously accepted package lifecycle; Runtime Owner lifecycle and CLI/WebUI coexistence; CLI chat startup, native Tool invocation/result round-trip, chat-scoped availability overrides, cancellation, and ephemeral-session isolation. Do not reopen these accepted areas without new contradictory evidence.
+
+**Consolidated observations for post-acceptance investigation/polish:**
+1. **CLI chat `--quiet` — confirmed failure:** startup DEBUG/INFO logs still reach the terminal, and the quiet session did not display the normal chat banner/prompt before the user interrupted it. The ordinary non-quiet chat path worked. Investigate this first.
+2. **Direct chat vs shell terminal UX — polish:** the user reports that `vramd shell` provides Up-arrow input-history recall and cleaner output compared with direct `vramd chat`. This is a presentation/input UX observation, not a Tool permission or inventory difference.
+3. **`/tools help` discoverability — polish:** no dedicated help handler; the unsupported form returns the usage string prefixed with an error. The supported usage itself is displayed.
+4. **Test Tool runtime readiness — observed limitation:** globally enabled Test Tool is selectable, but its package runtime is not ready/running, so actions cannot execute. WebUI Manage confirms the package runtime is stopped. Investigate only after the quiet-mode issue and only if needed to close the runtime-readiness acceptance question.
+5. **Web Search readiness fluctuation — unresolved observation:** an earlier standalone CLI check reported the Web Search Integration/Tool blocked, while later standalone and chat checks reported it ready. No cause established during acceptance.
+6. **Summary generation validation fallback — unresolved observation:** one dedicated summary generation failed output validation after a retry; canonical assistant output was preserved and used as fallback. No defect established.
+7. **Sandbox policy administration — known outstanding work:** WebUI Manage reports persistent global defaults and per-plugin overrides are not wired into runtime settings; CLI currently shows null global sandbox defaults. P9.6 remains outstanding. This is not a cross-surface mismatch.
+
+**Post-acceptance order:** investigate and fix the confirmed quiet-mode failure first; then assess the remaining observations without reopening accepted functionality; complete the distinct CLI visual-and-feel polish pass; finally reconcile active P9 handover documents and closeout status. Preserve the user's acceptance-first process: record evidence, investigate only after acceptance is complete, and make bounded fixes for confirmed defects.
+
+
 ### Standalone CLI acceptance follow-up — 2027-01-02
 
 **Sequence 2 standalone check: PARTIAL PASS; Web Search readiness BLOCKED**
