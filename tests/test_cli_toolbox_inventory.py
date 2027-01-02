@@ -325,7 +325,10 @@ def test_toolbox_manage_update_uses_runtime_owner_without_webui(
     assert calls[-1] == (
         "update", "sample.search", str(package.absolute())
     )
-    assert "Plugin sample.search v2.0.0: updated." in capsys.readouterr().out
+    captured = capsys.readouterr()
+    assert "Plugin sample.search v2.0.0: updated." in captured.out
+    assert "[update] Updating package sample.search." in captured.err
+    assert "[ready] Package update completed." in captured.err
 
 
 def test_toolbox_manage_uninstall_uses_runtime_owner_and_reports_cleanup_pending(
@@ -374,9 +377,11 @@ def test_toolbox_manage_uninstall_uses_runtime_owner_and_reports_cleanup_pending
     assert calls[-1] == (
         "uninstall", "mock.integration.tool", "delete"
     )
-    output = capsys.readouterr().out
-    assert "Data policy: delete." in output
-    assert "cleanup is pending" in output
+    captured = capsys.readouterr()
+    assert "Data policy: delete." in captured.out
+    assert "cleanup is pending" in captured.out
+    assert "[uninstall] Uninstalling package mock.integration.tool." in captured.err
+    assert "[ready] Package uninstall completed." in captured.err
 
 
 def test_toolbox_manage_uninstall_cancel_does_not_attach_runtime_owner(
