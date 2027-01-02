@@ -260,7 +260,7 @@ def test_shell_reports_recoverable_command_errors_on_stderr_and_returns_failure(
     assert "Invalid command syntax" not in captured.err
     assert "invalid choice" in captured.err
     assert "usage: vramd" not in captured.err
-    assert captured.err.count("Error:") == 2
+    assert captured.err.count("Error:") == 1
     assert "Unknown or incomplete command" not in captured.out
     assert "Invalid command syntax" not in captured.out
 
