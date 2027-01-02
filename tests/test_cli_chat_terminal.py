@@ -92,6 +92,15 @@ def test_chat_readline_completes_commands_and_tool_references(monkeypatch, tmp_p
     fake.begin = len("/tools ")
     assert fake.completer("en", 0) == "enable"
 
+    fake.buffer = "/tools --exp"
+    fake.begin = len("/tools ")
+    assert fake.completer("--exp", 0) == "--expanded"
+
+    fake.buffer = "/tools list --exp"
+    fake.begin = len("/tools list ")
+    assert fake.completer("--exp", 0) == "--expanded"
+
+
     fake.buffer = "/tools enable web."
     fake.begin = len("/tools enable ")
     assert fake.completer("web.", 0) == "web.search/web-search"
