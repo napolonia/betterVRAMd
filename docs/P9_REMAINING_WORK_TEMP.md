@@ -453,7 +453,13 @@ All seven live acceptance areas have now been completed. Sequences 1–7 and the
 - Live quiet chat: `.venv/bin/python -m vramd chat -m qwen2.5-0.5b-instruct-q4_k_m -n 128 --quiet`. Expected: no DEBUG/INFO startup/lifecycle logs on the terminal; visible `You> ` prompt; assistant result and errors remain visible; `/exit` exits cleanly.
 - Live quiet one-shot inference: `.venv/bin/python -m vramd run --quiet -m qwen2.5-0.5b-instruct-q4_k_m -n 32 "Reply with one short sentence."`. Expected: no console lifecycle logs/progress, but the model result remains visible and the command exits cleanly.
 
-Do not mark the fix accepted until the focused tests and live checks are reported by the user. No investigation of the other consolidated observations is in scope for this slice.
+**Validation passed — user-reported (2027-01-02):**
+- Focused tests: `38 passed in 5.39s` for `tests/test_cli_execution.py` and `tests/test_cli_inference.py`.
+- Live quiet chat: no startup DEBUG/INFO logs or welcome banner; visible `You>` prompt; `/tools` inventory remained visible; `exit` returned cleanly. The Tool inventory is intentional interactive command output, not lifecycle logging.
+- Live quiet one-shot inference: no startup/lifecycle logs or progress; generated response remained visible; command returned to the shell cleanly.
+
+**Status: accepted.** The original quiet-mode failure is resolved. No further work on this issue is needed unless a regression appears. No investigation of the other consolidated observations is in scope for this slice.
+ No investigation of the other consolidated observations is in scope for this slice.
 
 
 **Post-acceptance order:** investigate and fix the confirmed quiet-mode failure first; then assess the remaining observations without reopening accepted functionality; complete the distinct CLI visual-and-feel polish pass; finally reconcile active P9 handover documents and closeout status. Preserve the user's acceptance-first process: record evidence, investigate only after acceptance is complete, and make bounded fixes for confirmed defects.
