@@ -178,6 +178,15 @@ For every sequence, record: date/build or commit tested, exact commands, expecte
 - All seven displayed expected positional/options usage and exited normally. No state was changed.
 - Repository manifest inspection confirms `mock.integration/multi-connection` is a configuration-only test Integration with required `profile_label` (string, 1–80 chars) and `region` (north/south/east/west), with no external-service operations. Use a uniquely named disposable instance for the lifecycle test; preserve existing `north-test` and disabled `East`.
 
+
+**Sequence 2B — Create and inspect disposable Integration: PASS**
+- Created `mock.integration/multi-connection/p9-acceptance-20270102` using a temporary JSON config (`profile_label: P9 acceptance test`, `region: south`).
+- CLI reported creation successful and enabled by default.
+- `integrations show --quiet` confirmed Integration type `mock.config`, enabled, configuration valid, migration not required, readiness ready, and both supplied non-secret values persisted exactly.
+- `integrations list --plugin mock.integration --component multi-connection` showed the new connection alongside the existing instances. `north-test` remained enabled and `East` remained disabled; both remained configuration-valid and ready.
+- Manager/Runtime Owner started and stopped cleanly for each standalone invocation. No unrelated state was changed.
+- Disposable connection remains present for the next enable/disable and removal checks.
+
 ### Standalone CLI acceptance follow-up — 2027-01-02
 
 **Sequence 2 standalone check: PARTIAL PASS; Web Search readiness BLOCKED**
