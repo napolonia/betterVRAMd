@@ -40,7 +40,7 @@ def test_chat_commands_are_handled_without_sending_them_to_model(monkeypatch, ca
             return SimpleNamespace(text="answer", reasoning_text="")
 
     manager = Manager()
-    lines = iter(("/help", "/model -h", "/unknown", "hello", "/exit"))
+    lines = iter(("/help", "/model -h", "/tools help", "/unknown", "hello", "/exit"))
     monkeypatch.setattr(sys, "stdin", Pipe())
     monkeypatch.setattr(builtins, "input", lambda _prompt="": next(lines))
 
@@ -54,6 +54,7 @@ def test_chat_commands_are_handled_without_sending_them_to_model(monkeypatch, ca
     assert manager.messages == [[{"role": "user", "content": "hello"}]]
     assert "Chat commands:" in captured.out
     assert "Usage: /model" in captured.out
+    assert "Usage: /tools" in captured.out
     assert "Unknown chat command: /unknown" in captured.err
     assert "INFERENCE" not in captured.err
     assert "INFERENCE" not in captured.out
