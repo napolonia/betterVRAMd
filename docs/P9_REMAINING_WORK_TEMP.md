@@ -375,6 +375,13 @@ For every sequence, record: date/build or commit tested, exact commands, expecte
 - The user exited with `exit`; Manager shutdown was logged cleanly and the shell returned normally.
 - These are recorded as live availability observations only; no settings were changed and no readiness cause was investigated during acceptance.
 
+
+**Sequence 6D — CLI quiet mode: FAIL (output suppression not effective)**
+- Ran `vramd chat -m qwen2.5-0.5b-instruct-q4_k_m -n 128 --quiet` while WebUI/API remained running.
+- Despite `--quiet`, DEBUG/INFO startup and metadata-cache logs were emitted. The chat banner/prompt did not appear before the user interrupted with Ctrl-C; Manager then stopped cleanly.
+- Retried without `--quiet`: normal chat banner and prompt appeared, a short user prompt produced a visible assistant response, and `exit` stopped the retained Worker and Manager cleanly.
+- The ordinary chat path therefore worked. The quiet-mode suppression contract was not met. No investigation during acceptance.
+
 ### Standalone CLI acceptance follow-up — 2027-01-02
 
 **Sequence 2 standalone check: PARTIAL PASS; Web Search readiness BLOCKED**
