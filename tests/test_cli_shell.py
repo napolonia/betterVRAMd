@@ -320,6 +320,19 @@ def test_shell_tracebacks_require_explicit_debug_even_when_config_debug_is_enabl
     assert "Traceback (most recent call last):" not in error
 
 
+def test_incomplete_nested_shell_command_displays_its_own_help(capsys):
+    parser = create_parser()
+    args = parser.parse_args(["toolbox", "settings"])
+
+    assert args.handler is None
+    args._help_parser.print_help()
+    output = capsys.readouterr().out
+
+    assert "usage: vramd toolbox settings" in output
+    assert "auto-start" in output
+    assert "tool" in output
+
+
 def test_shell_preserves_interrupt_exit_code_for_prompt_and_commands(
     monkeypatch, capsys
 ):
