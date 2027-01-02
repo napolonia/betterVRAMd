@@ -430,7 +430,7 @@ def _parse_run_shell_line(line: str) -> list[str] | None:
 
     return _normalize_shell_tokens([*shlex.split(prefix), prompt])
 class ShellArgumentError(ValueError):
-    """An argparse validation error raised without printing a usage traceback."""
+    """An argparse validation error raised without printing a usage dump."""
 
 
 def _install_shell_argument_errors(parser: argparse.ArgumentParser) -> None:
