@@ -202,9 +202,15 @@ def _format_tool_dependency_detail(item, depth=0):
     return lines
 
 
+_TOOLS_USAGE = (
+    "Usage: /tools [--expanded] | /tools enable PLUGIN/COMPONENT | "
+    "/tools disable PLUGIN/COMPONENT | /tools reset PLUGIN/COMPONENT"
+)
+
+
 def _format_tool_inventory(tools, *, expanded=False):
     if not tools:
-        return "No installed Tools were found."
+        return "No installed Tools were found.\n\n" + _TOOLS_USAGE
     lines = ["Tools for this CLI chat:"]
     for tool in tools:
         identity = f"{tool.get('plugin_id', '?')}/{tool.get('component_id', '?')}"
@@ -240,6 +246,7 @@ def _format_tool_inventory(tools, *, expanded=False):
             lines.append("    Dependency details:")
             for dependency in dependencies:
                 lines.extend(_format_tool_dependency_detail(dependency, 3))
+    lines.extend(("", _TOOLS_USAGE))
     return "\n".join(lines)
 
 def _handle_tools_command(message, session):
@@ -251,7 +258,7 @@ def _handle_tools_command(message, session):
         print(_format_tool_inventory(session.list_tools(), expanded=action == "expanded"))
         return True
     if action == "help":
-        print("Usage: /tools [list] [--expanded] | /tools --expanded | /tools enable PLUGIN/COMPONENT | /tools disable PLUGIN/COMPONENT | /tools reset PLUGIN/COMPONENT")
+        print(_TOOLS_USAGE)
         return True
     plugin_id, component_id = target
     active = {"enable": True, "disable": False, "reset": None}[action]
@@ -1038,7 +1045,7 @@ def handle_chat(args: argparse.Namespace, manager=None) -> int:
                     continue
                 if command in {"/exit", "/quit", "exit", "quit"}:
                     break
-                if command == "/clear":
+                if command in {"/clear", "clear"}:
                     history.clear()
                     pending_images.clear()
                     pending_documents.clear()
