@@ -832,6 +832,8 @@ def handle_manage_components(args: argparse.Namespace) -> int:
         print("No installed components found.")
         return 0
     live, error = service.live_component_statuses()
+    if error:
+        print(f"Readiness unavailable: {error}.")
     for component in components:
         dependencies = ", ".join(
             f"{item.plugin_id}/{item.component_id}" for item in component.dependencies
@@ -847,7 +849,8 @@ def handle_manage_components(args: argparse.Namespace) -> int:
             detail = state.get("error")
             print(f"  Readiness: {readiness}" + (f" ({detail})" if detail else ""))
         else:
-            print(f"  Readiness: unknown ({error or 'not reported by the active API'})")
+            detail = "unknown" if error else "unknown (not reported by the active API)"
+            print(f"  Readiness: {detail}")
     return 0
 
 
