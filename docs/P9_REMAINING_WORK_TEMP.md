@@ -337,6 +337,16 @@ For every sequence, record: date/build or commit tested, exact commands, expecte
 - The package command surface is `toolbox package`, separate from `toolbox manage`; top-level help describes it as build/inspect. No package was installed or changed.
 - Version observations: the inspected Web Search archive is v0.2.3 while the installed inventory previously reported v0.2.2; the mock Integration archive is v0.1.1 while installed inventory previously reported v0.1.0. These are simply archive-versus-installed version observations, not defects or a request to update packages.
 
+
+**Sequence 5A — Standalone Runtime Owner lifecycle: PASS, with existing readiness observation**
+- WebUI/API was not running. Before the CLI checks, `ps` showed no `vramd` or Runtime Owner processes.
+- `vramd shell --help` rendered the interactive shell options successfully.
+- `toolbox integrations list` started the Manager and Runtime Owner, returned the two expected mock connections (East disabled; north-test enabled), then logged `betterVRAMd manager stopped`.
+- `toolbox integrations defaults list` independently started the Manager and Runtime Owner, returned the explicit global mock Tool default `north-test` with Tool and Integration ready, then stopped the Manager cleanly.
+- The Web Search default remained blocked with `tool_not_ready`; record this as an existing readiness observation only. No investigation during acceptance.
+- After both invocations, `ps` again showed no `vramd` or Runtime Owner processes. No orphaned process was observed.
+- No settings or Integration configuration were changed.
+
 ### Standalone CLI acceptance follow-up — 2027-01-02
 
 **Sequence 2 standalone check: PARTIAL PASS; Web Search readiness BLOCKED**
