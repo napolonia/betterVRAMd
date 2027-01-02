@@ -259,8 +259,23 @@ def test_shell_reports_recoverable_command_errors_on_stderr_and_returns_failure(
     assert "Unknown or incomplete command" in captured.err
     assert "Invalid command syntax" not in captured.err
     assert "invalid choice" in captured.err
+    assert "usage: vramd" not in captured.err
+    assert captured.err.count("Error:") == 2
     assert "Unknown or incomplete command" not in captured.out
     assert "Invalid command syntax" not in captured.out
+
+
+def test_shell_argument_errors_are_concise_without_usage_dump():
+    import pytest
+
+    parser = create_parser()
+    shell._install_shell_argument_errors(parser)
+
+    with pytest.raises(shell.ShellArgumentError, match="unrecognized arguments: lala"):
+        parser.parse_args(["toolbox", "manage", "list", "lala"])
+
+    with pytest.raises(shell.ShellArgumentError, match="invalid choice"):
+        parser.parse_args(["toolbox", "manage", "not-a-command"])
 
 
 def test_shell_preserves_interrupt_exit_code_for_prompt_and_commands(
