@@ -364,6 +364,17 @@ For every sequence, record: date/build or commit tested, exact commands, expecte
 - A separate invocation of the same quiet Integration inventory command returned exit code `0`.
 - Together these observations confirm successful CLI execution without disrupting the WebUI process tree or its Runtime Owner. No orphaned process was observed and no state was changed.
 
+
+**Sequence 6A/6B — CLI chat help, startup, Tool catalogue and exit: PASS with availability observations**
+- `vramd chat --help` displayed the supported model, force, response-token, debug, color and quiet options; it documents `/tools`, `/clear`, and `/exit`.
+- Started an ephemeral CLI chat using `qwen2.5-0.5b-instruct-q4_k_m` with `-n 128`. Manager and Runtime Owner startup completed; model chat prompt appeared.
+- `/tools` displayed the session Tool catalogue:
+  - `mock-test-tool/test_tool`: globally enabled, but unavailable because its plugin runtime was not running.
+  - `mock.integration.tool/mock-test-tool`: globally disabled; its Integration dependency was reported ready and globally selected.
+  - `web.search/web-search`: globally enabled and ready; SearXNG MCP Integration and Engine Service were both reported ready.
+- The user exited with `exit`; Manager shutdown was logged cleanly and the shell returned normally.
+- These are recorded as live availability observations only; no settings were changed and no readiness cause was investigated during acceptance.
+
 ### Standalone CLI acceptance follow-up — 2027-01-02
 
 **Sequence 2 standalone check: PARTIAL PASS; Web Search readiness BLOCKED**
