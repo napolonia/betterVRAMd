@@ -49,7 +49,7 @@ def add_debug_options_to_leaf_parsers(
         parser.add_argument(
             "--quiet",
             action="store_true",
-            help="Suppress banners and lifecycle progress; keep results and errors.",
+            help="Suppress banners and routine logs; keep active-operation progress, results and errors.",
         )
 
 def _set_help_parser_defaults(parser: argparse.ArgumentParser) -> None:
