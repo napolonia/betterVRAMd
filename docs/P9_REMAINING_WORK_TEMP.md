@@ -58,7 +58,14 @@ The user observed that `vramd toolbox manage components` repeated the same expla
 - Do not attach to/start a Runtime Owner or fabricate readiness in the standalone inventory.
 - Regression coverage uses multiple components and asserts the unavailability explanation appears exactly once.
 
-Implementation and user validation for this slice are pending. Focused command after implementation:
+Implementation commits: `ec35f8a` (consolidate the unavailable-readiness explanation) and `cbf0dff` (multi-component regression coverage); `14d3d55` updates the two pre-existing assertions to the new output contract.
+
+**User validation: PASS**
+- Focused command: `.venv/bin/python -m pytest tests/test_cli_toolbox_inventory.py -q` → **37 passed in 5.68s**.
+- The user live-checked `vramd toolbox manage components`; the Runtime Owner unavailability explanation appears once, and each component retains `Readiness: unknown`.
+- Standalone inventory remains read-only and does not attach to/start the Runtime Owner.
+
+Next focused command if this area is modified again:
 ```bash
 .venv/bin/python -m pytest tests/test_cli_toolbox_inventory.py -q
 ```
