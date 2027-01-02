@@ -176,7 +176,10 @@ def test_run_with_manager_tracebacks_require_explicit_debug(
 
     assert run_with_manager(failed, debug=explicit_debug) == 1
     error = capsys.readouterr().err
-    assert "Error: operation failed" in error
+    if expected_traceback:
+        assert "RuntimeError: operation failed" in error
+    else:
+        assert error.strip() == "Error: operation failed"
     assert ("Traceback (most recent call last):" in error) is expected_traceback
 
 
