@@ -172,6 +172,21 @@ For every sequence, record: date/build or commit tested, exact commands, expecte
 
 **Next acceptance action:** while the WebUI API process remains running, inspect the WebUI Toolbox Integration connection/default state and Web Search Tool readiness. Compare it with the latest CLI output without changing anything. Then continue the remaining Sequence 2 checks only where safe. Record any mismatch with the exact UI state and contemporaneous Runtime Owner/API logs.
 
+### Standalone CLI acceptance follow-up — 2027-01-02
+
+**Sequence 2 standalone check: PARTIAL PASS; Web Search readiness BLOCKED**
+- The user ran both commands with the WebUI/API stopped:
+  - `python -m vramd toolbox integrations list --plugin web.search --component searxng-mcp`
+  - `python -m vramd toolbox integrations defaults list`
+- Both invocations independently initialized the Manager and started the Toolbox Runtime Owner. Both then logged `betterVRAMd manager stopped` before returning to the shell. This confirms the standalone command lifecycle for these read-only operations; no WebUI/API process was required.
+- The Web Search Integration instance `web.search/searxng-mcp/default` is enabled and configuration-valid, but readiness is **blocked**.
+- The global defaults command reports `web.search/web-search -> web.search/searxng-mcp`, `blocked/default`, `tool_not_ready`; both Tool and Integration are blocked.
+- The mock Tool remains selected on `north-test`, with Tool and Integration ready.
+- This reproduces the Web Search readiness blocker in standalone mode. It is not merely a WebUI/CLI state mismatch. The previous transient ready observation is superseded by this repeatable standalone blocked observation for the current checkpoint.
+- No settings, connections, defaults, or package contents were changed.
+
+**Next diagnostic:** inspect the Runtime Owner's detailed readiness/blocker diagnostics for the Web Search Service → Integration → Tool dependency chain. Do not change settings or package versions until the actual blocker reason is visible.
+
 ### 4. Confirmed-issue handling
 
 - If live testing reveals a defect, reproduce it and inspect actual state/logs before changing code.
