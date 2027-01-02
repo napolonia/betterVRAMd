@@ -76,15 +76,114 @@ The 3,009-test broad selection and 395-test API/conversation selection are separ
 **Tool availability rule**
 - A Tool must not be exposed to the model unless it is enabled and has a usable Integration backend. Selection eligibility and execution readiness remain distinct. This is the intended contract, not an open question.
 
-### 3. Remaining work
+### 3. Agreed remaining work: live acceptance, then documentation reconciliation
 
-1. Review the current branch and this roadmap before making changes. Do not redo accepted CLI Tool invocation or package-update work.
-2. Continue with the remaining P9 acceptance/review work, focusing on any specific Integration-connection behaviour that is still failing in live use. Reproduce the concrete behaviour and inspect actual state/logs before changing code.
-3. Preserve the Tool exposure rule above, provider ownership, active Integration leases, Runtime Owner mutation guards/barriers and rollback safety. Do not redesign the accepted committed-dependency blocker.
-4. Check CLI package lifecycle and WebUI Toolbox together only where needed to establish compatibility between standalone CLI operations and WebUI-owned Runtime Owner operation.
-5. Once remaining acceptance is understood and any bounded fix is validated, update this roadmap with the exact result. Only then consider the smaller CLI usability items the user identifies.
+The next phase is **acceptance-led, not implementation-led**. Do not assume the earlier Integration-connection concern is still a defect. Exercise the current CLI in live use, record the observed behaviour, and let concrete results determine whether any code changes are needed.
 
-### 4. Validation guidance and constraints
+The working method is interactive and incremental:
+- The assistant supplies one bounded test sequence at a time.
+- Each sequence includes its purpose, prerequisites, exact commands to run, a ticklist of expected observations, and what output/state the user should report.
+- The user runs the commands and returns the results before the next sequence is issued.
+- The assistant records each sequence as passed, failed, blocked, or requiring clarification, with concise evidence and any relevant logs.
+- Do not invent command syntax. First establish the available command surface from the current CLI help/usage and repository implementation, then provide exact commands appropriate to the user's setup.
+- Prefer read-only checks first. Mutating tests must state their effects and cleanup/rollback expectations before the user runs them. Avoid destructive operations against useful user data.
+
+#### Live acceptance checklist
+
+Run these as separate, reportable sequences. The order can be adjusted when prerequisites or safe test fixtures require it.
+
+1. **CLI startup and inventory**
+   - [ ] CLI starts in the intended standalone/API state without unexpected traceback or ownership conflict.
+   - [ ] Toolbox/package inventory is readable and consistent.
+   - [ ] Tool and Integration availability/readiness is accurately represented.
+   - [ ] Disabled Tools or Tools without a usable Integration backend are not exposed to the model.
+   - [ ] Report any discrepancy between CLI output and WebUI state.
+
+2. **Integration connections and selection**
+   - [ ] List and show existing Integration connections.
+   - [ ] Add/update a disposable test connection where safe; verify validation and persistence.
+   - [ ] Enable/disable and remove a disposable test connection where safe.
+   - [ ] Check global defaults and any-chat selection behaviour.
+   - [ ] Check chat-scoped selection/configuration only through the supported CLI surface, if exposed.
+   - [ ] Confirm blocked dependencies and unusable connections fail safely and are explained accurately.
+   - [ ] Capture any actual connection failure, state mismatch or unexpected Tool exposure with relevant logs.
+
+3. **Toolbox settings and Tool configuration**
+   - [ ] Inspect global Integration defaults and Tool preferences.
+   - [ ] Check Auto-start master and per-Tool Auto-start behaviour.
+   - [ ] Check Tool availability and summary preferences.
+   - [ ] Inspect and, where safe, change manifest-declared Tool configuration.
+   - [ ] Verify validation, persistence and preservation of unrelated/reserved configuration.
+   - [ ] Restore any temporary setting changes after the test.
+
+4. **Package build, inspect and lifecycle**
+   - [ ] Build/inspect a suitable local package using the supported CLI commands.
+   - [ ] Install a disposable test package.
+   - [ ] Update a test package and verify the resulting version/state.
+   - [ ] Uninstall a disposable test package with keep-data and delete-data policies where safe.
+   - [ ] Verify invalid archive paths are rejected before Runtime Owner attachment or mutation.
+   - [ ] Verify active-use and committed-dependency blockers are correctly distinguished and fail closed.
+   - [ ] Confirm recovery/cleanup behaviour does not leave partial or unsafe state.
+   - [ ] Do not attempt to bypass or weaken the accepted committed provider-dependency blocker.
+
+5. **Runtime lifecycle and CLI/WebUI coexistence**
+   - [ ] Check Runtime Owner start/stop behaviour through the supported commands.
+   - [ ] Check component start/stop and Force Shutdown only against safe test components.
+   - [ ] Check CLI attachment to a WebUI-owned Runtime Owner.
+   - [ ] Confirm the CLI does not take ownership of or shut down the WebUI-owned Runtime Owner.
+   - [ ] Check expected contention/blocker behaviour for simultaneous or overlapping operations.
+   - [ ] Confirm shutdown and cleanup leave no unintended running test processes.
+
+6. **CLI chat and native Tool round-trip**
+   - [ ] Start an ephemeral CLI chat session and verify no persistent ConversationDatabase/WebUI History conversation is created.
+   - [ ] Verify the model sees only enabled Tools with usable backends.
+   - [ ] Exercise an approved native Tool call and verify the result is displayed and returned to the same Worker turn.
+   - [ ] Check structured and MCP text result rendering.
+   - [ ] Check a safe Tool error/denial path and its terminal explanation.
+   - [ ] Check cancellation and `--quiet` behaviour where practical.
+   - [ ] Verify the session ends cleanly and does not persist CLI-only Tool events or approval decisions.
+
+7. **Final cross-surface acceptance**
+   - [ ] Recheck CLI and WebUI Toolbox state after the preceding tests.
+   - [ ] Confirm settings, package state, Integration state and Runtime Owner ownership are consistent.
+   - [ ] Record any remaining limitations explicitly rather than treating them as silent passes.
+
+For every sequence, record: date/build or commit tested, exact commands, expected observations, actual observations, pass/fail/blocked status, relevant output/log excerpts, and cleanup performed. Do not mark an item passed merely because a command exited successfully if the expected state was not verified.
+
+### 4. Confirmed-issue handling
+
+- If live testing reveals a defect, reproduce it and inspect actual state/logs before changing code.
+- Make only a bounded fix for a confirmed issue, then repeat the relevant live sequence and run focused regression tests.
+- Preserve the Tool exposure rule, provider ownership, active Integration leases, Runtime Owner mutation guards/barriers, authorization and rollback safety.
+- Do not redesign the accepted committed-dependency blocker.
+- Do not reopen accepted native CLI Tool invocation or package-update work without new contradictory evidence.
+
+### 5. Final CLI visual-and-feel polish
+
+The CLI visual-and-feel/usability pass is an explicit final P9 deliverable. It was previously deferred and must not disappear from the remaining-work list.
+
+After functional live acceptance is stable, review and polish the terminal experience, including:
+- [ ] Consistent output hierarchy, spacing and formatting.
+- [ ] Readable inventory/status displays, tables and long values.
+- [ ] Clear, consistent success, warning, blocker and error messages.
+- [ ] Interactive prompts and confirmation flows.
+- [ ] Help text, command discoverability, terminology and examples.
+- [ ] Consistent behaviour across interactive and non-interactive/quiet modes.
+- [ ] Overall coherence and finish compared with the WebUI Toolbox, while respecting terminal constraints.
+
+This is a distinct acceptance stage. Do not mix broad cosmetic changes into functional defect fixes. Capture the user's visual/interaction feedback and address it in bounded slices.
+
+### 6. Reconcile P9 documentation
+
+After live acceptance, any confirmed fixes, and the CLI polish pass:
+- Update this roadmap with the exact live-test results and validation evidence.
+- Reconcile `docs/P9_TOOLBOX_CLI_SLICES_TEMP.md` so detailed slice statuses and next actions agree with the current accepted state.
+- Reconcile other active P9 handover references, including `docs/TODO_NOW_TEMP.md` where relevant.
+- Mark superseded historical status/next-action sections clearly; retain useful implementation history without allowing it to contradict the current handover.
+- Ensure the final P9 remaining-work list reflects only genuinely outstanding work.
+- Record final functional and presentation acceptance separately.
+
+### 7. Validation guidance and constraints
 
 - No new branch. Continue on `vmm-sleep-wake`.
 - Use GitHub for repository inspection and edits. Do not use Desktop Commander. The user pulls and runs local tests/builds/live checks.
@@ -93,7 +192,7 @@ The 3,009-test broad selection and 395-test API/conversation selection are separ
 - Do not weaken authorization, provider ownership, Integration leases, Runtime Owner mutation guards/barriers or rollback safety.
 - Do not claim tests passed until the user reports the result.
 - Do not rerun the 395 API/conversation tests by default. They passed, but take 98m54s and accumulate `bwrap` processes until pytest exits.
-- Stage 3 CLI usability polish remains deferred until the remaining P9 acceptance work is stable.
+- Functional live acceptance comes before cosmetic polish; both come before final P9 documentation reconciliation.
 
 
 ---
