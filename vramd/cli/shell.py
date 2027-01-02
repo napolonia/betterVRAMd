@@ -429,6 +429,22 @@ def _parse_run_shell_line(line: str) -> list[str] | None:
         prompt = "\n".join(lines)
 
     return _normalize_shell_tokens([*shlex.split(prefix), prompt])
+class ShellArgumentError(ValueError):
+    """An argparse validation error raised without printing a usage traceback."""
+
+
+def _install_shell_argument_errors(parser: argparse.ArgumentParser) -> None:
+    """Make shell parse failures concise while leaving normal CLI help unchanged."""
+    def raise_argument_error(message: str) -> None:
+        raise ShellArgumentError(message)
+
+    parser.error = raise_argument_error
+    for action in parser._actions:
+        if isinstance(action, argparse._SubParsersAction):
+            for child in action.choices.values():
+                _install_shell_argument_errors(child)
+
+
 def handle_shell(args: argparse.Namespace) -> int:
     config = load_config()
     debug_override = getattr(args, "debug", None)
@@ -440,7 +456,9 @@ def handle_shell(args: argparse.Namespace) -> int:
     # to be written to the configured log file.
     config = config.model_copy(update=updates)
 
-    debug = config.debug
+    # Full tracebacks are opt-in with --debug, not inherited from the
+    # application's persistent logging/debug configuration.
+    debug = bool(debug_override)
 
     try:
         from vramd.plugins.toolbox_runtime_owner_process import (
@@ -457,6 +475,7 @@ def handle_shell(args: argparse.Namespace) -> int:
     
     from vramd.cli.main import command_requires_manager, create_parser
     parser = create_parser()
+    _install_shell_argument_errors(parser)
 
     readline_state = _configure_readline(parser)
 
@@ -504,7 +523,7 @@ def handle_shell(args: argparse.Namespace) -> int:
                 if tokens is None:
                     tokens = _normalize_shell_tokens(shlex.split(command_text))
             except ValueError as exc:
-                print(f"Invalid command syntax: {exc}", file=sys.stderr)
+                print(f"Error: invalid command syntax: {exc}", file=sys.stderr)
                 exit_code = 1
                 continue
             command_debug = debug
@@ -553,6 +572,11 @@ def handle_shell(args: argparse.Namespace) -> int:
             except KeyboardInterrupt:
                 print("Interrupted.", file=sys.stderr)
                 exit_code = 130
+                continue
+            except ShellArgumentError as exc:
+                print(f"Error: {exc}", file=sys.stderr)
+                if exit_code != 130:
+                    exit_code = 1
                 continue
             except SystemExit as exc:
                 # argparse uses SystemExit(0) for help and non-zero codes for
