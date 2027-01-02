@@ -964,15 +964,15 @@ def handle_chat(args: argparse.Namespace, manager=None) -> int:
                 if command in {"/help", "/help chat"}:
                     print(
                         "Chat commands:\n"
-                        "  /help                 Show this help\\n"
-                        "  /model                Show the selected model\\n"
-                        "  /tools [list]         List Tools\\n"
-                        "  /tools enable PLUGIN/COMPONENT\\n"
-                        "  /tools disable PLUGIN/COMPONENT\\n"
-                        "  /tools reset PLUGIN/COMPONENT\\n"
-                        "  /image PATH           Attach an image\\n"
-                        "  /file PATH            Attach a text document\\n"
-                        "  /clear                Clear conversation context\\n"
+                        "  /help                 Show this help\n"
+                        "  /model                Show the selected model\n"
+                        "  /tools [list]         List Tools\n"
+                        "  /tools enable PLUGIN/COMPONENT\n"
+                        "  /tools disable PLUGIN/COMPONENT\n"
+                        "  /tools reset PLUGIN/COMPONENT\n"
+                        "  /image PATH           Attach an image\n"
+                        "  /file PATH            Attach a text document\n"
+                        "  /clear                Clear conversation context\n"
                         "  /exit                 Leave chat"
                     )
                     continue
