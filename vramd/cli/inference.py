@@ -240,7 +240,7 @@ def _format_tool_inventory(tools, *, expanded=False):
             lines.append("    Dependency details:")
             for dependency in dependencies:
                 lines.extend(_format_tool_dependency_detail(dependency, 3))
-    return "\\n".join(lines)
+    return "\n".join(lines)
 
 def _handle_tools_command(message, session):
     parsed = _parse_tools_command(message)
